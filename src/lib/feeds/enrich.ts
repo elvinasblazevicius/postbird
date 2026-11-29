@@ -251,7 +251,9 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
       page_deadline = ${deadline}, page_country_code = ${f?.countryCode ?? null}, page_city = ${f?.city ?? null},
       page_location_text = ${f?.locationText?.slice(0, 200) ?? null}, page_job_type = ${f?.jobType ?? null},
       page_grade = ${f?.grade ?? null}, page_experience_years = ${f?.experienceYears ?? null}, page_languages = ${f?.languages ?? null},
-      deadline = coalesce(deadline, ${deadline}),
+      -- The employer's page wins over a date one day later from the feed (its takedown date, or the same
+      -- deadline read in another time zone): applicants must not be told a day too many.
+      deadline = case when ${deadline}::date is not null and deadline = ${deadline}::date + 1 then ${deadline}::date else coalesce(deadline, ${deadline}::date) end,
       country_code = case when country_code is null and location_text is null then ${f?.countryCode ?? null} else country_code end,
       city = case when country_code is null and location_text is null then ${f?.city ?? null} else city end,
       location_text = case when country_code is null and location_text is null then ${f?.locationText?.slice(0, 200) ?? null} else location_text end,
@@ -396,7 +398,8 @@ async function aiFillGaps(r: EnrichResult): Promise<void> {
       const place = !job.country_code && !job.location_text && f.countryCode;
       await sql`
         update jobs set
-          page_deadline = coalesce(page_deadline, ${deadline}), deadline = coalesce(deadline, ${deadline}),
+          page_deadline = coalesce(page_deadline, ${deadline}),
+          deadline = case when ${deadline}::date is not null and deadline = ${deadline}::date + 1 then ${deadline}::date else coalesce(deadline, ${deadline}::date) end,
           page_country_code = coalesce(page_country_code, ${place ? f.countryCode : null}), page_city = coalesce(page_city, ${place ? f.city : null}),
           page_location_text = coalesce(page_location_text, ${place ? f.locationText : null}),
           country_code = case when country_code is null and location_text is null then ${place ? f.countryCode : null} else country_code end,
