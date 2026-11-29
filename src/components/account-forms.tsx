@@ -39,7 +39,7 @@ export function RemoveSearchButton({ t, id }: { t: string; id: number }) {
 type Opt = { value: string; label: string };
 
 /** The "Build a search from filters" fields, in the order a /jobs link writes them. Every one but the keywords may repeat. */
-const BUILDER_FIELDS = ["q", "org", "where", "grade", "lang", "exp", "category", "remote", "type", "hidelocal"] as const;
+const BUILDER_FIELDS = ["q", "org", "where", "grade", "lang", "exp", "category", "remote", "type", "hidelocal", "hideintern"] as const;
 
 /**
  * The builder's filters as a /jobs link, the same saved search the Jobs page's address gives
@@ -119,6 +119,10 @@ export function AddSearchForm({ t, placeFields, categories, grades, types, langs
                 Hide local-only posts
                 <span className="block text-xs text-slate">National Officer, General Service, national consultant and other posts open only to nationals or residents</span>
               </span>
+            </label>
+            <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
+              <input type="checkbox" name="hideintern" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              Hide internships and traineeships
             </label>
           </div>
         </div>

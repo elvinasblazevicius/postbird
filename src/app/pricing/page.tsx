@@ -165,11 +165,9 @@ export default async function PricingPage() {
           <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>
           <ul className="mt-6 space-y-3 text-ink">
             {[
-              "Browse and search every vacancy",
-              "Filter by organization, country, grade, contract type and deadline",
-              "Closing date shown whenever the employer publishes one",
-              "Add closing dates to your calendar",
-              ...(siteConfig.freeWeeklyEmail ? ["Weekly email with new matches for one search, with the same filters"] : []),
+              "Every vacancy, search and filter",
+              "Closing dates, and a link to add them to your calendar",
+              ...(siteConfig.freeWeeklyEmail ? ["A weekly email for one search, every Monday"] : []),
             ].map((f) => (
               <li key={f} className="flex gap-2.5"><Check />{f}</li>
             ))}

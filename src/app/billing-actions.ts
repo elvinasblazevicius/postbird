@@ -172,7 +172,7 @@ export async function addSearchAction(_prev: FormState, form: FormData): Promise
   } else {
     // Every field the account search builder offers; org, where and grade may repeat.
     const params = new URLSearchParams();
-    for (const k of ["q", "where", "org", "category", "grade", "type", "lang", "exp", "remote", "hidelocal"]) {
+    for (const k of ["q", "where", "org", "category", "grade", "type", "lang", "exp", "remote", "hidelocal", "hideintern"]) {
       for (const raw of form.getAll(k).slice(0, 10)) {
         const v = String(raw ?? "").trim().slice(0, 120);
         if (v) params.append(k, v);

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { closingWithinWeekShare } from "@/lib/jobs";
 import { EARLY_ACCESS_BUTTON } from "@/lib/early-access-copy";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
 import { MAX_SAVED_SEARCHES } from "@/lib/saved-searches";
@@ -9,10 +8,11 @@ import { TrackedLink } from "./tracking";
 
 /**
  * The one choice every "Get job alerts" button leads to: the free weekly email or paid daily
- * alerts. Daily is the highlighted card (white, yellow outline and button), on the right (first on
- * phones) and leads with the closing-date reminder, the thing only it does; Weekly is the light-blue
- * card on the left (below Daily on phones, with a link at the top straight to it, so the free option
- * is never missed).
+ * alerts, as two cards built the same way: a name and tag (Free, or the trial), one line on who
+ * it's for, then how often, how many searches and the one extra (no card, or the closing-date
+ * reminder). Daily is the highlighted card (white, yellow outline and button), on the right (first
+ * on phones); Weekly is the light-blue card on the left (below Daily on phones, with a link at the
+ * top straight to it, so the free option is never missed).
  * `searchLabel`: the search both would follow, named in the Daily card too.
  *
  * `onBand` is for the blue band on the home page; without it the cards sit on a light page.
@@ -26,17 +26,22 @@ function Check() {
   );
 }
 
-export async function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, weeklyForm, searchLabel }: { weeklyHref: string; trialHref: string; source: string; onBand?: boolean; weeklyForm?: React.ReactNode; searchLabel?: string | null }) {
+export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, weeklyForm, searchLabel }: { weeklyHref: string; trialHref: string; source: string; onBand?: boolean; weeklyForm?: React.ReactNode; searchLabel?: string | null }) {
   const p = siteConfig.premium;
-  const share = await closingWithinWeekShare();
   // plans[0] is monthly, plans[1] the 3-month plan (site.config.ts).
   const [monthly, quarterly] = p.plans;
-  const fromPrice = "perMonth" in quarterly && quarterly.perMonth ? quarterly.perMonth : monthly.price;
+  // The two cards answer the same three questions in the same order (how often, how many searches, what else),
+  // with one line on who each is for, so the choice is quick; prices and terms in one short line.
+  const item = (body: React.ReactNode, key: string) => <li key={key} className="flex gap-2"><Check /><span>{body}</span></li>;
   const weekly = (
     <div id={weeklyForm ? "alert-signup" : undefined} className={`on-light flex scroll-mt-24 flex-col gap-2 rounded-[14px] border-[3px] p-4 ${onBand ? "border-[#cbe3fa] bg-[#cbe3fa]" : "border-sky-wash bg-sky-wash sm:p-5"}`}>
-      <strong className="text-lg text-ink">Weekly email</strong>
+      <div className="flex flex-wrap items-center gap-2">
+        <strong className="text-lg text-ink">Weekly email</strong>
+        <span className="rounded-md bg-paper px-2 py-0.5 text-xs font-bold text-ink">Free</span>
+      </div>
+      <p className="text-[0.95rem] leading-snug text-ink">A round-up of new vacancies once a week.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
-        {["Every Monday", "One search", "Free, no card needed"].map((f) => <li key={f} className="flex gap-2"><Check />{f}</li>)}
+        {[item("Every Monday", "when"), item("1 search", "searches"), item("No card needed", "card")]}
       </ul>
       {weeklyForm ? <div className="mt-auto pt-1">{weeklyForm}</div> : (
         <Link
@@ -56,18 +61,17 @@ export async function AlertsChoice({ weeklyHref, trialHref, source, onBand = fal
           {BILLING_LIVE ? `${p.trialDays} days free` : "Coming soon"}
         </span>
       </div>
-      {/* Why daily: the reason (how fast vacancies close, from live listings), then what it gets you. */}
-      <p className="text-[0.95rem] font-semibold leading-snug text-ink">
-        {share ? `${share} vacancies close within a week of being posted. ` : ""}Be among the first to apply, and never miss a closing date.
-      </p>
+      <p className="text-[0.95rem] leading-snug text-ink">For applying early and never missing a closing date.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
-        <li className="flex gap-2"><Check />{searchLabel ? <span>New matches every day for <strong className="text-ink" data-follows-copy="">{searchLabel}</strong>, up to 6 days before the weekly email</span> : "New matches every day, up to 6 days before the weekly email"}</li>
-        <li className="flex gap-2"><Check /><span><strong className="text-ink">Closing-date reminders:</strong> each matching vacancy {CLOSING_SOON_DAYS} days before its published closing date</span></li>
-        <li className="flex gap-2"><Check />Up to {MAX_SAVED_SEARCHES} searches</li>
+        {[
+          item(searchLabel ? <>Every day, for <strong className="text-ink" data-follows-copy="">{searchLabel}</strong></> : "Every day", "when"),
+          item(`Up to ${MAX_SAVED_SEARCHES} searches`, "searches"),
+          item(`A reminder ${CLOSING_SOON_DAYS} days before each closing date`, "reminders"),
+        ]}
       </ul>
       <p className="text-xs leading-snug text-slate">
         {BILLING_LIVE
-          ? `Card required. After the trial, ${quarterly.price} every 3 months (${fromPrice} a month) or ${monthly.price} monthly. Cancel any time.`
+          ? `Card needed for the trial. Then ${monthly.price} a month or ${quarterly.price} per 3 months. Cancel any time.`
           : `${p.trialDays}-day free trial at launch, then ${p.priceSummary}.`}
       </p>
       <TrackedLink

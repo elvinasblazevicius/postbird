@@ -104,6 +104,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   multiChips("orgtype", "Organization type", (v) => ORG_TYPES.find((o) => o.value === v)?.name ?? v, fromSearch("orgtype"));
   if (own.remote) single("remote", "Remote / home-based", { remote: undefined }, fromSearch("remote"));
   if (own.hidelocal) single("hidelocal", "Local-only posts hidden", { hidelocal: undefined });
+  if (own.hideintern) single("hideintern", "Internships and traineeships hidden", { hideintern: undefined });
   multiChips("lang", "Language", (v) => `${v} mentioned`, fromSearch("lang"));
   multiChips("exp", "Experience", (v) => EXPERIENCE_BANDS.find((b) => b.value === v)?.name ?? v);
   if (own.posted) single("posted", `Posted: ${POSTED_LABELS[own.posted]}`, { posted: undefined });

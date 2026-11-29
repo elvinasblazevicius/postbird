@@ -97,6 +97,8 @@ export type JobFilters = {
   closing?: "7" | "30";
   /** Leave out posts usually open only to nationals or residents of the duty-station country (see src/lib/grades.ts). */
   hidelocal?: boolean;
+  /** Leave out internships and traineeships (by contract type, or the word in the title). */
+  hideintern?: boolean;
   /**
    * With the grade, experience, language or contract-type filter: also match listings that don't
    * state that detail (see DERIVED_FILTERS). Kept only while one of those filters is in use.
@@ -190,6 +192,7 @@ export function parseFilters(sp: SP): JobFilters {
   const closing = first(sp.closing);
   if (closing === "7" || closing === "30") f.closing = closing;
   if (first(sp.hidelocal) === "1") f.hidelocal = true;
+  if (first(sp.hideintern) === "1") f.hideintern = true;
   if (first(sp.unstated) === "1" && derivedFilters(f).length) f.unstated = true;
   const sort = first(sp.sort);
   if (sort === "deadline" || sort === "relevance" || sort === "newest") f.sort = sort;
@@ -215,6 +218,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
   if (f.posted) p.set("posted", f.posted);
   if (f.closing) p.set("closing", f.closing);
   if (f.hidelocal) p.set("hidelocal", "1");
+  if (f.hideintern) p.set("hideintern", "1");
   if (f.unstated && derivedFilters(f).length) p.set("unstated", "1");
   // With keywords "Best match" is the default order, so "Newest" has to be in the URL then.
   if (f.sort && (f.sort !== "newest" || f.q)) p.set("sort", f.sort);
@@ -226,7 +230,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
 /** How many filters are in use; each place, grade and organization of a multiple choice counts once. */
 export function activeFilterCount(f: JobFilters): number {
   const multi = [f.country, f.region, f.grade, f.org, f.orgtype, f.category, f.type, f.lang, f.exp].reduce((n, l) => n + (l?.length ?? 0), 0);
-  return multi + [f.q, f.remote, f.posted, f.closing, f.hidelocal].filter(Boolean).length;
+  return multi + [f.q, f.remote, f.posted, f.closing, f.hidelocal, f.hideintern].filter(Boolean).length;
 }
 
 /** A listing is shown while active and not past its published closing date (checked at query time, between syncs). */
@@ -331,7 +335,7 @@ export function derivedFilters(f: JobFilters): DerivedFilter[] {
 }
 
 /** The filters a visitor can set (and remove one at a time). */
-export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal"] as const;
+export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 /** "all": every search word must match (the normal search). "any": at least one word (the fallback when nothing matches all). */
@@ -665,8 +669,14 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   if (f.closing) c.closing = sql`j.deadline is not null and j.deadline <= (now() at time zone 'utc')::date + ${Number(f.closing)}::int`;
   // Same rule as isLocalOnly() in src/lib/grades.ts: the parsed grade, or words in the title.
   if (f.hidelocal) c.hidelocal = sql`(coalesce(j.grade, '') !~ ${LOCAL_ONLY_GRADE_SQL} and lower(j.title) !~ ${LOCAL_ONLY_TITLE_SQL} and j.title !~ ${NO_LEVEL_CAPS_SQL} and not coalesce(j.local_only, false))`;
+  // Internships and traineeships: the contract type, or the word in the (folded) title. Whole words only, so
+  // "International" and "Internal" stay; "stage"/"stagiaire" and "pasantía" for French and Spanish titles.
+  if (f.hideintern) c.hideintern = sql`(coalesce(j.job_type, '') not in ('Internship', 'Traineeship') and pb_fold(j.title) !~ ${INTERN_TITLE})`;
   return c;
 }
+
+/** Title words of an internship or traineeship (folded: lower case, no accents). */
+export const INTERN_TITLE = "\\m(interns?|internships?|trainees?|traineeships?|stagiaires?|pasantias?|pasantes?|practicas profesionales|blue book)\\M";
 
 /** Open listings plus the alert-only limits (never set from the URL). */
 function baseCondition(f: JobFilters): Frag {
@@ -1282,7 +1292,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
   // Static column names for each filter's yes/no flag.
   const col: Record<FilterKey, Frag> = {
     q: sql`c_q`, org: sql`c_org`, where: sql`c_where`, grade: sql`c_grade`, orgtype: sql`c_orgtype`, lang: sql`c_lang`, exp: sql`c_exp`,
-    category: sql`c_category`, remote: sql`c_remote`, type: sql`c_type`, posted: sql`c_posted`, closing: sql`c_closing`, hidelocal: sql`c_hidelocal`,
+    category: sql`c_category`, remote: sql`c_remote`, type: sql`c_type`, posted: sql`c_posted`, closing: sql`c_closing`, hidelocal: sql`c_hidelocal`, hideintern: sql`c_hideintern`,
   };
   const except = (skip?: FilterKey) => active.filter((k) => k !== skip).reduce<Frag>((a, k) => sql`${a} and ${col[k]}`, sql`true`);
   const without = active.length
@@ -1300,7 +1310,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
              (${flag("q")}) as c_q, (${flag("org")}) as c_org, (${flag("where")}) as c_where, (${flag("grade")}) as c_grade,
              (${flag("orgtype")}) as c_orgtype, (${flag("lang")}) as c_lang, (${flag("exp")}) as c_exp, (${flag("category")}) as c_category,
              (${flag("remote")}) as c_remote, (${flag("type")}) as c_type, (${flag("posted")}) as c_posted, (${flag("closing")}) as c_closing,
-             (${flag("hidelocal")}) as c_hidelocal
+             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern
       from jobs j left join organizations o on o.id = j.organization_id
       where ${baseCondition(f)}
     )

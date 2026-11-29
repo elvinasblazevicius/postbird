@@ -91,6 +91,24 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     expect(await titles({ grade: ["P-3"] })).toEqual(["Logistics Officer"]);
   });
 
+  it("hides internships and traineeships by contract type or title word, never 'International' or 'Internal'", async () => {
+    const future = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+    const extra: [string, string | null][] = [
+      ["Communications Intern", null], ["Blue Book Traineeship", null], ["Pasantía en Comunicación", null], ["Programme Support", "Internship"],
+      ["International Consultant", "Consultancy"], ["Internal Auditor", null],
+    ];
+    for (const [i, [title, type]] of extra.entries()) {
+      await sql`
+        insert into jobs (slug, title, country_code, location_text, category, job_type, apply_url, apply_host, url_hash, deadline, status)
+        values (${`fj-${i}`}, ${title}, 'FJ', 'Suva, Fiji', 'communications', ${type}, ${`https://example.org/fj/${i}`}, 'example.org', ${`fj-hash-${i}`}, ${future}, 'active')`;
+    }
+    expect(await titles({ country: ["fiji"] })).toHaveLength(6);
+    expect(await titles({ country: ["fiji"], hideintern: true })).toEqual(["Internal Auditor", "International Consultant"]);
+    expect(jobs.jobsUrl({ hideintern: true })).toBe("/jobs?hideintern=1");
+    expect(jobs.parseFilters({ hideintern: "1" }).hideintern).toBe(true);
+    await sql`delete from jobs where slug like 'fj-%'`;
+  });
+
   it("gives option counts for the other filters and the count without each filter", async () => {
     const f = await jobs.filteredFacets({ country: ["kenya"], grade: ["D-1"] });
     expect(f.without).toEqual({ where: 1, grade: 2 });
