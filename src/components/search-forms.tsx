@@ -347,10 +347,10 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
 }
 
 function MoreToggle() {
-  // A button, not a small link: light blue with a blue outline and a filters icon, so the folded filters are easy to
-  // find, while staying second to the solid blue Search button (yellow is kept for the paid plan).
+  // A button, not a small link: the fields' height, radius and thin border, in a pale blue tint with a filters icon, so
+  // the folded filters are easy to find while staying second to the solid blue Search button (yellow is for the paid plan).
   return (
-    <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border-2 border-brand bg-[#d9ebfd] px-3.5 py-1.5 text-[0.95rem] font-semibold text-accent hover:bg-[#c4dffb] max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
+    <summary className="more-toggle inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#a9c6ec] bg-[#eef5fe] px-3.5 py-2 text-[0.95rem] font-semibold text-accent hover:border-brand hover:bg-[#e1edfc] [&::-webkit-details-marker]:hidden">
       <svg viewBox="0 0 20 20" className="h-4 w-4" aria-hidden="true">
         <path d="M3 5.5h8M15 5.5h2M3 10h2M9 10h8M3 14.5h10M17 14.5h0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
         <circle cx="13" cy="5.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />

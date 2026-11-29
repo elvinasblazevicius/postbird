@@ -262,7 +262,7 @@ a {
 }
 
 /* Home search: the fields sit in a white card on the light hero, so they need no special colours. */
-#hero-search summary:hover {
+#hero-search summary:not(.more-toggle):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
