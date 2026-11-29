@@ -15,7 +15,8 @@
  *     that title), or one only links to a general careers page or a guide: a copy that tells the
  *     visitor nothing the other doesn't.
  * Several posts an employer lists itself under one title ("E T Consultant" at the World Bank, each
- * with its own link) are left alone.
+ * with its own link) are left alone. A copy with no employer is a duplicate of a listing with one
+ * only when both have the same vacancy link and the same title.
  */
 import { sql } from "@/lib/db";
 import { isGeneralCareersPage } from "@/lib/apply-link";
@@ -202,6 +203,20 @@ export function findDuplicates(rows: DedupeRow[]): Map<number, number> {
       } else kept.push({ ...r });
     }
   }
+  // A copy with no employer (the import couldn't tell whose it is) is the same vacancy as a listing that
+  // has one when both open the same posting (the same link, naming a vacancy) under the same title.
+  const byLink = new Map<string, DedupeRow>();
+  for (const r of [...rows].sort(before)) {
+    if (r.organization_id === null || out.has(r.id)) continue;
+    const k = linkKey(r.apply_url, r.title);
+    if (k && !byLink.has(`${k}|${norm(r.title)}`)) byLink.set(`${k}|${norm(r.title)}`, r);
+  }
+  for (const r of rows) {
+    if (r.organization_id !== null || out.has(r.id)) continue;
+    const k = linkKey(r.apply_url, r.title);
+    const same = k ? byLink.get(`${k}|${norm(r.title)}`) : undefined;
+    if (same && fits(same.country_code, r.country_code) && datesFit(same.deadline, r.deadline)) out.set(r.id, same.id);
+  }
   return out;
 }
 
@@ -214,7 +229,7 @@ export async function removeDuplicateListings(): Promise<number> {
   const rows = await sql<(DedupeRow & { status: string })[]>`
     select id::int, organization_id::int, title, country_code, deadline::text, apply_url, source_host, reference, status
       from jobs
-     where not is_demo and organization_id is not null
+     where not is_demo
        and (status = 'active' or (status = 'removed' and removed_reason like 'Same vacancy as #%'
             and (deadline is null or deadline >= (now() at time zone 'utc')::date)))`;
   const dups = findDuplicates(rows);

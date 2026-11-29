@@ -157,6 +157,11 @@ function knownOrgByAccount(account: string): KnownOrg | undefined {
 export function knownOrgByAtsPath(url: string): KnownOrg | undefined {
   try {
     const u = new URL(url);
+    // Workday's shared address names the employer's account after /recruiting/ (wd3.myworkdaysite.com/recruiting/wfp/…).
+    if (/(^|\.)myworkdaysite\.com$/i.test(u.hostname)) {
+      const tenant = u.pathname.match(/^\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/]+)/)?.[1];
+      return tenant ? knownOrgByAccount(decodeURIComponent(tenant)) : undefined;
+    }
     if (!/(^|\.)(smartrecruiters\.com|workable\.com|jobvite\.com)$/i.test(u.hostname)) return undefined;
     const account = decodeURIComponent(u.pathname.split("/")[1] ?? "");
     return account ? knownOrgByAccount(account) : undefined;

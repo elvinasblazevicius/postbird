@@ -48,10 +48,15 @@ export function smartRecruitersApiUrl(url: string): string | null {
   return m ? `https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}` : null;
 }
 
-/** Workday: tenant.wd3.myworkdayjobs.com/[en-US/]Site/job/Place/Title_R123 → its public job API. */
+/**
+ * Workday: tenant.wd3.myworkdayjobs.com/[en-US/]Site/job/Place/Title_R123, or Workday's other address
+ * wd3.myworkdaysite.com/[en-US/]recruiting/tenant/Site/job/Place/Title_R123 (WFP uses it) → its public job API.
+ */
 export function workdayApiUrl(url: string): string | null {
   const m = url.match(/^https:\/\/(([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/job\/([^?#]+)/i);
-  return m ? `https://${m[1]}/wday/cxs/${m[2]}/${m[3]}/job/${m[4]}` : null;
+  if (m) return `https://${m[1]}/wday/cxs/${m[2]}/${m[3]}/job/${m[4]}`;
+  const site = url.match(/^https:\/\/(wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/?#]+)\/([^/?#]+)\/job\/([^?#]+)/i);
+  return site ? `https://${site[1]}/wday/cxs/${site[2]}/${site[3]}/job/${site[4]}` : null;
 }
 
 /** UN Careers (careers.un.org/jobSearchDescription/288425) → the public job-opening data its page loads. */
@@ -158,9 +163,17 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
   const info = (d.jobPostingInfo ?? null) as Record<string, unknown> | null;
   if (!info) return null;
   const place = typeof info.location === "string" ? info.location : null;
+  // Workday's endDate is when the posting comes down, often the day after the closing date the vacancy
+  // states ("6 December 2026, 23:59 Cairo" with endDate 7 December, at WFP). The stated date wins when it
+  // is up to two days before endDate; otherwise endDate, or the stated date when there is no endDate.
+  const end = dateOnly(info.endDate);
+  const description = typeof info.jobDescription === "string" ? info.jobDescription : "";
+  const stated = description ? factsFromText(String(info.title ?? ""), "https://www.myworkdayjobs.com/", `<main>${description}</main>`)?.deadline ?? null : null;
+  const gapDays = stated && end ? (Date.parse(end) - Date.parse(stated)) / 86_400_000 : null;
+  const deadline = stated && end ? (gapDays !== null && gapDays >= 0 && gapDays <= 2 ? stated : end) : end ?? stated;
   return {
     ...EMPTY_FACTS,
-    deadline: dateOnly(info.endDate),
+    deadline,
     countryCode: countryOf((info.country as { descriptor?: string } | undefined)?.descriptor) ?? (place ? countryOf(place) : null),
     city: place ? findCity(place) : null,
     locationText: place,

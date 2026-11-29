@@ -4,6 +4,17 @@ import { findDuplicates, type DedupeRow } from "@/lib/feeds/dedupe";
 const row = (id: number, o: Partial<DedupeRow> = {}): DedupeRow => ({ id, organization_id: 1, title: "Officer, Facilities and Operations", country_code: "KE", deadline: null, apply_url: `https://jobs.example.org/vacancy/${100000 + id}`, source_host: "jobs.example.org", ...o });
 
 describe("findDuplicates", () => {
+  it("takes down a copy with no employer that has the same vacancy link and title as the employer's listing", () => {
+    const link = "https://wd3.myworkdaysite.com/recruiting/wfp/job_openings/job/Cairo-Egypt-Republic-of/Consultant-Programme-Policy--Desk-Officer-_JR128865";
+    const d = findDuplicates([
+      row(3431, { organization_id: null, title: "Consultant Programme Policy (Desk Officer)", country_code: "EG", apply_url: link }),
+      row(3437, { title: "Consultant Programme Policy (Desk Officer)", country_code: null, apply_url: link }),
+    ]);
+    expect([...d]).toEqual([[3431, 3437]]);
+    // A different title, or a different link, is not enough to call it a copy.
+    expect(findDuplicates([row(1, { organization_id: null, title: "Driver", apply_url: link }), row(2, { title: "Consultant Programme Policy (Desk Officer)", apply_url: link })]).size).toBe(0);
+    expect(findDuplicates([row(1, { organization_id: null, title: "Consultant Programme Policy (Desk Officer)", apply_url: `${link}1` }), row(2, { title: "Consultant Programme Policy (Desk Officer)", apply_url: link })]).size).toBe(0);
+  });
   it("keeps the employer's dated copy and takes down a job board's", () => {
     const d = findDuplicates([row(1, { source_host: "untalent.org", apply_url: "https://untalent.org/job/officer-facilities" }), row(2, { deadline: "2026-12-03" })]);
     expect([...d]).toEqual([[1, 2]]);
