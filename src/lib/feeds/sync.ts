@@ -12,6 +12,7 @@ import { parseFeed, FeedParseError } from "./parse";
 import { refreshOrgLogos } from "./logos";
 import { addEmployerLinksFromBoards } from "./board-links";
 import { enrichFromVacancyPages, markLocalOnly, recheckUndatedJobs } from "./enrich";
+import { fillEducation } from "./education";
 import { cleanupRateLimits } from "@/lib/rate-limit";
 import { purgeStaleSubscribers } from "@/lib/subscribers";
 import { purgeOpsEvents, recordOpsEvent } from "@/lib/ops-events";
@@ -688,6 +689,15 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
       if (lo.national) notes.push(`${lo.national} of ${lo.checked} newly read listings say they are open only to nationals.`);
     } catch (e) {
       notes.push(`National posts were not checked: ${(e as Error).message}`);
+    }
+    // The lowest education each open listing asks for (cards' "Master's degree"), a few hundred a run.
+    if (isCli) {
+      try {
+        const ed = await fillEducation(IMPORT_SETTINGS.educationPerRun);
+        if (ed.checked || ed.failed) notes.push(`Education read for ${ed.checked} listings (${ed.found} state one)${ed.failed ? `; ${ed.failed} to retry` : ""}.`);
+      } catch (e) {
+        notes.push(`Education was not read: ${(e as Error).message}`);
+      }
     }
     // New listings whose missing details have now been looked for are shown.
     const shown = await markListed();

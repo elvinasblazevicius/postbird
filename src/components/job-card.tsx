@@ -11,6 +11,7 @@ import { ApplyLink } from "./tracking";
 import { applyLinkKind } from "@/lib/apply-link";
 import { orgDisplayName } from "@/lib/org-display";
 import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
+import { educationLabel } from "@/lib/education-label";
 
 export function Tag({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "lilac" | "remote" | "signal" | "demo" }) {
   const tones = {
@@ -150,10 +151,11 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
   const pay = payEstimate(job);
   // Required languages besides English (two at most): their own kind of pill, easy to spot.
   const languages = (job.languages ?? []).slice(0, 2);
-  // Facts that can also decide whether to apply, as white pills after the others: contract, remote, experience.
+  // Facts that can also decide whether to apply, as white pills after the others: contract, remote, education, experience.
   const details = [
     job.job_type,
     job.is_remote && where !== NOT_SPECIFIED && !/remote|home[- ]?based/i.test(where) ? "Remote" : null,
+    educationLabel(job.min_education),
     job.min_experience_years ? `${job.min_experience_years}+ years experience` : null,
   ].filter((x): x is string => Boolean(x));
   // Background only, as small grey text at the end of the row: number of posts, when it was posted.

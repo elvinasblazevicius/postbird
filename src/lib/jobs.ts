@@ -41,6 +41,8 @@ export type JobListItem = {
   org_type?: string | null;
   /** The vacancy's text says nationals of the duty-station country only (src/lib/local-only.ts). */
   local_only?: boolean | null;
+  /** The lowest education the vacancy asks for (src/lib/feeds/education.ts). */
+  min_education?: string | null;
 };
 
 export type JobDetail = JobListItem & {
@@ -286,7 +288,7 @@ const listColumns = () => sql`
   case when o.logo is not null and not ${logoProtectedSql("o")} then o.slug end as org_logo,
   j.country_code, j.city, j.location_text, j.is_remote, j.category, j.job_type, j.grade,
   j.published_at, j.first_seen_at, j.deadline::text as deadline, j.status, j.is_demo, j.apply_url,
-  j.min_experience_years, j.languages, o.org_type, j.local_only`;
+  j.min_experience_years, j.languages, o.org_type, j.local_only, j.min_education`;
 
 /** The location text normalized exactly like normalizePlace() in src/lib/country-match.ts. */
 const FOLD_FROM_SQL = [...FOLD_FROM].join("") + [...FOLD_FROM].map((c) => c.toUpperCase()).join("") + DROP_CHARS;

@@ -16,6 +16,13 @@ export const IMPORT_SETTINGS = {
   excerptLength: 300,
 
   /**
+   * Open listings per scheduled run whose education the AI reads for the cards ("Master's degree";
+   * src/lib/feeds/education.ts; only with DEEPSEEK_API_KEY set; a short passage each, well under $0.001).
+   * Each listing is read once; the backlog of open listings is worked through run by run.
+   */
+  educationPerRun: 400,
+
+  /**
    * Jobs with no known closing date are hidden this many days after
    * they were last seen in a feed (the source has most likely removed them).
    */
