@@ -365,6 +365,14 @@ describe.skipIf(!TEST_DB)("database integration", () => {
       await send({ returning: "yes" }, "198.51.100.33");
       const rows = await sql`select props from events order by id`;
       expect(rows.map((r: { props: Record<string, unknown> | null }) => r.props)).toEqual([{ returning: true }, { returning: false }, null]);
+      // The visitor's country, from the host's geolocation header (only the code).
+      await sql`truncate events`;
+      await POST(new Request("http://localhost/api/track", {
+        method: "POST",
+        body: JSON.stringify({ type: "job_view", path: "/jobs/x-1" }),
+        headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0", "x-nf-client-connection-ip": "198.51.100.34", "x-country": "ke" },
+      }));
+      expect((await sql`select props from events`)[0].props).toEqual({ country: "KE" });
     });
   });
 });

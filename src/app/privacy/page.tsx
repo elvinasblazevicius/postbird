@@ -69,8 +69,9 @@ export default function PrivacyPage() {
         </p>
         <SeenMarkChoice />
         <p>
-          <strong>Where you are.</strong> We use the country your connection appears to come from (from our host, Netlify; not stored) to decide whether
-          to ask for cookie consent first.
+          <strong>Where you are.</strong> We use the country your connection appears to come from (from our host, Netlify) to decide whether
+          to ask for cookie consent first, and record that country (only the country, never the town or your IP address) with the visit counts above, to see
+          where visitors come from.
         </p>
         <p>
           <strong>What is stored on your device.</strong> {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), before you make a choice we store only <code>pb_seen</code> (the date of your first visit, described above), <code>gch_geo</code> (a session flag in session storage that notes whether we need to ask for consent,

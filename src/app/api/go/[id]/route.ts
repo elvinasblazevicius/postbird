@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 import { isBot, recordEvent, visitorFromHeaders } from "@/lib/analytics";
 import { applyLinkKind } from "@/lib/apply-link";
+import { countryFromHeaders } from "@/lib/visitor-country";
 import { absoluteUrl, jobPath, parseId } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -26,12 +27,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const location = employer ?? (job ? absoluteUrl(jobPath(job)) : absoluteUrl("/jobs"));
   // Mail scanners open links too; known bots aren't counted.
   if (job && !isBot(req.headers.get("user-agent"))) {
+    const country = countryFromHeaders(req.headers);
     await recordEvent({
       type: employer ? "apply_click" : "job_view",
       jobId: job.id,
       path: jobPath(job),
       visitor: visitorFromHeaders(req.headers),
-      props: { via: "email", ...(from && FROM.has(from) ? { email: from } : {}) },
+      props: { via: "email", ...(from && FROM.has(from) ? { email: from } : {}), ...(country ? { country } : {}) },
     });
   }
   return new Response(null, {

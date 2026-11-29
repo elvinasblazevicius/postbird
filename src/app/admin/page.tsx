@@ -1,6 +1,8 @@
 import siteConfig from "@site-config";
 import Link from "next/link";
 import { categoryName } from "@/lib/site";
+import { countryByCode } from "@/config/countries";
+import { Flag } from "@/components/flag";
 import { sql } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
 import { BILLING_LIVE, PADDLE_ENV } from "@/lib/billing/live";
@@ -108,7 +110,7 @@ export default async function AdminHome({ searchParams }: Props) {
       from b left join events e on e.created_at >= b.start and e.created_at < b.stop
       group by b.start order by b.start`,
   ]);
-  const [topCats, topOrgs, topSearches, topJobs, referrers] = await Promise.all([
+  const [topCats, topOrgs, topSearches, topJobs, referrers, countries] = await Promise.all([
     sql<{ category: string; views: number; applies: number }[]>`
       select j.category, count(*) filter (where e.type = 'job_view')::int as views, count(*) filter (where e.type = 'apply_click')::int as applies
       from events e join jobs j on j.id = e.job_id
@@ -131,6 +133,16 @@ export default async function AdminHome({ searchParams }: Props) {
       select referrer, count(distinct visitor)::int as visitors from events
       where type = 'pageview' and referrer is not null and ${period.range("created_at")}
       group by referrer order by visitors desc limit 10`,
+    // Visitors by country (recorded from 29 November 2026: the host's geolocation, two-letter code only).
+    sql<{ cc: string | null; visitors: number; returning: number; job_views: number; applies: number }[]>`
+      select props->>'country' as cc,
+             count(distinct visitor) filter (where type = 'pageview')::int as visitors,
+             count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as returning,
+             count(*) filter (where type = 'job_view')::int as job_views,
+             count(*) filter (where type = 'apply_click')::int as applies
+      from events
+      where type in ('pageview', 'job_view', 'apply_click') and ${period.range("created_at")}
+      group by 1 order by visitors desc, job_views desc limit 20`,
   ]);
 
   // campaignStats runs two queries itself, so it goes first (at most 6 queries at once).
@@ -391,6 +403,19 @@ export default async function AdminHome({ searchParams }: Props) {
           day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
         </p>
+      </div>
+
+      <div className="mt-6">
+        <Table head={["Country", "Visitors", "Returning", "Job views", "Apply clicks"]}>
+          {countries.map((c) => (
+            <tr key={c.cc ?? "unknown"}>
+              <td className="px-4 py-2">{c.cc ? <span className="inline-flex items-center gap-2"><Flag code={c.cc} />{countryByCode(c.cc)?.name ?? c.cc}</span> : <span className="text-slate">Not known</span>}</td>
+              {[c.visitors, c.returning, c.job_views, c.applies].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+            </tr>
+          ))}
+          {countries.length === 0 ? <tr><td colSpan={5} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
+        </Table>
+        <p className="mt-2 text-sm text-slate">The 20 countries with the most visitors. Countries are recorded from 29 November 2026; earlier visits show as &quot;Not known&quot;.</p>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">

@@ -1,5 +1,6 @@
 import { cleanCampaign, recordEvent, isBot, visitorHash, type EventType } from "@/lib/analytics";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { countryFromHeaders } from "@/lib/visitor-country";
 import { readCapped } from "@/lib/read-capped";
 import { cleanTrackedPath } from "./clean-path";
 
@@ -67,6 +68,9 @@ export async function POST(req: Request) {
     }
   }
 
+  // The visitor's country (only the two-letter code, from the host's geolocation), for the admin's visitors by country.
+  const country = countryFromHeaders(req.headers);
+  if (country) props = { ...(props ?? {}), country };
   await recordEvent({
     type,
     path,
