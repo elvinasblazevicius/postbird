@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseRobots, robotsAllows } from "@/lib/feeds/robots";
 import { factsFromJobPosting, factsFromSystem, factsFromText, oracleApiUrl, plausibleDeadline, smartRecruitersApiUrl, workdayApiUrl, factsFromPage } from "@/lib/feeds/vacancy-page";
-import { boardListingOf } from "@/lib/feeds/board-links";
+import { boardListingOf, mostLinkedVacancy } from "@/lib/feeds/board-links";
 import { withPageFacts } from "@/lib/feeds/sync";
 import type { RawItem } from "@/lib/feeds/parse";
 
@@ -71,6 +71,26 @@ describe("job boards with an apply link to the employer", () => {
     });
     expect(boardListingOf(item(["https://www.rescue.org/job/1", "https://www.unjobnet.org/jobs/detail/x-90553662"]))).toBeNull();
     expect(boardListingOf(item(["https://unjobs.org/vacancies/1794398453314"]))).toBeNull();
+  });
+
+  it("reads the employer's vacancy from a UN Vacancies listing page: the outside link it repeats most", () => {
+    const listing = "https://unvacancies.org/jobs/associate-program-officer-PO-26327";
+    const b = boardListingOf(item([listing]));
+    expect(b?.listing).toBe(listing);
+    expect(b?.fromPage).toBeTypeOf("function");
+    expect(boardListingOf(item(["https://unvacancies.org/organizations"]))).toBeNull();
+    const vacancy = "https://wipo.taleo.net/careersection/wp_2/jobdetail.ftl?job=26327-TA&amp;tz=GMT";
+    const page = [
+      `<a href="${vacancy}">Apply</a>`, `<a href="${vacancy}">Official requirements</a>`, `<a href="${vacancy}">Apply</a>`,
+      `<a href="https://www.wipo.int">WIPO</a>`, `<a href="https://www.wipo.int/docs/rules.pdf">Rules</a>`, `<a href="https://www.wipo.int/docs/rules.pdf">Rules</a>`,
+      `<a href="https://www.wipo.int/docs/rules.pdf">Rules</a>`, `<a href="https://www.linkedin.com/company/wipo/">x</a>`.repeat(5),
+      `<a href="https://unvacancies.org/jobs/other">Similar</a>`.repeat(6),
+    ].join("");
+    expect(mostLinkedVacancy(page, listing)).toBe("https://wipo.taleo.net/careersection/wp_2/jobdetail.ftl?job=26327-TA&tz=GMT");
+    // Mentioned only twice: not trusted.
+    expect(mostLinkedVacancy(`<a href="${vacancy}">a</a><a href="${vacancy}">b</a>`, listing)).toBeNull();
+    // A site's front page never counts.
+    expect(mostLinkedVacancy(`<a href="https://www.wfp.org/">a</a>`.repeat(5), listing)).toBeNull();
   });
 });
 
