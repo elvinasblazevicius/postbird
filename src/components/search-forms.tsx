@@ -311,18 +311,6 @@ function CheckList({ name, label, options, selected, visible = 6 }: { name: stri
   );
 }
 
-function RemoteToggle({ checked, id }: { checked?: boolean; id: string }) {
-  return (
-    <div>
-      <span className="mb-1.5 hidden text-sm font-medium text-ink sm:block" aria-hidden="true">&nbsp;</span>
-      <label htmlFor={id} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-        <input id={id} type="checkbox" name="remote" value="1" defaultChecked={checked} className="h-4 w-4 accent-[var(--accent)]" />
-        Remote only
-      </label>
-    </div>
-  );
-}
-
 /** Secondary filters, folded away to keep the form simple. */
 function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part = "all" }: { idPrefix: string; filters: JobFilters; facets: FacetData; hideOrgType?: boolean; part?: "all" | "selects" | "checks" }) {
   const checks = part !== "selects";
@@ -399,24 +387,28 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* Level with the fields: below the height of their labels (which phones hide). */}
         <button type="submit" className="self-start rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent sm:mt-[1.625rem] sm:px-7">Search<span className="hidden sm:inline"> jobs</span></button>
       </div>
-      {/* Open on computers, where the filters fit beside each other; the script right after it folds them on
-          phones and tablets before the page is shown, so the latest vacancies stay near the top there. */}
-      <details id="hero-more" className="group/more mt-3" open>
+      {/* The most-used filters, always in view: organization and the two switches. The rest is under "More filters". */}
+      <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
+        <OrgFields facets={facets} filters={{}} idPrefix="hero" />
+        <div className="flex flex-wrap gap-2 sm:mt-[1.625rem]">
+          <label htmlFor="hero-remote" className="flex cursor-pointer items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
+            <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 accent-[var(--accent)]" />
+            Remote only
+          </label>
+          <label htmlFor="hero-hideintern" className="flex cursor-pointer items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
+            <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 accent-[var(--accent)]" />
+            Hide internships and traineeships
+          </label>
+        </div>
+      </div>
+      <details className="group/more mt-3">
         <MoreToggle />
-        {/* The dropdowns in an even grid, then the two lists of tick boxes side by side below them. */}
-        {/* Organization, category, grade, contract type and type of organization take several
-            choices (a vacancy matching any of them is shown), as on the jobs page. Experience,
-            language, deadline and posted stay single. */}
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2 lg:col-span-1"><OrgFields facets={facets} filters={{}} idPrefix="hero" /></div>
+        {/* The dropdowns in an even grid, then the lists of tick boxes side by side below them. */}
+        {/* Category, grade, contract type and type of organization take several choices (a vacancy
+            matching any of them is shown), as on the jobs page. Experience, language, deadline and
+            posted stay as on the jobs page. */}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <MoreFilterFields idPrefix="hero" filters={{}} facets={facets} part="selects" />
-          <div className="space-y-2">
-            <RemoteToggle id="hero-remote" />
-            <label htmlFor="hero-hideintern" className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-              <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 accent-[var(--accent)]" />
-              Hide internships and traineeships
-            </label>
-          </div>
         </div>
         <div className="mt-4 grid gap-4 border-t border-rule pt-4 sm:grid-cols-2 lg:grid-cols-4">
           <CheckList name="category" label="Category" visible={5} options={facets.categories.filter((c) => c.count > 0).map((c) => ({ value: c.slug, label: c.name, count: c.count }))} />
@@ -426,7 +418,6 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
         <button type="submit" className="mt-5 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent lg:hidden">Search jobs</button>
       </details>
-      <script dangerouslySetInnerHTML={{ __html: `if(window.matchMedia("(max-width: 1023px)").matches)document.getElementById("hero-more")?.removeAttribute("open")` }} />
       <AutoSubmit formId="hero-search" onChange={false} keepScroll={false} />
     </form>
   );
