@@ -55,7 +55,7 @@ describe("alert emails", () => {
     expect(capped.every((g) => g.total === 500)).toBe(true);
 
     const email = alertEmail({ groups: [group(20, 0), group(20, 100), group(20, 200), group(20, 300), group(20, 400)], frequency: "daily", ...links });
-    expect((email.html.match(/utm_source=alert&amp;utm_medium=email/g) ?? []).length).toBeGreaterThanOrEqual(MAX_JOBS_PER_EMAIL);
+    expect((email.html.match(/\/api\/go\/\d+\?from=alert/g) ?? []).length).toBeGreaterThanOrEqual(MAX_JOBS_PER_EMAIL);
     // Each of the 5 searches keeps its "See all" link.
     expect((email.html.match(/See all 500 matches/g) ?? []).length).toBe(5);
     expect((email.text.match(/See all 500:/g) ?? []).length).toBe(5);
@@ -100,8 +100,8 @@ describe("alert emails", () => {
     expect(email.html).toContain(links.unsubscribeUrl);
     expect(email.html).toContain("Closing soon");
     // Still 50 listed in all: the 10 closing soon, and 40 new matches.
-    expect((email.text.match(/\/jobs\/senior-programme/g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
-    expect((email.html.match(/utm_content=closing/g) ?? []).length).toBe(CLOSING_SOON_MAX);
+    expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
+    expect((email.html.match(/from=closing/g) ?? []).length).toBe(CLOSING_SOON_MAX);
   });
 
   it("closing soon: listed first with the closing date, kept within the 50 cap, at most 10", () => {
@@ -118,7 +118,7 @@ describe("alert emails", () => {
     expect(email.text).toContain("Closing role 0\nUnited Nations Office for the Coordination of Humanitarian Affairs & Partners · Ouagadougou, Burkina Faso · P-4 · Closes 11 Nov 2026");
     expect(email.text).toContain("Closing role 9\n");
     expect(email.text).not.toContain("Closing role 10");
-    expect((email.text.match(/\/jobs\//g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
+    expect((email.text.match(/\/api\/go\//g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
     // Without closing-soon jobs the email is unchanged.
     const plain = alertEmail({ groups: [group(2, 0, 2)], frequency: "daily", ...links });
     expect(plain.html).not.toContain("Closing soon");
@@ -157,7 +157,7 @@ describe("alert emails", () => {
   it("the free weekly email lists what it is given (10 at most from the sender), uses the total in the subject and offers daily alerts once", () => {
     const email = weeklyEmail({ group: group(10, 0, 37), search: "q=data", trialUrl: "https://postbird.nuevanova.com/pricing/trial?search=q%3Ddata", ...links });
     expect(email.subject).toBe("37 new vacancies match your search this week");
-    expect((email.text.match(/\/jobs\/senior-programme/g) ?? []).length).toBe(10);
+    expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(10);
     expect(email.text).toContain("See all 37:");
     expect((email.html.match(/with up to 20 searches/g) ?? []).length).toBe(1);
     expect(email.html).toContain("/pricing/trial?search=q%3Ddata");

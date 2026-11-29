@@ -20,14 +20,3 @@ export function orgDisplayName(name: string, short?: string | null): string {
   const s = short ?? known?.short ?? null;
   return s && isAcronym(s) && !name.includes(s) ? `${name} (${s})` : name;
 }
-
-/**
- * The name on a vacancy card, where one line is all there is room for: the abbreviation people
- * know the employer by ("UNICEF", "IFRC", "IDB"), the same on every card; the full name (cut short
- * by the card when long) for employers without one. The full name is in the tooltip.
- */
-export function orgCardName(name: string, short?: string | null): string {
-  const full = orgDisplayName(name, short);
-  const abbr = full.match(/\(([^()]+)\)$/)?.[1];
-  return abbr && isAcronym(abbr) ? abbr : full;
-}

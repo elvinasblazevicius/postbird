@@ -161,9 +161,9 @@ describe.skipIf(!TEST_DB)("paid alerts: closing soon (database)", () => {
     const res = await digest.runAlerts();
     expect(res).toMatchObject({ due: 1, sent: 1 });
     const { text } = sent[0];
-    expect((text.match(/\/jobs\//g) ?? []).length).toBe(50);
+    expect((text.match(/\/api\/go\//g) ?? []).length).toBe(50);
     const closing = closingPart(text);
-    expect((closing.match(/\/jobs\//g) ?? []).length).toBe(10);
+    expect((closing.match(/\/api\/go\//g) ?? []).length).toBe(10);
     // Soonest first: every listed closing job closes no later than any held back.
     const listed = await sql`select max(j.deadline) as d from alert_closing_sent a join jobs j on j.id = a.job_id where a.subscriber_id = ${capId}`;
     const held = await sql`select min(j.deadline) as d from jobs j where j.title like 'alpha closing %' and not exists (select 1 from alert_closing_sent a where a.subscriber_id = ${capId} and a.job_id = j.id)`;
@@ -179,7 +179,7 @@ describe.skipIf(!TEST_DB)("paid alerts: closing soon (database)", () => {
     const next = await digest.runAlerts();
     expect(next).toMatchObject({ due: 1, sent: 1 });
     expect(sent[0].subject).toBe("5 matching vacancies close soon");
-    expect((closingPart(sent[0].text).match(/\/jobs\//g) ?? []).length).toBe(5);
+    expect((closingPart(sent[0].text).match(/\/api\/go\//g) ?? []).length).toBe(5);
     expect(await sentRows(capId)).toHaveLength(15);
   });
 });

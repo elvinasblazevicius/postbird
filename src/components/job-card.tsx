@@ -9,7 +9,7 @@ import { SaveButton } from "./job-tools";
 import { daysUntil, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 import { ApplyLink } from "./tracking";
 import { applyLinkKind } from "@/lib/apply-link";
-import { orgCardName, orgDisplayName } from "@/lib/org-display";
+import { orgDisplayName } from "@/lib/org-display";
 
 export function Tag({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "lilac" | "remote" | "signal" | "demo" }) {
   const tones = {
@@ -116,9 +116,9 @@ function titleWithoutGrade(title: string, grade: string | null): string {
 }
 
 /**
- * One vacancy as a card, in one column: the employer (its abbreviation when it has one) and "New";
+ * One vacancy as a card, in one column: the employer (in full, with its abbreviation) and "New";
  * the title; the facts applicants check first as pills (place, grade, who may apply) with required
- * languages as their own kind of pill; the other details as plain text; then a footer with the
+ * languages as their own kind of pill; the other details as quieter grey pills; then a footer with the
  * closing date and Apply. The bookmark sits in the top-right corner. The whole card is the link to
  * the vacancy's page (its accessible name is the title); the bookmark, the calendar link and Apply
  * (straight to the employer's vacancy) sit above it. Chosen by a three-user panel over three other
@@ -156,7 +156,8 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
       <div className="flex min-w-0 flex-col gap-1.5 pr-12">
         <p className="flex min-h-[1.5rem] items-center gap-x-2 text-sm leading-snug [&>*:not(:first-child)]:shrink-0">
           {/* No employer name when the source gives none (the listing on the employer's site has it): nothing guessed here. */}
-          {job.org_name ? <span className="min-w-0 truncate font-semibold text-slate" title={orgDisplayName(job.org_name, job.org_short)}>{orgCardName(job.org_name, job.org_short)}</span> : null}
+          {/* In full with the abbreviation ("United Nations Environment Programme (UNEP)"), on two lines at most. */}
+          {job.org_name ? <span className="min-w-0 line-clamp-2 font-semibold text-slate">{orgDisplayName(job.org_name, job.org_short)}</span> : null}
           {posted?.fresh ? <span className="rounded-full bg-remote-bg px-2.5 py-0.5 text-xs font-bold leading-5 text-remote">New</span> : null}
           {job.is_demo ? <Tag tone="demo">Demo data</Tag> : null}
         </p>
@@ -173,17 +174,18 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
           : job.is_remote ? <li className={plain}>Remote</li> : <li className={missing}>Duty station not stated</li>}
         {/* The grade is the first thing most applicants check, so it stands out from the other details. Employers
             without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
-        {grade ? <li className={`${pill} border-[#bfd0e3] bg-[#f6f8fb] font-semibold text-ink`}>{grade}</li>
+        {grade ? <li className={`${pill} border-[#bfd0e3] bg-paper font-semibold text-ink`}>{grade}</li>
           : GRADED_TYPES.has(job.org_type ?? "") && job.job_type !== "Consultancy" ? <li className={missing}>Grade not stated</li> : null}
         {/* Who may apply: local posts (usually nationals only) or internationally recruited grades (Professional,
-            Director, Field Service). Neutral colours with an icon: red, amber and blue belong to the closing date. */}
-        {localLabel ? <li className={`${pill} border-[#d9d5cc] bg-[#f3f2ee] font-medium text-[#4a4438]`}><PinIcon /><span>{shortCountries(localLabel)}</span></li>
+            Director, Field Service). White with an icon: red, amber and blue belong to the closing date. Pills are white; only languages keep a colour. */}
+        {localLabel ? <li className={`${pill} border-[#bfd0e3] bg-paper font-medium text-ink`}><PinIcon /><span>{shortCountries(localLabel)}</span></li>
           : job.grade && /^(P|D|FS)-/.test(job.grade) ? <li className={`${pill} border-[#bfd0e3] bg-paper font-medium text-ink`}><GlobeIcon />International post</li> : null}
         {/* Languages: a posting in another language, then the languages it requires besides English. */}
         {lang && !languages.includes(lang.name) ? <li className={`${pill} border-[#d6ccf3] bg-[#f1edfb] font-medium text-[#4a3b8f]`}>Ad in {lang.name}</li> : null}
         {languages.map((l) => <li key={l} className={`${pill} border-[#d6ccf3] bg-[#f1edfb] font-medium text-[#4a3b8f]`}>{l} required</li>)}
+        {/* The other details: white like the rest, with a lighter border and grey text, after the facts above. */}
+        {details.map((d) => <li key={d} className={`${pill} border-[#dde6f0] bg-paper text-slate`}>{d}</li>)}
       </ul>
-      {details.length ? <p className="mt-1.5 text-xs leading-snug text-slate">{details.join(" · ")}</p> : null}
       {/* Date and Apply share one row on every width: the date's day moves under "Closes in…" when space is short. */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
         <DeadlinePill deadline={job.deadline} />

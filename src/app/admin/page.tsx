@@ -18,14 +18,39 @@ import { AdminShell, Card, fmtDateTime, olderThanHours, Stat, StatusPill, Table 
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ days?: string; email?: string }> };
+type Props = { searchParams: Promise<{ days?: string; period?: string; email?: string }> };
+
+/** Days in the admin's figures start at midnight here (the operator's time zone, UTC+7). */
+const ADMIN_TZ = "Asia/Ho_Chi_Minh";
+const PERIODS = [
+  { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "7", label: "7 days" },
+  { key: "30", label: "30 days" },
+  { key: "90", label: "90 days" },
+] as const;
+type PeriodKey = (typeof PERIODS)[number]["key"];
+
+/**
+ * The window the figures cover: today or yesterday (midnight to midnight in ADMIN_TZ), or the last
+ * 7, 30 or 90 days counted in whole days, today included. `range(col)` is the SQL test for a timestamp column.
+ */
+function periodOf(raw: string | undefined) {
+  const key: PeriodKey = (PERIODS.map((p) => p.key) as string[]).includes(raw ?? "") ? (raw as PeriodKey) : "30";
+  const today = sql`(date_trunc('day', now() at time zone ${ADMIN_TZ}) at time zone ${ADMIN_TZ})`;
+  const days = key === "today" ? 1 : key === "yesterday" ? 1 : Number(key);
+  const from = key === "yesterday" ? sql`(${today} - interval '1 day')` : sql`(${today} - make_interval(days => ${days - 1}))`;
+  const until = key === "yesterday" ? today : sql`now()`;
+  const range = (col: string) => sql`${sql.unsafe(col)} >= ${from} and ${sql.unsafe(col)} < ${until}`;
+  const title = key === "today" ? "today" : key === "yesterday" ? "yesterday" : `the last ${days} days`;
+  return { key, days, from, until, range, title, hourly: key === "today" || key === "yesterday" };
+}
 
 export default async function AdminHome({ searchParams }: Props) {
   await requireAdmin();
   const sp = await searchParams;
   const emailResult = typeof sp.email === "string" ? sp.email.slice(0, 200) : null;
-  const daysRaw = Number(sp.days);
-  const days = [7, 30, 90].includes(daysRaw) ? daysRaw : 30;
+  const period = periodOf(sp.period ?? sp.days);
 
   // Two batches of at most 6 queries: the connection pool has 6 connections (see src/lib/db.ts).
   const [[jobs], [subs], lastRuns, [feeds], [ev], daily] = await Promise.all([
@@ -49,52 +74,63 @@ export default async function AdminHome({ searchParams }: Props) {
     sql<{ total: number; active: number; erroring: number }[]>`
       select count(*)::int as total, count(*) filter (where is_active)::int as active,
              count(*) filter (where is_active and last_status = 'error')::int as erroring from feeds`,
-    sql<{ visitors: number; pageviews: number; job_views: number; searches: number; apply: number; cta: number; book: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
+    sql<{ visitors: number; pageviews: number; job_views: number; searches: number; apply: number; apply_email: number; cta: number; book: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
       select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
              count(*) filter (where type = 'pageview')::int as pageviews,
              count(*) filter (where type = 'job_view')::int as job_views,
              count(*) filter (where type = 'search')::int as searches,
              count(*) filter (where type = 'apply_click')::int as apply,
+             count(*) filter (where type = 'apply_click' and props->>'via' = 'email')::int as apply_email,
              count(*) filter (where type = 'premium_cta_click')::int as cta,
              count(*) filter (where type = 'book_click')::int as book,
              count(*) filter (where type = 'alert_signup')::int as alert_signups,
              count(*) filter (where type = 'waitlist_signup')::int as waitlist_signups,
              count(*) filter (where type = 'alert_confirmed')::int as confirmed
-      from events where created_at >= now() - make_interval(days => ${days})`,
-    sql<{ day: string; visitors: number; apply: number }[]>`
-      select to_char(d, 'YYYY-MM-DD') as day,
-             (select count(distinct visitor)::int from events e where e.type = 'pageview' and e.created_at >= d and e.created_at < d + interval '1 day') as visitors,
-             (select count(*)::int from events e where e.type = 'apply_click' and e.created_at >= d and e.created_at < d + interval '1 day') as apply
-      from generate_series(date_trunc('day', now()) - make_interval(days => ${days - 1}), date_trunc('day', now()), interval '1 day') d
-      order by d`,
+      from events where ${period.range("created_at")}`,
+    // Day by day (hour by hour for today or yesterday), in the admin's time zone.
+    sql<{ day: string; visitors: number; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
+      with b as (
+        select g as start, g + ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`} as stop
+        from generate_series(${period.from}, ${period.hourly ? sql`${period.from} + interval '23 hours'` : sql`${period.until} - interval '1 second'`},
+                             ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`}) g
+      )
+      select to_char(b.start at time zone ${ADMIN_TZ}, ${period.hourly ? "HH24:00" : "YYYY-MM-DD"}) as day,
+             count(distinct e.visitor) filter (where e.type = 'pageview')::int as visitors,
+             count(*) filter (where e.type = 'pageview')::int as pageviews,
+             count(*) filter (where e.type = 'job_view')::int as job_views,
+             count(*) filter (where e.type = 'apply_click')::int as apply,
+             count(*) filter (where e.type = 'book_click')::int as book,
+             count(*) filter (where e.type = 'alert_signup')::int as signups
+      from b left join events e on e.created_at >= b.start and e.created_at < b.stop
+      group by b.start order by b.start`,
   ]);
   const [topCats, topOrgs, topSearches, topJobs, referrers] = await Promise.all([
     sql<{ category: string; views: number; applies: number }[]>`
       select j.category, count(*) filter (where e.type = 'job_view')::int as views, count(*) filter (where e.type = 'apply_click')::int as applies
       from events e join jobs j on j.id = e.job_id
-      where e.type in ('job_view', 'apply_click') and e.created_at >= now() - make_interval(days => ${days})
+      where e.type in ('job_view', 'apply_click') and ${period.range("e.created_at")}
       group by j.category order by views desc limit 8`,
     sql<{ name: string; views: number; applies: number }[]>`
       select coalesce(o.name, 'Not specified') as name, count(*) filter (where e.type = 'job_view')::int as views, count(*) filter (where e.type = 'apply_click')::int as applies
       from events e join jobs j on j.id = e.job_id left join organizations o on o.id = j.organization_id
-      where e.type in ('job_view', 'apply_click') and e.created_at >= now() - make_interval(days => ${days})
+      where e.type in ('job_view', 'apply_click') and ${period.range("e.created_at")}
       group by 1 order by views desc limit 8`,
     sql<{ q: string; n: number }[]>`
       select lower(props->>'q') as q, count(*)::int as n from events
-      where type = 'search' and props->>'q' is not null and created_at >= now() - make_interval(days => ${days})
+      where type = 'search' and props->>'q' is not null and ${period.range("created_at")}
       group by 1 order by n desc limit 10`,
     sql<{ id: number; title: string; applies: number }[]>`
       select j.id, j.title, count(*)::int as applies from events e join jobs j on j.id = e.job_id
-      where e.type = 'apply_click' and e.created_at >= now() - make_interval(days => ${days})
+      where e.type = 'apply_click' and ${period.range("e.created_at")}
       group by j.id, j.title order by applies desc limit 8`,
     sql<{ referrer: string; visitors: number }[]>`
       select referrer, count(distinct visitor)::int as visitors from events
-      where type = 'pageview' and referrer is not null and created_at >= now() - make_interval(days => ${days})
+      where type = 'pageview' and referrer is not null and ${period.range("created_at")}
       group by referrer order by visitors desc limit 10`,
   ]);
 
   // campaignStats runs two queries itself, so it goes first (at most 6 queries at once).
-  const campaigns = await campaignStats(days);
+  const campaigns = await campaignStats(period.range);
   const [[ct], [adConfirmed], planChoices, [bill], [adTrials]] = await Promise.all([
     // Concept test: each paid-ad visitor (Microsoft click id, or utm_medium=cpc) counted once,
     // "converted" if that same visitor later joined early access the same day (the visitor code changes daily).
@@ -296,10 +332,10 @@ export default async function AdminHome({ searchParams }: Props) {
       ) : null}
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-ink">Is the site useful? Last {days} days</h2>
-        <div className="flex gap-1 text-sm">
-          {[7, 30, 90].map((d) => (
-            <Link key={d} href={`/admin?days=${d}`} className={`rounded-md px-3 py-1 ${d === days ? "bg-brand text-white" : "text-slate hover:bg-paper"}`}>{d} days</Link>
+        <h2 className="text-xl font-semibold text-ink">Is the site useful? Figures for {period.title}</h2>
+        <div className="flex flex-wrap gap-1 text-sm">
+          {PERIODS.map((p) => (
+            <Link key={p.key} href={`/admin?period=${p.key}`} className={`rounded-md px-3 py-1 ${p.key === period.key ? "bg-brand text-white" : "text-slate hover:bg-paper"}`}>{p.label}</Link>
           ))}
         </div>
       </div>
@@ -318,7 +354,7 @@ export default async function AdminHome({ searchParams }: Props) {
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Visitors" value={ev.visitors} hint={`${ev.pageviews} page views`} />
         <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} filtered searches`} />
-        <Stat label="Apply clicks" value={ev.apply} hint={`${rate(ev.apply, ev.job_views)} of job views`} />
+        <Stat label="Apply clicks" value={ev.apply} hint={`${rate(ev.apply, ev.job_views)} of job views; ${ev.apply_email} from emails`} />
         <Stat label="Email-alert interest" value={ev.cta} hint={`button clicks; ${ev.waitlist_signups} left an email (${rate(ev.waitlist_signups, ev.cta)})`} />
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -327,13 +363,26 @@ export default async function AdminHome({ searchParams }: Props) {
           <Stat label="EPSO book clicks" value={ev.book} hint="Clicks on the book box (EU institution pages). Sales show in your KDP reports." />
         </div>
         <Card>
-          <div className="text-sm text-slate">Daily visitors</div>
-          <div className="mt-3 flex h-24 items-end gap-[2px]" role="img" aria-label="Daily visitors chart">
+          <div className="text-sm text-slate">{period.hourly ? "Visitors by hour" : "Visitors by day"}</div>
+          <div className="mt-3 flex h-24 items-end gap-[2px]" role="img" aria-label={period.hourly ? "Visitors by hour chart" : "Visitors by day chart"}>
             {daily.map((d) => (
               <div key={d.day} title={`${d.day}: ${d.visitors} visitors, ${d.apply} apply clicks`} className="flex-1 rounded-t bg-accent/70" style={{ height: `${Math.max(2, (d.visitors / maxV) * 100)}%` }} />
             ))}
           </div>
         </Card>
+      </div>
+
+      <div className="mt-6">
+        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
+          {[...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0).map((d) => (
+            <tr key={d.day}>
+              <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
+              {[d.visitors, d.pageviews, d.job_views, d.apply, d.book, d.signups].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+            </tr>
+          ))}
+          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={7} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
+        </Table>
+        <p className="mt-2 text-sm text-slate">Days run from midnight to midnight Vietnam time (UTC+7).</p>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
@@ -416,6 +465,11 @@ const FLAG_LABELS: Record<string, string> = {
   trial_unconfirmed: "Trial canceled: address never confirmed",
 };
 
+/** "Sun 29 Nov" from "2026-11-29". */
+function dayLabel(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 /** One line about the last successful daily run's billing safety checks (stored with its heartbeat). */
 function dailyJobSummary(d: DailyJobStatus): string {
   if (!d.at) return "The daily job hasn't recorded a successful run yet.";
@@ -429,7 +483,7 @@ function dailyJobSummary(d: DailyJobStatus): string {
 type CampaignRow = { source: string; campaign: string; content: string; visitors: number; alerts: number; waitlist: number; trialClicks: number };
 
 /** Visitors and conversions per campaign (first-touch, from utm_* / msclkid). */
-async function campaignStats(days: number): Promise<CampaignRow[]> {
+async function campaignStats(range: ReturnType<typeof periodOf>["range"]): Promise<CampaignRow[]> {
   const keyExpr = (col: string) => sql`
     coalesce(nullif(${sql.unsafe(col)}->'campaign'->>'utm_source', ''), case when ${sql.unsafe(col)}->'campaign'->>'msclkid' is not null then 'bing (auto-tagged)' end, 'unknown') as source,
     coalesce(nullif(${sql.unsafe(col)}->'campaign'->>'utm_campaign', ''), '—') as campaign,
@@ -439,7 +493,7 @@ async function campaignStats(days: number): Promise<CampaignRow[]> {
       with landings as (
         select distinct on (visitor) visitor, created_at, ${keyExpr("props")}
         from events
-        where type = 'pageview' and props ? 'campaign' and visitor is not null and created_at >= now() - make_interval(days => ${days})
+        where type = 'pageview' and props ? 'campaign' and visitor is not null and ${range("created_at")}
         order by visitor, created_at
       )
       select l.source, l.campaign, l.content, count(*)::int as visitors,
@@ -452,7 +506,7 @@ async function campaignStats(days: number): Promise<CampaignRow[]> {
              count(*) filter (where type = 'alert_signup')::int as alerts,
              count(*) filter (where type = 'waitlist_signup')::int as waitlist
       from events
-      where type in ('alert_signup', 'waitlist_signup') and props ? 'campaign' and created_at >= now() - make_interval(days => ${days})
+      where type in ('alert_signup', 'waitlist_signup') and props ? 'campaign' and ${range("created_at")}
       group by 1, 2, 3`,
   ]);
   const map = new Map<string, CampaignRow>();

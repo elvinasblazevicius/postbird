@@ -3,7 +3,7 @@ import type { JobListItem } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
-import { absoluteUrl, daysUntil, formatDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -158,7 +158,13 @@ function closingPill(deadline: string | null): string {
  * and what (place, grade, nationals only), and the closing date as a coloured label. Kept compact
  * so a full email stays well under Gmail's clipping size.
  */
-function jobRowsHtml(jobs: JobListItem[], utm: string): string {
+/**
+ * A vacancy's link in an email: through /api/go, which counts the click and goes on to the
+ * employer's own vacancy (or the vacancy's page here when the employer link is only a careers home page).
+ */
+const emailJobUrl = (j: Pick<JobListItem, "id">, from: "alert" | "digest" | "closing") => absoluteUrl(`/api/go/${j.id}?from=${from}`);
+
+function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing"): string {
   if (!jobs.length) return "";
   const rows = jobs
     .map((j) => {
@@ -166,7 +172,7 @@ function jobRowsHtml(jobs: JobListItem[], utm: string): string {
       const facts = [where === NOT_SPECIFIED ? null : where, displayGrade(j), localOnlyShort(j)].filter(Boolean).join(" · ");
       return `<tr><td style="padding:14px 0;border-bottom:1px solid ${C.rule}">
 <div style="font-size:13px;font-weight:600;color:${C.slate};margin:0 0 2px">${esc(j.org_name ?? "")}</div>
-<a href="${esc(absoluteUrl(jobPath(j)) + utm)}" style="font-size:16px;line-height:1.35;font-weight:700;color:${C.brand};text-decoration:none">${esc(j.title)}</a>
+<a href="${esc(emailJobUrl(j, from))}" style="font-size:16px;line-height:1.35;font-weight:700;color:${C.brand};text-decoration:none">${esc(j.title)}</a>
 ${facts ? `<div style="font-size:14px;color:${C.ink};margin:4px 0 0">${esc(facts)}</div>` : ""}
 <div style="margin:8px 0 0">${closingPill(j.deadline)}</div>
 </td></tr>`;
@@ -184,7 +190,7 @@ function sectionHead(title: string, count: string | null, note?: string): string
 const moreLink = (href: string, label: string) =>
   `<p style="margin:14px 0 0"><a href="${esc(href)}" style="display:inline-block;padding:9px 16px;border:1px solid ${C.rule};border-radius:8px;color:${C.accent};font-size:14px;font-weight:600;text-decoration:none">${esc(label)}</a></p>`;
 
-const jobRowsText = (jobs: JobListItem[]) => jobs.map((j) => `${j.title}\n${jobMeta(j)}\n${absoluteUrl(jobPath(j))}`).join("\n\n");
+const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing") => jobs.map((j) => `${j.title}\n${jobMeta(j)}\n${emailJobUrl(j, from)}`).join("\n\n");
 
 /**
  * The free weekly email: the new matches for the subscriber's one search (the
@@ -198,7 +204,7 @@ export function weeklyEmail(opts: { group: AlertGroup; search: string; trialUrl:
   const subject = all
     ? `${g.total} new international ${g.total === 1 ? "vacancy" : "vacancies"} this week`
     : `${g.total} new ${g.total === 1 ? "vacancy matches" : "vacancies match"} your search this week`;
-  const rows = jobRowsHtml(g.jobs, "?utm_source=digest&utm_medium=email");
+  const rows = jobRowsHtml(g.jobs, "digest");
   const more = g.total > g.jobs.length ? moreLink(g.url, `See all ${g.total} new vacancies on ${siteConfig.name}`) : "";
   const p = siteConfig.premium;
   const upsell = BILLING_LIVE
@@ -216,7 +222,7 @@ export function weeklyEmail(opts: { group: AlertGroup; search: string; trialUrl:
   );
   const text =
     `This week's new vacancies on ${siteConfig.name}\n${intro}\n\n` +
-    jobRowsText(g.jobs) +
+    jobRowsText(g.jobs, "digest") +
     (g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : "") +
     `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
@@ -380,9 +386,9 @@ export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]
   const closingHead = "Closing soon";
   const closingNote = `Matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Each one is listed here once, so you have time to apply.`;
   const closingHtml = closing.length
-    ? `${sectionHead(closingHead, String(closing.length), closingNote)}${jobRowsHtml(closing, "?utm_source=alert&utm_medium=email&utm_content=closing")}`
+    ? `${sectionHead(closingHead, String(closing.length), closingNote)}${jobRowsHtml(closing, "closing")}`
     : "";
-  const closingText = closing.length ? `${closingHead} (next ${CLOSING_SOON_DAYS} days)\n${closingNote}\n\n${jobRowsText(closing)}` : "";
+  const closingText = closing.length ? `${closingHead} (next ${CLOSING_SOON_DAYS} days)\n${closingNote}\n\n${jobRowsText(closing, "closing")}` : "";
   // "See all" for a search when the email doesn't list every one of its new matches somewhere.
   const listed = new Set([...groups.flatMap((g) => g.jobs.map((j) => j.id)), ...closing.map((j) => j.id)]);
   const hasMore = opts.groups.map((g) => g.total > g.jobs.filter((j) => listed.has(j.id)).length);
@@ -390,7 +396,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]
     .map((g, i) => {
       const more = hasMore[i] ? moreLink(g.url, `See all ${g.total} matches on ${siteConfig.name}`) : "";
       const rows = g.jobs.length
-        ? jobRowsHtml(g.jobs, "?utm_source=alert&utm_medium=email")
+        ? jobRowsHtml(g.jobs, "alert")
         : `<p style="font-size:14px;color:${C.slate};margin:0">${esc(LISTED_ELSEWHERE)}</p>`;
       return `${sectionHead(g.label, `${g.total} new`)}${rows}${more}`;
     })
@@ -419,7 +425,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]
     [
       ...(closingText ? [closingText] : []),
       ...groups.map((g, i) => `${g.label} (${g.total} new)\n\n` +
-        (g.jobs.length ? jobRowsText(g.jobs) : LISTED_ELSEWHERE) +
+        (g.jobs.length ? jobRowsText(g.jobs, "alert") : LISTED_ELSEWHERE) +
         (hasMore[i] ? `\n\nSee all ${g.total}: ${g.url}` : "")),
     ].join("\n\n---\n\n") +
     `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
