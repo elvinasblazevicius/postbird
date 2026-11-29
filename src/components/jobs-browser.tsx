@@ -354,9 +354,10 @@ export async function JobsBrowser({
         ) : null}
 
         {result.matchMode === "any" ? (
-          <div role="status" className="mb-4 rounded-xl border border-rule bg-mist px-4 py-3 text-[0.95rem] text-ink">
+          // Hard to miss: red and bold on a light red ground, so nobody takes these for exact matches.
+          <div role="status" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[0.95rem] text-ink">
             <p>
-              No vacancy has all your words. Showing those with some of them.
+              <strong className="font-bold text-red-700">No vacancy has all your words. Showing those with some of them.</strong>
               {suggestion && suggestionHref ? (
                 <> Did you mean <Link href={suggestionHref} className="font-medium text-accent underline underline-offset-2">{suggestion.q}</Link>?</>
               ) : null}
