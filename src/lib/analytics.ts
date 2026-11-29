@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { sharedSecret } from "@/lib/server-secret";
 import { sql } from "@/lib/db";
 import { clientIp } from "@/lib/rate-limit";
+import { isOwnerCookie } from "@/lib/owner";
 
 export const EVENT_TYPES = [
   "pageview", "job_view", "search", "apply_click", "alert_signup", "waitlist_signup",
@@ -28,7 +29,19 @@ export function visitorHash(ip: string, userAgent: string): string {
   return createHash("sha256").update(`${day}|${ip}|${userAgent}|${secret}`).digest("hex").slice(0, 20);
 }
 
+/** Whether the request being answered comes from the owner's browser (false outside a request, e.g. in scripts). */
+async function fromOwner(): Promise<boolean> {
+  try {
+    const { headers } = await import("next/headers");
+    return isOwnerCookie((await headers()).get("cookie"));
+  } catch {
+    return false;
+  }
+}
+
 export async function recordEvent(e: { type: EventType; path?: string | null; jobId?: number | null; visitor?: string | null; referrer?: string | null; props?: Record<string, unknown> | null }) {
+  // The owner's own visits, clicks and test sign-ups aren't counted.
+  if (await fromOwner()) return;
   try {
     await sql`
       insert into events (type, path, job_id, visitor, referrer, props)

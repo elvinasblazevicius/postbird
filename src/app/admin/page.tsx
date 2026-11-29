@@ -382,7 +382,10 @@ export default async function AdminHome({ searchParams }: Props) {
           ))}
           {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={7} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
         </Table>
-        <p className="mt-2 text-sm text-slate">Days run from midnight to midnight Vietnam time (UTC+7).</p>
+        <p className="mt-2 text-sm text-slate">
+          Days run from midnight to midnight Vietnam time (UTC+7). Your own visits aren&apos;t counted from any browser where you
+          have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
+        </p>
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">

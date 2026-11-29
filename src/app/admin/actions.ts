@@ -8,6 +8,7 @@ import { IMPORT_SETTINGS } from "@/config/import";
 import { isBillingFlagKind } from "@/lib/billing/statuses";
 import { ADMIN_COOKIE, checkPassword, createAdminSession, isAdminConfigured, revokeAllSessions, verifyAdminSession } from "@/lib/admin-auth";
 import { sql, transaction, type Db } from "@/lib/db";
+import { OWNER_COOKIE, OWNER_COOKIE_MAX_AGE } from "@/lib/owner";
 import { batchKey, isEmailConfigured, sendBatch, sendEmail, type OutgoingEmail } from "@/lib/email";
 import { confirmationEmail } from "@/lib/email-templates";
 import { parseFeed } from "@/lib/feeds/parse";
@@ -55,9 +56,12 @@ export async function loginAction(_prev: AdminState, form: FormData): Promise<Ad
     return { ok: false, message: "That password isn't correct." };
   }
   const session = await createAdminSession();
-  (await cookies()).set(ADMIN_COOKIE, session.value, {
+  const jar = await cookies();
+  jar.set(ADMIN_COOKIE, session.value, {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: session.maxAge,
   });
+  // This browser is the owner's from now on: its visits aren't counted (src/lib/owner.ts; the proxy renews it).
+  jar.set(OWNER_COOKIE, "1", { secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: OWNER_COOKIE_MAX_AGE });
   redirect("/admin");
 }
 

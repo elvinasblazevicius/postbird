@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { adMeasurementAllowed, attributionFromUrl, isPrivatePath, uetEvent, withoutClickId } from "./ads";
+import { isOwnerCookie } from "@/lib/owner";
 
 type EventPayload = { type: string; path?: string; jobId?: number; props?: Record<string, unknown> };
 
@@ -32,6 +33,8 @@ function safePath(): string {
 /** Send an analytics event. Cookieless; never blocks navigation; never runs on private pages. */
 export function track(e: EventPayload) {
   if (isPrivatePath(location.pathname)) return;
+  // The site owner's browsers (src/lib/owner.ts) send nothing.
+  if (isOwnerCookie(document.cookie)) return;
   if (UET_EVENTS[e.type]) uetEvent(UET_EVENTS[e.type], { event_category: "engagement" });
   try {
     const body = JSON.stringify({ ...e, path: e.path ?? safePath(), ref: document.referrer ? document.referrer.split("?")[0] : undefined });
