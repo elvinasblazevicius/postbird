@@ -14,6 +14,7 @@ deserves a look at its file) before committing.
 
 Needs: pip install pandas openpyxl xlrd msoffcrypto-tool
 Usage: python3 -I scripts/local-pay/refresh.py WORK_DIR   (downloads go to WORK_DIR, not the repo)
+       python3 -I scripts/local-pay/refresh.py --rates-only   (new exchange rates for the stored scales)
 """
 import collections
 import concurrent.futures as cf
@@ -40,6 +41,15 @@ MAX_FILES_PER_STATION = 12  # how far back to look for a station's GS and NO sca
 # converted at the euro's fixed conversion rate.
 RATE_CODES = {"BAH": "BSD", "CFA": "XOF", "SOL": "PEN"}
 FIXED_PER_EUR = {"BGN": 1.95583}
+
+# Currency codes the site gets wrong for a station: London's scale says "LBP" (Lebanese pound) for
+# amounts in pounds sterling.
+CURRENCY_FIXES = {("United Kingdom", "LBP"): "GBP"}
+
+# Many scales are published in thousands of the currency (CFA francs, pesos, yen, rupiah…) without the
+# file saying so where we read it. No real annual salary is under this many US dollars (the lowest
+# true first steps are about US$ 2,500), and every scale in thousands comes out far below it.
+THOUSANDS_BELOW_USD = 500
 
 
 def usd_rates():
@@ -157,6 +167,44 @@ COUNTRY_NAMES = {
 }
 
 
+def finish(out):
+    """Currency fixes, US dollar rates and scales in thousands, for freshly read or stored entries; returns the rates' date."""
+    for e in out:
+        for k in ("currency", "paidIn"):
+            e[k] = CURRENCY_FIXES.get((e["country"], e[k]), e[k])
+    rates, rate_date = usd_rates()
+    no_rate = []
+    for e in out:
+        cur = e["currency"]
+        e.pop("usdRate", None)
+        if cur != "USD":
+            code = RATE_CODES.get(cur, cur)
+            rate = rates.get(code) or (FIXED_PER_EUR[code] * rates["EUR"] if code in FIXED_PER_EUR else None)
+            if rate:
+                e["usdRate"] = round(rate, 6)
+            else:
+                no_rate.append(f"{e['station']} ({cur})")
+        for cat in ("gs", "no"):
+            scale = e.get(cat)
+            if not scale:
+                continue
+            lowest = min(lo for lo, _ in scale["grades"].values())
+            usd = lowest if cur == "USD" else lowest / e["usdRate"] if e.get("usdRate") else None
+            if usd is not None and usd < THOUSANDS_BELOW_USD:
+                scale["grades"] = {g: [lo * 1000, hi * 1000] for g, (lo, hi) in scale["grades"].items()}
+                print(f"In thousands: {e['station']} {cat.upper()} ({cur})")
+    if no_rate:
+        print("No UN rate for:", ", ".join(no_rate))
+    return rate_date
+
+
+def save(out, rate_date):
+    with open(os.path.join(HERE, "local-pay.json"), "w") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=0)
+    with open(os.path.join(HERE, "rates-date.txt"), "w") as fh:
+        fh.write(rate_date or "")
+
+
 def main(work):
     os.makedirs(os.path.join(work, "files"), exist_ok=True)
     stations = get_json(f"{API}/site/salaryScaleList/salary_scale")
@@ -217,34 +265,24 @@ def main(work):
             entry["no"] = chosen["NO"]
         out.append(entry)
 
-    rates, rate_date = usd_rates()
-    no_rate = []
-    for e in out:
-        cur = e["currency"]
-        if cur == "USD":
-            continue
-        code = RATE_CODES.get(cur, cur)
-        rate = rates.get(code) or (FIXED_PER_EUR[code] * rates["EUR"] if code in FIXED_PER_EUR else None)
-        if rate:
-            e["usdRate"] = round(rate, 6)
-        else:
-            no_rate.append(f"{e['station']} ({cur})")
-    if no_rate:
-        print("No UN rate for:", ", ".join(no_rate))
+    rate_date = finish(out)
 
     names = [e["slug"] for e in out]
     for e in out:
         if names.count(e["slug"]) > 1:
             e["slug"] += "-" + slug(e["country"])
     out.sort(key=lambda e: (e["country"], e["station"]))
-    with open(os.path.join(HERE, "local-pay.json"), "w") as fh:
-        json.dump(out, fh, ensure_ascii=False, indent=0)
-    with open(os.path.join(HERE, "rates-date.txt"), "w") as fh:
-        fh.write(rate_date or "")
+    save(out, rate_date)
     print(f"{len(out)} stations; GS {sum('gs' in e for e in out)}, NO {sum('no' in e for e in out)}; none readable: {missing}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if sys.argv[1:] == ["--rates-only"]:
+        # Only new exchange rates (and the fixes above) for the stored scales: no scale files are read.
+        with open(os.path.join(HERE, "local-pay.json")) as fh:
+            stored = json.load(fh)
+        save(stored, finish(stored))
+    elif len(sys.argv) != 2:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    else:
+        main(sys.argv[1])

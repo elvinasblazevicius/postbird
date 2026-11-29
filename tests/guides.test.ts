@@ -96,6 +96,19 @@ describe("local staff pay", () => {
       else expect(s.usdRate, `${s.station} ${s.currency}`).toBeGreaterThan(0);
     }
     expect(inUsd(1299, { currency: "KES", usdRate: 129.9 })).toBe(10);
+  });
+
+  it("has every scale in whole currency units (none left in thousands) and the right currency", () => {
+    for (const s of LOCAL_PAY_STATIONS) {
+      for (const scale of [s.gs, s.no]) {
+        if (!scale) continue;
+        const lowest = Math.min(...Object.values(scale.grades).map(([lo]) => lo));
+        const usd = s.currency === "USD" ? lowest : lowest / s.usdRate!;
+        expect(usd, `${s.station} ${s.currency}`).toBeGreaterThan(1500);
+        expect(usd, `${s.station} ${s.currency}`).toBeLessThan(300_000);
+      }
+    }
+    expect(LOCAL_PAY_STATIONS.find((s) => s.station === "London")?.currency).toBe("GBP");
     expect(inUsd(1000, { currency: "USD" })).toBeNull();
   });
 });

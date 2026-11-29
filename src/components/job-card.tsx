@@ -10,6 +10,7 @@ import { daysUntil, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED } fro
 import { ApplyLink } from "./tracking";
 import { applyLinkKind } from "@/lib/apply-link";
 import { orgDisplayName } from "@/lib/org-display";
+import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 
 export function Tag({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "lilac" | "remote" | "signal" | "demo" }) {
   const tones = {
@@ -104,6 +105,12 @@ const shortCountries = (s: string) => SHORT_COUNTRIES.reduce((t, [re, short]) =>
 const GlobeIcon = () => (
   <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-slate" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M1.8 8h12.4M8 1.8c1.8 2 1.8 10.4 0 12.4M8 1.8c-1.8 2-1.8 10.4 0 12.4" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
 );
+const LanguageIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>
+);
+const PayIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><rect x="1.8" y="4" width="12.4" height="8" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="8" cy="8" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+);
 const PinIcon = () => (
   <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M8 14.5s4.8-4.6 4.8-8.1A4.8 4.8 0 0 0 3.2 6.4c0 3.5 4.8 8.1 4.8 8.1z" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="8" cy="6.4" r="1.6" fill="currentColor" /></svg>
 );
@@ -134,10 +141,14 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
   const localLabel = localOnlyLabel(job, countryByCode(job.country_code)?.name);
   const posted = postedMarker(job);
   const title = titleWithoutGrade(job.title, grade);
-  // Every pill has the same shape and a visible border; facts the listing doesn't give get a dashed pill, so each card shows the same row in the same order.
+  // Two tiers of pill. The facts applicants check first (place, grade, pay, who may apply, languages): white with a
+  // firm outline and dark text. The other details (contract, experience, …): grey fill, no outline, grey text.
+  // Facts the listing doesn't give get a dashed outline, so each card shows the same row in the same order.
   const pill = "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs leading-5 [&>span]:truncate";
-  const plain = `${pill} border-[#bfd0e3] bg-paper text-ink`;
-  const missing = `${pill} border-dashed border-[#bfd0e3] text-slate`;
+  const primary = `${pill} border-[#9fb4cc] bg-paper font-medium text-ink`;
+  const missing = `${pill} border-dashed border-[#9fb4cc] text-slate`;
+  const secondary = `${pill} border-transparent bg-[#eef1f5] text-slate`;
+  const pay = payEstimate(job);
   // Required languages besides English (two at most): their own kind of pill, easy to spot.
   const languages = (job.languages ?? []).slice(0, 2);
   // Always in this order: contract, remote, experience, number of posts, when it was posted.
@@ -169,22 +180,24 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
         </H>
       </div>
       <ul className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
-        {/* Always in this order: place, grade, who may apply, languages. */}
-        {where !== NOT_SPECIFIED ? <li className={plain}><Flag code={job.country_code} /><span>{shortCountries(where)}</span></li>
-          : job.is_remote ? <li className={plain}>Remote</li> : <li className={missing}>Duty station not stated</li>}
+        {/* Always in this order: place, grade, pay, who may apply, languages. */}
+        {where !== NOT_SPECIFIED ? <li className={primary}><Flag code={job.country_code} /><span>{shortCountries(where)}</span></li>
+          : job.is_remote ? <li className={primary}>Remote</li> : <li className={missing}>Duty station not stated</li>}
         {/* The grade is the first thing most applicants check, so it stands out from the other details. Employers
             without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
-        {grade ? <li className={`${pill} border-[#bfd0e3] bg-paper font-semibold text-ink`}>{grade}</li>
+        {grade ? <li className={`${primary} font-semibold`}>{grade}</li>
           : GRADED_TYPES.has(job.org_type ?? "") && job.job_type !== "Consultancy" ? <li className={missing}>Grade not stated</li> : null}
+        {/* What the grade pays here, worked out from the UN scales (src/lib/pay-estimate.ts); the tooltip says how. */}
+        {pay ? <li className={primary} title={pay.basis}><PayIcon /><span>{payEstimateLabel(pay)}</span></li> : null}
         {/* Who may apply: local posts (usually nationals only) or internationally recruited grades (Professional,
-            Director, Field Service). White with an icon: red, amber and blue belong to the closing date. Pills are white; only languages keep a colour. */}
-        {localLabel ? <li className={`${pill} border-[#bfd0e3] bg-paper font-medium text-ink`}><PinIcon /><span>{shortCountries(localLabel)}</span></li>
-          : job.grade && /^(P|D|FS)-/.test(job.grade) ? <li className={`${pill} border-[#bfd0e3] bg-paper font-medium text-ink`}><GlobeIcon />International post</li> : null}
+            Director, Field Service). White with an icon: red, amber and blue belong to the closing date. */}
+        {localLabel ? <li className={primary}><PinIcon /><span>{shortCountries(localLabel)}</span></li>
+          : job.grade && /^(P|D|FS)-/.test(job.grade) ? <li className={primary}><GlobeIcon />International post</li> : null}
         {/* Languages: a posting in another language, then the languages it requires besides English. */}
-        {lang && !languages.includes(lang.name) ? <li className={`${pill} border-[#d6ccf3] bg-[#f1edfb] font-medium text-[#4a3b8f]`}>Ad in {lang.name}</li> : null}
-        {languages.map((l) => <li key={l} className={`${pill} border-[#d6ccf3] bg-[#f1edfb] font-medium text-[#4a3b8f]`}>{l} required</li>)}
-        {/* The other details: white like the rest, with a lighter border and grey text, after the facts above. */}
-        {details.map((d) => <li key={d} className={`${pill} border-[#dde6f0] bg-paper text-slate`}>{d}</li>)}
+        {lang && !languages.includes(lang.name) ? <li className={primary}><LanguageIcon /><span>Ad in {lang.name}</span></li> : null}
+        {languages.map((l) => <li key={l} className={primary}><LanguageIcon /><span>{l} required</span></li>)}
+        {/* The other details: the quieter tier, after the facts above. */}
+        {details.map((d) => <li key={d} className={secondary}>{d}</li>)}
       </ul>
       {/* Date and Apply share one row on every width: the date's day moves under "Closes in…" when space is short. */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
