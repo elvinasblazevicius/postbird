@@ -65,7 +65,7 @@ export const ACCOUNT_LINKS_PER_DAY = 5;
  * "already" (someone started a checkout with an address that already has
  * daily alerts).
  */
-export type AccountLinkPurpose = "manage" | "cancel" | "already";
+export type AccountLinkPurpose = "manage" | "cancel" | "already" | "gift";
 
 /**
  * Emails the account link to the address (only ever to the address itself).

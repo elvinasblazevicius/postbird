@@ -179,3 +179,15 @@ describe("saved searches", () => {
     expect(normalizeSearch("q=<script>")).toBeNull();
   });
 });
+
+describe("the email about a free plan given by the owner", () => {
+  it("says it's free with no card, gives the account link, and never mentions a charge", async () => {
+    const { accountLinkEmail } = await import("@/lib/email-templates");
+    const m = accountLinkEmail({ accountUrl: "https://example.org/account?t=abc", unsubscribeUrl: "https://example.org/u", purpose: "gift" });
+    expect(m.subject).toMatch(/given free daily alerts/i);
+    expect(m.text).toContain("Nothing is charged, now or later, and no card is needed.");
+    expect(m.text).toContain("https://example.org/account?t=abc");
+    expect(m.html).toContain("Set up my searches");
+    expect(`${m.text} ${m.html}`).not.toMatch(/\$\d|renew|trial|refund/i);
+  });
+});

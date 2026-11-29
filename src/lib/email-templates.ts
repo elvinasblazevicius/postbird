@@ -4,6 +4,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
 import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-searches";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -290,10 +291,17 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
  * "cancel": the same link, worded for cancelling a plan; "already": someone
  * started a checkout with this address, which already has daily alerts.
  */
-export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: string; purpose?: "manage" | "cancel" | "already" }) {
+export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: string; purpose?: "manage" | "cancel" | "already" | "gift" }) {
   const purpose = opts.purpose ?? "manage";
   const plan = siteConfig.premium.name.toLowerCase();
-  const copy = purpose === "cancel"
+  const copy = purpose === "gift"
+    ? {
+        // A free plan given by the site owner (Admin → Subscribers): never charged.
+        subject: `You've been given free ${plan} on ${siteConfig.name}`,
+        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, up to ${MAX_SAVED_SEARCHES} searches, and a reminder ${CLOSING_SOON_DAYS} days before each closing date. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
+        button: "Set up my searches",
+      }
+    : purpose === "cancel"
     ? {
         subject: `Your link to cancel your ${siteConfig.name} plan`,
         lead: `Here is the link to your ${siteConfig.name} account. To cancel your plan, open it and choose “Cancel plan”: it opens the cancel page of Paddle, our reseller. You keep alerts until the end of the period you've paid for and aren't charged again.`,
@@ -311,7 +319,9 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
           button: "Open my account",
         };
   // "already" resends the current link (sendAccountLink): links in older emails keep working.
-  const note = purpose === "already"
+  const note = purpose === "gift"
+    ? { html: "Keep this email: the button is your private link to your account. It only works for this address.", text: "Keep this email: the link is your private link to your account." }
+    : purpose === "already"
     ? { html: "This is the same link as in your earlier emails. If you didn't start a checkout, you can ignore this email: nothing changes, and the link only works for this address.", text: "This is the same link as in your earlier emails. If you didn't start a checkout, ignore this email: nothing changes." }
     : { html: "This is a new link: account links in older emails no longer work. If you didn't ask for this, you can ignore this email; the link only works for this address.", text: "This is a new link: account links in older emails no longer work. If you didn't ask for this, ignore this email." };
   const html = layout(

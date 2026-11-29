@@ -74,7 +74,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
       <form action={giftPlanAction} className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rule bg-paper p-4">
         <div className="w-full text-sm text-ink">
           <strong>Give a free plan.</strong> Daily alerts and up to 20 searches, free for as long as you like, with no card and nothing
-          charged. Someone new first gets the usual confirmation email; someone already subscribed gets the link to their account. End it
+          charged. They get an email saying so, with the link to their account (someone new confirms their address first). End it
           below at any time.
         </div>
         <label className="text-sm text-ink" htmlFor="gift-email">Their email</label>

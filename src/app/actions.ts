@@ -8,6 +8,8 @@ import { parseMetaMatch, sendCapiEvent } from "@/lib/meta-capi";
 import { clientIp, safeRateLimit } from "@/lib/rate-limit";
 import { planRenewal, runWelcomeRetries } from "@/lib/billing/notices";
 import { confirmSubscriber, findByUnsubscribeToken, signup, unsubscribe, type SignupKind } from "@/lib/subscribers";
+import { sql } from "@/lib/db";
+import { sendAccountLink } from "@/lib/account";
 
 export type FormState = {
   status: "idle" | "success" | "error";
@@ -102,6 +104,15 @@ export async function confirmAction(_prev: FormState, form: FormData): Promise<F
     return { status: "error", message: SERVER_ERROR };
   }
   if (!res.ok) return { status: "error", message: "This link has already been used or has expired. If you meant to sign up, please do so again." };
+  // A free plan given by the owner (Admin → Subscribers): the email saying so, with the account link, goes out now.
+  if (res.planGift) {
+    const id = res.id;
+    after(async () => {
+      const [row] = await sql<{ email: string }[]>`select email from subscribers where id = ${id}`;
+      if (row) await sendAccountLink(row.email, "gift").catch((e: Error) => console.error("gift email after confirmation failed", e.message));
+    });
+    return { status: "success", message: "Confirmed. We'll email you the link to your account page now: your free daily alerts start once you've added a search.", confirmed: { kind: "paid", offerDaily: false } };
+  }
   // A plan started at checkout with an address that wasn't proven yet (see applySubscription):
   // the welcome email with the account link goes out now (the daily job retries it if sending fails).
   if (res.paidPlan) {

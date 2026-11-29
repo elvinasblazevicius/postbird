@@ -392,8 +392,8 @@ export async function adminCancelPlanAction(form: FormData): Promise<void> {
 /**
  * A plan given for free (to family, a friend, a partner): daily alerts and up to 20 searches with
  * nothing charged, until you end it (migration 037). An address not yet confirmed gets the normal
- * confirmation email first, so the person agrees to the emails themselves; a confirmed one gets
- * the link to their account. Not for someone with a running paid plan (cancel that first).
+ * confirmation email first, so the person agrees to the emails themselves, and the email about the
+ * free plan (with their account link) once they confirm; a confirmed one gets that email at once. Not for someone with a running paid plan (cancel that first).
  */
 export async function giftPlanAction(form: FormData): Promise<void> {
   await requireAdmin();
@@ -416,10 +416,11 @@ export async function giftPlanAction(form: FormData): Promise<void> {
   await sql`
     update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null
     where id = ${s.id}`;
-  let msg = "free-plan-given:-they-must-first-confirm-the-email-we-just-sent-them";
+  // Someone new: the free-plan email goes out once they confirm (src/app/actions.ts). Someone confirmed: now.
+  let msg = "free-plan-given:-they-confirm-their-address-first,-then-get-an-email-about-the-free-plan";
   if (confirmed) {
     const { sendAccountLink } = await import("@/lib/account");
-    msg = (await sendAccountLink(email, "manage")) ? "free-plan-given:-the-link-to-their-account-was-emailed-to-them" : "free-plan-given-(the-account-link-email-couldn't-be-sent)";
+    msg = (await sendAccountLink(email, "gift")) ? "free-plan-given:-an-email-about-it,-with-their-account-link,-was-sent-to-them" : "free-plan-given-(the-email-about-it-couldn't-be-sent)";
   }
   revalidatePath("/admin/subscribers");
   redirect(`/admin/subscribers?q=${encodeURIComponent(email)}&msg=${encodeURIComponent(msg)}`);
