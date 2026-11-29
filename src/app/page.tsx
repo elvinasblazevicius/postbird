@@ -126,8 +126,14 @@ export default async function HomePage() {
           {/* The headline gets the width to fit on two lines on a laptop screen, so the first jobs show sooner. */}
           <div className="min-w-0 lg:flex-[1.75]">
             <h1 className="max-w-[24ch] text-[1.9rem] font-bold leading-[1.06] text-ink sm:text-[3.25rem]">{copy.headline}</h1>
+            {/* What the headline doesn't say: how much is here. "Updated every 2 hours" is in the facts strip below. */}
             <p className="mt-4 hidden max-w-[40rem] text-lg leading-relaxed text-tint-ink sm:block">
-              {copy.subheadline}
+              {stats.orgs ? (
+                <>
+                  {showTotal ? <><strong className="font-semibold text-ink">{stats.active.toLocaleString("en-US")}</strong> open vacancies</> : "Open vacancies"} from{" "}
+                  <strong className="font-semibold text-ink">{stats.orgs.toLocaleString("en-US")}</strong> organizations, in one search.
+                </>
+              ) : copy.subheadline}
             </p>
             <div className="mt-5 rounded-2xl bg-paper p-3 shadow-[0_10px_30px_rgba(11,99,206,0.14)] sm:mt-7 sm:p-4">
               <HeroSearch facets={{ orgs, countries, regions, categories, types, grades, langs, exps, orgTypes }} />
@@ -166,19 +172,6 @@ export default async function HomePage() {
                 ))}
               </ul>
             </nav> : null}
-            <p className="mt-4 hidden flex-wrap gap-x-5 gap-y-2 text-[0.95rem] text-tint-ink sm:flex">
-              <span>
-                {showTotal ? (
-                  <>
-                    <strong className="font-semibold text-ink">{stats.active.toLocaleString("en-US")}</strong> open vacancies
-                    {stats.orgs ? <> from <strong className="font-semibold text-ink">{stats.orgs}</strong> organizations</> : null}
-                  </>
-                ) : stats.orgs ? (
-                  // "Updated every 2 hours" is said once on this page, in the facts strip below.
-                  <>Vacancies from <strong className="font-semibold text-ink">{stats.orgs}</strong> organizations</>
-                ) : null}
-              </span>
-            </p>
           </div>
           <HeroFlags className="hero-flags lg:flex-1" />
         </div>
