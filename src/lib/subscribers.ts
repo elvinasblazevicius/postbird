@@ -310,7 +310,7 @@ export type UnsubscribeTarget = {
 export async function findByUnsubscribeToken(t: unknown): Promise<UnsubscribeTarget | null> {
   if (!isLinkToken(t)) return null;
   return (await sql<UnsubscribeTarget[]>`
-    select id::int as id, email, status, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at,
+    select id::int as id, email, status, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, plan_gift,
            paddle_customer_id, paddle_subscription_id
     from subscribers where unsubscribe_token = ${t}`)[0] ?? null;
 }

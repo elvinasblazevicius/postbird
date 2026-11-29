@@ -665,6 +665,8 @@ async function writeSubscription(tx: Tx, sub: PaddleSubscription, b: BillingFiel
                                          else now() end,
       paddle_subscription_id = ${sub.id},
       billing_status = ${b.status},
+      -- A paid plan replaces a free one given by the owner.
+      plan_gift = false,
       plan = ${alerts ? "premium" : "free"},
       plan_interval = coalesce(${b.planInterval ?? fallbackInterval}, s.plan_interval),
       -- A different subscription must not inherit an earlier trial's end date.

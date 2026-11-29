@@ -9,9 +9,10 @@ import { TrackedLink } from "./tracking";
 
 /**
  * The one choice every "Get job alerts" button leads to: the free weekly email or paid daily
- * alerts. Daily is the highlighted card (white, yellow outline and button), comes first and leads
- * with the closing-date reminder, the thing only it does; Weekly is the light-blue card next to it
- * (below it on phones, with a link at the top straight to it, so the free option is never missed).
+ * alerts. Daily is the highlighted card (white, yellow outline and button), on the right (first on
+ * phones) and leads with the closing-date reminder, the thing only it does; Weekly is the light-blue
+ * card on the left (below Daily on phones, with a link at the top straight to it, so the free option
+ * is never missed).
  * `searchLabel`: the search both would follow, named in the Daily card too.
  *
  * `onBand` is for the blue band on the home page; without it the cards sit on a light page.
@@ -86,9 +87,10 @@ export async function AlertsChoice({ weeklyHref, trialHref, source, onBand = fal
         Prefer free?{" "}
         <a href={weeklyForm ? "#alert-signup" : weeklyHref} className={`font-semibold underline underline-offset-2 ${onBand ? "text-white" : "text-accent"}`}>Get the weekly email, no card needed</a>
       </p>
+      {/* Side by side: the free weekly email on the left, daily alerts on the right. Phones keep daily first. */}
       <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-        {daily}
-        {weekly}
+        <div className="max-sm:order-2">{weekly}</div>
+        <div className="max-sm:order-1">{daily}</div>
       </div>
     </div>
   );

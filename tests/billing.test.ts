@@ -130,6 +130,8 @@ describe("subscription state", () => {
     const base = { plan_interval: "quarter" as const, trial_ends_at: "2026-11-23T10:00:00Z", current_period_end: "2027-02-23T10:00:00Z", cancel_at: null };
     expect(planRenewal({ ...base, billing_status: "none" })).toBeNull();
     expect(planRenewal({ ...base, billing_status: "canceled" })).toBeNull();
+    // A plan given for free: never "still charging", nothing to cancel.
+    expect(planRenewal({ ...base, billing_status: "active", plan_gift: true })).toEqual({ sentence: "Your daily alerts are free: nothing is charged, now or later.", chargesAhead: false, canCancel: false });
     expect(planRenewal({ ...base, billing_status: "trialing" })).toEqual({
       sentence: `Your plan is still active: your free trial ends on 23 Nov 2026, and then your first payment of ${siteConfig.premium.plans[1].price} is taken.`,
       chargesAhead: true, canCancel: true,

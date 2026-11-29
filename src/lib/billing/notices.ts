@@ -46,6 +46,8 @@ export type PlanState = {
   trial_ends_at: Date | string | null;
   current_period_end: Date | string | null;
   cancel_at: Date | string | null;
+  /** A plan given for free by the site owner (migration 037): nothing is ever charged. */
+  plan_gift?: boolean;
 };
 
 /**
@@ -55,6 +57,7 @@ export type PlanState = {
  */
 export function planRenewal(p: PlanState): { sentence: string; chargesAhead: boolean; canCancel: boolean } | null {
   if (!LIVE_STATUSES.includes(p.billing_status)) return null;
+  if (p.plan_gift) return { sentence: "Your daily alerts are free: nothing is charged, now or later.", chargesAhead: false, canCancel: false };
   const price = planPrice(p.plan_interval);
   if (p.cancel_at) {
     return { sentence: `Your plan is already canceled and ends on ${formatDate(p.cancel_at)}. Nothing more will be charged.`, chargesAhead: false, canCancel: false };
@@ -286,7 +289,7 @@ export async function runTrialReminders(limit = 500): Promise<{ sent: number; fa
  */
 export async function sendPlanStillActiveNotice(subscriberId: number): Promise<SendResult | null> {
   const [s] = await sql<(PlanState & { email: string; manage_token: string; unsubscribed_at: Date | null })[]>`
-    select email, manage_token, unsubscribed_at, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at
+    select email, manage_token, unsubscribed_at, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, plan_gift
     from subscribers where id = ${subscriberId}`;
   const renewal = s ? planRenewal(s) : null;
   if (!s || !renewal?.chargesAhead) return null;

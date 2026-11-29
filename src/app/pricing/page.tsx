@@ -120,10 +120,10 @@ export default async function PricingPage() {
       <div className="mx-auto max-w-4xl px-4 pt-8 max-sm:hidden sm:px-6">
         <CoverageLine />
       </div>
-      {/* Daily alerts first (on the left on wide screens), the free plan beside or below it. */}
+      {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
       <div className="mx-auto grid max-w-4xl gap-6 px-4 py-12 sm:px-6 md:grid-cols-2">
 
-        <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7" aria-labelledby="plan-premium">
+        <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7 md:order-2" aria-labelledby="plan-premium">
           <div className="flex items-center justify-between gap-3">
             <h2 id="plan-premium" className="text-2xl font-semibold leading-tight text-ink">{siteConfig.freeWeeklyEmail ? "Daily alerts" : p.name}</h2>
             {BILLING_LIVE
@@ -160,7 +160,7 @@ export default async function PricingPage() {
           </TrackedLink>
           <p className="mt-3 text-sm text-slate">{BILLING_LIVE ? trialLine : earlyAccessLine()}</p>
         </section>
-        <section className="flex flex-col self-start rounded-2xl border border-rule p-7" aria-labelledby="plan-free">
+        <section className="flex flex-col self-start rounded-2xl border border-rule p-7 md:order-1" aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-2xl font-semibold leading-tight text-ink">Free</h2>
           <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>
           <ul className="mt-6 space-y-3 text-ink">

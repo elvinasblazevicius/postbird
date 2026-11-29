@@ -29,6 +29,8 @@ export type Account = {
   unconfirmed_trial_sub: string | null;
   unsubscribe_token: string;
   manage_token: string;
+  /** A plan given for free by the site owner (migration 037). */
+  plan_gift: boolean;
 };
 
 /** Tokens are 64 hex characters (see db/migrations/004_billing.sql). */
@@ -39,7 +41,7 @@ export function isManageToken(t: unknown): t is string {
 export async function findByManageToken(t: unknown): Promise<Account | null> {
   if (!isManageToken(t)) return null;
   const [row] = await sql<Account[]>`
-    select id::int as id, email, status, weekly_email, frequency, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, canceled_at, confirmed_at,
+    select id::int as id, email, status, weekly_email, frequency, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, canceled_at, confirmed_at, plan_gift,
            paddle_customer_id, paddle_customer_verified_at, paddle_subscription_id, unconfirmed_trial_sub, unsubscribe_token, manage_token
     from subscribers where manage_token = ${t}`;
   return row ?? null;

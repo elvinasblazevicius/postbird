@@ -169,15 +169,16 @@ export default async function AdminHome({ searchParams }: Props) {
     sql<{ plan: string; n: number }[]>`
       select props->>'plan' as plan, count(*)::int as n from events where type = 'plan_choice' group by 1`,
     // Paid alerts (Paddle). Before migration 004 these columns don't exist yet, so fall back to zeros.
-    sql<{ trialing: number; active: number; past_due: number; canceled: number; active_month: number; active_quarter: number; canceled_30: number }[]>`
+    sql<{ trialing: number; active: number; gifted: number; past_due: number; canceled: number; active_month: number; active_quarter: number; canceled_30: number }[]>`
       select count(*) filter (where billing_status = 'trialing')::int as trialing,
-             count(*) filter (where billing_status = 'active')::int as active,
+             count(*) filter (where billing_status = 'active' and not plan_gift)::int as active,
+             count(*) filter (where billing_status = 'active' and plan_gift)::int as gifted,
              count(*) filter (where billing_status in ('past_due', 'paused'))::int as past_due,
              count(*) filter (where billing_status = 'canceled')::int as canceled,
-             count(*) filter (where billing_status = 'active' and plan_interval = 'month')::int as active_month,
-             count(*) filter (where billing_status = 'active' and plan_interval = 'quarter')::int as active_quarter,
+             count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval = 'month')::int as active_month,
+             count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval = 'quarter')::int as active_quarter,
              count(*) filter (where billing_status = 'canceled' and canceled_at >= now() - interval '30 days')::int as canceled_30
-      from subscribers`.catch(() => [{ trialing: 0, active: 0, past_due: 0, canceled: 0, active_month: 0, active_quarter: 0, canceled_30: 0 }]),
+      from subscribers`.catch(() => [{ trialing: 0, active: 0, gifted: 0, past_due: 0, canceled: 0, active_month: 0, active_quarter: 0, canceled_30: 0 }]),
     // Concept test once billing is live: trials started by visitors who came from paid ads
     // (the subscriber's first-touch campaign is stored on the trial_started event).
     sql<{ n: number }[]>`
@@ -303,7 +304,7 @@ export default async function AdminHome({ searchParams }: Props) {
       <h2 className="mt-10 text-xl font-semibold text-ink">Paid alerts {BILLING_LIVE ? `(Paddle ${PADDLE_ENV})` : "(billing not switched on)"}</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="In free trial" value={bill.trialing} hint="card on file, not charged yet" />
-        <Stat label="Paying" value={bill.active} hint={`${bill.active_month} monthly, ${bill.active_quarter} on 3 months${bill.past_due ? `; ${bill.past_due} payment overdue or paused` : ""}`} />
+        <Stat label="Paying" value={bill.active} hint={`${bill.active_month} monthly, ${bill.active_quarter} on 3 months${bill.past_due ? `; ${bill.past_due} payment overdue or paused` : ""}${bill.gifted ? `; plus ${bill.gifted} free (given by you)` : ""}`} />
         <Stat label="Canceled" value={bill.canceled} hint={`${bill.canceled_30} in the last 30 days`} />
         <Stat label="MRR estimate" value={money(mrr)} hint="paying only; 3-month plans ÷ 3; before Paddle fees and tax" />
       </div>

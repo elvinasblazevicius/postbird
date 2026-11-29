@@ -388,3 +388,49 @@ export async function adminCancelPlanAction(form: FormData): Promise<void> {
   revalidatePath("/admin/subscribers");
   redirect(`/admin/subscribers?msg=${encodeURIComponent(msg)}`);
 }
+
+/**
+ * A plan given for free (to family, a friend, a partner): daily alerts and up to 20 searches with
+ * nothing charged, until you end it (migration 037). An address not yet confirmed gets the normal
+ * confirmation email first, so the person agrees to the emails themselves; a confirmed one gets
+ * the link to their account. Not for someone with a running paid plan (cancel that first).
+ */
+export async function giftPlanAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const { normalizeEmail, signup } = await import("@/lib/subscribers");
+  const email = normalizeEmail(String(form.get("email") ?? ""));
+  if (!email || form.get("confirm") !== "on") redirect("/admin/subscribers?msg=enter-the-address-and-tick-the-box");
+  type Row = { id: number; status: string; billing_status: string | null; plan_gift: boolean; paddle_subscription_id: string | null };
+  const find = () => sql<Row[]>`select id::int as id, status, billing_status, plan_gift, paddle_subscription_id from subscribers where email = ${email}`;
+  let [s] = await find();
+  const { isLiveStatus } = await import("@/lib/billing/statuses");
+  if (s && isLiveStatus(s.billing_status) && !s.plan_gift && s.paddle_subscription_id) {
+    redirect(`/admin/subscribers?q=${encodeURIComponent(email)}&msg=${encodeURIComponent("they-already-have-a-paid-plan:-cancel-it-first,-then-give-the-free-plan")}`);
+  }
+  const confirmed = s?.status === "confirmed";
+  if (!confirmed) {
+    await signup({ email, kind: "alerts", source: "gift" });
+    [s] = await find();
+  }
+  if (!s) redirect("/admin/subscribers?msg=couldn't-add-that-address");
+  await sql`
+    update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null
+    where id = ${s.id}`;
+  let msg = "free-plan-given:-they-must-first-confirm-the-email-we-just-sent-them";
+  if (confirmed) {
+    const { sendAccountLink } = await import("@/lib/account");
+    msg = (await sendAccountLink(email, "manage")) ? "free-plan-given:-the-link-to-their-account-was-emailed-to-them" : "free-plan-given-(the-account-link-email-couldn't-be-sent)";
+  }
+  revalidatePath("/admin/subscribers");
+  redirect(`/admin/subscribers?q=${encodeURIComponent(email)}&msg=${encodeURIComponent(msg)}`);
+}
+
+/** Ends a free plan: back to the free weekly email (their extra searches stay saved but only the first is used). */
+export async function endGiftPlanAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = parseId(form.get("id"));
+  if (id === null || form.get("confirm") !== "on") redirect("/admin/subscribers?msg=tick-the-box-to-end-the-free-plan");
+  await sql`update subscribers set plan_gift = false, billing_status = 'none', plan = 'free' where id = ${id} and plan_gift and paddle_subscription_id is null`;
+  revalidatePath("/admin/subscribers");
+  redirect("/admin/subscribers?msg=free-plan-ended");
+}

@@ -34,7 +34,9 @@ const STATUS_TEXT: Record<Account["billing_status"], string> = {
 
 function planLines(a: Account): string[] {
   const lines: string[] = [];
-  if (a.billing_status === "trialing" && a.trial_ends_at) {
+  if (a.plan_gift && a.billing_status === "active") {
+    lines.push("Your daily alerts are free: nothing is charged, now or later.");
+  } else if (a.billing_status === "trialing" && a.trial_ends_at) {
     lines.push(a.cancel_at ? `Your trial ends on ${formatDate(a.trial_ends_at)} and won't renew. Nothing more will be charged.` : `Your free trial ends on ${formatDate(a.trial_ends_at)}. Your first payment is taken then unless you cancel before.`);
   } else if (a.billing_status === "active" && a.current_period_end) {
     lines.push(a.cancel_at ? `Canceled: your plan stays on until ${formatDate(a.cancel_at)} and won't renew.` : `Renews on ${formatDate(a.current_period_end)}.`);
@@ -183,7 +185,7 @@ export default async function AccountPage({ searchParams }: Props) {
         <h2 id="plan-h" className="text-lg font-semibold text-ink">Plan and billing</h2>
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-[0.95rem] sm:grid-cols-[auto_1fr]">
           <dt className="text-slate">Plan</dt>
-          <dd className="text-ink">{acct.billing_status === "none" ? "None yet" : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
+          <dd className="text-ink">{acct.billing_status === "none" ? "None yet" : acct.plan_gift ? `${siteConfig.premium.name}, free` : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
           <dt className="text-slate">Status</dt>
           <dd className="font-semibold text-ink">{STATUS_TEXT[acct.billing_status]}</dd>
         </dl>

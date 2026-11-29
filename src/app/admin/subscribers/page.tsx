@@ -1,7 +1,7 @@
 import { sql } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { adminCancelPlanAction, notifyWaitlistAction, resendConfirmationsAction, sendDigestNowAction } from "../actions";
+import { adminCancelPlanAction, endGiftPlanAction, giftPlanAction, notifyWaitlistAction, resendConfirmationsAction, sendDigestNowAction } from "../actions";
 import { isLiveStatus } from "@/lib/billing/statuses";
 import { requireAdmin } from "../guard";
 import { AdminShell, Card, fmtDateTime, Stat, StatusPill, Table } from "../ui";
@@ -26,9 +26,9 @@ export default async function SubscribersPage({ searchParams }: Props) {
              count(*) filter (where status = 'unsubscribed')::int as unsub,
              count(*)::int as total
       from subscribers`,
-    sql<{ id: number; email: string; status: string; wants_alerts: boolean; premium_waitlist: boolean; billing_status: string | null; plan_interval: string | null; source: string | null; created_at: Date; preferences: Record<string, string>; waitlist_note: string | null; has_sub: boolean; trial_ends_at: Date | null }[]>`
+    sql<{ id: number; email: string; status: string; wants_alerts: boolean; premium_waitlist: boolean; billing_status: string | null; plan_interval: string | null; source: string | null; created_at: Date; preferences: Record<string, string>; waitlist_note: string | null; has_sub: boolean; trial_ends_at: Date | null; plan_gift: boolean }[]>`
       select id::int as id, email, status, wants_alerts, premium_waitlist, billing_status, plan_interval, source, created_at, preferences, waitlist_note,
-             paddle_subscription_id is not null as has_sub, trial_ends_at
+             paddle_subscription_id is not null as has_sub, trial_ends_at, plan_gift
       from subscribers ${q ? sql`where email like ${`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`}` : sql``}
       order by id desc limit 100`,
     sql<{ period_key: string; status: string; recipients: number; sent: number; failed: number; jobs_included: number; started_at: Date; message: string | null }[]>`
@@ -71,6 +71,17 @@ export default async function SubscribersPage({ searchParams }: Props) {
         </button>
         {!BILLING_LIVE ? <p className="w-full text-sm text-slate">Turns on once paid alerts are live (the Paddle settings are set).</p> : null}
       </form>
+      <form action={giftPlanAction} className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rule bg-paper p-4">
+        <div className="w-full text-sm text-ink">
+          <strong>Give a free plan.</strong> Daily alerts and up to 20 searches, free for as long as you like, with no card and nothing
+          charged. Someone new first gets the usual confirmation email; someone already subscribed gets the link to their account. End it
+          below at any time.
+        </div>
+        <label className="text-sm text-ink" htmlFor="gift-email">Their email</label>
+        <input id="gift-email" name="email" type="email" required placeholder="name@example.com" className="min-h-10 w-72 rounded-lg border border-rule bg-paper px-3 text-sm" />
+        <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" name="confirm" required disabled={!emailOn} /> Give them a free plan</label>
+        <button disabled={!emailOn} className="rounded-lg border border-rule bg-paper px-4 py-2 text-sm font-medium text-ink hover:bg-mist disabled:opacity-50">Give free plan</button>
+      </form>
       {!emailOn ? <p className="mt-2 text-sm text-slate">Email buttons turn on once RESEND_API_KEY is set and your domain is verified in Resend.</p> : null}
 
       <h2 className="mt-10 text-xl font-semibold text-ink">Free weekly emails</h2>
@@ -105,7 +116,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
             <tr key={s.email} className="align-top">
               <td className="px-4 py-2">{s.email}</td>
               <td className="px-4 py-2"><StatusPill status={s.status} /></td>
-              <td className="px-4 py-2">{s.billing_status && s.billing_status !== "none"
+              <td className="px-4 py-2">{s.plan_gift && s.billing_status === "active" ? "daily alerts: free plan (given by you)" : s.billing_status && s.billing_status !== "none"
                 ? `paid alerts: ${s.billing_status === "trialing" ? "in trial" : s.billing_status}${s.plan_interval ? ` (${s.plan_interval === "quarter" ? "3 months" : "monthly"})` : ""}`
                 : [s.wants_alerts && "weekly email", s.premium_waitlist && "early access"].filter(Boolean).join(", ")}</td>
               <td className="px-4 py-2 text-slate">{s.source ?? "—"}</td>
@@ -125,6 +136,12 @@ export default async function SubscribersPage({ searchParams }: Props) {
                     </select>
                     <label className="flex items-center gap-1.5"><input type="checkbox" name="confirm" required /> They asked to cancel</label>
                     <button className="self-start rounded-lg border border-rule bg-paper px-3 py-1.5 font-medium hover:border-red-700 hover:text-red-700">Cancel plan</button>
+                  </form>
+                ) : s.plan_gift && !s.has_sub ? (
+                  <form action={endGiftPlanAction} className="flex min-w-[12rem] flex-col gap-1.5 text-xs text-ink">
+                    <input type="hidden" name="id" value={s.id} />
+                    <label className="flex items-center gap-1.5"><input type="checkbox" name="confirm" required /> End their free plan</label>
+                    <button className="self-start rounded-lg border border-rule bg-paper px-3 py-1.5 font-medium hover:border-red-700 hover:text-red-700">End free plan</button>
                   </form>
                 ) : <span className="text-xs text-slate">—</span>}
               </td>
