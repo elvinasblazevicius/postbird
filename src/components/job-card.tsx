@@ -125,7 +125,7 @@ function titleWithoutGrade(title: string, grade: string | null): string {
 /**
  * One vacancy as a card, in one column: the employer (in full, with its abbreviation) and "New";
  * the title; the facts applicants check first as pills (place, grade, who may apply) with required
- * languages as their own kind of pill; the other details as quieter grey pills; then a footer with the
+ * languages as their own kind of pill; contract and experience as pills too, then posts and posting date as small grey text; then a footer with the
  * closing date and Apply. The bookmark sits in the top-right corner. The whole card is the link to
  * the vacancy's page (its accessible name is the title); the bookmark, the calendar link and Apply
  * (straight to the employer's vacancy) sit above it. Chosen by a three-user panel over three other
@@ -141,24 +141,23 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
   const localLabel = localOnlyLabel(job, countryByCode(job.country_code)?.name);
   const posted = postedMarker(job);
   const title = titleWithoutGrade(job.title, grade);
-  // Two tiers of pill. The facts applicants check first (place, grade, pay, who may apply, languages): white with a
-  // firm outline and dark text. The other details (contract, experience, …): grey fill, no outline, grey text.
+  // One kind of pill, white with a firm outline, for every fact that can decide whether to apply (place, grade, pay,
+  // who may apply, languages, contract, experience); background (posts, posting date) is plain grey text after them.
   // Facts the listing doesn't give get a dashed outline, so each card shows the same row in the same order.
   const pill = "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs leading-5 [&>span]:truncate";
   const primary = `${pill} border-[#9fb4cc] bg-paper font-medium text-ink`;
   const missing = `${pill} border-dashed border-[#9fb4cc] text-slate`;
-  const secondary = `${pill} border-transparent bg-[#eef1f5] text-slate`;
   const pay = payEstimate(job);
   // Required languages besides English (two at most): their own kind of pill, easy to spot.
   const languages = (job.languages ?? []).slice(0, 2);
-  // Always in this order: contract, remote, experience, number of posts, when it was posted.
+  // Facts that can also decide whether to apply, as white pills after the others: contract, remote, experience.
   const details = [
     job.job_type,
     job.is_remote && where !== NOT_SPECIFIED && !/remote|home[- ]?based/i.test(where) ? "Remote" : null,
     job.min_experience_years ? `${job.min_experience_years}+ years experience` : null,
-    posts > 1 ? `${posts} posts` : null,
-    posted && !posted.fresh ? `Posted ${posted.text}` : null,
   ].filter((x): x is string => Boolean(x));
+  // Background only, as small grey text at the end of the row: number of posts, when it was posted.
+  const notes = [posts > 1 ? `${posts} posts` : null, posted && !posted.fresh ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
   return (
     <article className="group relative rounded-xl border border-[#d3e0ee] bg-paper px-4 py-3 shadow-[0_1px_3px_rgba(11,31,58,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-sky-rule hover:shadow-[0_4px_14px_rgba(11,99,206,0.10)]">
       <span className="absolute right-2.5 top-2.5">
@@ -196,8 +195,8 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
         {/* Languages: a posting in another language, then the languages it requires besides English. */}
         {lang && !languages.includes(lang.name) ? <li className={primary}><LanguageIcon /><span>Ad in {lang.name}</span></li> : null}
         {languages.map((l) => <li key={l} className={primary}><LanguageIcon /><span>{l} required</span></li>)}
-        {/* The other details: the quieter tier, after the facts above. */}
-        {details.map((d) => <li key={d} className={secondary}>{d}</li>)}
+        {details.map((d) => <li key={d} className={primary}>{d}</li>)}
+        {notes ? <li className="px-1 text-xs leading-5 text-slate">{notes}</li> : null}
       </ul>
       {/* Date and Apply share one row on every width: the date's day moves under "Closes in…" when space is short. */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
