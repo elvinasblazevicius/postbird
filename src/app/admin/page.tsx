@@ -74,8 +74,10 @@ export default async function AdminHome({ searchParams }: Props) {
     sql<{ total: number; active: number; erroring: number }[]>`
       select count(*)::int as total, count(*) filter (where is_active)::int as active,
              count(*) filter (where is_active and last_status = 'error')::int as erroring from feeds`,
-    sql<{ visitors: number; pageviews: number; job_views: number; searches: number; apply: number; apply_email: number; cta: number; book: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
+    sql<{ visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; searches: number; apply: number; apply_email: number; cta: number; book: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
       select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
+             count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'false')::int as visitors_new,
+             count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as visitors_returning,
              count(*) filter (where type = 'pageview')::int as pageviews,
              count(*) filter (where type = 'job_view')::int as job_views,
              count(*) filter (where type = 'search')::int as searches,
@@ -88,7 +90,7 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where type = 'alert_confirmed')::int as confirmed
       from events where ${period.range("created_at")}`,
     // Day by day (hour by hour for today or yesterday), in the admin's time zone.
-    sql<{ day: string; visitors: number; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
+    sql<{ day: string; visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
       with b as (
         select g as start, g + ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`} as stop
         from generate_series(${period.from}, ${period.hourly ? sql`${period.from} + interval '23 hours'` : sql`${period.until} - interval '1 second'`},
@@ -96,6 +98,8 @@ export default async function AdminHome({ searchParams }: Props) {
       )
       select to_char(b.start at time zone ${ADMIN_TZ}, ${period.hourly ? "HH24:00" : "YYYY-MM-DD"}) as day,
              count(distinct e.visitor) filter (where e.type = 'pageview')::int as visitors,
+             count(distinct e.visitor) filter (where e.type = 'pageview' and e.props->>'returning' = 'false')::int as visitors_new,
+             count(distinct e.visitor) filter (where e.type = 'pageview' and e.props->>'returning' = 'true')::int as visitors_returning,
              count(*) filter (where e.type = 'pageview')::int as pageviews,
              count(*) filter (where e.type = 'job_view')::int as job_views,
              count(*) filter (where e.type = 'apply_click')::int as apply,
@@ -352,7 +356,7 @@ export default async function AdminHome({ searchParams }: Props) {
         </div>
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Visitors" value={ev.visitors} hint={`${ev.pageviews} page views`} />
+        <Stat label="Visitors" value={ev.visitors} hint={`${ev.visitors_new} new, ${ev.visitors_returning} returning; ${ev.pageviews} page views`} />
         <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} filtered searches`} />
         <Stat label="Apply clicks" value={ev.apply} hint={`${rate(ev.apply, ev.job_views)} of job views; ${ev.apply_email} from emails`} />
         <Stat label="Email-alert interest" value={ev.cta} hint={`button clicks; ${ev.waitlist_signups} left an email (${rate(ev.waitlist_signups, ev.cta)})`} />
@@ -373,17 +377,18 @@ export default async function AdminHome({ searchParams }: Props) {
       </div>
 
       <div className="mt-6">
-        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
+        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "New", "Returning", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
           {[...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
-              {[d.visitors, d.pageviews, d.job_views, d.apply, d.book, d.signups].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {[d.visitors, d.visitors_new, d.visitors_returning, d.pageviews, d.job_views, d.apply, d.book, d.signups].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
             </tr>
           ))}
-          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={7} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
+          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={9} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
         </Table>
         <p className="mt-2 text-sm text-slate">
-          Days run from midnight to midnight Vietnam time (UTC+7). Your own visits aren&apos;t counted from any browser where you
+          Days run from midnight to midnight Vietnam time (UTC+7). New and returning: whether the browser had visited on an earlier
+          day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
         </p>
       </div>

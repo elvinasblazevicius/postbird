@@ -350,5 +350,21 @@ describe.skipIf(!TEST_DB)("database integration", () => {
       expect(last).toBe(429);
       expect((await send({ type: "pageview", path: "/jobs" }, "198.51.100.100")).status).toBe(204);
     });
+
+    it("/api/track keeps whether a browser visited before, and nothing else from the page", async () => {
+      const { POST } = await import("@/app/api/track/route");
+      const send = (props: object, ip: string) =>
+        POST(new Request("http://localhost/api/track", {
+          method: "POST",
+          body: JSON.stringify({ type: "pageview", path: "/jobs", props }),
+          headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0", "x-nf-client-connection-ip": ip },
+        }));
+      await sql`truncate events`;
+      await send({ returning: true }, "198.51.100.31");
+      await send({ returning: false, other: "x" }, "198.51.100.32");
+      await send({ returning: "yes" }, "198.51.100.33");
+      const rows = await sql`select props from events order by id`;
+      expect(rows.map((r: { props: Record<string, unknown> | null }) => r.props)).toEqual([{ returning: true }, { returning: false }, null]);
+    });
   });
 });

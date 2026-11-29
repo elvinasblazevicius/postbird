@@ -48,6 +48,28 @@ export function track(e: EventPayload) {
   }
 }
 
+/**
+ * Whether this browser visited before today: on the first visit the browser keeps the date (no
+ * identifier) in local storage for 13 months at most, never extended, and page views then say
+ * "returning". Undefined when storage is unavailable or the visitor turned it off on the privacy
+ * page ("off"; SeenMarkChoice). Described in the privacy policy.
+ */
+export const SEEN_KEY = "pb_seen";
+const SEEN_MAX_DAYS = 395;
+function visitedBefore(): boolean | undefined {
+  try {
+    const store = window.localStorage;
+    const first = store.getItem(SEEN_KEY);
+    if (first === "off") return undefined;
+    const today = new Date().toISOString().slice(0, 10);
+    if (first && /^\d{4}-\d{2}-\d{2}$/.test(first) && (Date.parse(today) - Date.parse(first)) / 86_400_000 < SEEN_MAX_DAYS) return first < today;
+    store.setItem(SEEN_KEY, today);
+    return false;
+  } catch {
+    return undefined;
+  }
+}
+
 export function PageviewTracker() {
   const pathname = usePathname();
   const last = useRef<string | null>(null);
@@ -55,7 +77,9 @@ export function PageviewTracker() {
     if (!pathname || isPrivatePath(pathname) || last.current === pathname) return;
     last.current = pathname;
     const campaign = withoutClickId(attributionFromUrl());
-    track({ type: "pageview", props: campaign ? { campaign } : undefined });
+    const returning = isOwnerCookie(document.cookie) ? undefined : visitedBefore();
+    const props = { ...(campaign ? { campaign } : {}), ...(returning !== undefined ? { returning } : {}) };
+    track({ type: "pageview", props: Object.keys(props).length ? props : undefined });
   }, [pathname]);
   return null;
 }

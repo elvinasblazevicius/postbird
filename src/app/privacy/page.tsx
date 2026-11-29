@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
+import { SeenMarkChoice } from "@/components/seen-mark-choice";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { META_PIXEL_ID } from "@/lib/meta-pixel";
 import { siteConfig } from "@/lib/site";
@@ -40,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader width="max-w-3xl" title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
-        <p className="text-sm text-slate">Last updated 12 November 2026</p>
+        <p className="text-sm text-slate">Last updated 29 November 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -61,11 +62,18 @@ export default function PrivacyPage() {
           hash of IP addresses for up to 24 hours.
         </p>
         <p>
+          <strong>New or returning visitor.</strong> To count how many visitors come back, on your first visit your browser keeps the date of that visit in its
+          local storage (<code>pb_seen</code>). Later page views then tell us only &quot;visited before&quot; or &quot;first day&quot;, with the count above.
+          The date is not an identifier and is never sent to us, it is used only for these visit counts, and it is kept for 13 months at most from your first
+          visit, without being extended. You can turn it off for this browser here:
+        </p>
+        <SeenMarkChoice />
+        <p>
           <strong>Where you are.</strong> We use the country your connection appears to come from (from our host, Netlify; not stored) to decide whether
           to ask for cookie consent first.
         </p>
         <p>
-          <strong>What is stored on your device.</strong> {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), before you make a choice we store only <code>gch_geo</code> (a session flag in session storage that notes whether we need to ask for consent,
+          <strong>What is stored on your device.</strong> {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), before you make a choice we store only <code>pb_seen</code> (the date of your first visit, described above), <code>gch_geo</code> (a session flag in session storage that notes whether we need to ask for consent,
           deleted when you close the tab) and your cookie choice (<code>gch_ads_consent</code>, in local storage) once you make it. In the United States, unless you opt out or
           your browser sends Global Privacy Control, we also store <code>gch_attr</code> in local storage: the campaign tags and Microsoft click id of the ad you came
           from, used for up to 90 days and then deleted. {META ? "Microsoft's and Meta's tags then also set" : "Microsoft's tag then also sets"} the cookies listed below. If you use &quot;Save&quot; on a vacancy,
@@ -192,7 +200,7 @@ export default function PrivacyPage() {
 
         <H2>Legal bases</H2>
         <p>
-          Email sign-ups and advertising cookies: your consent, which you can withdraw at any time. Pseudonymous visit counting and abuse protection: our legitimate interest in
+          Email sign-ups and advertising cookies: your consent, which you can withdraw at any time. Pseudonymous visit counting (including the visited-before mark) and abuse protection: our legitimate interest in
           running a useful and secure site. Paid alerts: performing our contract with you, and keeping records the law requires. One-trial records and
           unfinished-checkout data: our legitimate interest in preventing abuse of the free trial.
         </p>

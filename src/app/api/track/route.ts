@@ -61,7 +61,9 @@ export async function POST(req: Request) {
     if ((type === "premium_cta_click" || type === "book_click") && typeof body.props.source === "string") props = { source: body.props.source.slice(0, 40) };
     if (type === "pageview") {
       const campaign = cleanCampaign(body.props.campaign as Record<string, unknown> | undefined);
-      props = campaign ? { campaign } : null;
+      // Whether the browser visited before today (src/components/tracking.tsx visitedBefore).
+      const returning = typeof body.props.returning === "boolean" ? body.props.returning : undefined;
+      props = campaign || returning !== undefined ? { ...(campaign ? { campaign } : {}), ...(returning !== undefined ? { returning } : {}) } : null;
     }
   }
 
