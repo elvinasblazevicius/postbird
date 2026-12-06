@@ -205,16 +205,12 @@ export function coverageLine(dated: number, total: number): string {
  * this search, email address only; then one line offering Premium (every day, closing-date
  * reminders, CV matching) for the same search. Opened by the header's "Get job alerts" too.
  */
-function SearchAlertPanel({ search, label, hasFilters, open, dated, total }: { search: string; label: string | null; hasFilters: boolean; open: boolean; dated: number | null; total: number }) {
+function SearchAlertPanel({ search, label, hasFilters, open, total }: { search: string; label: string | null; hasFilters: boolean; open: boolean; total: number }) {
   const p = siteConfig.premium;
   const days = CLOSING_SOON_DAYS;
   const n = total.toLocaleString("en-US");
-  // What a closing-date reminder covers in these results, said for Premium.
-  const reminder = dated === null || dated === 0
-    ? `A reminder ${days} days before each published closing date`
-    : dated === total
-      ? `A reminder ${days} days before each closing date: all ${n} here have one`
-      : `A reminder ${days} days before each closing date: ${dated.toLocaleString("en-US")} of these ${n} have one`;
+  // Plain, without counts: "1 of these 2 have one" read as a puzzle. The count stays in the line beside the button.
+  const reminder = `A reminder ${days} days before each closing date, so a deadline doesn't slip past you`;
   return (
     <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
       <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
@@ -329,7 +325,7 @@ export async function JobsBrowser({
     <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink [&:has(details[open])>span]:hidden">
       {siteConfig.freeWeeklyEmail ? (
         // Right here, no other page: the free weekly email for this exact search, and Premium in one line.
-        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} dated={dated} total={result.total} />
+        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} total={result.total} />
       ) : (
         <TrackedLink
           href={`/pricing/trial?search=${encodeURIComponent(alertSearch)}`}
