@@ -176,6 +176,7 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
         <KeywordField
           id="mobile-q"
           form={formId}
+          searchOnChange
           defaultValue={filters.q ?? ""}
           inputClassName="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
         />

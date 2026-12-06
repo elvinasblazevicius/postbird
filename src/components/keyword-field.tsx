@@ -7,11 +7,12 @@ import { splitKeywords } from "@/lib/keywords";
 /**
  * The "What" field with several keywords: type one and press comma or Add, and it becomes a chip
  * under the field (removable with its ×); a vacancy matching any chip is shown (textCondition in
- * src/lib/jobs.ts). What is still typed is searched too, so Enter just searches. The form gets one
+ * src/lib/jobs.ts). Enter adds what is typed as a chip (and, in a form that searches as it changes,
+ * searches); Enter on the empty field sends the form. What is still typed is searched too. The form gets one
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName }: {
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -19,25 +20,33 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   inputClassName: string;
   /** For a field outside its form (the phone keyword box). */
   form?: string;
+  /** With `form`: search as soon as a keyword is added or removed (the jobs page). */
+  searchOnChange?: boolean;
   label?: string;
   labelClassName?: string;
 }) {
   const start = splitKeywords(defaultValue);
-  // One keyword stays in the field to edit; several become chips.
-  const [chips, setChips] = useState<string[]>(start.length > 1 ? start : []);
-  const [text, setText] = useState(start.length === 1 ? start[0] : "");
+  // Every keyword is a chip, also a single one, so the field is always free for the next.
+  const [chips, setChips] = useState<string[]>(start);
+  const [text, setText] = useState("");
   const hintId = useId();
   const value = [...chips, text.trim()].filter(Boolean).join(", ");
 
   function notify() {
-    // After React has written the new value, let the form know it changed.
-    requestAnimationFrame(() => document.getElementById(`${id}-value`)?.dispatchEvent(new Event("change", { bubbles: true })));
+    // After React has written the new value, let the form know it changed. A field outside its form
+    // (the phone keyword box) sends that form itself: the change event can't reach it.
+    requestAnimationFrame(() => {
+      document.getElementById(`${id}-value`)?.dispatchEvent(new Event("change", { bubbles: true }));
+      if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit();
+    });
   }
   function add() {
     const more = splitKeywords(text).filter((k) => !chips.some((c) => c.toLowerCase() === k.toLowerCase()));
     if (!more.length) return;
     setChips([...chips, ...more].slice(0, 8));
     setText("");
+    // A form that searches as its fields change (the jobs page's filters) searches again.
+    notify();
   }
   function remove(k: string) {
     setChips(chips.filter((c) => c !== k));
@@ -47,6 +56,20 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   return (
     <div>
       {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
+      {/* Above the field, like the chosen places and organizations. */}
+      {chips.length ? (
+        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Keywords: vacancies matching any of them are shown">
+          {chips.map((k) => (
+            // The same chip as a chosen place or organization (multi-combobox.tsx).
+            <li key={k} className="inline-flex max-w-full items-center rounded-md border border-rule bg-tint text-sm text-ink">
+              <span className="min-w-0 truncate py-1 pl-2.5">{k}</span>
+              <button type="button" onClick={() => remove(k)} aria-label={`Remove ${k}`} className="ml-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate hover:bg-rule hover:text-ink">
+                <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="relative">
         <input
           id={id}
@@ -63,7 +86,9 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
             } else setText(v);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Backspace" && !text && chips.length) setChips(chips.slice(0, -1));
+            if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(); }
+            // Enter adds what is typed as a keyword; on an empty field it sends the form (searches).
+            if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}
           placeholder={chips.length ? "Add another keyword" : placeholder}
           aria-describedby={hintId}
@@ -77,19 +102,10 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           </button>
         ) : null}
       </div>
-      <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} />
-      {chips.length ? (
-        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Keywords: vacancies matching any of them are shown">
-          {chips.map((k) => (
-            <li key={k} className="inline-flex items-center gap-1 rounded-full border border-[#9fb4cc] bg-paper py-0.5 pl-3 pr-1 text-sm text-ink">
-              {k}
-              <button type="button" onClick={() => remove(k)} aria-label={`Remove ${k}`} className="grid h-6 w-6 place-items-center rounded-full text-slate hover:bg-mist hover:text-ink">×</button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {/* data-autosubmit: a form that searches as its fields change (AutoSubmit) searches when a chip is added or removed. */}
+      <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} data-autosubmit="true" />
       <p id={hintId} className="mt-1 text-xs text-slate">
-        {chips.length ? "Vacancies matching any of these are shown." : "Several? Type one, then a comma or Add."}
+        {chips.length > 1 ? "Vacancies matching any of these are shown." : "Press Enter after each keyword to add it."}
       </p>
     </div>
   );
