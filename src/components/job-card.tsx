@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { EpsoBook, isEuInstitution } from "./epso-book";
 import Link from "next/link";
 import type { JobListItem } from "@/lib/jobs";
 import { countryByCode } from "@/config/countries";
@@ -227,8 +228,9 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
  * at the top. A search's results whose titles hold the words come first (searchJobs); the first one
  * that only mentions them in its description gets a line above it.
  */
-export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true }: { jobs: JobListItem[]; headingLevel?: 2 | 3; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean }) {
+export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource }: { jobs: JobListItem[]; headingLevel?: 2 | 3; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once, right after the first EU institution's vacancy (where it is relevant). */ bookSource?: string }) {
   const folded = foldSameVacancies(jobs);
+  const bookAfter = bookSource ? folded.findIndex(({ job }) => isEuInstitution(job.org_type)) : -1;
   const extraAt = phoneExtra ? Math.min(phoneExtra.after, folded.length) : -1;
   const mentionAt = folded.findIndex(({ job }) => job.title_match === false);
   const mentionLine = mentionAt > 0 || (mentionAt === 0 && firstPage);
@@ -247,6 +249,7 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
           <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}>
             <JobCard job={j} headingLevel={headingLevel} posts={posts} />
           </li>
+          {i === bookAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}><EpsoBook compact source={bookSource!} /></li> : null}
         </Fragment>
       ))}
       {extraAt === folded.length && extraAt >= 0 ? <li className="sm:hidden">{phoneExtra!.node}</li> : null}

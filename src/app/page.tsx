@@ -188,7 +188,7 @@ export default async function HomePage() {
           {latest.length ? (
             <>
               {/* One column, like /jobs: titles keep the row's width and the date chips line up. */}
-              <JobList jobs={latest} mobileLimit={5} />
+              <JobList jobs={latest} mobileLimit={5} bookSource="home-latest" />
               <Link href="/jobs" className="mt-4 block rounded-lg border border-rule bg-paper px-4 py-3 text-center font-medium text-accent hover:bg-mist sm:hidden">
                 {showTotal ? `See all ${stats.active.toLocaleString("en-US")} jobs` : "See all jobs"}
               </Link>
@@ -209,7 +209,7 @@ export default async function HomePage() {
             </div>
             <Link href="/jobs?sort=deadline" className="shrink-0 text-[0.95rem] font-medium text-accent hover:underline">All by closing date</Link>
           </div>
-          <div className="mt-5"><JobList jobs={closingSoon} /></div>
+          <div className="mt-5"><JobList jobs={closingSoon} bookSource={latest.some((j) => j.org_type === "EU institution") ? undefined : "home-closing"} /></div>
         </section>
       ) : null}
       {/* The week's numbers after the vacancies themselves. Phones get one compact module with the duty stations instead. */}

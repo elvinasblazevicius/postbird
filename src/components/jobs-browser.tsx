@@ -434,7 +434,7 @@ export async function JobsBrowser({
         {alertRow}
 
         {result.items.length ? (
-          <JobList jobs={result.items} firstPage={result.page === 1} />
+          <JobList jobs={result.items} firstPage={result.page === 1} bookSource="search-results" />
         ) : (
           <div className="rounded-xl border border-dashed border-rule p-6 sm:p-8">
             <p className="font-display text-xl text-ink">
