@@ -16,7 +16,7 @@ import { stripBoardText } from "@/lib/board-text";
 import { factsFromPage } from "./vacancy-page";
 import { isGuideLink } from "./employer-link";
 import { isUnitCode, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, toOrgRef, withoutTrailingPlace } from "./extract";
-import { cleanTitle, stripOrgFromTitle } from "./title";
+import { cleanTitle, completeCutTitle, stripOrgFromTitle } from "./title";
 
 export type TidyResult = { checked: number; titles: number; employers: number; descriptions: number; grades: number; places: number; links: number; deadlines: number; lines: string[] };
 
@@ -82,7 +82,7 @@ async function tidyTitlesAndEmployers(out: TidyResult, dryRun: boolean) {
     const known = orgName ? knownOrgByName(orgName) : undefined;
     const bracketed = orgName?.match(/\(([A-Z][A-Za-z0-9&-]{1,9})\)\s*$/)?.[1];
     const names = [orgName, j.org_short, orgRef?.short, known?.short, bracketed, ...(known?.aliases ?? [])];
-    const title = withoutTrailingPlace(orgName ? stripOrgFromTitle(cleanTitle(j.title), names) : cleanTitle(j.title));
+    const title = completeCutTitle(withoutTrailingPlace(orgName ? stripOrgFromTitle(cleanTitle(j.title), names) : cleanTitle(j.title)), j.apply_url);
     const newOrg = orgRef && orgRef.slug !== j.org_slug ? orgRef : null;
     if (title === j.title && !newOrg && !replace) continue;
     if (title !== j.title) out.titles++;

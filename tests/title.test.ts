@@ -158,3 +158,14 @@ describe("organization names and places in titles (more forms)", () => {
     expect(withoutTrailingPlace("Programme Officer – Paris Agreement")).toBe("Programme Officer – Paris Agreement");
   });
 });
+
+import { completeCutTitle } from "@/lib/feeds/title";
+
+describe("titles cut inside brackets", () => {
+  it("finishes the title from the vacancy's address and closes the bracket", () => {
+    expect(completeCutTitle("Project Management Support Associate (Drug Control & Crime", "https://careers.unops.org/careersmarketplace/JobDetail/Project-Management-Support-Associate-Drug-Control-Crime-Prevention/5123"))
+      .toBe("Project Management Support Associate (Drug Control & Crime Prevention)");
+    expect(completeCutTitle("Finance Officer (Budget &", "https://example.org/jobs/123")).toBe("Finance Officer (Budget)");
+    expect(completeCutTitle("Finance Officer (P-3)", "https://example.org/x")).toBe("Finance Officer (P-3)");
+  });
+});

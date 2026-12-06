@@ -31,9 +31,11 @@ function useHydrated() {
  * chip has its own remove button. Additions and removals are announced in a polite live region.
  * In a form with AutoSubmit (the desktop filter panel), a change applies at once (data-autosubmit).
  */
-export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, max, placeholder, itemNoun, itemsNoun, anyHint, noMatchHint, children }: {
+export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, max, placeholder, itemNoun, itemsNoun, anyHint, noMatchHint, children, chipsBelow = false }: {
   /** Under "No … match": what to do instead (the alert sign-up: try the name as a keyword). */
   noMatchHint?: string;
+  /** The chosen ones under the field instead of above it (the home search, where fields sit side by side). */
+  chipsBelow?: boolean;
   name: string;
   label: string;
   idPrefix: string;
@@ -198,12 +200,8 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
 
   // Where each group's options start in the flat list (for the option ids and the highlight).
   const starts = shown.map((_, gi) => shown.slice(0, gi).reduce((n, g) => n + g.options.length, 0));
-  return (
-    <div ref={changeRef} data-autosubmit="true" data-combobox="" data-field={name} role="group" aria-labelledby={ids.label}>
-      <label id={ids.label} htmlFor={ids.input} className="mb-1.5 block text-sm font-medium text-ink">{label}</label>
-      {chosen.map((v) => <input key={v} type="hidden" name={name} value={v} />)}
-      {chosen.length ? (
-        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={`Chosen ${itemsNoun}`}>
+  const chipList = chosen.length ? (
+        <ul className={`${chipsBelow ? "mt-2" : "mb-2"} flex flex-wrap gap-1.5`} aria-label={`Chosen ${itemsNoun}`}>
           {chosen.map((v) => (
             <li key={v} className="inline-flex max-w-full items-center rounded-md border border-rule bg-tint text-sm text-ink">
               <span className="min-w-0 truncate py-1 pl-2.5">{nameOf(v)}</span>
@@ -218,7 +216,12 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
             </li>
           ))}
         </ul>
-      ) : null}
+  ) : null;
+  return (
+    <div ref={changeRef} data-autosubmit="true" data-combobox="" data-field={name} role="group" aria-labelledby={ids.label}>
+      <label id={ids.label} htmlFor={ids.input} className="mb-1.5 block text-sm font-medium text-ink">{label}</label>
+      {chosen.map((v) => <input key={v} type="hidden" name={name} value={v} />)}
+      {chipsBelow ? null : chipList}
       <div className="relative">
         <input
           ref={inputRef}
@@ -299,6 +302,7 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
           {hidden > 0 ? <li role="presentation" className="px-3 py-2 text-xs text-slate">{hidden} more: keep typing to narrow the list</li> : null}
         </ul>
       </div>
+      {chipsBelow ? chipList : null}
       <p id={ids.hint} data-combobox-hint="" className="mt-1 text-xs text-slate">
         {full ? `Up to ${max} ${itemsNoun}. Remove one to add another.` : <>You can choose several.<span className="sr-only"> Type to search, or press the down arrow for the list. {anyHint}.</span></>}
       </p>

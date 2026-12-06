@@ -191,3 +191,28 @@ export function stripOrgFromTitle(title: string, names: (string | null | undefin
   if (/^(vacanc(y|ies)|jobs?|careers?|opportunit(y|ies)|positions?)$/i.test(t)) return title;
   return t.length >= 3 ? t : title;
 }
+
+/**
+ * A title the feed cut off inside brackets ("Project Management Support Associate (Drug Control &
+ * Crime"): finished from the vacancy's address when the address spells the whole title
+ * (…/JobDetail/Project-Management-Support-Associate-Drug-Control-Crime-Prevention/5123), and the
+ * bracket closed either way. Pure, so it is unit-tested.
+ */
+export function completeCutTitle(title: string, url: string | null | undefined): string {
+  const open = (title.match(/\(/g) ?? []).length, close = (title.match(/\)/g) ?? []).length;
+  if (open <= close) return title;
+  const words = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^A-Za-z0-9]+/).filter((w) => w && !/^(and|of|the)$/i.test(w));
+  const have = words(title).map((w) => w.toLowerCase());
+  let rest: string[] = [];
+  try {
+    for (const seg of new URL(url ?? "").pathname.split("/")) {
+      const slug = words(decodeURIComponent(seg));
+      if (slug.length <= have.length || !have.every((w, i) => slug[i]?.toLowerCase() === w)) continue;
+      // What the address has after the cut, without a trailing number (a job id).
+      rest = slug.slice(have.length).filter((w) => !/^\d+$/.test(w));
+      break;
+    }
+  } catch { /* no address: only the bracket is closed */ }
+  const tail = rest.length && rest.length <= 4 ? ` ${rest.map((w) => (w === w.toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w)).join(" ")}` : "";
+  return `${title.trimEnd().replace(/[\s,&/-]+$/, "")}${tail}${")".repeat(open - close)}`;
+}

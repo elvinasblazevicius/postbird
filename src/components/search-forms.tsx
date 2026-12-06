@@ -167,12 +167,12 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
  * matches): a type-ahead picker with chips (regions listed above countries); without JavaScript,
  * one select per chosen place and "Add another place" under them.
  */
-export function WhereFields({ facets, filters, idPrefix, label = "Where", name = "where", placeholder = "Anywhere: type a place", counts = true }: { facets: FacetData; filters: JobFilters; idPrefix: string; label?: string; name?: string; placeholder?: string; counts?: boolean }) {
+export function WhereFields({ facets, filters, idPrefix, label = "Where", name = "where", placeholder = "Anywhere: type a place", counts = true, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; label?: string; name?: string; placeholder?: string; counts?: boolean; chipsBelow?: boolean }) {
   const chosen = chosenPlaces(filters);
   // Without counts (the alert sign-up, where every country is offered): "Kenya", not "Kenya (0)".
   const groups = counts ? placeChoices(facets) : placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
   return (
-    <MultiCombobox name={name} label={label} idPrefix={idPrefix} groups={groups} chosen={chosen} max={MAX_PLACES}
+    <MultiCombobox name={name} label={label} idPrefix={idPrefix} groups={groups} chosen={chosen} max={MAX_PLACES} chipsBelow={chipsBelow}
       placeholder={placeholder} itemNoun="place" itemsNoun="places" anyHint="Jobs in any of the places you choose"
       noMatchHint="Looking for remote work? Tick “Remote / home-based only”.">
       <RepeatSelect name={name} label={label} idPrefix={idPrefix} chosen={chosen} groups={placeGroups(facets)} max={MAX_PLACES}
@@ -185,7 +185,7 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
  * Organization for result pages and alerts, with room for several (a listing at any of them
  * matches), like WhereFields. Organizations without open jobs are left out, except the ones chosen.
  */
-export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean }) {
+export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean; chipsBelow?: boolean }) {
   const chosen = (exclude ? filters.xorg : filters.org) ?? [];
   if (exclude) {
     // Every organization with vacancies (counts would mislead here: choosing one removes its vacancies).
@@ -202,7 +202,7 @@ export function OrgFields({ facets, filters, idPrefix, name = "org", counts = tr
   const orgs = [...facets.orgs.filter((o) => o.count > 0 || chosen.includes(o.slug)), ...facets.orgs.filter((o) => o.count === 0 && !chosen.includes(o.slug))];
   const options = orgs.map((o) => ({ value: o.slug, label: counts ? withCount(o.name, o.count) : o.name }));
   return (
-    <MultiCombobox name={name} label="Organization" idPrefix={idPrefix} noMatchHint={counts ? undefined : "We don’t receive its vacancies yet. Try its name as a keyword."} groups={[{ label: "", options: orgs.map((o) => ({ value: o.slug, name: o.name, count: counts ? o.count : undefined, keys: orgKeys(o.name) })) }]}
+    <MultiCombobox name={name} label="Organization" idPrefix={idPrefix} chipsBelow={chipsBelow} noMatchHint={counts ? undefined : "We don’t receive its vacancies yet. Try its name as a keyword."} groups={[{ label: "", options: orgs.map((o) => ({ value: o.slug, name: o.name, count: counts ? o.count : undefined, keys: orgKeys(o.name) })) }]}
       chosen={chosen} max={MAX_ORGS} placeholder="Any organization: type a name" itemNoun="organization" itemsNoun="organizations" anyHint="Jobs at any of the organizations you choose">
       <RepeatSelect name={name} label="Organization" idPrefix={idPrefix} chosen={chosen} groups={[{ label: "", options }]} max={MAX_ORGS}
         anyLabel="Any organization" chooseLabel="Choose an organization" addLabel="Add another organization" addHint="Jobs at any of the organizations you choose" removeLabel="Remove this organization" itemNoun="organization" />
@@ -405,15 +405,15 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* On phones the labels are visually hidden (still read by screen readers) and Where sits beside the button, to keep jobs near the top. */}
       <div className="hero-main grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div className="col-span-2 sm:col-span-1">
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow />
         </div>
-        <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" />
+        <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
         {/* Level with the fields: below the height of their labels (which phones hide). */}
         <button type="submit" className="self-start rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent sm:mt-[1.625rem] sm:px-7">Search<span className="hidden sm:inline"> jobs</span></button>
       </div>
       {/* The most-used filters, always in view: organization and the two switches. The rest is under "More filters". */}
       <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
-        <OrgFields facets={facets} filters={{}} idPrefix="hero" />
+        <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow />
         <div className="flex flex-wrap gap-2 sm:mt-[1.625rem]">
           <label htmlFor="hero-remote" className="flex cursor-pointer items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
             <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 accent-[var(--accent)]" />

@@ -12,7 +12,7 @@ import { splitKeywords } from "@/lib/keywords";
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly }: {
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -24,6 +24,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   searchOnChange?: boolean;
   /** Shows "In job titles only" under the field (checked or not); undefined hides it. */
   titleOnly?: boolean;
+  /** Chips under the field (the home search, where fields sit side by side). */
+  chipsBelow?: boolean;
   label?: string;
   labelClassName?: string;
 }) {
@@ -55,12 +57,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
     notify();
   }
 
-  return (
-    <div>
-      {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
-      {/* Above the field, like the chosen places and organizations. */}
-      {chips.length ? (
-        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Keywords: vacancies matching any of them are shown">
+  const chipList = chips.length ? (
+        <ul className={`${chipsBelow ? "mt-2" : "mb-2"} flex flex-wrap gap-1.5`} aria-label="Keywords: vacancies matching any of them are shown">
           {chips.map((k) => (
             // The same chip as a chosen place or organization (multi-combobox.tsx).
             <li key={k} className="inline-flex max-w-full items-center rounded-md border border-rule bg-tint text-sm text-ink">
@@ -71,7 +69,12 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
             </li>
           ))}
         </ul>
-      ) : null}
+  ) : null;
+  return (
+    <div>
+      {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
+      {/* Above the field, like the chosen places and organizations (below it in the home search). */}
+      {chipsBelow ? null : chipList}
       <div className="relative">
         <input
           id={id}
@@ -106,6 +109,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       </div>
       {/* data-autosubmit: a form that searches as its fields change (AutoSubmit) searches when a chip is added or removed. */}
       <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} data-autosubmit="true" />
+      {chipsBelow ? chipList : null}
       {titleOnly !== undefined ? (
         <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-sm text-ink">
           <input
