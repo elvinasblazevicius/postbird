@@ -61,7 +61,7 @@ export default async function AlertsPage({ searchParams }: Props) {
         searchLabel={searchLabel}
         kept={kept}
         keywords={<WatchFields part="keywords" search={search} searchLabel={searchLabel} />}
-        watch={<WatchFields fold part="places" search={search} searchLabel={searchLabel} hint="Leave empty for every organization and place." />}
+        // Only keywords here: organizations and places are added on the jobs page or in the account, so the free card stays short.
       />
     );
     return (
