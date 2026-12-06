@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AccountUnsubscribe, AddSearchForm, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
 import { ALL_CATEGORIES } from "@/config/categories";
 import { COUNTRIES } from "@/config/countries";
+import { CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
 import { OrgFields, WhereFields, type FacetData } from "@/components/search-forms";
 import { GRADE_GROUPS, LANGUAGES } from "@/config/regions";
 import { findByManageToken, type Account } from "@/lib/account";
@@ -10,9 +11,12 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
-import { alertOrganizations, countryFacets, EDUCATION_OPTIONS, EXPERIENCE_BANDS, JOB_TYPES, regionFacets } from "@/lib/jobs";
+import { alertOrganizations, countryFacets, cvMatchedJobs, EDUCATION_OPTIONS, EXPERIENCE_BANDS, JOB_TYPES, regionFacets } from "@/lib/jobs";
+import { getCv } from "@/lib/matching/cv";
+import { describeFacts } from "@/lib/matching/facts";
+import { GOOD, matchLabel } from "@/lib/matching/score";
 import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
-import { formatDate, siteConfig } from "@/lib/site";
+import { formatDate, jobPath, siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +82,10 @@ export default async function AccountPage({ searchParams }: Props) {
   // The Organization and Where pickers of the alert sign-up (several of each), every country offered.
   const [orgs, openCountries, regions] = await Promise.all([alertOrganizations().catch(() => []), countryFacets(false).catch(() => []), regionFacets(false).catch(() => [])]);
   const openCount = new Map(openCountries.map((c) => [c.slug, c.count]));
+  // The CV and its best matches (Premium).
+  const cv = paying ? await getCv(acct.id).catch(() => null) : null;
+  const topMatches = cv?.matched_at ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => []) : [];
+  const matchesUrl = `/account/matches?t=${encodeURIComponent(acct.manage_token)}`;
   const facets: FacetData = {
     orgs: orgs.map((o) => ({ slug: o.slug, name: o.name, count: o.count })),
     countries: [...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ slug: c.slug, name: c.name, count: openCount.get(c.slug) ?? 0 })),
@@ -181,7 +189,59 @@ export default async function AccountPage({ searchParams }: Props) {
         )}
       </section>
 
-      {/* 2. The plan. */}
+      {/* 2. The CV (Premium). */}
+      <section className={`${card} mt-6`} aria-labelledby="cv-h">
+        <h2 id="cv-h" className="text-lg font-semibold text-ink">Vacancies that fit your CV</h2>
+        {!paying ? (
+          <p className="mt-1 text-[0.95rem] text-slate">
+            With {siteConfig.premium.name}, add your CV and we rank every open vacancy against it, showing what fits and what&apos;s missing.
+            {BILLING_LIVE ? " Start it under Plan and billing below." : null}
+          </p>
+        ) : !cv ? (
+          <>
+            <p className="mt-1 text-[0.95rem] text-slate">
+              Add your CV and we rank every open vacancy against it, with what fits and what&apos;s missing. The best new ones come in your alerts.
+            </p>
+            <CvUploadForm t={acct.manage_token} />
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-[0.95rem] text-ink">
+              {cv.file_name ? <>Your CV, <span className="font-medium">{cv.file_name}</span>, saved {formatDate(cv.updated_at)}.</> : <>Your CV, saved {formatDate(cv.updated_at)}.</>}
+              {describeFacts(cv.facts) ? <span className="text-slate"> We read: {describeFacts(cv.facts)}.</span> : null}
+            </p>
+            {!cv.matched_at || cv.matched_at < cv.updated_at ? (
+              <p className="mt-3 rounded-lg bg-signal-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
+            ) : topMatches.length ? (
+              <ul className="mt-4 divide-y divide-rule border-y border-rule">
+                {topMatches.map((j) => (
+                  <li key={j.id} className="py-2.5">
+                    <Link href={jobPath(j)} className="font-medium text-ink hover:text-accent">{j.title}</Link>
+                    <p className="text-sm text-slate">{j.org_name ?? ""}{j.org_name ? " · " : ""}{matchLabel(j.match_score)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-[0.95rem] text-slate">No open vacancy fits your CV well right now. New vacancies are matched every few hours.</p>
+            )}
+            {cv.matched_at && cv.matched_at >= cv.updated_at ? (
+              <p className="mt-4"><Link href={matchesUrl} className="inline-flex rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent">See all your matches</Link></p>
+            ) : null}
+            <details className="mt-5 [&[open]>summary]:mb-1">
+              <summary className="cursor-pointer text-sm text-accent underline underline-offset-2">Replace or delete your CV</summary>
+              <CvUploadForm t={acct.manage_token} replacing />
+              <div className="mt-4"><CvDeleteButton t={acct.manage_token} /></div>
+            </details>
+          </>
+        )}
+        {paying ? (
+          <p className="mt-4 text-sm text-slate">
+            Your CV stays with {siteConfig.name}: we keep only its text, read it with our own software, and never send it to an AI company or anyone else. Delete it at any time.
+          </p>
+        ) : null}
+      </section>
+
+      {/* 3. The plan. */}
       <section className={`${card} mt-6`} aria-labelledby="plan-h">
         <h2 id="plan-h" className="text-lg font-semibold text-ink">Plan and billing</h2>
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-[0.95rem] sm:grid-cols-[auto_1fr]">
@@ -222,7 +282,7 @@ export default async function AccountPage({ searchParams }: Props) {
         ) : null}
       </section>
 
-      {/* 3. All emails. */}
+      {/* 4. All emails. */}
       <section className={`${card} mt-6`} aria-labelledby="unsub-h">
         <h2 id="unsub-h" className="text-lg font-semibold text-ink">Emails</h2>
         <div className="mt-2">

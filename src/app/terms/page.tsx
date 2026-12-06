@@ -75,11 +75,13 @@ export default function TermsPage() {
           </>
         ) : null}
 
-        <h2 className="pt-2 text-xl font-semibold">{siteConfig.freeWeeklyEmail ? "Paid daily alerts" : "Email alerts"}</h2>
+        <h2 className="pt-2 text-xl font-semibold">{siteConfig.freeWeeklyEmail ? p.name : "Email alerts"}</h2>
         {BILLING_LIVE ? (
           <>
             <p>
-              {p.name} are a paid subscription: {p.priceSummary}. Our order process is conducted by our online reseller Paddle.com, which is the merchant of
+              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before closing dates and vacancies ranked against your
+              CV. The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
+              each vacancy before you apply. Our order process is conducted by our online reseller Paddle.com, which is the merchant of
               record for all orders and handles payment, invoices, sales tax and VAT. Paddle&apos;s{" "}
               <a className="text-accent underline" href="https://www.paddle.com/legal/checkout-buyer-terms" rel="noopener">buyer terms</a> also apply to your purchase.
             </p>

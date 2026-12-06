@@ -26,7 +26,8 @@
     "feed-coverage": "tsx --env-file-if-exists=.env.local scripts/feed-coverage.ts",
     "tidy-jobs-dry-run": "tsx --env-file-if-exists=.env.local scripts/tidy-jobs.ts --dry-run",
     "reclassify": "tsx --env-file-if-exists=.env.local scripts/reclassify.ts",
-    "ai-fill-trial": "tsx --env-file-if-exists=.env.local scripts/ai-fill-trial.ts"
+    "ai-fill-trial": "tsx --env-file-if-exists=.env.local scripts/ai-fill-trial.ts",
+    "match": "tsx --env-file-if-exists=.env.local scripts/match.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
@@ -34,11 +35,13 @@
     "@fontsource-variable/public-sans": "^5.3.0",
     "fast-xml-parser": "^5.12.0",
     "flag-icons": "^7.6.0",
+    "mammoth": "1.13.1",
     "next": "16.4.5",
     "postgres": "^4.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "sanitize-html": "^2.18.1"
+    "sanitize-html": "^2.18.1",
+    "unpdf": "1.6.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

@@ -291,6 +291,13 @@ export async function purgeStaleSubscribers(): Promise<number> {
     update paddle_checkouts set visitor = null, search = null
     where created_at < now() - interval '30 days' and (visitor is not null or search is not null)`;
   await sql`delete from paddle_events where received_at < now() - interval '365 days'`;
+  // A CV (and its matches) goes 30 days after the Premium plan ends (the privacy page says so).
+  await sql`
+    delete from cv_matches m using subscribers s
+    where s.id = m.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
+  await sql`
+    delete from subscriber_cvs c using subscribers s
+    where s.id = c.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
   // Emailed checkout links work for 24 hours; trial markers are kept 24 months.
   await sql`delete from checkout_links where expires_at < now()`;
   await sql`delete from trial_markers where expires_at < now()`;

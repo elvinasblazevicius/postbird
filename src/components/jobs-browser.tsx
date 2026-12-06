@@ -1,4 +1,5 @@
-import { KeywordField, splitKeywords } from "./keyword-field";
+import { KeywordField } from "./keyword-field";
+import { splitKeywords } from "@/lib/keywords";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { categoryBySlug } from "@/config/categories";

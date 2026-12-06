@@ -822,6 +822,25 @@ export async function closingSoonForAlert(opts: { searches: string[]; subscriber
     limit ${opts.limit}`);
 }
 
+export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: { ok: boolean; text: string }[] };
+
+/**
+ * Open vacancies ranked against a subscriber's CV (cv_matches, written by src/lib/matching/run.ts),
+ * best first. `listedAfter`: only those first listed since then (the daily alert's new ones).
+ */
+export async function cvMatchedJobs(subscriberId: number, opts: { limit: number; minScore: number; listedAfter?: Date; excludeDemo?: boolean }): Promise<CvMatchedJob[]> {
+  return await sql<CvMatchedJob[]>`
+    select ${listColumns()}, m.score::int as match_score, m.reasons as match_reasons
+    from cv_matches m
+    join jobs j on j.id = m.job_id
+    left join organizations o on o.id = j.organization_id
+    where m.subscriber_id = ${subscriberId} and m.score >= ${opts.minScore} and ${isListed()}
+      ${opts.excludeDemo ? sql`and not j.is_demo` : sql``}
+      ${opts.listedAfter ? sql`and coalesce(j.listed_at, j.first_seen_at) > ${opts.listedAfter}` : sql``}
+    order by m.score desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc
+    limit ${opts.limit}`;
+}
+
 /** Words of the category names and keywords: always offered as "Did you mean …?" even when no open title has them. */
 const CATEGORY_VOCABULARY = [...new Set(ALL_CATEGORIES.flatMap((c) => [c.name, ...c.keywords])
   .flatMap((s) => foldText(s.replace(/\*/g, "")).split(/[^a-z0-9]+/))

@@ -140,6 +140,8 @@ const nextConfig: NextConfig = {
   // postcss, which sanitize-html requires, is on Next.js's default
   // external list, so it is listed here too to make it bundled as well.
   transpilePackages: ["sanitize-html", "postcss"],
+  // A CV upload on the account page (src/app/cv-actions.ts) is up to 2 MB, plus the form's overhead.
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
   turbopack: {
     rules: {
       "*.css": {

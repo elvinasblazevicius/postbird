@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 import { splitKeywords } from "@/lib/keywords";
 
-export { splitKeywords };
 
 /**
  * The "What" field with several keywords: type one and press comma or Add, and it becomes a chip

@@ -28,7 +28,8 @@ import { recordDailyJob } from "@/lib/heartbeat";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { alertEmail, capGroups, CLOSING_SOON_DAYS, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, type AlertGroup } from "@/lib/email-templates";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
-import { closingSoonForAlert, filtersFromQuery, jobsUrl, searchJobs, type JobListItem } from "@/lib/jobs";
+import { closingSoonForAlert, cvMatchedJobs, filtersFromQuery, jobsUrl, searchJobs, type JobListItem } from "@/lib/jobs";
+import { STRONG } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
 
@@ -306,6 +307,9 @@ const MAX_WINDOW_HOURS = { daily: 7 * 24, weekly: 14 * 24 } as const;
 
 export type AlertsResult = { status: "sent" | "skipped" | "failed"; due: number; sent: number; failed: number; empty: number; message: string | null };
 
+/** New vacancies that fit the subscriber's CV best, listed first in a Premium alert. */
+const CV_MATCHES_LISTED = 10;
+
 type DueRow = { id: number; email: string; frequency: "daily" | "weekly"; plan_started_at: Date | null };
 
 /**
@@ -373,6 +377,11 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
     const searches = await sql<SearchRow[]>`
       select id::int as id, subscriber_id::int as subscriber_id, search, label, last_sent_at
       from saved_searches where subscriber_id = any(${due.map((d) => d.id)}) order by created_at, id`;
+
+    // Premium subscribers whose CV has been matched: their alert starts with the new vacancies that fit it best.
+    const cvTokens = new Map((await sql<{ id: number; manage_token: string }[]>`
+      select s.id::int as id, s.manage_token from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
+      where c.subscriber_id = any(${due.map((d) => d.id)}) and c.matched_at is not null`.catch(() => [])).map((r) => [r.id, r.manage_token]));
 
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];
@@ -483,6 +492,13 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
               jobs: res.items,
               total: res.total,
             });
+          }
+          const token = cvTokens.get(sub.id);
+          if (token && items.length) {
+            // New since the earliest window of the subscriber's searches.
+            const since = new Date(Math.min(...items.map((x) => x.l.since.getTime())));
+            const fits = await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: STRONG, listedAfter: since, excludeDemo: true });
+            if (fits.length) groups.unshift({ label: "Best fits for your CV", url: absoluteUrl(`/account/matches?t=${token}`), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length });
           }
           built.push({ sub, groups });
         } catch (e) {

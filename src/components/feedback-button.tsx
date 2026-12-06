@@ -65,10 +65,11 @@ export function FeedbackButton() {
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-3.5 py-2 text-sm font-semibold text-ink shadow-md hover:border-accent hover:text-accent"
+        // On a phone only the icon, so it covers less of the cards.
+        className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-3.5 py-2 text-sm font-semibold text-ink shadow-md hover:border-accent hover:text-accent max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:p-0"
       >
-        <svg viewBox="0 0 20 20" className="h-4 w-4" aria-hidden="true"><path d="M3.5 4.5h13v8.5h-7l-3.5 3v-3H3.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
-        Feedback
+        <svg viewBox="0 0 20 20" className="h-4 w-4 max-sm:h-5 max-sm:w-5" aria-hidden="true"><path d="M3.5 4.5h13v8.5h-7l-3.5 3v-3H3.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+        <span className="max-sm:sr-only">Feedback</span>
       </button>
     </div>
   );

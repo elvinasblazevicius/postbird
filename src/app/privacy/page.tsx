@@ -41,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader width="max-w-3xl" title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
-        <p className="text-sm text-slate">Last updated 29 November 2026</p>
+        <p className="text-sm text-slate">Last updated 6 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -152,6 +152,19 @@ export default function PrivacyPage() {
           </p>
         ) : null}
 
+        {BILLING_LIVE ? (
+          <>
+            <H2 id="cv">Your CV ({siteConfig.premium.name})</H2>
+            <p>
+              If you add your CV on your account page, we read its text on our own server and keep only the text, never the file. From it we note your highest
+              degree, years of experience and languages, and our scheduled job compares it with each open vacancy, using a language model that runs inside that
+              job. Your CV is never sent to an AI company or any other outside service, never used to train any model, and never shown to employers or anyone
+              else. Our hosting providers below store and process it only for us. You can replace or delete it on your account page at any time; deleting it
+              removes the text and every match at once. If your {siteConfig.premium.name} plan ends, we delete it 30 days later.
+            </p>
+          </>
+        ) : null}
+
         <H2>Messages, suggestions and shared experiences</H2>
         <p>
           When you send a message from the Contact, &ldquo;Suggest a feature&rdquo; or &ldquo;Share your experience&rdquo; page, we keep the message, the email
@@ -189,7 +202,7 @@ export default function PrivacyPage() {
           <li>Supabase (servers in the United States): stores the database.</li>
           <li>Resend (United States): sends our emails.</li>
           {mail ? <li>Our email hosting provider: receives and stores the messages you send to {mailLink}.</li> : null}
-          <li>GitHub (United States): runs our scheduled jobs, including sending alert emails.</li>
+          <li>GitHub (United States): runs our scheduled jobs, including sending alert emails and matching CVs to vacancies.</li>
           <li>Microsoft (United States): advertising measurement, only as described above.</li>
           {META ? <li>Meta Platforms (Ireland and United States): advertising measurement for our Facebook and Instagram ads, only as described above.</li> : null}
           {BILLING_LIVE ? <li>Paddle (United Kingdom): sells subscriptions as merchant of record and processes payments.</li> : null}
@@ -202,7 +215,7 @@ export default function PrivacyPage() {
         <H2>Legal bases</H2>
         <p>
           Email sign-ups and advertising cookies: your consent, which you can withdraw at any time. Pseudonymous visit counting (including the visited-before mark) and abuse protection: our legitimate interest in
-          running a useful and secure site. Paid alerts: performing our contract with you, and keeping records the law requires. One-trial records and
+          running a useful and secure site. Paid alerts and CV matching: performing our contract with you, and keeping records the law requires. One-trial records and
           unfinished-checkout data: our legitimate interest in preventing abuse of the free trial.
         </p>
 
@@ -218,6 +231,7 @@ export default function PrivacyPage() {
               {siteConfig.freeWeeklyEmail ? ", unless you have also signed up for the free weekly email and are still subscribed to it (then we keep your address and searches for that email)" : ""}.
             </li>
           ) : null}
+          {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends.</li> : null}
           {BILLING_LIVE ? (
             <li>Which vacancies your alerts listed as closing soon (so each is listed once): 60 days, or until your address is deleted.</li>
           ) : null}

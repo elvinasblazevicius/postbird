@@ -40,7 +40,7 @@ on:
         required: true
         default: sync
         type: choice
-        options: [sync, digest, setup, diagnose, billing-check, sources, feed-coverage, data-audit, tidy-jobs-dry-run, tidy-jobs, copy-database, ai-fill-trial]
+        options: [sync, digest, match, setup, diagnose, billing-check, sources, feed-coverage, data-audit, tidy-jobs-dry-run, tidy-jobs, copy-database, ai-fill-trial]
 
 # actions: read lets the job check that CI passed for this commit before it applies migrations.
 permissions:
@@ -87,6 +87,29 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
+      # CV matching (src/lib/matching/run.ts): the model runs here, so CVs never go to another service.
+      # Installed only here (not in package.json: about 700 MB), and its files (about 120 MB) cached.
+      - name: Cache the matching model
+        if: ${{ github.event.schedule == '23 6 * * *' || contains(fromJSON('["sync","digest","match"]'), inputs.task || 'sync') }}
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: /home/runner/.cache/postbird-models
+          key: model-multilingual-e5-small-q8-v1
+      # Before the daily emails, so the new vacancies that fit each CV are in them. (The "match" task
+      # only installs the model here; the task itself runs below, after any migration.)
+      - name: Match CVs before the emails
+        if: ${{ github.event.schedule == '23 6 * * *' || contains(fromJSON('["digest","match"]'), inputs.task) }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          TASK: ${{ github.event.schedule == '23 6 * * *' && 'digest' || inputs.task }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODEL_CACHE_DIR: /home/runner/.cache/postbird-models
+        run: |
+          # Nothing to install or run until someone has added a CV.
+          if [ "$TASK" != "match" ] && [ "$(npm run -s match -- --count)" = "0" ]; then echo "No CVs to match."; exit 0; fi
+          npm install --no-save --no-audit --no-fund @huggingface/transformers@4.3.2
+          if [ "$TASK" != "match" ]; then npm run match; fi
       - name: Run task
         env:
           TASK: ${{ github.event.schedule == '23 6 * * *' && 'digest' || inputs.task || 'sync' }}
@@ -107,6 +130,8 @@ jobs:
           PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
           # The import's AI fill-in of missing details (src/lib/feeds/ai-extract.ts) and the "ai-fill-trial" task.
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          # The "match" task's model files (see "Cache the matching model").
+          MODEL_CACHE_DIR: /home/runner/.cache/postbird-models
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "::error::Add the DATABASE_URL repository secret."; exit 1; fi
           if [ -z "$ANALYTICS_SALT" ] && [ -z "$CRON_SECRET" ]; then
@@ -122,3 +147,15 @@ jobs:
           if [ "$TASK" = "setup" ]; then echo "Database is ready."; exit 0; fi
           echo "Running: $TASK"
           npm run "$TASK"
+      # After each import, so new vacancies are matched within hours (the browser above is no longer needed).
+      - name: Match CVs to the new vacancies
+        if: ${{ github.event.schedule != '23 6 * * *' && (inputs.task || 'sync') == 'sync' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODEL_CACHE_DIR: /home/runner/.cache/postbird-models
+        run: |
+          if [ "$(npm run -s match -- --count)" = "0" ]; then echo "No CVs to match."; exit 0; fi
+          npm install --no-save --no-audit --no-fund @huggingface/transformers@4.3.2
+          npm run match
