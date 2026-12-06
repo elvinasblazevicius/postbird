@@ -464,7 +464,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {filters.sort ? <input type="hidden" name="sort" value={filters.sort} /> : null}
       {keyword ? (
         <div>
-          <KeywordField id={`${P}-q`} label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" defaultValue={filters.q ?? ""} inputClassName={fieldCls} />
+          <KeywordField id={`${P}-q`} label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" defaultValue={filters.q ?? ""} inputClassName={fieldCls} titleOnly={!!filters.intitle} />
         </div>
       ) : null}
       {!("country" in hidden) && !("region" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} /> : null}

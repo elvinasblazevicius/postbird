@@ -122,6 +122,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   if (own.remote) single("remote", "Remote / home-based", { remote: undefined }, fromSearch("remote"));
   if (own.hidelocal) single("hidelocal", "Local-only posts hidden", { hidelocal: undefined });
   if (own.hideintern) single("hideintern", "Internships and traineeships hidden", { hideintern: undefined });
+  if (own.intitle && own.q) single("intitle", "Keywords in titles only", { intitle: undefined });
   multiChips("lang", "Language", (v) => `${v} mentioned`, fromSearch("lang"));
   multiChips("exp", "Experience", (v) => EXPERIENCE_BANDS.find((b) => b.value === v)?.name ?? v);
   multiChips("edu", "Degree", (v) => EDUCATION_OPTIONS.find((o) => o.value === v)?.name ?? v);
@@ -177,6 +178,7 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
           id="mobile-q"
           form={formId}
           searchOnChange
+          titleOnly={!!filters.intitle}
           defaultValue={filters.q ?? ""}
           inputClassName="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
         />

@@ -12,7 +12,7 @@ import { splitKeywords } from "@/lib/keywords";
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false }: {
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -22,6 +22,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   form?: string;
   /** With `form`: search as soon as a keyword is added or removed (the jobs page). */
   searchOnChange?: boolean;
+  /** Shows "In job titles only" under the field (checked or not); undefined hides it. */
+  titleOnly?: boolean;
   label?: string;
   labelClassName?: string;
 }) {
@@ -104,6 +106,21 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       </div>
       {/* data-autosubmit: a form that searches as its fields change (AutoSubmit) searches when a chip is added or removed. */}
       <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} data-autosubmit="true" />
+      {titleOnly !== undefined ? (
+        <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            name="intitle"
+            value="1"
+            form={form}
+            defaultChecked={titleOnly}
+            // A box outside its form (the phone) sends the form itself; inside it, the form's own change handling does.
+            onChange={() => { if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit(); }}
+            className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+          />
+          In job titles only
+        </label>
+      ) : null}
       <p id={hintId} className="mt-1 text-xs text-slate">
         {chips.length > 1 ? "Vacancies matching any of these are shown." : "Press Enter after each keyword to add it."}
       </p>

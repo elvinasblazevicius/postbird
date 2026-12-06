@@ -120,6 +120,13 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     expect(await titles({ country: ["fiji"], q: "intelligence analyst, data analyst" })).toEqual(["Data Analyst", "Intelligence Analyst"]);
     // One keyword: all its words, as before.
     expect(await titles({ country: ["fiji"], q: "intelligence analyst" })).toEqual(["Intelligence Analyst"]);
+    // Titles only: a vacancy that only mentions the keyword in its text is left out.
+    await sql`update jobs set summary = 'Works closely with the analyst team of the ministry.' where slug = 'kw-2'`;
+    expect(await titles({ country: ["fiji"], q: "analyst" })).toEqual(["Data Analyst", "Global Health Officer", "Intelligence Analyst"]);
+    expect(await titles({ country: ["fiji"], q: "analyst", intitle: true })).toEqual(["Data Analyst", "Intelligence Analyst"]);
+    expect(await titles({ country: ["fiji"], q: "intelligence, health", intitle: true })).toEqual(["Global Health Officer", "Intelligence Analyst", "Intelligence Officer"]);
+    expect(jobs.jobsUrl({ q: "data", intitle: true })).toBe("/jobs?q=data&intitle=1");
+    expect(jobs.jobsUrl({ intitle: true })).toBe("/jobs");
     await sql`delete from jobs where slug like 'kw-%'`;
   });
 
