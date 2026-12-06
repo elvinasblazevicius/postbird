@@ -218,10 +218,13 @@ function SearchAlertPanel({ search, label, hasFilters, open, dated, total }: { s
       <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
         {hasFilters ? "Get alerts for this search" : "Get alerts for new vacancies"}
       </summary>
-      {/* Two plain choices side by side: the free weekly email first, Premium as an equal option (no pop-up, no pressure). */}
+      {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
       <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
-        <div className="rounded-xl border border-sky-rule bg-sky-wash p-4 sm:p-5">
-          <p className="font-semibold text-ink">Weekly, free</p>
+        <div className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
+          <p className="flex items-baseline justify-between gap-2">
+            <span className="font-display text-lg font-bold text-ink">Weekly</span>
+            <span className="text-sm font-semibold text-slate">Free</span>
+          </p>
           <p className="mt-1 text-[0.95rem] text-ink">
             New vacancies for <strong>{label ?? "all new vacancies"}</strong>, every Monday. No card.
           </p>
@@ -229,36 +232,55 @@ function SearchAlertPanel({ search, label, hasFilters, open, dated, total }: { s
           <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
         </div>
         {BILLING_LIVE ? (
-          <div className="flex flex-col rounded-xl border-2 border-highlight bg-paper p-4 sm:p-5">
-            <p className="font-semibold text-ink">Daily, {p.name}</p>
-            <p className="mt-1 text-[0.95rem] text-ink">The same search, with more help:</p>
-            <ul className="mt-2 space-y-1.5 text-[0.95rem] text-ink">
+          <div className="relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] p-4 text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] sm:p-5">
+            {/* A soft light in the corner, so the card reads as the special one. */}
+            <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
+            <p className="relative flex items-center justify-between gap-2">
+              <span className="font-display text-lg font-bold">Daily with {p.name}</span>
+              <span className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{p.trialDays} days free</span>
+            </p>
+            <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">The same search, working harder for you:</p>
+            <ul className="relative mt-3 space-y-2.5 text-[0.95rem]">
               {[
-                "New matches every morning, not once a week",
-                reminder,
-                total > 1 ? `See which of these ${n} fit your CV best` : "See how well it fits your CV",
-              ].map((t) => (
-                <li key={t} className="flex gap-2">
-                  <svg viewBox="0 0 16 16" aria-hidden="true" className="mt-[5px] h-3.5 w-3.5 shrink-0 text-remote"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                  <span>{t}</span>
+                { icon: "bell", text: "New matches every morning, so you can apply early" },
+                { icon: "clock", text: reminder },
+                { icon: "cv", text: total > 1 ? `See which of these ${n} fit your CV best, and why` : "See how well it fits your CV, and why" },
+              ].map(({ icon, text }) => (
+                <li key={text} className="flex gap-2.5">
+                  <PremiumIcon name={icon} />
+                  <span>{text}</span>
                 </li>
               ))}
             </ul>
-            <div className="mt-auto pt-4">
+            <div className="relative mt-auto pt-5">
               <TrackedLink
                 href={`/pricing/trial?search=${encodeURIComponent(search)}`}
                 event="premium_cta_click"
                 source="search-alert-panel"
-                className="flex min-h-11 w-full items-center justify-center rounded-[10px] border-2 border-brand bg-paper px-4 py-2 text-[0.95rem] font-bold text-brand no-underline hover:bg-brand hover:text-white"
+                className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-highlight px-4 py-2.5 text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:brightness-95"
               >
-                Start {p.trialDays} days free
+                Try {p.name} free for {p.trialDays} days
               </TrackedLink>
-              <p className="mt-2 text-xs leading-snug text-slate">Then {p.priceSummary}. Cancel any time before the trial ends and pay nothing.</p>
+              <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">Then {p.priceSummary}. Cancel any time in the trial and pay nothing.</p>
             </div>
           </div>
         ) : null}
       </div>
     </details>
+  );
+}
+
+/** Small line icons for the Premium choice, in the site's gold. */
+function PremiumIcon({ name }: { name: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    bell: <path d="M5 12.5h10l-1.3-1.8V8a3.7 3.7 0 0 0-7.4 0v2.7L5 12.5zM8.5 14.5a1.6 1.6 0 0 0 3 0" />,
+    clock: <><circle cx="10" cy="10" r="6.2" /><path d="M10 6.6V10l2.3 1.6" /></>,
+    cv: <><path d="M6 3.5h5.5L14.5 6.5v10H6z" /><path d="M8.3 10h4M8.3 12.6h4M11.5 3.5v3h3" /></>,
+  };
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-highlight" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
   );
 }
 
