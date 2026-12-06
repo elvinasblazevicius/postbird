@@ -265,8 +265,8 @@ describe("job page and card helpers", () => {
     const { postedMarker } = await import("@/components/job-card");
     const now = Date.parse("2026-11-09T12:00:00Z");
     const at = (h: number) => ({ published_at: new Date(now - h * 3_600_000), first_seen_at: new Date(now) });
-    expect(postedMarker(at(5), now)).toEqual({ text: "New", fresh: true });
-    expect(postedMarker(at(47), now)?.text).toBe("New");
+    expect(postedMarker(at(5), now)).toEqual({ text: "today", fresh: true });
+    expect(postedMarker(at(47), now)).toEqual({ text: "yesterday", fresh: true });
     expect(postedMarker(at(50), now)?.text).toBe("2d ago");
     expect(postedMarker(at(24 * 40), now)).toBeNull();
   });
@@ -275,7 +275,7 @@ describe("job page and card helpers", () => {
     const { postedMarker } = await import("@/components/job-card");
     const now = Date.parse("2026-11-16T03:00:00Z");
     const tomorrow = "2026-11-17";
-    expect(postedMarker({ published_at: new Date(now - 6 * 3_600_000), first_seen_at: new Date(now), deadline: tomorrow }, now)?.text).toBe("New");
+    expect(postedMarker({ published_at: new Date(now - 6 * 3_600_000), first_seen_at: new Date(now), deadline: tomorrow }, now)?.fresh).toBe(true);
     expect(postedMarker({ published_at: new Date(now - 10 * 86_400_000), first_seen_at: new Date(now), deadline: tomorrow }, now)).toBeNull();
     expect(postedMarker({ published_at: null, first_seen_at: new Date(now), deadline: tomorrow }, now)).toBeNull();
   });

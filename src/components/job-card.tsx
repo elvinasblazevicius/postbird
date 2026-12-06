@@ -69,7 +69,8 @@ export function postedMarker(job: { published_at: Date | null; first_seen_at: Da
   // Closing within 3 days: the closing date is the news, not "New", unless the employer's own posting
   // date says it really went up in the last 48 hours (a short window: both facts matter).
   if (job.deadline && new Date(job.deadline).getTime() - now < 3 * 86_400_000 && !(job.published_at && hours < 48)) return null;
-  if (hours < 48) return { text: "New", fresh: true };
+  // New: the green "New" tag, and the day in the grey notes too ("Posted today", "Posted yesterday").
+  if (hours < 48) return { text: hours < 24 ? "today" : "yesterday", fresh: true };
   const days = Math.floor(hours / 24);
   return days <= 30 ? { text: `${days}d ago`, fresh: false } : null;
 }
@@ -160,7 +161,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
     job.min_experience_years ? `${job.min_experience_years}+ years experience` : null,
   ].filter((x): x is string => Boolean(x));
   // Background only, as small grey text at the end of the row: number of posts, when it was posted.
-  const notes = [posts > 1 ? `${posts} posts` : null, posted && !posted.fresh ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
+  const notes = [posts > 1 ? `${posts} posts` : null, posted ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
   return (
     <article className="group relative rounded-xl border border-[#d3e0ee] bg-paper px-4 py-3 shadow-[0_1px_3px_rgba(11,31,58,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-sky-rule hover:shadow-[0_4px_14px_rgba(11,99,206,0.10)]">
       <span className="absolute right-2.5 top-2.5">
