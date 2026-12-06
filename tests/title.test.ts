@@ -167,5 +167,6 @@ describe("titles cut inside brackets", () => {
       .toBe("Project Management Support Associate (Drug Control & Crime Prevention)");
     expect(completeCutTitle("Finance Officer (Budget &", "https://example.org/jobs/123")).toBe("Finance Officer (Budget)");
     expect(completeCutTitle("Finance Officer (P-3)", "https://example.org/x")).toBe("Finance Officer (P-3)");
+    expect(cleanTitle("Database Officer ( Displacement Tracking Matrix – DTM )")).toBe("Database Officer (Displacement Tracking Matrix – DTM)");
   });
 });

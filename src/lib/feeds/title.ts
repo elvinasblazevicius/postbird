@@ -51,8 +51,8 @@ function tidyCapsRuns(t: string): string {
 }
 
 export function cleanTitle(raw: string): string {
-  // Zero-width characters some sites put in titles.
-  let t = raw.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim();
+  // Zero-width characters some sites put in titles; spaces just inside brackets ("( Displacement …").
+  let t = raw.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
   // A PDF's file name used as the title: "[pdf] LQ011, Technical Officer.pdf".
   t = t.replace(/^\s*\[pdf\]\s*/i, "").replace(/\.pdf\s*$/i, "");
   // Post or vacancy codes at either end: "LQ011, Technical Officer", "Security Officer (MMF), AX034",
