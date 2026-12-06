@@ -1237,7 +1237,8 @@ function placeCounts(rows: PlaceRow[]) {
       .filter((r) => r.country)
       .map((r) => ({ code: r.code, slug: r.country!.slug, name: r.country!.name, count: r.count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-    regions: REGIONS.map((r) => ({ slug: r.slug, name: r.name, count: regions.get(r.slug) ?? 0 })),
+    // Most vacancies first, like the countries (ties A to Z).
+    regions: REGIONS.map((r) => ({ slug: r.slug, name: r.name, count: regions.get(r.slug) ?? 0 })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
   };
 }
 
