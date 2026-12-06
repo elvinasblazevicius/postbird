@@ -1,3 +1,4 @@
+import { PremiumCard, premiumItems } from "@/components/premium-card";
 import { Testimonials } from "@/components/testimonials";
 import type { Metadata } from "next";
 import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
@@ -76,7 +77,7 @@ export default async function PricingPage() {
         ],
         [
           `What does ${p.name} add?`,
-          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder of matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. And matching to your CV: upload it once, and vacancies are ranked by how well they fit, with what fits and what&apos;s missing. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
+          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder of matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. And AI matching to your CV: upload it once, and our AI ranks vacancies by how well they fit, with what fits and what&apos;s missing. The AI runs on our own servers, so your CV is never sent to an AI company. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
         ],
       ]
     : [];
@@ -123,43 +124,56 @@ export default async function PricingPage() {
       {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
       <div className="mx-auto grid max-w-4xl gap-6 px-4 py-12 sm:px-6 md:grid-cols-2">
 
-        <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7 md:order-2" aria-labelledby="plan-premium">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="plan-premium" className="text-2xl font-semibold leading-tight text-ink">{p.name}</h2>
-            {BILLING_LIVE
-              ? <span className="rounded-md bg-[#ffe680] px-2 py-0.5 text-xs font-bold text-ink">{p.trialDays} days free</span>
-              : <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink">Launching soon</span>}
-          </div>
-          {/* What only the paid plan does comes first; the prices follow. */}
-          <ul className="mt-4 space-y-3 text-ink">
-            {p.features.map((f, i) => (
-              <li key={f} className={`flex gap-2.5 ${i === 0 ? "font-semibold" : ""}`}><Check />{f}</li>
-            ))}
-            {siteConfig.freeWeeklyEmail ? <li className="flex gap-2.5 text-slate"><Check />Everything in Free, with daily alerts in place of the weekly email</li> : null}
-          </ul>
-          {/* Plain price text: the plan is chosen at the trial form, not here. */}
-          <dl className="mt-6 flex-1 space-y-3 border-t border-rule pt-5">
-            {[...p.plans].reverse().map((plan) => (
-              <div key={plan.label}>
-                <dt className="text-sm font-medium text-ink">
-                  {plan.label}
-                  {plan.note ? (
-                    <span className="mt-1 block w-fit rounded-full bg-remote-bg px-2 py-0.5 text-xs font-semibold text-remote sm:ml-2 sm:mt-0 sm:inline-block">Best value: {plan.note.toLowerCase()}</span>
-                  ) : null}
-                </dt>
-                <dd className="mt-0.5 text-ink">
-                  <span className="font-display text-3xl font-semibold">{plan.price}</span>{" "}
-                  <span className="text-slate">{plan.per === "month" ? "a month" : `for ${plan.per}`}</span>
-                  {"perMonth" in plan && plan.perMonth ? <span className="block text-sm text-slate">That&apos;s {plan.perMonth} a month.</span> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="mt-8 rounded-lg bg-highlight px-5 py-3 text-center font-bold text-ink shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95">
-            {BILLING_LIVE ? `Start ${p.trialDays}-day free trial` : EARLY_ACCESS_BUTTON}
-          </TrackedLink>
-          <p className="mt-3 text-sm text-slate">{BILLING_LIVE ? trialLine : earlyAccessLine()}</p>
-        </section>
+        {BILLING_LIVE ? (
+          <PremiumCard
+            size="lg"
+            headingId="plan-premium"
+            className="md:order-2"
+            badge={`${p.trialDays} days free`}
+            items={[
+              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),
+              ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
+            ]}
+            extra={
+              // Plain price text: the plan is chosen at the trial form, not here.
+              <dl className="mt-6 space-y-3 border-t border-white/15 pt-5">
+                {[...p.plans].reverse().map((plan) => (
+                  <div key={plan.label}>
+                    <dt className="text-sm font-medium text-[#c9d7f5]">
+                      {plan.label}
+                      {plan.note ? (
+                        <span className="mt-1 block w-fit rounded-full bg-[#d8f5e3] px-2 py-0.5 text-xs font-semibold text-[#0f5132] sm:ml-2 sm:mt-0 sm:inline-block">Best value: {plan.note.toLowerCase()}</span>
+                      ) : null}
+                    </dt>
+                    <dd className="mt-0.5">
+                      <span className="font-display text-3xl font-semibold">{plan.price}</span>{" "}
+                      <span className="text-[#c9d7f5]">{plan.per === "month" ? "a month" : `for ${plan.per}`}</span>
+                      {"perMonth" in plan && plan.perMonth ? <span className="block text-sm text-[#c9d7f5]">That&apos;s {plan.perMonth} a month.</span> : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            }
+            cta={{ href: "/pricing/trial", source: "pricing", label: `Start ${p.trialDays}-day free trial` }}
+            footnote={trialLine}
+          />
+        ) : (
+          <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7 md:order-2" aria-labelledby="plan-premium">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="plan-premium" className="text-2xl font-semibold leading-tight text-ink">{p.name}</h2>
+              <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink">Launching soon</span>
+            </div>
+            <ul className="mt-4 space-y-3 text-ink">
+              {p.features.map((f, i) => (
+                <li key={f} className={`flex gap-2.5 ${i === 0 ? "font-semibold" : ""}`}><Check />{f}</li>
+              ))}
+            </ul>
+            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="mt-8 rounded-lg bg-highlight px-5 py-3 text-center font-bold text-ink shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95">
+              {EARLY_ACCESS_BUTTON}
+            </TrackedLink>
+            <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
+          </section>
+        )}
         <section className="flex flex-col self-start rounded-2xl border border-rule p-7 md:order-1" aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-2xl font-semibold leading-tight text-ink">Free</h2>
           <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>

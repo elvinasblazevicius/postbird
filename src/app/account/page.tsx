@@ -253,7 +253,7 @@ export default async function AccountPage({ searchParams }: Props) {
         {planLines(acct).map((l) => <p key={l} className="mt-3 text-[0.95rem] text-ink">{l}</p>)}
         {weekly ? (
           <p className="mt-3 text-[0.95rem] text-ink">
-            {siteConfig.premium.name} sends your matches every day instead of weekly, reminds you before each closing date, and ranks vacancies against your CV.
+            {siteConfig.premium.name} sends your matches every day instead of weekly, reminds you before each closing date, and uses AI to rank vacancies against your CV.
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap items-center gap-3">

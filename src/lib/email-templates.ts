@@ -217,7 +217,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
   }).join("");
   const p = siteConfig.premium;
   const upsell = BILLING_LIVE
-    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before each closing date and ranks vacancies against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
+    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before each closing date and uses AI to rank vacancies against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
     : { lead: "Daily alerts with closing-date reminders are coming.", link: "Join early access" };
   const intro = all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
   const html = layout(

@@ -11,6 +11,7 @@ import { activeFilterCount, countDated, countJobs, derivedFilters, EDUCATION_OPT
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
+import { PremiumCard, premiumItems } from "./premium-card";
 import siteConfig from "@site-config";
 import { JobList } from "./job-card";
 import { FilterForm } from "./search-forms";
@@ -232,55 +233,20 @@ function SearchAlertPanel({ search, label, hasFilters, open, dated, total }: { s
           <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
         </div>
         {BILLING_LIVE ? (
-          <div className="relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] p-4 text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] sm:p-5">
-            {/* A soft light in the corner, so the card reads as the special one. */}
-            <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
-            <p className="relative flex items-center justify-between gap-2">
-              <span className="font-display text-lg font-bold">Daily with {p.name}</span>
-              <span className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{p.trialDays} days free</span>
-            </p>
-            <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">The same search, working harder for you:</p>
-            <ul className="relative mt-3 space-y-2.5 text-[0.95rem]">
-              {[
-                { icon: "bell", text: "New matches every morning, so you can apply early" },
-                { icon: "clock", text: reminder },
-                { icon: "cv", text: total > 1 ? `See which of these ${n} fit your CV best, and why` : "See how well it fits your CV, and why" },
-              ].map(({ icon, text }) => (
-                <li key={text} className="flex gap-2.5">
-                  <PremiumIcon name={icon} />
-                  <span>{text}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="relative mt-auto pt-5">
-              <TrackedLink
-                href={`/pricing/trial?search=${encodeURIComponent(search)}`}
-                event="premium_cta_click"
-                source="search-alert-panel"
-                className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-highlight px-4 py-2.5 text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:brightness-95"
-              >
-                Try {p.name} free for {p.trialDays} days
-              </TrackedLink>
-              <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">Then {p.priceSummary}. Cancel any time in the trial and pay nothing.</p>
-            </div>
-          </div>
+          <PremiumCard
+            title={`Daily with ${p.name}`}
+            badge={`${p.trialDays} days free`}
+            lead="The same search, working harder for you:"
+            items={premiumItems({
+              reminder,
+              cv: total > 1 ? `AI matching to your CV: see which of these ${n} fit best, and why` : "AI matching to your CV: see how well it fits, and why",
+            })}
+            cta={{ href: `/pricing/trial?search=${encodeURIComponent(search)}`, source: "search-alert-panel", label: `Try ${p.name} free for ${p.trialDays} days` }}
+            footnote={`Then ${p.priceSummary}. Cancel any time in the trial and pay nothing.`}
+          />
         ) : null}
       </div>
     </details>
-  );
-}
-
-/** Small line icons for the Premium choice, in the site's gold. */
-function PremiumIcon({ name }: { name: string }) {
-  const paths: Record<string, React.ReactNode> = {
-    bell: <path d="M5 12.5h10l-1.3-1.8V8a3.7 3.7 0 0 0-7.4 0v2.7L5 12.5zM8.5 14.5a1.6 1.6 0 0 0 3 0" />,
-    clock: <><circle cx="10" cy="10" r="6.2" /><path d="M10 6.6V10l2.3 1.6" /></>,
-    cv: <><path d="M6 3.5h5.5L14.5 6.5v10H6z" /><path d="M8.3 10h4M8.3 12.6h4M11.5 3.5v3h3" /></>,
-  };
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-highlight" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      {paths[name]}
-    </svg>
   );
 }
 

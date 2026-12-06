@@ -1,0 +1,88 @@
+import { siteConfig } from "@/lib/site";
+import { TrackedLink } from "./tracking";
+
+/**
+ * The Premium plan, drawn the same way everywhere it is offered (the search page's alert panel, the
+ * alert choice on the home and alerts pages, the pricing page): a deep navy card, the logo's colour,
+ * with gold icons and a gold button, next to a plain white free option. What it says stays true:
+ * every line is something Premium does (src/lib/digest.ts runAlerts, src/lib/matching).
+ */
+export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus"; text: React.ReactNode; note?: string };
+
+/** The AI line and the reassurance under it, shared so every card says the same about CVs. */
+export const AI_NOTE = "Our AI runs on our own servers: your CV never goes to an AI company.";
+
+export function premiumItems(opts: { every?: React.ReactNode; reminder?: string; cv?: string } = {}): PremiumItem[] {
+  return [
+    { icon: "bell", text: opts.every ?? "New matches every day, so you can apply early" },
+    { icon: "clock", text: opts.reminder ?? "A reminder 3 days before each closing date" },
+    { icon: "cv", text: opts.cv ?? "AI matching to your CV: what fits and what's missing", note: AI_NOTE },
+  ];
+}
+
+export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
+  const paths: Record<PremiumItem["icon"], React.ReactNode> = {
+    bell: <path d="M5 12.5h10l-1.3-1.8V8a3.7 3.7 0 0 0-7.4 0v2.7L5 12.5zM8.5 14.5a1.6 1.6 0 0 0 3 0" />,
+    clock: <><circle cx="10" cy="10" r="6.2" /><path d="M10 6.6V10l2.3 1.6" /></>,
+    cv: <><path d="M6 3.5h5.5L14.5 6.5v10H6z" /><path d="M8.3 10h4M8.3 12.6h4M11.5 3.5v3h3" /></>,
+    plus: <><circle cx="10" cy="10" r="6.2" /><path d="M10 7.2v5.6M7.2 10h5.6" /></>,
+  };
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-highlight" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
+  );
+}
+
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId }: {
+  title?: string;
+  /** The gold tag beside the name ("14 days free"). */
+  badge?: string | null;
+  lead?: React.ReactNode;
+  items?: PremiumItem[];
+  /** Under the list, before the button (the prices on the pricing page). */
+  extra?: React.ReactNode;
+  children?: React.ReactNode;
+  cta: { href: string; source: string; label: string };
+  footnote?: React.ReactNode;
+  size?: "md" | "lg";
+  className?: string;
+  headingId?: string;
+}) {
+  const lg = size === "lg";
+  return (
+    <section aria-labelledby={headingId} className={`relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] ${lg ? "p-6 sm:p-7" : "p-4 sm:p-5"} ${className}`}>
+      {/* A soft light in the corner, so the card reads as the richer option. */}
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
+        <h2 id={headingId} className={`font-display font-bold ${lg ? "text-2xl" : "text-lg"}`}>{title ?? siteConfig.premium.name}</h2>
+        {badge ? <span className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
+      </div>
+      {lead ? <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">{lead}</p> : null}
+      <ul className={`relative mt-3 ${lg ? "space-y-3.5 text-base" : "space-y-2.5 text-[0.95rem]"}`}>
+        {items.map((it, i) => (
+          <li key={i} className="flex gap-2.5">
+            <PremiumIcon name={it.icon} />
+            <span>
+              {it.text}
+              {it.note ? <span className="mt-0.5 block text-xs leading-snug text-[#c9d7f5]">{it.note}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {children}
+      {extra ? <div className="relative">{extra}</div> : null}
+      <div className="relative mt-auto pt-5">
+        <TrackedLink
+          href={cta.href}
+          event="premium_cta_click"
+          source={cta.source}
+          className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-highlight px-4 py-2.5 text-center text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:brightness-95"
+        >
+          {cta.label}
+        </TrackedLink>
+        {footnote ? <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">{footnote}</p> : null}
+      </div>
+    </section>
+  );
+}

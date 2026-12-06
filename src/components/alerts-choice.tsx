@@ -3,6 +3,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { EARLY_ACCESS_BUTTON } from "@/lib/early-access-copy";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
 import { siteConfig } from "@/lib/site";
+import { PremiumCard, premiumItems } from "./premium-card";
 import { TrackedLink } from "./tracking";
 
 /**
@@ -33,7 +34,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
   // with one line on who each is for, so the choice is quick; prices and terms in one short line.
   const item = (body: React.ReactNode, key: string) => <li key={key} className="flex gap-2"><Check /><span>{body}</span></li>;
   const weekly = (
-    <div id={weeklyForm ? "alert-signup" : undefined} className={`on-light flex scroll-mt-24 flex-col gap-2 rounded-[14px] border-[3px] p-4 ${onBand ? "border-[#cbe3fa] bg-[#cbe3fa]" : "border-sky-wash bg-sky-wash sm:p-5"}`}>
+    <div id={weeklyForm ? "alert-signup" : undefined} className={`on-light flex scroll-mt-24 flex-col gap-2 rounded-[14px] border-[3px] p-4 ${onBand ? "border-[#cbe3fa] bg-[#cbe3fa]" : "border-rule/0 bg-paper ring-1 ring-rule sm:p-5"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-lg text-ink">Weekly email</strong>
         <span className="rounded-md bg-paper px-2 py-0.5 text-xs font-bold text-ink">Free</span>
@@ -52,34 +53,39 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
       )}
     </div>
   );
-  const daily = (
+  const daily = BILLING_LIVE ? (
+    <PremiumCard
+      badge={`${p.trialDays} days free`}
+      lead={`${siteConfig.name} searches for you.`}
+      items={premiumItems({
+        every: searchLabel ? <>New matches every day for <strong data-follows-copy="">{searchLabel}</strong></> : undefined,
+        reminder: `A reminder ${CLOSING_SOON_DAYS} days before each closing date`,
+      })}
+      cta={{ href: trialHref, source, label: `Try ${p.name} free for ${p.trialDays} days` }}
+      footnote={`Card needed for the trial. Then ${monthly.price} a month or ${quarterly.price} per 3 months. Cancel any time in the trial and pay nothing.`}
+    />
+  ) : (
     <div className={`flex flex-col gap-2 rounded-[14px] border-[3px] border-highlight bg-paper p-4 ${onBand ? "" : "sm:p-5"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-lg text-ink">{p.name}</strong>
-        <span className="rounded-md bg-[#ffe680] px-2 py-0.5 text-xs font-bold text-ink">
-          {BILLING_LIVE ? `${p.trialDays} days free` : "Coming soon"}
-        </span>
+        <span className="rounded-md bg-[#ffe680] px-2 py-0.5 text-xs font-bold text-ink">Coming soon</span>
       </div>
       <p className="text-[0.95rem] leading-snug text-ink">{siteConfig.name} searches for you.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
         {[
-          item(searchLabel ? <>Every day, for <strong className="text-ink" data-follows-copy="">{searchLabel}</strong></> : "Every day", "when"),
+          item("Every day", "when"),
           item(`A reminder ${CLOSING_SOON_DAYS} days before each closing date`, "reminders"),
-          item("Vacancies ranked against your CV", "cv"),
+          item("AI matching to your CV", "cv"),
         ]}
       </ul>
-      <p className="text-xs leading-snug text-slate">
-        {BILLING_LIVE
-          ? `Card needed for the trial. Then ${monthly.price} a month or ${quarterly.price} per 3 months. Cancel any time.`
-          : `${p.trialDays}-day free trial at launch, then ${p.priceSummary}.`}
-      </p>
+      <p className="text-xs leading-snug text-slate">{`${p.trialDays}-day free trial at launch, then ${p.priceSummary}.`}</p>
       <TrackedLink
         href={trialHref}
         event="premium_cta_click"
         source={source}
         className="mt-auto flex min-h-11 items-center justify-center rounded-[10px] bg-highlight px-4 py-2.5 text-center text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95"
       >
-        {BILLING_LIVE ? "Start free trial" : EARLY_ACCESS_BUTTON}
+        {EARLY_ACCESS_BUTTON}
       </TrackedLink>
     </div>
   );
