@@ -205,12 +205,10 @@ export function coverageLine(dated: number, total: number): string {
  * this search, email address only; then one line offering Premium (every day, closing-date
  * reminders, CV matching) for the same search. Opened by the header's "Get job alerts" too.
  */
-function SearchAlertPanel({ search, label, hasFilters, open, total }: { search: string; label: string | null; hasFilters: boolean; open: boolean; total: number }) {
+function SearchAlertPanel({ search, label, hasFilters, open }: { search: string; label: string | null; hasFilters: boolean; open: boolean }) {
   const p = siteConfig.premium;
-  const days = CLOSING_SOON_DAYS;
-  const n = total.toLocaleString("en-US");
-  // Plain, without counts: "1 of these 2 have one" read as a puzzle. The count stays in the line beside the button.
-  const reminder = `A reminder ${days} days before each closing date, so a deadline doesn't slip past you`;
+  // Plain, without counts ("1 of these 2 have one" read as a puzzle); the count stays in the line beside the button.
+  const reminder = `A reminder ${CLOSING_SOON_DAYS} days before each closing date, so a deadline doesn't slip past you`;
   return (
     <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
       <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
@@ -234,10 +232,7 @@ function SearchAlertPanel({ search, label, hasFilters, open, total }: { search: 
             title={`Daily with ${p.name}`}
             badge={`${p.trialDays} days free`}
             lead="The same search, working harder for you:"
-            items={premiumItems({
-              reminder,
-              cv: total > 1 ? `AI matching to your CV: see which of these ${n} fit best, and why` : "AI matching to your CV: see how well it fits, and why",
-            })}
+            items={premiumItems({ reminder })}
             cta={{ href: `/pricing/trial?search=${encodeURIComponent(search)}`, source: "search-alert-panel", label: `Try ${p.name} free for ${p.trialDays} days` }}
             footnote={`Then ${p.priceSummary}. Cancel any time in the trial and pay nothing.`}
           />
@@ -325,7 +320,7 @@ export async function JobsBrowser({
     <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink [&:has(details[open])>span]:hidden">
       {siteConfig.freeWeeklyEmail ? (
         // Right here, no other page: the free weekly email for this exact search, and Premium in one line.
-        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} total={result.total} />
+        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} />
       ) : (
         <TrackedLink
           href={`/pricing/trial?search=${encodeURIComponent(alertSearch)}`}

@@ -9,14 +9,11 @@ import { TrackedLink } from "./tracking";
  */
 export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus"; text: React.ReactNode; note?: string };
 
-/** The AI line and the reassurance under it, shared so every card says the same about CVs. */
-export const AI_NOTE = "Our AI runs on our own servers: your CV never goes to an AI company.";
-
 export function premiumItems(opts: { every?: React.ReactNode; reminder?: string; cv?: string } = {}): PremiumItem[] {
   return [
     { icon: "bell", text: opts.every ?? "New matches every day, so you can apply early" },
     { icon: "clock", text: opts.reminder ?? "A reminder 3 days before each closing date" },
-    { icon: "cv", text: opts.cv ?? "AI matching to your CV: what fits and what's missing", note: AI_NOTE },
+    { icon: "cv", text: opts.cv ?? "AI matching to your CV: what fits and what's missing" },
   ];
 }
 
