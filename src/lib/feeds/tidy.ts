@@ -15,7 +15,7 @@ import { countryByCode } from "@/config/countries";
 import { stripBoardText } from "@/lib/board-text";
 import { factsFromPage } from "./vacancy-page";
 import { isGuideLink } from "./employer-link";
-import { isUnitCode, placeFromTitle, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, toOrgRef, withoutTrailingPlace } from "./extract";
+import { isUnitCode, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, toOrgRef, withoutTrailingPlace } from "./extract";
 import { cleanTitle, stripOrgFromTitle } from "./title";
 
 export type TidyResult = { checked: number; titles: number; employers: number; descriptions: number; grades: number; places: number; links: number; deadlines: number; lines: string[] };
@@ -129,6 +129,18 @@ async function tidyGrades(out: TidyResult, dryRun: boolean) {
  * country but no town, so an employer's posts in several towns can be told apart.
  */
 async function tidyTowns(out: TidyResult, dryRun: boolean) {
+  // No place at all: the one Workday writes in the job's address ("…/job/Bukavu-Democratic-Republic-of-the-Congo/…").
+  const unplaced = await sql<{ id: number; apply_url: string }[]>`
+    select id::int, apply_url from jobs
+     where status = 'active' and not is_demo and country_code is null and coalesce(location_text, '') = ''
+       and apply_url ~* 'myworkday(jobs|site)[.]com/.*/job/'`;
+  for (const r of unplaced) {
+    const p = placeFromWorkdayUrl(r.apply_url);
+    if (!p) continue;
+    out.places++;
+    out.lines.push(`#${r.id}: place "${p.locationText}" (from the Workday address)`);
+    if (!dryRun) await sql`update jobs set country_code = ${p.countryCode}, city = ${p.city}, location_text = ${p.locationText}, updated_at = now() where id = ${r.id}`;
+  }
   // A town the title names ("…, Geneva, Switzerland, 7 months"), when it is in the listing's own country.
   const titled = await sql<{ id: number; title: string; country_code: string }[]>`
     select id::int, title, country_code from jobs

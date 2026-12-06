@@ -405,6 +405,11 @@ describe("real-feed regressions (ReliefWeb and Inoreader)", () => {
     expect(knownOrgByHost("209400.jobs2web.com")?.name).toBe("INTERPOL");
     expect(knownOrgByAtsPath("https://jobs.smartrecruiters.com/OECD/744000159633919-auditeur-interne")?.short).toBe("OECD");
     expect(knownOrgByAtsPath("https://jobs.smartrecruiters.com/SomeCompany/1-x")).toBeUndefined();
+    // Workday's own address names the employer's account first.
+    expect(knownOrgByAtsPath("https://unhcr.wd3.myworkdayjobs.com/External/job/Bangui-Central-African-Republic/A_JR2669109-1")?.short).toBe("UNHCR");
+    expect(knownOrgByAtsPath("https://imf.wd5.myworkdayjobs.com/IMF/job/USA-Washington-DC/Head_26-R10083")?.short).toBe("IMF");
+    expect(knownOrgByAtsPath("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/Denver-CO-USA/X_JR1")?.short).toBe("IRC");
+    expect(knownOrgByAtsPath("https://acme.wd1.myworkdayjobs.com/en-US/Jobs/job/Paris-France/X_1")).toBeUndefined();
   });
 
   it("never imports items from an excluded source", () => {
@@ -596,5 +601,23 @@ describe("a list of the UN's official languages names no required language", () 
   });
   it("still reads a single required language", () => {
     expect(detectLanguageRequirements("Fluency in English and French is required.").required).toEqual(["French"]);
+  });
+});
+
+import { placeFromWorkdayUrl } from "@/lib/feeds/extract";
+
+describe("place from a Workday address", () => {
+  const at = (place: string) => placeFromWorkdayUrl(`https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/${place}/Title_JR1`);
+  it("reads the town and country Workday writes in the address", () => {
+    expect(at("Bukavu-Democratic-Republic-of-the-Congo")).toEqual({ countryCode: "CD", city: "Bukavu", locationText: "Bukavu, Democratic Republic of the Congo" });
+    expect(at("Denver-CO-USA")).toEqual({ countryCode: "US", city: "Denver", locationText: "Denver, CO, United States" });
+    expect(at("USA-Washington-DC")).toEqual({ countryCode: "US", city: "Washington DC", locationText: "Washington, DC, United States" });
+    expect(at("Ghana")).toEqual({ countryCode: "GH", city: null, locationText: "Ghana" });
+    expect(placeFromWorkdayUrl("https://wd3.myworkdaysite.com/recruiting/wfp/job_openings/job/Cairo-Egypt-Republic-of/X_1")).toMatchObject({ countryCode: "EG", city: "Cairo" });
+  });
+  it("keeps an office as the place, not the town, and gives up on several countries", () => {
+    expect(at("Oficina-Nacional-El-Salvador")).toEqual({ countryCode: "SV", city: null, locationText: "Oficina Nacional, El Salvador" });
+    expect(at("Kenya-Uganda")).toBeNull();
+    expect(placeFromWorkdayUrl("https://example.org/job/Kenya/X")).toBeNull();
   });
 });

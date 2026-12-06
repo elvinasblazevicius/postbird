@@ -162,12 +162,50 @@ export function knownOrgByAtsPath(url: string): KnownOrg | undefined {
       const tenant = u.pathname.match(/^\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/]+)/)?.[1];
       return tenant ? knownOrgByAccount(decodeURIComponent(tenant)) : undefined;
     }
+    // Workday's own address names the account first: unhcr.wd3.myworkdayjobs.com, imf.wd5…, theirc.wd1….
+    const tenant = u.hostname.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/i)?.[1];
+    if (tenant) return knownOrgByAccount(tenant) ?? (/^the[a-z]{3,}$/i.test(tenant) ? knownOrgByName(tenant.slice(3)) : undefined);
     if (!/(^|\.)(smartrecruiters\.com|workable\.com|jobvite\.com)$/i.test(u.hostname)) return undefined;
     const account = decodeURIComponent(u.pathname.split("/")[1] ?? "");
     return account ? knownOrgByAccount(account) : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** Words that make a Workday place part an office or area rather than a town. */
+const NOT_A_TOWN = /\d|remote|cluster|region|national|nacional|country|multiple|office|oficina|bureau|zone|field|various|home|hub|headquarters|\bhq\b/i;
+
+/**
+ * The place Workday writes in a job's address (…/job/Bukavu-Democratic-Republic-of-the-Congo/Title_JR123,
+ * …/job/USA-Washington-DC/…, …/job/Denver-CO-USA/…), for listings whose feed gives none.
+ * Only when it names exactly one country. Pure, so it is unit-tested.
+ */
+export function placeFromWorkdayUrl(url: string): { countryCode: string; city: string | null; locationText: string } | null {
+  const seg = url.match(/myworkday(?:jobs|site)\.com\/.*?\/job\/([^/?#]+)\/[^/?#]+/i)?.[1];
+  if (!seg) return null;
+  let raw: string;
+  try { raw = decodeURIComponent(seg); } catch { return null; }
+  const words = raw.replace(/[-_+]+/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const all = findCountries(words.join(" "));
+  if (all.length !== 1) return null;
+  const code = all[0];
+  const country = countryByCode(code)?.name ?? code;
+  // The country is at one end, written in full ("Democratic Republic of the Congo", "USA"; Workday's
+  // "Egypt Republic of" without its tail): what is left is the place within it.
+  const ws = words.length > 2 && /^republic$/i.test(words[words.length - 2]) && /^of$/i.test(words[words.length - 1]) ? words.slice(0, -2) : words;
+  const isCountry = (part: string[]) => part.length > 0 && COUNTRY_NAMES.get(normalizeForCompare(part.join(" "))) === code;
+  let rest: string[] | null = null;
+  for (let n = ws.length; n >= 1 && !rest; n--) {
+    if (isCountry(ws.slice(ws.length - n))) rest = ws.slice(0, ws.length - n);
+    else if (isCountry(ws.slice(0, n))) rest = ws.slice(n);
+  }
+  if (!rest) return null;
+  // "Denver CO": a US state or province code after the town.
+  const state = rest.length > 1 && /^[A-Z]{2}$/.test(rest[rest.length - 1]) ? rest.pop()! : null;
+  const place = rest.join(" ").trim();
+  const city = state === "DC" && /^washington$/i.test(place) ? "Washington DC" : place && place.length <= 30 && !NOT_A_TOWN.test(place) && !findCountries(place).length ? place : null;
+  return { countryCode: code, city, locationText: [place, state, country].filter(Boolean).join(", ") };
 }
 
 export function toOrgRef(name: string): OrgRef {
@@ -694,6 +732,11 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // several countries → keep the source's wording, no single country
 
   if (!locationText && knownCity) locationText = knownCity;
+  // Nothing in the feed: the place Workday writes in the job's address.
+  if (!countryCode && !locationText) {
+    const wd = placeFromWorkdayUrl(applyUrl);
+    if (wd) { countryCode = wd.countryCode; city = city ?? wd.city; locationText = wd.locationText; }
+  }
 
   // Remote
   const remoteSource = [title, locLabel, labelled(head, TYPE_LABELS, 80), ...raw.categories].filter(Boolean).join(" | ");
