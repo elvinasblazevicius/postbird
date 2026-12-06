@@ -162,6 +162,11 @@ export default function PrivacyPage() {
               else. Our hosting providers below store and process it only for us. You can replace or delete it on your account page at any time; deleting it
               removes the text and every match at once. If your {siteConfig.premium.name} plan ends, we delete it 30 days later.
             </p>
+            <p>
+              When you open your account page while your {siteConfig.premium.name} plan is on, your browser stores <code>pb_premium</code> in local storage: a date
+              about 5 weeks ahead, nothing else, renewed on each visit and removed when the plan has ended. It only stops the site offering you {siteConfig.premium.name}
+              again on that device, and is never sent to us.
+            </p>
           </>
         ) : null}
 

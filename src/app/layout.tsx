@@ -1,4 +1,5 @@
 import { FeedbackButton } from "@/components/feedback-button";
+import { PREMIUM_MARK_SCRIPT } from "@/components/premium-member";
 import { Suspense } from "react";
 import { NavProgress } from "@/components/nav-progress";
 import type { Metadata, Viewport } from "next";
@@ -122,6 +123,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   return (
     <html lang="en" className={`${publicSans.variable} ${publicSansExt.variable} ${heading.variable} ${headingExt.variable} ${headingVi.variable} antialiased`} style={brandVars}>
+      <head>
+        {/* Before paint: a Premium member's browser hides the Premium promotions (src/components/premium-member.tsx). */}
+        <script dangerouslySetInnerHTML={{ __html: PREMIUM_MARK_SCRIPT }} />
+      </head>
       <body className="flex min-h-dvh flex-col">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-paper focus:px-3 focus:py-2">
           Skip to content

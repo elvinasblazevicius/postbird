@@ -31,7 +31,9 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
   );
 }
 
-export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId }: {
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId, promo = false }: {
+  /** A promotion members don't need (hidden in their browser, see premium-member.tsx). */
+  promo?: boolean;
   title?: string;
   /** The gold tag beside the name ("14 days free"). */
   badge?: string | null;
@@ -48,7 +50,7 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
 }) {
   const lg = size === "lg";
   return (
-    <section aria-labelledby={headingId} className={`relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] ${lg ? "p-6 sm:p-7" : "p-4 sm:p-5"} ${className}`}>
+    <section aria-labelledby={headingId} data-premium-promo={promo ? "" : undefined} className={`relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] ${lg ? "p-6 sm:p-7" : "p-4 sm:p-5"} ${className}`}>
       {/* A soft light in the corner, so the card reads as the richer option. */}
       <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-2">
@@ -81,5 +83,32 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
         {footnote ? <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">{footnote}</p> : null}
       </div>
     </section>
+  );
+}
+
+/**
+ * Between the search results (first page, once): the same search, every morning, with Premium.
+ * Hidden in a member's browser (data-premium-promo, see premium-member.tsx).
+ */
+export function PremiumResultsCard({ search }: { search: string }) {
+  const p = siteConfig.premium;
+  return (
+    <aside data-premium-promo="" aria-label={`${p.name}: daily alerts`} className="relative flex flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden rounded-xl bg-[#0A2566] px-4 py-4 text-white sm:px-5">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
+      <div className="relative min-w-0 flex-[999_1_18rem]">
+        <p className="font-display text-[1.05rem] font-bold">Get these vacancies every morning</p>
+        <p className="mt-0.5 text-sm text-[#c9d7f5]">
+          {p.name}: new matches for this search daily, a reminder 3 days before each closing date, and AI matching to your CV.
+        </p>
+      </div>
+      <TrackedLink
+        href={`/pricing/trial?search=${encodeURIComponent(search)}`}
+        event="premium_cta_click"
+        source="results-card"
+        className="relative inline-flex min-h-11 flex-[1_0_auto] items-center justify-center whitespace-nowrap rounded-[10px] bg-highlight px-5 text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:brightness-95"
+      >
+        Try {p.trialDays} days free
+      </TrackedLink>
+    </aside>
   );
 }

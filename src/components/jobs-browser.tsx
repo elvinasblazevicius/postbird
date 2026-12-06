@@ -11,7 +11,7 @@ import { activeFilterCount, countDated, countJobs, derivedFilters, EDUCATION_OPT
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
-import { PremiumCard, premiumItems } from "./premium-card";
+import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
 import siteConfig from "@site-config";
 import { JobList } from "./job-card";
 import { FilterForm } from "./search-forms";
@@ -231,6 +231,7 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
         </div>
         {BILLING_LIVE ? (
           <PremiumCard
+            promo
             title={`Daily with ${p.name}`}
             badge={`${p.trialDays} days free`}
             lead="The same search, working harder for you:"
@@ -434,7 +435,13 @@ export async function JobsBrowser({
         {alertRow}
 
         {result.items.length ? (
-          <JobList jobs={result.items} firstPage={result.page === 1} bookSource="search-results" />
+          <JobList
+            jobs={result.items}
+            firstPage={result.page === 1}
+            bookSource="search-results"
+            // Once, on the first page of a search with exact matches: the same search, daily, with Premium.
+            promo={BILLING_LIVE && result.page === 1 && result.matchMode === "all" ? { after: 6, node: <PremiumResultsCard search={alertSearch} /> } : undefined}
+          />
         ) : (
           <div className="rounded-xl border border-dashed border-rule p-6 sm:p-8">
             <p className="font-display text-xl text-ink">

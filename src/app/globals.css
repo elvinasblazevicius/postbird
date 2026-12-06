@@ -310,3 +310,6 @@ html:is([data-navigating], [data-filtering]) { cursor: progress; }
 #hero-search .hero-main [data-combobox-hint] {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
+
+/* A Premium member's browser (src/components/premium-member.tsx): no Premium promotions. */
+html[data-premium] [data-premium-promo] { display: none; }

@@ -4,6 +4,7 @@ import { AccountUnsubscribe, AddSearchForm, CancelPlanButton, FrequencyForm, Por
 import { ALL_CATEGORIES } from "@/config/categories";
 import { COUNTRIES } from "@/config/countries";
 import { CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
+import { RememberPremium } from "@/components/premium-member";
 import { OrgFields, WhereFields, type FacetData } from "@/components/search-forms";
 import { GRADE_GROUPS, LANGUAGES } from "@/config/regions";
 import { findByManageToken, type Account } from "@/lib/account";
@@ -118,6 +119,7 @@ export default async function AccountPage({ searchParams }: Props) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <RememberPremium premium={alertsOn} />
       <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
       <p className="mt-1 text-slate">{acct.email}</p>
       <p className="mt-4 rounded-lg bg-mist px-4 py-3 text-[0.95rem] text-ink">{summary}</p>
