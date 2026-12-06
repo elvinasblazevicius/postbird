@@ -385,8 +385,8 @@ export async function JobsBrowser({
           </h2>
           {/* Phones: the header's "Get job alerts" (which carries this search) is the way to alerts here; the full alert box comes after the first cards. */}
           {result.total > 0 ? (
-            <div className="flex items-center gap-1 text-sm" aria-label="Sort">
-              <span className="mr-1 text-slate">Sort:</span>
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm" aria-label="Sort">
+              <span className="mr-1 text-slate max-sm:sr-only">Sort:</span>
               {[
                 // "Best match" (the default with keywords) only when words are left to rank by.
                 ...(filters.q && interpretQuery(filters.q).text ? [{ key: "relevance", label: "Best match" }] : []),
@@ -399,7 +399,7 @@ export async function JobsBrowser({
                     key={o.key}
                     href={jobsUrl({ ...filters, sort: o.key as JobFilters["sort"], page: undefined }, base)}
                     aria-current={active ? "true" : undefined}
-                    className={`inline-flex items-center rounded-full px-3 py-1 max-sm:min-h-11 ${active ? "bg-brand text-white" : "text-accent hover:bg-tint"}`}
+                    className={`inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 max-sm:min-h-11 max-sm:px-2.5 ${active ? "bg-brand text-white" : "text-accent hover:bg-tint"}`}
                   >
                     {o.label}
                   </Link>
