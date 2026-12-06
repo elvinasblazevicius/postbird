@@ -19,8 +19,9 @@ export function andList(items: string[]): string {
 }
 
 /** What each filter read from a posting's text needs the posting to state (DERIVED_FILTERS in src/lib/jobs.ts). */
-export const STATED_DETAIL: Record<"grade" | "exp" | "lang" | "type", string> = {
+export const STATED_DETAIL: Record<"grade" | "exp" | "lang" | "type" | "edu", string> = {
   grade: "a grade",
+  edu: "a degree requirement",
   exp: "the experience required",
   lang: "language requirements",
   type: "a contract type",

@@ -91,6 +91,25 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     expect(await titles({ grade: ["P-3"] })).toEqual(["Logistics Officer"]);
   });
 
+  it("filters by the degree asked for (with those that don't state one on request), and leaves organizations out", async () => {
+    const future = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+    const [org] = await sql`insert into organizations (slug, name, short_name, org_type) values ('leave-me-out', 'Leave Me Out Agency', 'LMOA', 'UN system') on conflict (slug) do update set name = excluded.name returning id::int as id`;
+    const rows: [string, string | null, number | null][] = [["Officer Masters", "Master's", null], ["Officer Bachelors", "Bachelor's", null], ["Officer Unstated", null, null], ["Officer Excluded", "Master's", org.id]];
+    for (const [i, [title, edu, orgId]] of rows.entries()) {
+      await sql`
+        insert into jobs (slug, title, country_code, location_text, category, apply_url, apply_host, url_hash, deadline, status, min_education, organization_id)
+        values (${`edu-${i}`}, ${title}, 'FJ', 'Suva, Fiji', 'communications', ${`https://example.org/edu/${i}`}, 'example.org', ${`edu-hash-${i}`}, ${future}, 'active', ${edu}, ${orgId})`;
+    }
+    expect(await titles({ country: ["fiji"], q: "officer", edu: ["master"] })).toEqual(["Officer Excluded", "Officer Masters"]);
+    expect(await titles({ country: ["fiji"], q: "officer", edu: ["master", "bachelor"], xorg: ["leave-me-out"] })).toEqual(["Officer Bachelors", "Officer Masters"]);
+    expect(await titles({ country: ["fiji"], q: "officer", edu: ["master"], unstated: true, xorg: ["leave-me-out"] })).toEqual(["Officer Masters", "Officer Unstated"]);
+    expect(jobs.jobsUrl({ edu: ["master"], xorg: ["leave-me-out"] })).toBe("/jobs?edu=master&xorg=leave-me-out");
+    expect(jobs.parseFilters({ edu: ["master", "nonsense"], xorg: "leave-me-out" })).toMatchObject({ edu: ["master"], xorg: ["leave-me-out"] });
+    const facets = await jobs.filteredFacets({ country: ["fiji"], q: "officer" });
+    expect(facets.edus.find((e) => e.value === "master")?.count).toBe(2);
+    await sql`delete from jobs where slug like 'edu-%'`;
+  });
+
   it("finds vacancies matching any of several keywords, each keyword in full", async () => {
     const future = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
     for (const [i, title] of ["Intelligence Analyst", "Data Analyst", "Global Health Officer", "Intelligence Officer"].entries()) {

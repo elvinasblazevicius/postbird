@@ -19,6 +19,7 @@ export type FacetData = {
   types?: { job_type: string; count: number }[];
   langs?: { lang: string; count: number }[];
   exps?: { value: string; name: string; count: number }[];
+  edus?: { value: string; name: string; count: number }[];
   orgTypes?: { value: string; name: string; count: number }[];
 };
 
@@ -184,8 +185,19 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
  * Organization for result pages and alerts, with room for several (a listing at any of them
  * matches), like WhereFields. Organizations without open jobs are left out, except the ones chosen.
  */
-export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean }) {
-  const chosen = filters.org ?? [];
+export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean }) {
+  const chosen = (exclude ? filters.xorg : filters.org) ?? [];
+  if (exclude) {
+    // Every organization with vacancies (counts would mislead here: choosing one removes its vacancies).
+    const all = facets.orgs.filter((o) => o.count > 0 || chosen.includes(o.slug));
+    return (
+      <MultiCombobox name="xorg" label="Leave out organizations" idPrefix={`${idPrefix}-x`} groups={[{ label: "", options: all.map((o) => ({ value: o.slug, name: o.name, keys: orgKeys(o.name) })) }]}
+        chosen={chosen} max={MAX_ORGS} placeholder="Type a name to leave out" itemNoun="organization" itemsNoun="organizations" anyHint="Their vacancies are not shown">
+        <RepeatSelect name="xorg" label="Leave out organizations" idPrefix={`${idPrefix}-x`} chosen={chosen} groups={[{ label: "", options: all.map((o) => ({ value: o.slug, label: o.name })) }]} max={MAX_ORGS}
+          anyLabel="None left out" chooseLabel="Choose an organization" addLabel="Leave out another" addHint="Their vacancies are not shown" removeLabel="Show this organization again" itemNoun="organization" />
+      </MultiCombobox>
+    );
+  }
   // Organizations without vacancies for this search stay offered, after the others (count 0).
   const orgs = [...facets.orgs.filter((o) => o.count > 0 || chosen.includes(o.slug)), ...facets.orgs.filter((o) => o.count === 0 && !chosen.includes(o.slug))];
   const options = orgs.map((o) => ({ value: o.slug, label: counts ? withCount(o.name, o.count) : o.name }));
@@ -326,6 +338,10 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
         <CheckList name="exp" label="Experience required" selected={filters.exp}
           options={facets.exps.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
       ) : null}
+      {checks && facets.edus && (facets.edus.some((e) => e.count) || filters.edu?.length) ? (
+        <CheckList name="edu" label="Degree required" selected={filters.edu}
+          options={facets.edus.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
+      ) : null}
       {checks && facets.langs && (facets.langs.some((l) => l.count) || filters.lang?.length) ? (
         <CheckList name="lang" label="Language" selected={filters.lang} visible={6}
           options={[...facets.langs, ...(filters.lang ?? []).filter((x) => !facets.langs!.some((l) => l.lang === x)).map((x) => ({ lang: x, count: 0 }))]
@@ -453,6 +469,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       ) : null}
       {!("country" in hidden) && !("region" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} /> : null}
       {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} /> : null}
+      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
       {!("category" in hidden) ? (
         <CheckList name="category" label="Category" selected={filters.category} visible={5}
           options={facets.categories.map((c) => ({ value: c.slug, label: c.name, count: c.count }))} />

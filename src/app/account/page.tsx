@@ -10,7 +10,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
-import { alertOrganizations, countryFacets, EXPERIENCE_BANDS, JOB_TYPES, regionFacets } from "@/lib/jobs";
+import { alertOrganizations, countryFacets, EDUCATION_OPTIONS, EXPERIENCE_BANDS, JOB_TYPES, regionFacets } from "@/lib/jobs";
 import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, siteConfig } from "@/lib/site";
 
@@ -96,6 +96,7 @@ export default async function AccountPage({ searchParams }: Props) {
       t={acct.manage_token}
       placeFields={<>
         <OrgFields facets={facets} filters={{}} idPrefix="add" counts={false} />
+        <OrgFields facets={facets} filters={{}} idPrefix="add" counts={false} exclude />
         <WhereFields facets={facets} filters={{}} idPrefix="add" counts={false} placeholder="Anywhere: type a country or region" />
       </>}
       categories={ALL_CATEGORIES.map((c) => ({ value: c.slug, label: c.name }))}
@@ -103,6 +104,7 @@ export default async function AccountPage({ searchParams }: Props) {
       types={JOB_TYPES.map((x) => ({ value: x, label: x }))}
       langs={LANGUAGES.map((l) => ({ value: l, label: l }))}
       exps={EXPERIENCE_BANDS.map((b) => ({ value: b.value, label: b.name }))}
+      edus={EDUCATION_OPTIONS.map((o) => ({ value: o.value, label: o.name }))}
     />
   );
 

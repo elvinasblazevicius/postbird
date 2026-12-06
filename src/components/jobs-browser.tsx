@@ -6,7 +6,7 @@ import { countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { andList, orList, placeNames, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
-import { activeFilterCount, countDated, countJobs, derivedFilters, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
+import { activeFilterCount, countDated, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
@@ -95,6 +95,9 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   const orgName = (slug: string) => facets.orgs.find((o) => o.slug === slug)?.name ?? slug;
   for (const o of orgs) chips.push({ key: "org", label: `Organization: ${orgName(o)}`, href: href({ org: without(orgs, o) }), fromSearch: false });
   if (orgs.length) removals.push({ key: "org", label: orgs.length > 1 ? `Organization: ${orList(orgs.map(orgName))}` : chips[chips.length - 1].label, href: href({ org: undefined }) });
+  const xorgs = own.xorg ?? [];
+  for (const o of xorgs) chips.push({ key: "xorg", label: `Not ${orgName(o)}`, href: href({ xorg: without(xorgs, o) }), fromSearch: false });
+  if (xorgs.length) removals.push({ key: "xorg", label: `Not ${orList(xorgs.map(orgName))}`, href: href({ xorg: undefined }) });
   const regions = own.region ?? [];
   const countries = own.country ?? [];
   for (const r of regions) chips.push({ key: "where", label: `Region: ${regionBySlug(r)?.name ?? r}`, href: href({ region: without(regions, r) }), fromSearch: fromSearch("region") });
@@ -106,7 +109,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   for (const g of grades) chips.push({ key: "grade", label: `Grade: ${gradeLabel(g)}`, href: href({ grade: without(grades, g) }), fromSearch: fromSearch("grade") });
   if (grades.length) removals.push({ key: "grade", label: `Grade: ${orList(grades.map(gradeLabel))}`, href: href({ grade: undefined }) });
   // Category, contract type and organization type: one chip per choice, like grades.
-  const multiChips = (key: "category" | "type" | "orgtype" | "lang" | "exp", label: string, name: (v: string) => string, search = false) => {
+  const multiChips = (key: "category" | "type" | "orgtype" | "lang" | "exp" | "edu", label: string, name: (v: string) => string, search = false) => {
     const list = own[key] ?? [];
     for (const v of list) chips.push({ key, label: `${label}: ${name(v)}`, href: href({ [key]: without(list, v) }), fromSearch: search });
     if (list.length) removals.push({ key, label: `${label}: ${orList(list.map(name))}`, href: href({ [key]: undefined }) });
@@ -119,6 +122,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   if (own.hideintern) single("hideintern", "Internships and traineeships hidden", { hideintern: undefined });
   multiChips("lang", "Language", (v) => `${v} mentioned`, fromSearch("lang"));
   multiChips("exp", "Experience", (v) => EXPERIENCE_BANDS.find((b) => b.value === v)?.name ?? v);
+  multiChips("edu", "Degree", (v) => EDUCATION_OPTIONS.find((o) => o.value === v)?.name ?? v);
   if (own.posted) single("posted", `Posted: ${POSTED_LABELS[own.posted]}`, { posted: undefined });
   if (own.closing) single("closing", `Closing within ${own.closing} days`, { closing: undefined });
   // Not a removal for the empty state: it only ever adds listings.

@@ -9,7 +9,7 @@ import { ORG_TYPES } from "@/config/regions";
 import { sql, type Db } from "@/lib/db";
 import { orList, placeNames, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
-import { derivedFilters, EXPERIENCE_BANDS, filtersFromQuery, getOrganizations, jobsUrl } from "@/lib/jobs";
+import { derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filtersFromQuery, getOrganizations, jobsUrl } from "@/lib/jobs";
 
 /**
  * A safety cap against abuse, the same for everyone and never advertised: saved searches are
@@ -139,6 +139,10 @@ export async function describeSearch(query: string): Promise<string | null> {
     const orgs = await getOrganizations(f.org).catch(() => []);
     parts.push(`at ${orList(f.org.map((s) => orgs.find((o) => o.slug === s)?.name ?? s))}`);
   }
+  if (f.xorg?.length) {
+    const orgs = await getOrganizations(f.xorg).catch(() => []);
+    parts.push(`not at ${orList(f.xorg.map((s) => orgs.find((o) => o.slug === s)?.name ?? s))}`);
+  }
   if (f.orgtype?.length) parts.push(f.orgtype.length === 1 ? ORG_TYPE_PHRASE[f.orgtype[0]] ?? `at ${ORG_TYPES.find((o) => o.value === f.orgtype![0])?.name ?? f.orgtype[0]}` : `at ${orList(f.orgtype.map((v) => ORG_TYPES.find((o) => o.value === v)?.name ?? v))}`);
   const places = placeNames(f);
   if (places.length) parts.push(`in ${orList(places)}`);
@@ -146,6 +150,7 @@ export async function describeSearch(query: string): Promise<string | null> {
   if (f.grade?.length) parts.push(`grade ${orList(f.grade.map(gradeLabel))}`);
   if (f.type?.length) parts.push(orList(f.type.map((t) => t.toLowerCase())));
   if (f.exp?.length) parts.push(`experience ${orList(f.exp.map((v) => EXPERIENCE_BANDS.find((b) => b.value === v)?.name.toLowerCase() ?? v))}`);
+  if (f.edu?.length) parts.push(`asking for ${orList(f.edu.map((v) => EDUCATION_OPTIONS.find((o) => o.value === v)?.name.replace(/^(?=[BM])/, "a ") ?? v))}`);
   if (f.lang?.length) parts.push(`${orList(f.lang)} mentioned`);
   if (f.posted) parts.push(POSTED[f.posted]);
   if (f.closing) parts.push(`closing within ${f.closing} days`);

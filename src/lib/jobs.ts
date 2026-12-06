@@ -73,10 +73,25 @@ export const EXPERIENCE_BANDS = [
   { value: "10+", name: "10 years or more", min: 10, max: 99 },
 ] as const;
 
+/**
+ * The lowest education a vacancy asks for (jobs.min_education, src/lib/feeds/education.ts): the
+ * values in the address and the stored values. A vacancy asking for any chosen level matches.
+ */
+export const EDUCATION_OPTIONS = [
+  { value: "secondary", level: "Secondary", name: "Secondary school" },
+  { value: "bachelor", level: "Bachelor's", name: "Bachelor's degree" },
+  { value: "master", level: "Master's", name: "Master's degree" },
+  { value: "phd", level: "PhD", name: "PhD" },
+] as const;
+
 export type JobFilters = {
   q?: string;
   /** Organization slugs; a listing at any of them matches. Sorted, no repeats. */
   org?: string[];
+  /** Organization slugs to leave out: a listing at any of them never matches. Sorted, no repeats. */
+  xorg?: string[];
+  /** The degree the vacancy asks for (EDUCATION_OPTIONS values); any of them matches. */
+  edu?: string[];
   /** Country slugs; several are matched as "any of them" together with `region` (one "where" filter). Sorted, no repeats. */
   country?: string[];
   /** Region slugs (see `country`). Sorted, no repeats. */
@@ -183,6 +198,10 @@ export function parseFilters(sp: SP): JobFilters {
   if (langs.length) f.lang = tidyList(langs);
   const exps = every(sp.exp).filter((e) => EXPERIENCE_BANDS.some((b) => b.value === e));
   if (exps.length) f.exp = tidyList(exps);
+  const edus = every(sp.edu).filter((e) => EDUCATION_OPTIONS.some((o) => o.value === e));
+  if (edus.length) f.edu = tidyList(edus);
+  const xorgs = every(sp.xorg).filter((x) => /^[a-z0-9-]{1,80}$/.test(x)).slice(0, 20);
+  if (xorgs.length) f.xorg = tidyList(xorgs);
   const categories = slugs(sp.category).filter((c) => categoryBySlug(c));
   if (categories.length) f.category = tidyList(categories);
   if (["1", "true", "yes"].includes((first(sp.remote) ?? "").toLowerCase())) f.remote = true;
@@ -213,6 +232,8 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
   for (const o of f.orgtype ?? []) p.append("orgtype", o);
   for (const l of f.lang ?? []) p.append("lang", l);
   for (const e of f.exp ?? []) p.append("exp", e);
+  for (const e of f.edu ?? []) p.append("edu", e);
+  for (const x of f.xorg ?? []) p.append("xorg", x);
   for (const c of f.category ?? []) p.append("category", c);
   if (f.remote) p.set("remote", "1");
   for (const t of f.type ?? []) p.append("type", t);
@@ -230,7 +251,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
 
 /** How many filters are in use; each place, grade and organization of a multiple choice counts once. */
 export function activeFilterCount(f: JobFilters): number {
-  const multi = [f.country, f.region, f.grade, f.org, f.orgtype, f.category, f.type, f.lang, f.exp].reduce((n, l) => n + (l?.length ?? 0), 0);
+  const multi = [f.country, f.region, f.grade, f.org, f.orgtype, f.category, f.type, f.lang, f.exp, f.edu, f.xorg].reduce((n, l) => n + (l?.length ?? 0), 0);
   return multi + [f.q, f.remote, f.posted, f.closing, f.hidelocal, f.hideintern].filter(Boolean).length;
 }
 
@@ -328,7 +349,7 @@ export function placeCondition(codes: string[]): Frag {
  * that doesn't state the detail can't match them, so they leave such listings out unless
  * `unstated` is set.
  */
-export const DERIVED_FILTERS = ["grade", "exp", "lang", "type"] as const;
+export const DERIVED_FILTERS = ["grade", "exp", "lang", "type", "edu"] as const;
 export type DerivedFilter = (typeof DERIVED_FILTERS)[number];
 
 /** The derived filters in use, including those read from the search words ("p3", "internship", "french"). */
@@ -338,7 +359,7 @@ export function derivedFilters(f: JobFilters): DerivedFilter[] {
 }
 
 /** The filters a visitor can set (and remove one at a time). */
-export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern"] as const;
+export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern", "edu", "xorg"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 /** "all": every search word must match (the normal search). "any": at least one word (the fallback when nothing matches all). */
@@ -622,6 +643,7 @@ const UNSTATED: Record<DerivedFilter, () => Frag> = {
   exp: () => sql`j.min_experience_years is null`,
   lang: () => sql`(coalesce(cardinality(j.languages), 0) = 0 and coalesce(cardinality(j.desirable_languages), 0) = 0)`,
   type: () => sql`j.job_type is null`,
+  edu: () => sql`j.min_education is null`,
 };
 
 /** A location that says the post is remote or home-based (Postgres regex for the lower-cased location and city). */
@@ -641,6 +663,8 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   const titleHas = (pattern: string | null | undefined): Frag | null => (pattern ? sql`pb_fold(j.title) ~ ${pattern}` : null);
   const orTitle = (cond: Frag, extra: Frag | null) => (extra ? sql`(${cond} or ${extra})` : cond);
   if (f.org?.length) c.org = sql`o.slug = any(${f.org})`;
+  // Left out: vacancies at these organizations (a vacancy without one stays).
+  if (f.xorg?.length) c.xorg = sql`coalesce(o.slug, '') <> all(${f.xorg})`;
   if (f.country?.length || f.region?.length) {
     // Any of the chosen countries and regions (one "where" filter).
     const codes = [
@@ -663,7 +687,11 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
     const bands = f.exp.flatMap((v) => EXPERIENCE_BANDS.find((b) => b.value === v) ?? []);
     const any = bands.map((b): Frag => sql`j.min_experience_years between ${b.min} and ${b.max}`).reduce((a, b) => sql`${a} or ${b}`, sql`false`);
     c.exp = orUnstated("exp", sql`(${any})`);
+  }  if (f.edu?.length) {
+    const levels = f.edu.flatMap((v) => EDUCATION_OPTIONS.find((o) => o.value === v)?.level ?? []);
+    c.edu = orUnstated("edu", sql`j.min_education = any(${levels})`);
   }
+
   if (f.category?.length) c.category = sql`j.category = any(${f.category})`;
   // The flag set at import, or a location that says so ("Home Based", "Remote", "Telework").
   if (f.remote) c.remote = sql`(j.is_remote is true or lower(coalesce(j.location_text, '') || ' ' || coalesce(j.city, '')) ~ ${REMOTE_PLACE_SQL})`;
@@ -1235,6 +1263,7 @@ export type FilteredFacets = {
   types: { job_type: string; count: number }[];
   langs: { lang: string; count: number }[];
   exps: { value: string; name: string; count: number }[];
+  edus: { value: string; name: string; count: number }[];
   orgTypes: { value: string; name: string; count: number }[];
   /** For each filter that is set: how many listings match once that one filter is removed. */
   without: Partial<Record<FilterKey, number>>;
@@ -1302,6 +1331,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
   const col: Record<FilterKey, Frag> = {
     q: sql`c_q`, org: sql`c_org`, where: sql`c_where`, grade: sql`c_grade`, orgtype: sql`c_orgtype`, lang: sql`c_lang`, exp: sql`c_exp`,
     category: sql`c_category`, remote: sql`c_remote`, type: sql`c_type`, posted: sql`c_posted`, closing: sql`c_closing`, hidelocal: sql`c_hidelocal`, hideintern: sql`c_hideintern`,
+    edu: sql`c_edu`, xorg: sql`c_xorg`,
   };
   const except = (skip?: FilterKey) => active.filter((k) => k !== skip).reduce<Frag>((a, k) => sql`${a} and ${col[k]}`, sql`true`);
   const without = active.length
@@ -1310,16 +1340,16 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
   // In a transaction for its statement time limit (see transaction() in src/lib/db.ts), like facetSnapshot.
   const [r] = await transaction(async (tx) => await tx<{
     orgs: { k: string; nm: string; n: number }[]; places: PlaceRow[]; categories: Count<string>[]; grades: Count<string>[];
-    languages: Count<string>[]; experience: Count<number>[]; org_types: Count<string>[]; job_types: Count<string>[];
+    languages: Count<string>[]; experience: Count<number>[]; education: Count<string>[]; org_types: Count<string>[]; job_types: Count<string>[];
     without: Partial<Record<FilterKey, number>> | null;
   }[]>`
     with base as materialized (
-      select j.country_code, j.location_text, j.category, ${gradeKey()} as grade, j.languages, j.min_experience_years, j.job_type,
+      select j.country_code, j.location_text, j.category, ${gradeKey()} as grade, j.languages, j.min_experience_years, j.job_type, j.min_education,
              o.slug as org_slug, o.name as org_name, o.org_type,
              (${flag("q")}) as c_q, (${flag("org")}) as c_org, (${flag("where")}) as c_where, (${flag("grade")}) as c_grade,
              (${flag("orgtype")}) as c_orgtype, (${flag("lang")}) as c_lang, (${flag("exp")}) as c_exp, (${flag("category")}) as c_category,
              (${flag("remote")}) as c_remote, (${flag("type")}) as c_type, (${flag("posted")}) as c_posted, (${flag("closing")}) as c_closing,
-             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern
+             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern, (${flag("edu")}) as c_edu, (${flag("xorg")}) as c_xorg
       from jobs j left join organizations o on o.id = j.organization_id
       where ${baseCondition(f)}
     )
@@ -1337,6 +1367,8 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
       (select coalesce(json_agg(json_build_object('k', k, 'n', n)), '[]'::json)
          from (select min_experience_years as k, count(*)::int as n from base where min_experience_years is not null and ${except("exp")} group by 1) x) as experience,
       (select coalesce(json_agg(json_build_object('k', k, 'n', n)), '[]'::json)
+         from (select min_education as k, count(*)::int as n from base where min_education is not null and ${except("edu")} group by 1) x) as education,
+      (select coalesce(json_agg(json_build_object('k', k, 'n', n)), '[]'::json)
          from (select org_type as k, count(*)::int as n from base where org_type is not null and ${except("orgtype")} group by 1) x) as org_types,
       (select coalesce(json_agg(json_build_object('k', k, 'n', n) order by n desc, k), '[]'::json)
          from (select job_type as k, count(*)::int as n from base where job_type is not null and ${except("type")} group by 1) x) as job_types,
@@ -1352,6 +1384,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
     types: r.job_types.map((t) => ({ job_type: t.k, count: t.n })),
     langs: r.languages.map((l) => ({ lang: l.k, count: l.n })),
     exps: EXPERIENCE_BANDS.map((b) => ({ value: b.value, name: b.name, count: r.experience.filter((e) => e.k >= b.min && e.k <= b.max).reduce((n, e) => n + e.n, 0) })),
+    edus: EDUCATION_OPTIONS.map((o) => ({ value: o.value, name: o.name, count: r.education.find((e) => e.k === o.level)?.n ?? 0 })),
     orgTypes: ORG_TYPES.map((t) => ({ value: t.value, name: t.name, count: r.org_types.find((x) => x.k === t.type)?.n ?? 0 })),
     without: r.without ?? {},
   };

@@ -40,7 +40,7 @@ export function RemoveSearchButton({ t, id }: { t: string; id: number }) {
 type Opt = { value: string; label: string };
 
 /** The "Build a search from filters" fields, in the order a /jobs link writes them. Every one but the keywords may repeat. */
-const BUILDER_FIELDS = ["q", "org", "where", "grade", "lang", "exp", "category", "remote", "type", "hidelocal", "hideintern"] as const;
+const BUILDER_FIELDS = ["q", "org", "xorg", "where", "grade", "lang", "exp", "edu", "category", "remote", "type", "hidelocal", "hideintern"] as const;
 
 /**
  * The builder's filters as a /jobs link, the same saved search the Jobs page's address gives
@@ -83,8 +83,8 @@ function Choices({ name, label, options, hint }: { name: string; label: string; 
  * of the choices in a field counts), or paste a link from the Jobs page. `placeFields`: the
  * Organization and Where pickers, rendered on the server (their lists come from the database).
  */
-export function AddSearchForm({ t, placeFields, categories, grades, types, langs, exps }: {
-  t: string; placeFields: React.ReactNode; categories: Opt[]; grades: Opt[]; types: Opt[]; langs: Opt[]; exps: Opt[];
+export function AddSearchForm({ t, placeFields, categories, grades, types, langs, exps, edus }: {
+  t: string; placeFields: React.ReactNode; categories: Opt[]; grades: Opt[]; types: Opt[]; langs: Opt[]; exps: Opt[]; edus: Opt[];
 }) {
   const [state, action, pending] = useActionState(addSearchAction, initial);
   // Without a pasted link, the picked filters go as a link, so every one of them is saved exactly as on the Jobs page.
@@ -106,6 +106,7 @@ export function AddSearchForm({ t, placeFields, categories, grades, types, langs
           <Choices name="category" label="Category" options={categories} />
           <Choices name="type" label="Contract type" options={types} />
           <Choices name="exp" label="Experience required" options={exps} />
+          <Choices name="edu" label="Degree required" options={edus} />
           <Choices name="lang" label="Language in the requirements" options={langs} hint="Vacancies that ask for any of these" />
           <div className="space-y-2">
             <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
