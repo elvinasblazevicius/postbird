@@ -203,26 +203,59 @@ export function coverageLine(dated: number, total: number): string {
  * this search, email address only; then one line offering Premium (every day, closing-date
  * reminders, CV matching) for the same search. Opened by the header's "Get job alerts" too.
  */
-function SearchAlertPanel({ search, label, hasFilters, open }: { search: string; label: string | null; hasFilters: boolean; open: boolean }) {
+function SearchAlertPanel({ search, label, hasFilters, open, dated, total }: { search: string; label: string | null; hasFilters: boolean; open: boolean; dated: number | null; total: number }) {
   const p = siteConfig.premium;
+  const days = CLOSING_SOON_DAYS;
+  const n = total.toLocaleString("en-US");
+  // What a closing-date reminder covers in these results, said for Premium.
+  const reminder = dated === null || dated === 0
+    ? `A reminder ${days} days before each published closing date`
+    : dated === total
+      ? `A reminder ${days} days before each closing date: all ${n} here have one`
+      : `A reminder ${days} days before each closing date: ${dated.toLocaleString("en-US")} of these ${n} have one`;
   return (
     <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
       <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
         {hasFilters ? "Get alerts for this search" : "Get alerts for new vacancies"}
       </summary>
-      <div className="max-w-xl rounded-xl border border-sky-rule bg-sky-wash p-4 sm:p-5">
-        <p className="text-[0.95rem] text-ink">
-          New vacancies for <strong>{label ?? "all new vacancies"}</strong>, by email every Monday. Free, no card.
-        </p>
-        {!hasFilters ? <p className="mt-1 text-sm text-slate">Tip: add keywords or filters first, and the alert follows them.</p> : null}
-        <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
-        {BILLING_LIVE ? (
-          <p className="mt-3 border-t border-sky-rule pt-3 text-sm text-ink">
-            Every day instead, with a reminder before each closing date and matches ranked against your CV:{" "}
-            <TrackedLink href={`/pricing/trial?search=${encodeURIComponent(search)}`} event="premium_cta_click" source="search-alert-panel" className="font-semibold text-accent underline underline-offset-2">
-              {p.name}, {p.trialDays} days free
-            </TrackedLink>
+      {/* Two plain choices side by side: the free weekly email first, Premium as an equal option (no pop-up, no pressure). */}
+      <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
+        <div className="rounded-xl border border-sky-rule bg-sky-wash p-4 sm:p-5">
+          <p className="font-semibold text-ink">Weekly, free</p>
+          <p className="mt-1 text-[0.95rem] text-ink">
+            New vacancies for <strong>{label ?? "all new vacancies"}</strong>, every Monday. No card.
           </p>
+          {!hasFilters ? <p className="mt-1 text-sm text-slate">Tip: add keywords or filters first, and the alert follows them.</p> : null}
+          <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
+        </div>
+        {BILLING_LIVE ? (
+          <div className="flex flex-col rounded-xl border-2 border-highlight bg-paper p-4 sm:p-5">
+            <p className="font-semibold text-ink">Daily, {p.name}</p>
+            <p className="mt-1 text-[0.95rem] text-ink">The same search, with more help:</p>
+            <ul className="mt-2 space-y-1.5 text-[0.95rem] text-ink">
+              {[
+                "New matches every morning, not once a week",
+                reminder,
+                total > 1 ? `See which of these ${n} fit your CV best` : "See how well it fits your CV",
+              ].map((t) => (
+                <li key={t} className="flex gap-2">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" className="mt-[5px] h-3.5 w-3.5 shrink-0 text-remote"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  <span>{t}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-auto pt-4">
+              <TrackedLink
+                href={`/pricing/trial?search=${encodeURIComponent(search)}`}
+                event="premium_cta_click"
+                source="search-alert-panel"
+                className="flex min-h-11 w-full items-center justify-center rounded-[10px] border-2 border-brand bg-paper px-4 py-2 text-[0.95rem] font-bold text-brand no-underline hover:bg-brand hover:text-white"
+              >
+                Start {p.trialDays} days free
+              </TrackedLink>
+              <p className="mt-2 text-xs leading-snug text-slate">Then {p.priceSummary}. Cancel any time before the trial ends and pay nothing.</p>
+            </div>
+          </div>
         ) : null}
       </div>
     </details>
@@ -303,10 +336,11 @@ export async function JobsBrowser({
   // The alert button and closing-date coverage for a search with exact matches (not an any-word fallback: alerts match every word,
   // so they would not send those jobs). Above the results, once (the panel holds a form).
   const alertRow = result.total > 0 && result.matchMode === "all" ? (
-    <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink">
+    // The coverage line beside the button is hidden while the panel is open: the Premium choice says it there.
+    <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink [&:has(details[open])>span]:hidden">
       {siteConfig.freeWeeklyEmail ? (
         // Right here, no other page: the free weekly email for this exact search, and Premium in one line.
-        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} />
+        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} dated={dated} total={result.total} />
       ) : (
         <TrackedLink
           href={`/pricing/trial?search=${encodeURIComponent(alertSearch)}`}
