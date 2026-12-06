@@ -2,7 +2,7 @@
  * The matching job (npm run match, in the scheduled GitHub workflow after each import and before
  * the daily emails): vacancies ranked against each Premium subscriber's CV.
  *
- * Privacy: CVs never leave Postbird. The model (multilingual-e5-small, about 120 MB, open source)
+ * Privacy: CVs never leave 193 Flags. The model (multilingual-e5-small, about 120 MB, open source)
  * runs inside this job; nothing is sent to an AI service. It is installed by the workflow only
  * (npm install --no-save), not in package.json, so the website build never carries it.
  *

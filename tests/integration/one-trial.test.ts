@@ -208,7 +208,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     // The email: a single-use link (no address in it), valid 24 hours.
     expect(await links.sendCheckoutLink({ subscriberId: row.id, email: "again@example.org", live: false }, { plan: "quarterly", search: "q=data" })).toBe(true);
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toBe("Continue to Postbird Premium");
+    expect(sent[0].subject).toBe("Continue to 193 Flags Premium");
     expect(sent[0].text).toContain("expires in 24 hours");
     expect(sent[0].text).not.toMatch(/again%40|again@/);
     const token = linkToken("again@example.org")!;
@@ -339,7 +339,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     // The emails go out after the response.
     await settle();
     const toLive = sent.find((m) => m.to === "paying@example.org")!;
-    expect(toLive.subject).toBe("You already have Postbird Premium");
+    expect(toLive.subject).toBe("You already have 193 Flags Premium");
     const [{ manage_token }] = await sql`select manage_token from subscribers where id = ${live.id}`;
     expect(manage_token).toBe(live.manage_token); // anyone can type the address here: the current link, not replaced
     expect(toLive.text).toContain(`/account?t=${manage_token}`);
@@ -457,7 +457,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: "back@example.org", key: `welcome:${s.id}:${subId}` });
-    expect(sent[0].subject).toBe("Your Postbird Premium is on");
+    expect(sent[0].subject).toBe("Your 193 Flags Premium is on");
     expect(sent[0].text).not.toMatch(/trial/i);
     expect(sent[0].text).toContain("renewing automatically until you cancel");
 
@@ -504,7 +504,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     await settle();
     expect(paddleCalls).toHaveLength(0);
     const m = sent.find((x) => x.to === "paying@example.org")!;
-    expect(m.subject).toBe("Your link to cancel your Postbird plan");
+    expect(m.subject).toBe("Your link to cancel your 193 Flags plan");
     expect(m.text).toContain("Cancel plan");
     expect(m.text).toMatch(/\/account\?t=[0-9a-f]{64}/);
     // A malformed token isn't looked up.

@@ -202,7 +202,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(sent[0].text).toContain(`/alerts/confirm?token=${s.confirm_token}`);
       // Written for whoever started the trial: its end, the price, the deadline to confirm, and
       // the account link (it works before confirming) to cancel straight away.
-      expect(sent[0].text).toContain("You started a 14-day free trial of Postbird Premium. Confirm this address to start your alerts.");
+      expect(sent[0].text).toContain("You started a 14-day free trial of 193 Flags Premium. Confirm this address to start your alerts.");
       expect(sent[0].text).toContain(`Your trial ends on ${emailDate(TRIAL_END)}; then $19.99 every 3 months, renewing automatically until you cancel.`);
       expect(sent[0].text).toContain(`If you don't confirm by ${emailDate(new Date(TRIAL_END.getTime() - 2 * 86_400_000))}, we cancel the trial and nothing is charged.`);
       expect(sent[0].text).toContain("Didn't start this? Ignore this email and nothing will be charged.");
@@ -612,8 +612,8 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       await settle();
       expect((await sql`select status from subscribers where id = ${acct.id}`)[0].status).toBe("unsubscribed");
       expect(sent).toHaveLength(1);
-      expect(sent[0].subject).toBe("You've unsubscribed from Postbird alerts");
-      expect(sent[0].text).toMatch(/You've unsubscribed from Postbird alerts\. Your plan is still active and renews on .+ for \$9\.99\./);
+      expect(sent[0].subject).toBe("You've unsubscribed from 193 Flags alerts");
+      expect(sent[0].text).toMatch(/You've unsubscribed from 193 Flags alerts\. Your plan is still active and renews on .+ for \$9\.99\./);
       expect(sent[0].text).toContain(`To stop being charged, cancel here: http://localhost:3000/account?t=${acct.manage_token}`);
       expect(sent[0].key).toMatch(new RegExp(`^unsubscribed-plan:${acct.id}:`));
       // A second click changes nothing and sends nothing.
@@ -674,7 +674,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(to).not.toContain("early3@example.org");
       expect(to).not.toContain("early4@example.org");
       const m = sent.find((x) => x.to === "early1@example.org")!;
-      expect(m.subject).toBe("Postbird Premium is open");
+      expect(m.subject).toBe("193 Flags Premium is open");
       expect(m.text).toContain("/pricing/trial");
       expect(m.text).toContain("/alerts/unsubscribe?token=unsub-early1@example.org");
       expect(m.text).toContain("Casper, Wyoming");
@@ -1064,7 +1064,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       const [{ manage_token: fresh }] = await sql`select manage_token from subscribers where id = ${r.id}`;
       expect(fresh).not.toBe(r.manage_token);
       const m = sent.find((x) => x.to === "keep-link@example.org")!;
-      expect(m.subject).toBe("Your link to cancel your Postbird plan");
+      expect(m.subject).toBe("Your link to cancel your 193 Flags plan");
       expect(m.text).toContain(`/account?t=${fresh}`);
     });
 
@@ -1080,7 +1080,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       const mails = sent.filter((x) => x.to === email);
       expect(mails).toHaveLength(2);
       for (const m of mails) {
-        expect(m.subject).toBe("You already have Postbird Premium");
+        expect(m.subject).toBe("You already have 193 Flags Premium");
         expect(m.text).toContain(`/account?t=${r.manage_token}`);
         expect(m.text).toContain("same link as in your earlier emails");
         expect(m.text).not.toContain("no longer work");

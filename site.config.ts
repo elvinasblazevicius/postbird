@@ -10,9 +10,9 @@
 
 const siteConfig = {
   /** Brand name shown in the header, page titles and emails. */
-  name: "Postbird",
+  name: "193 Flags",
   /** Short name used where space is tight (browser tab, app icon). */
-  shortName: "Postbird",
+  shortName: "193 Flags",
   /** What the site is, in a few words (header, page titles). */
   tagline: "UN, EU and international organization jobs in one place",
   /** One line describing the site (meta description default). */
@@ -25,10 +25,10 @@ const siteConfig = {
    * free Vercel address automatically (or NEXT_PUBLIC_SITE_URL
    * if you set it in Vercel's environment variables).
    */
-  url: "https://postbird.nuevanova.com", // NEXT_PUBLIC_SITE_URL overrides this if set. Move to postbirdjobs.com if the concept test passes
+  url: "https://postbird.nuevanova.com", // NEXT_PUBLIC_SITE_URL overrides this if set. Moves to the 193 Flags domain once it is bought
 
   /** Address shown as the sender of alert emails (needs a verified domain in Resend). */
-  emailFrom: "Postbird <alerts@nuevanova.com>",
+  emailFrom: "193 Flags <alerts@nuevanova.com>",
   /** Public contact address shown in the footer and legal pages. Leave empty to hide. */
   contactEmail: "info@nuevanova.com",
 
@@ -96,7 +96,7 @@ const siteConfig = {
 
   premium: {
     /**
-     * The paid plan's name: one paid plan, "Postbird searches for you" (daily alerts,
+     * The paid plan's name: one paid plan, "193 Flags searches for you" (daily alerts,
      * closing-date reminders, CV matching). Search and every filter stay free.
      */
     name: "Premium",
@@ -144,7 +144,7 @@ const siteConfig = {
    * the site lists vacancies from these organizations but is not run by them.
    */
   disclaimer:
-    "Postbird is an independent job discovery site. It is not affiliated with, endorsed by or acting for the United Nations, the EU or any organization listed. Applications are made only through each employer's own website or application form.",
+    "193 Flags is an independent job discovery site. It is not affiliated with, endorsed by or acting for the United Nations, the EU or any organization listed. Applications are made only through each employer's own website or application form.",
 
   /** Optional social links shown in the footer. Leave empty to hide. */
   social: {

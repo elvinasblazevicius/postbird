@@ -13,5 +13,5 @@ export function shareMetadata(title: string, description: string): Pick<Metadata
   };
 }
 
-/** The page title as it appears in the browser (the root layout's "%s | Postbird" template). */
+/** The page title as it appears in the browser (the root layout's "%s | 193 Flags" template). */
 export const sharedTitle = (title: string) => `${title} | ${siteConfig.name}`;
