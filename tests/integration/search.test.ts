@@ -91,6 +91,19 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     expect(await titles({ grade: ["P-3"] })).toEqual(["Logistics Officer"]);
   });
 
+  it("finds vacancies matching any of several keywords, each keyword in full", async () => {
+    const future = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+    for (const [i, title] of ["Intelligence Analyst", "Data Analyst", "Global Health Officer", "Intelligence Officer"].entries()) {
+      await sql`
+        insert into jobs (slug, title, country_code, location_text, category, apply_url, apply_host, url_hash, deadline, status)
+        values (${`kw-${i}`}, ${title}, 'FJ', 'Suva, Fiji', 'communications', ${`https://example.org/kw/${i}`}, 'example.org', ${`kw-hash-${i}`}, ${future}, 'active')`;
+    }
+    expect(await titles({ country: ["fiji"], q: "intelligence analyst, data analyst" })).toEqual(["Data Analyst", "Intelligence Analyst"]);
+    // One keyword: all its words, as before.
+    expect(await titles({ country: ["fiji"], q: "intelligence analyst" })).toEqual(["Intelligence Analyst"]);
+    await sql`delete from jobs where slug like 'kw-%'`;
+  });
+
   it("hides internships and traineeships by contract type or title word, never 'International' or 'Internal'", async () => {
     const future = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
     const extra: [string, string | null][] = [

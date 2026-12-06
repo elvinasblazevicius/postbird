@@ -78,7 +78,8 @@ const siteConfig = {
    */
   /**
    * Email alerts. true = a free weekly email (Mondays) with the new matches for
-   * one saved search, with paid daily alerts (up to 20 searches) as the upgrade.
+   * all of a subscriber's saved searches (no limit to explain), with Premium (daily
+   * alerts, closing-date reminders, CV matching) as the upgrade.
    * false = alerts are only part of the paid plan (every sign-up box offers the
    * free trial).
    */
@@ -95,10 +96,10 @@ const siteConfig = {
 
   premium: {
     /**
-     * The paid plan's name. "Email alerts" is only the umbrella (the /alerts page and
-     * its menu label), which offers both the free weekly email and daily alerts.
+     * The paid plan's name: one paid plan, "Postbird searches for you" (daily alerts,
+     * closing-date reminders, CV matching). Search and every filter stay free.
      */
-    name: "Daily alerts",
+    name: "Premium",
     trialDays: 14,
     /** Shown on /pricing; the first plan is the headline price. */
     plans: [
@@ -109,16 +110,15 @@ const siteConfig = {
     /** Short version used in sign-up boxes. */
     priceSummary: "$9.99/month or $19.99 for 3 months",
     /**
-     * What the paid plan adds, and only that: the free weekly email (one search) has the same
-     * filters, closing dates and links. Most distinctive first: the first line is the "Closing in
-     * the next 3 days" section of paid alerts (CLOSING_SOON_DAYS in src/lib/email-templates.ts);
-     * alerts honour each search's filters, "Hide local-only posts" included (filterConditions in
-     * src/lib/jobs.ts). The last line assumes freeWeeklyEmail is on.
+     * What the paid plan adds, and only that: search, every filter, unlimited saved searches and
+     * the free weekly email are free. The second line is the "Closing in the next 3 days" section
+     * of paid alerts (CLOSING_SOON_DAYS in src/lib/email-templates.ts); the third is CV matching
+     * (src/lib/cv-match.ts).
      */
     features: [
-      "A reminder of matching vacancies that close in the next 3 days (when the employer publishes a closing date)",
-      "New matches every day, so you can apply up to 6 days before people on the weekly email",
-      "Up to 20 searches instead of one, with the same filters",
+      "New matches every day, so you can apply up to 6 days sooner than with the weekly email",
+      "A reminder 3 days before each matching vacancy closes (when the employer publishes a closing date)",
+      "Vacancies ranked against your CV, with what fits and what's missing",
     ],
   },
 

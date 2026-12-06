@@ -146,7 +146,7 @@ export default function PrivacyPage() {
         </p>
         {siteConfig.freeWeeklyEmail ? (
           <p>
-            <strong>Free weekly email.</strong> For the free weekly email we also store the one search you chose (keywords, organization, location and any other
+            <strong>Free weekly email.</strong> For the free weekly email we also store the searches you saved (keywords, organization, location and any other
             filters, or none), a private link to change it, when you confirmed and when we last emailed you. Nothing is sent until you confirm your address with
             the link we email you. We email you only on Mondays (or, if a Monday send fails, later that week), and only when there are new vacancies for your search.
           </p>

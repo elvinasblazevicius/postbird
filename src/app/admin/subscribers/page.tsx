@@ -73,7 +73,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
       </form>
       <form action={giftPlanAction} className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rule bg-paper p-4">
         <div className="w-full text-sm text-ink">
-          <strong>Give a free plan.</strong> Daily alerts and up to 20 searches, free for as long as you like, with no card and nothing
+          <strong>Give a free plan.</strong> Premium (daily alerts, closing reminders, CV matching), free for as long as you like, with no card and nothing
           charged. They get an email saying so, with the link to their account (someone new confirms their address first). End it
           below at any time.
         </div>

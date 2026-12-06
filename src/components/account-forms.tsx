@@ -1,6 +1,7 @@
 "use client";
 
 /** Forms on the account page (/account) and "Email me my account link" (/account/login). */
+import { KeywordField } from "./keyword-field";
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
@@ -95,9 +96,7 @@ export function AddSearchForm({ t, placeFields, categories, grades, types, langs
     <form action={submit} className="space-y-5">
       <input type="hidden" name="t" value={t} />
       <div>
-        <label htmlFor="add-q" className="mb-1.5 block text-sm font-medium text-ink">Keywords</label>
-        <input id="add-q" name="q" maxLength={120} placeholder="e.g. data analyst, WASH, communication" className={field} />
-        <p className="mt-1 text-xs text-slate">Optional. Vacancies that mention these words.</p>
+        <KeywordField id="add-q" label="Keywords (optional)" labelClassName="mb-1.5 block text-sm font-medium text-ink" placeholder="e.g. data analyst" inputClassName={field} />
       </div>
       <div className="grid gap-5 sm:grid-cols-2">{placeFields}</div>
       <details className="rounded-lg border border-rule p-4 [&[open]>summary]:mb-4">

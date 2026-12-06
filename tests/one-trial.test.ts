@@ -319,11 +319,11 @@ describe("copy and emails for someone who has had a trial", () => {
       const { weeklyEmail } = await import("@/lib/email-templates");
       const group = { label: "Nurse jobs", url: "https://x.test/jobs?q=nurse", jobs: [], total: 3 };
       const links = { trialUrl: "https://x.test/pricing/trial", accountUrl: "https://x.test/account?t=a", unsubscribeUrl: "https://x.test/u" };
-      expect(weeklyEmail({ group, search: "q=nurse", ...links }).text).toContain(`Start a ${siteConfig.premium.trialDays}-day free trial`);
-      const returning = weeklyEmail({ group, search: "q=nurse", ...links, hadTrial: true });
+      expect(weeklyEmail({ groups: [group], search: "q=nurse", ...links }).text).toContain(`Start a ${siteConfig.premium.trialDays}-day free trial`);
+      const returning = weeklyEmail({ groups: [group], search: "q=nurse", ...links, hadTrial: true });
       expect(returning.text).not.toContain("free trial");
       expect(returning.html).not.toContain("free trial");
-      expect(returning.text).toContain("Get daily alerts: https://x.test/pricing/trial");
+      expect(returning.text).toContain("Get Premium: https://x.test/pricing/trial");
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
@@ -396,7 +396,7 @@ describe("Paddle customer, cancel and self-check calls (Paddle API mocked)", () 
 describe("emails that lead to a checkout or to billing", () => {
   it("the checkout link email has the single-use link and no trial promise", () => {
     const e = checkoutLinkEmail({ continueUrl: "https://x.test/account/continue?token=" + "t".repeat(32), hours: 24 });
-    expect(e.subject).toBe(`Continue to ${siteConfig.name} daily alerts`);
+    expect(e.subject).toBe(`Continue to ${siteConfig.name} ${siteConfig.premium.name}`);
     expect(e.text).toContain("https://x.test/account/continue?token=");
     expect(e.text).toContain("works once and expires in 24 hours");
     expect(e.text).not.toMatch(/free trial/i);
@@ -410,7 +410,7 @@ describe("emails that lead to a checkout or to billing", () => {
     expect(cancel.subject).toBe(`Your link to cancel your ${siteConfig.name} plan`);
     expect(cancel.text).toContain("Cancel plan");
     const already = accountLinkEmail({ ...links, purpose: "already" });
-    expect(already.subject).toBe(`You already have ${siteConfig.name} daily alerts`);
+    expect(already.subject).toBe(`You already have ${siteConfig.name} ${siteConfig.premium.name}`);
     expect(already.text).toContain(links.accountUrl);
   });
 

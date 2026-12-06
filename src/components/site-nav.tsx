@@ -104,9 +104,10 @@ export function FindJobsMenu({ employers }: { employers: NavItem[] }) {
 }
 
 /**
- * The alerts button in the header, marked when you are on /alerts. On a page reached from a Meta
- * ad (the tag is in the address) it opens /alerts with the same tag, so that visitor keeps seeing
- * the free weekly email only.
+ * The alerts button in the header, marked when you are on /alerts. It opens the "Get alerts for
+ * this search" panel: in place on a page of results, otherwise on the jobs page (/jobs?alert=1).
+ * On a page reached from a Meta ad (the tag is in the address) it opens /alerts with the same tag,
+ * so that visitor keeps seeing the free weekly email only.
  */
 export function AlertsButton({ className, children }: { className: string; children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
@@ -118,12 +119,24 @@ export function AlertsButton({ className, children }: { className: string; child
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     const search = document.querySelector<HTMLElement>("[data-alert-search]")?.dataset.alertSearch ?? "";
     const meta = isMetaVisit(Object.fromEntries(new URLSearchParams(window.location.search)));
-    if (!search && !meta) return;
+    if (meta) {
+      // Meta ad visitors keep the plain weekly page their ad promised.
+      e.preventDefault();
+      const q = new URLSearchParams();
+      if (search) q.set("search", search);
+      router.push(`/alerts?${[q.toString(), META_VISIT_QUERY].filter(Boolean).join("&")}`);
+      return;
+    }
     e.preventDefault();
-    const q = new URLSearchParams();
-    if (search) q.set("search", search);
-    const qs = [q.toString(), meta ? META_VISIT_QUERY : ""].filter(Boolean).join("&");
-    router.push(`/alerts?${qs}`);
+    // A page of results has its own "Get alerts for this search" panel: open it right there.
+    const panel = document.getElementById("search-alert") as HTMLDetailsElement | null;
+    if (panel) {
+      panel.open = true;
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    // Anywhere else: the jobs page with the panel open (and the search carried over, if any).
+    router.push(`/jobs?${search ? `${search}&` : ""}alert=1#search-alert`);
   };
   return (
     // Marked like the other header links: the brand underline at the header's bottom edge (inside it), not a ring.

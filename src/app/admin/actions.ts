@@ -390,7 +390,7 @@ export async function adminCancelPlanAction(form: FormData): Promise<void> {
 }
 
 /**
- * A plan given for free (to family, a friend, a partner): daily alerts and up to 20 searches with
+ * A plan given for free (to family, a friend, a partner): Premium (daily alerts, reminders, CV matching) with
  * nothing charged, until you end it (migration 037). An address not yet confirmed gets the normal
  * confirmation email first, so the person agrees to the emails themselves, and the email about the
  * free plan (with their account link) once they confirm; a confirmed one gets that email at once. Not for someone with a running paid plan (cancel that first).

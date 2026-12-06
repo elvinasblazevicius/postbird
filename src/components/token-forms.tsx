@@ -160,7 +160,7 @@ function EarlyAccessForm({ source = "pricing", search, remindJobId, watch }: { s
         <input id="pi-email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} />
       </div>
       <div>
-        <label htmlFor="pi-note" className="mb-1.5 block text-sm font-medium text-ink">Anything else you&apos;d want from {siteConfig.premium.name.toLowerCase()}? <span className="font-normal text-slate">(optional)</span></label>
+        <label htmlFor="pi-note" className="mb-1.5 block text-sm font-medium text-ink">Anything else you&apos;d want from {siteConfig.premium.name}? <span className="font-normal text-slate">(optional)</span></label>
         <textarea id="pi-note" name="note" rows={3} className={field} />
       </div>
       {state.status === "error" ? <p role="alert" className="text-sm text-[#9b1c1c]">{state.message}</p> : null}

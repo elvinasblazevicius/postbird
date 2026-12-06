@@ -84,7 +84,8 @@ type WeeklyRow = {
   last_sent_at: Date | null;
 };
 
-type WeeklyOut = { row: WeeklyRow; group: AlertGroup; trialUrl: string };
+/** One subscriber's weekly email: `row` is their first search (their address and plan); `rows`, all their searches. */
+type WeeklyOut = { row: WeeklyRow; rows: WeeklyRow[]; groups: AlertGroup[]; trialUrl: string };
 
 /**
  * The free weekly email. Runs from the daily scheduled job and starts on
@@ -127,20 +128,21 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
       select count(*)::int as total from jobs
       where status = 'active' and not is_demo and not held and coalesce(listed_at, first_seen_at) > ${from} and coalesce(listed_at, first_seen_at) <= ${until}`;
 
-    // Free subscribers not yet emailed this week, each with their one saved search ('' = every new vacancy).
-    // Someone whose plan ended may still have several searches: the oldest one is used.
-    const recipients = await sql<WeeklyRow[]>`
+    // Free subscribers not yet emailed this week, one row per saved search (none: '' = every new vacancy).
+    // The email has a section for each search (the daily alerts' layout), at most 50 vacancies in all.
+    const searchRows = await sql<WeeklyRow[]>`
       select s.id::int as id, s.email, s.last_digest_at,
              ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.last_sent_at
       from subscribers s
-      left join lateral (
-        select id, search, label, last_sent_at from saved_searches where subscriber_id = s.id order by created_at, id limit 1
-      ) ss on true
+      left join saved_searches ss on ss.subscriber_id = s.id
       where s.status = 'confirmed' and s.weekly_email
         -- With a plan (LIVE_STATUSES): paid alerts (or none while on hold), never the free weekly email.
         and s.billing_status <> all(${LIVE_STATUSES})
         and (s.last_digest_at is null or s.last_digest_at < ${weekStart(at)})
-      order by s.id`;
+      order by s.id, ss.created_at, ss.id`;
+    const bySubscriber = new Map<number, WeeklyRow[]>();
+    for (const r of searchRows) bySubscriber.set(r.id, [...(bySubscriber.get(r.id) ?? []), r]);
+    const recipients = [...bySubscriber.values()];
 
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];
@@ -171,7 +173,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
         return {
           to: c.email,
           ...weeklyEmail({
-            group: o.group,
+            groups: o.groups,
             search: o.row.search,
             trialUrl: checkout.has(c.id) ? continueUrl(checkout.get(c.id)!) : o.trialUrl,
             // One free trial per person: someone who had a plan isn't offered another trial.
@@ -196,54 +198,62 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
       const done = chunk.filter((_, j) => res.delivered[j]);
       if (done.length) {
         await sql`update subscribers set last_digest_at = ${until} where id = any(${done.map((o) => o.row.id)})`;
-        const searchIds = done.map((o) => o.row.search_id).filter((x): x is number => x !== null);
+        const searchIds = done.flatMap((o) => o.rows.map((r) => r.search_id)).filter((x): x is number => x !== null);
         if (searchIds.length) {
           await sql`update saved_searches set last_sent_at = ${until} where id = any(${searchIds}) and (last_sent_at is null or last_sent_at < ${until})`;
         }
       }
     };
 
-    for (const r of recipients) {
-      // Only what wasn't in an earlier email (weekly, or paid alerts before a plan ended), and at most a week back.
-      const since = new Date(Math.max(
-        from.getTime(),
-        r.last_digest_at ? new Date(r.last_digest_at).getTime() : 0,
-        r.last_sent_at ? new Date(r.last_sent_at).getTime() : 0,
-      ));
-      let filters: ReturnType<typeof filtersFromQuery>, res: { items: JobListItem[]; total: number }, label: string;
-      try {
-        filters = filtersFromQuery(r.search);
-        const key = `${r.search}|${since.getTime()}`;
-        if (!cache.has(key)) {
-          const p = searchJobs({ ...filters, page: undefined, posted: undefined, sort: filters.q ? "relevance" : "newest", listedAfter: since, listedUntil: until, excludeDemo: true }, WEEKLY_JOBS_PER_SEARCH);
-          p.catch(() => {}); // awaited below (and by later subscribers with the same search)
-          cache.set(key, p);
+    for (const rows of recipients) {
+      const groups: AlertGroup[] = [];
+      let lookupFailed = false;
+      for (const r of rows) {
+        // Only what wasn't in an earlier email (weekly, or paid alerts before a plan ended), and at most a week back.
+        const since = new Date(Math.max(
+          from.getTime(),
+          r.last_digest_at ? new Date(r.last_digest_at).getTime() : 0,
+          r.last_sent_at ? new Date(r.last_sent_at).getTime() : 0,
+        ));
+        try {
+          const filters = filtersFromQuery(r.search);
+          const key = `${r.search}|${since.getTime()}`;
+          if (!cache.has(key)) {
+            const p = searchJobs({ ...filters, page: undefined, posted: undefined, sort: filters.q ? "relevance" : "newest", listedAfter: since, listedUntil: until, excludeDemo: true }, WEEKLY_JOBS_PER_SEARCH);
+            p.catch(() => {}); // awaited below (and by later subscribers with the same search)
+            cache.set(key, p);
+          }
+          const res = await cache.get(key)!;
+          if (res.total === 0) continue;
+          if (!labels.has(r.search)) {
+            const l = r.search ? describeSearch(r.search) : Promise.resolve(null);
+            l.catch(() => {});
+            labels.set(r.search, l);
+          }
+          const label = r.search ? (r.label || (await labels.get(r.search)!) || "Your search") : "All new vacancies";
+          groups.push({
+            label,
+            // "See all" opens the search on the site, limited to the past week (close to, not exactly, the email's window).
+            url: absoluteUrl(jobsUrl({ ...filters, page: undefined, sort: undefined, posted: "7" })) + "&utm_source=digest&utm_medium=email",
+            jobs: res.items,
+            total: res.total,
+          });
+        } catch (e) {
+          // This subscriber's search failed: not sent and still due (the week stays open for the
+          // next run); everyone else's email goes out as usual.
+          lookupFailed = true;
+          errors.push(`Search lookup failed: ${(e as Error).message}`);
+          break;
         }
-        res = await cache.get(key)!;
-        if (res.total === 0) { empty++; continue; }
-        if (!labels.has(r.search)) {
-          const l = r.search ? describeSearch(r.search) : Promise.resolve(null);
-          l.catch(() => {});
-          labels.set(r.search, l);
-        }
-        label = r.search ? (r.label || (await labels.get(r.search)!) || "Your search") : "All new vacancies";
-      } catch (e) {
-        // This subscriber's search failed: not sent and still due (the week stays open for the
-        // next run); everyone else's email goes out as usual.
-        failed++;
-        errors.push(`Search lookup failed: ${(e as Error).message}`);
-        continue;
       }
+      if (lookupFailed) { failed++; continue; }
+      if (!groups.length) { empty++; continue; }
+      const first = rows[0];
       outbox.push({
-        row: r,
-        group: {
-          label,
-          // "See all" opens the search on the site, limited to the past week (close to, not exactly, the email's window).
-          url: absoluteUrl(jobsUrl({ ...filters, page: undefined, sort: undefined, posted: "7" })) + "&utm_source=digest&utm_medium=email",
-          jobs: res.items,
-          total: res.total,
-        },
-        trialUrl: absoluteUrl(`/pricing/trial?${r.search ? `search=${encodeURIComponent(r.search)}&` : ""}utm_source=digest&utm_medium=email`),
+        row: first,
+        rows,
+        groups,
+        trialUrl: absoluteUrl(`/pricing/trial?${rows.length === 1 && first.search ? `search=${encodeURIComponent(first.search)}&` : ""}utm_source=digest&utm_medium=email`),
       });
       if (outbox.length >= 100) await flush();
     }

@@ -1,3 +1,4 @@
+import { KeywordField } from "./keyword-field";
 import Link from "next/link";
 import { DUTY_STATIONS } from "@/config/cities";
 import { countryBySlug } from "@/config/countries";
@@ -388,8 +389,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* On phones the labels are visually hidden (still read by screen readers) and Where sits beside the button, to keep jobs near the top. */}
       <div className="hero-main grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor="hero-q" className="mb-1.5 block text-sm font-medium text-ink">What</label>
-          <input id="hero-q" name="q" type="search" placeholder="Job title or keyword" className={fieldCls} autoComplete="off" />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} />
         </div>
         <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" />
         {/* Level with the fields: below the height of their labels (which phones hide). */}
@@ -448,8 +448,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {filters.sort ? <input type="hidden" name="sort" value={filters.sort} /> : null}
       {keyword ? (
         <div>
-          <label htmlFor={`${P}-q`} className="mb-1.5 block text-sm font-medium text-ink">What</label>
-          <input id={`${P}-q`} name="q" type="search" defaultValue={filters.q ?? ""} placeholder="Job title or keyword" className={fieldCls} />
+          <KeywordField id={`${P}-q`} label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" defaultValue={filters.q ?? ""} inputClassName={fieldCls} />
         </div>
       ) : null}
       {!("country" in hidden) && !("region" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} /> : null}

@@ -42,7 +42,7 @@ const planFrom = (form: FormData): CheckoutPlan | null => {
  * by email (sent after the response, so the reply takes as long as for anyone else).
  */
 export async function startCheckoutAction(_prev: CheckoutState, form: FormData): Promise<CheckoutState> {
-  if (!BILLING_LIVE) return { status: "error", message: "Daily alerts aren't open yet." };
+  if (!BILLING_LIVE) return { status: "error", message: `${siteConfig.premium.name} isn't open yet.` };
   // Honeypot: real visitors never fill this hidden field. Pretend nothing happened.
   if (String(form.get("website") ?? "")) return { status: "idle", message: "" };
   const h = await headers();
@@ -88,7 +88,7 @@ export async function startCheckoutAction(_prev: CheckoutState, form: FormData):
  * up and prepares the checkout with the terms shown on that page.
  */
 export async function continueCheckoutAction(_prev: CheckoutState, form: FormData): Promise<CheckoutState> {
-  if (!BILLING_LIVE) return { status: "error", message: "Daily alerts aren't open yet." };
+  if (!BILLING_LIVE) return { status: "error", message: `${siteConfig.premium.name} isn't open yet.` };
   const plan = planFrom(form);
   if (!plan) return { status: "error", message: "Choose a plan." };
   if (!renewalAcknowledged(form)) return { status: "error", message: RENEWAL_ACK_REQUIRED };
@@ -301,7 +301,7 @@ export async function portalAction(_prev: FormState, form: FormData): Promise<Fo
  * trial or not (one per person), instead of the public form and an extra email round trip.
  */
 export async function restartPlanAction(_prev: FormState, form: FormData): Promise<FormState> {
-  if (!BILLING_LIVE) return { status: "error", message: "Daily alerts aren't open yet." };
+  if (!BILLING_LIVE) return { status: "error", message: `${siteConfig.premium.name} isn't open yet.` };
   let target: string;
   try {
     const acct = await accountFrom(form);

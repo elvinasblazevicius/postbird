@@ -202,7 +202,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(sent[0].text).toContain(`/alerts/confirm?token=${s.confirm_token}`);
       // Written for whoever started the trial: its end, the price, the deadline to confirm, and
       // the account link (it works before confirming) to cancel straight away.
-      expect(sent[0].text).toContain("You started a 14-day free trial of Postbird daily alerts. Confirm this address to start your alerts.");
+      expect(sent[0].text).toContain("You started a 14-day free trial of Postbird Premium. Confirm this address to start your alerts.");
       expect(sent[0].text).toContain(`Your trial ends on ${emailDate(TRIAL_END)}; then $19.99 every 3 months, renewing automatically until you cancel.`);
       expect(sent[0].text).toContain(`If you don't confirm by ${emailDate(new Date(TRIAL_END.getTime() - 2 * 86_400_000))}, we cancel the trial and nothing is charged.`);
       expect(sent[0].text).toContain("Didn't start this? Ignore this email and nothing will be charged.");
@@ -674,7 +674,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(to).not.toContain("early3@example.org");
       expect(to).not.toContain("early4@example.org");
       const m = sent.find((x) => x.to === "early1@example.org")!;
-      expect(m.subject).toBe("Postbird daily alerts are open");
+      expect(m.subject).toBe("Postbird Premium is open");
       expect(m.text).toContain("/pricing/trial");
       expect(m.text).toContain("/alerts/unsubscribe?token=unsub-early1@example.org");
       expect(m.text).toContain("Casper, Wyoming");
@@ -1080,7 +1080,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       const mails = sent.filter((x) => x.to === email);
       expect(mails).toHaveLength(2);
       for (const m of mails) {
-        expect(m.subject).toBe("You already have Postbird daily alerts");
+        expect(m.subject).toBe("You already have Postbird Premium");
         expect(m.text).toContain(`/account?t=${r.manage_token}`);
         expect(m.text).toContain("same link as in your earlier emails");
         expect(m.text).not.toContain("no longer work");

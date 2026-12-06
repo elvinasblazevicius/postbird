@@ -1,3 +1,4 @@
+import { FeedbackButton } from "@/components/feedback-button";
 import { Suspense } from "react";
 import { NavProgress } from "@/components/nav-progress";
 import type { Metadata, Viewport } from "next";
@@ -132,6 +133,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
         <SiteFooter />
+        <FeedbackButton />
         <PageviewTracker />
         <AdsManager tagId={uetTagId} metaPixelId={META_PIXEL_ID} />
       </body>

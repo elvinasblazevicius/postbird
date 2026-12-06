@@ -1,26 +1,25 @@
 /**
  * Saved searches for email alerts. A saved search is the query string of a
  * /jobs URL (e.g. "q=data&region=africa"); "" means every new vacancy.
- * Paid alerts use up to MAX_SAVED_SEARCHES; the free weekly email uses one.
+ * Free (weekly) and paid (daily) alerts use all of a subscriber's searches; there is no limit
+ * to explain, only a hidden safety cap (MAX_SAVED_SEARCHES).
  */
 import { categoryBySlug } from "@/config/categories";
 import { ORG_TYPES } from "@/config/regions";
-import { isLiveStatus } from "@/lib/billing/statuses";
 import { sql, type Db } from "@/lib/db";
 import { orList, placeNames, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
 import { derivedFilters, EXPERIENCE_BANDS, filtersFromQuery, getOrganizations, jobsUrl } from "@/lib/jobs";
 
-export const MAX_SAVED_SEARCHES = 20;
-/** Saved searches without a plan: the one the free weekly email uses. */
-export const FREE_SAVED_SEARCHES = 1;
-
 /**
- * How many saved searches a subscriber with this billing status may keep: up to MAX_SAVED_SEARCHES
- * with a plan (LIVE_STATUSES; same rule as the database trigger, migration 026).
+ * A safety cap against abuse, the same for everyone and never advertised: saved searches are
+ * otherwise unlimited, free or paid (database trigger, migration 041).
  */
-export function searchLimit(billingStatus: string): number {
-  return isLiveStatus(billingStatus) ? MAX_SAVED_SEARCHES : FREE_SAVED_SEARCHES;
+export const MAX_SAVED_SEARCHES = 50;
+
+/** How many saved searches anyone may keep (the same for every plan). */
+export function searchLimit(): number {
+  return MAX_SAVED_SEARCHES;
 }
 
 /** Same character rule as the sign-up forms (a URL-encoded query string). */
@@ -187,9 +186,7 @@ export async function addSavedSearch(subscriberId: number, search: string, db: D
     if (err.code === "P0001") {
       return {
         ok: false,
-        error: err.hint === "saved_searches_free_limit"
-          ? `The free weekly email uses one search. Remove it to choose another, or start daily alerts for up to ${MAX_SAVED_SEARCHES} searches.`
-          : `You can save up to ${MAX_SAVED_SEARCHES} searches. Remove one first.`,
+        error: `You have ${MAX_SAVED_SEARCHES} saved searches, the most an account can keep. Remove one first.`,
       };
     }
     throw e;
@@ -197,14 +194,14 @@ export async function addSavedSearch(subscriberId: number, search: string, db: D
 }
 
 /**
- * The free weekly email's search: makes `search` the subscriber's only saved
- * search (keeping its last_sent_at when it was already saved). Used when a
- * free sign-up is confirmed. Run it inside a transaction.
+ * A search chosen when signing up (or saved from the search page) joins the subscriber's saved
+ * searches; one already saved keeps its last_sent_at. A specific search replaces "every new
+ * vacancy" (""), which would otherwise repeat it. Used when a sign-up is confirmed. Run it inside
+ * a transaction. Past the safety cap the search is simply not added.
  */
-export async function replaceWithWeeklySearch(subscriberId: number, search: string, db: Db): Promise<void> {
-  await db`delete from saved_searches where subscriber_id = ${subscriberId} and search <> ${search}`;
-  const res = await addSavedSearch(subscriberId, search, db);
-  if (!res.ok) throw new Error(res.error);
+export async function addWeeklySearch(subscriberId: number, search: string, db: Db): Promise<void> {
+  if (search !== "") await db`delete from saved_searches where subscriber_id = ${subscriberId} and search = ''`;
+  await addSavedSearch(subscriberId, search, db);
 }
 
 export async function removeSavedSearch(subscriberId: number, id: number): Promise<boolean> {

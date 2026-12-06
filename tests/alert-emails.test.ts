@@ -155,16 +155,27 @@ describe("alert emails", () => {
   });
 
   it("the free weekly email lists what it is given (10 at most from the sender), uses the total in the subject and offers daily alerts once", () => {
-    const email = weeklyEmail({ group: group(10, 0, 37), search: "q=data", trialUrl: "https://postbird.nuevanova.com/pricing/trial?search=q%3Ddata", ...links });
+    const email = weeklyEmail({ groups: [group(10, 0, 37)], search: "q=data", trialUrl: "https://postbird.nuevanova.com/pricing/trial?search=q%3Ddata", ...links });
     expect(email.subject).toBe("37 new vacancies match your search this week");
     expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(10);
     expect(email.text).toContain("See all 37:");
-    expect((email.html.match(/with up to 20 searches/g) ?? []).length).toBe(1);
+    expect((email.html.match(/closing-date reminders are coming/g) ?? []).length).toBe(1);
     expect(email.html).toContain("/pricing/trial?search=q%3Ddata");
     expect(email.html).toContain(links.unsubscribeUrl);
     expect(email.html).toContain(links.accountUrl);
     expect(Buffer.byteLength(email.html, "utf8")).toBeLessThan(90 * 1024);
-    const all = weeklyEmail({ group: group(1, 0, 1), search: "", trialUrl: "https://postbird.nuevanova.com/pricing/trial", ...links });
+    const all = weeklyEmail({ groups: [group(1, 0, 1)], search: "", trialUrl: "https://postbird.nuevanova.com/pricing/trial", ...links });
     expect(all.subject).toBe("1 new international vacancy this week");
+  });
+
+  it("the free weekly email has a section for each of several saved searches", () => {
+    const a = { ...group(3, 0, 3), label: "Data jobs" };
+    const b = { ...group(2, 100, 2), label: "Nurse jobs in Kenya" };
+    const email = weeklyEmail({ groups: [a, b], search: "q=data", trialUrl: "https://postbird.nuevanova.com/pricing/trial", ...links });
+    expect(email.subject).toBe("5 new vacancies match your searches this week");
+    expect(email.html).toContain("Data jobs");
+    expect(email.html).toContain("Nurse jobs in Kenya");
+    expect(email.text).toContain("Nurse jobs in Kenya (2 new)");
+    expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(5);
   });
 });

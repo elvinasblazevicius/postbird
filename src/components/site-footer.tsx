@@ -53,8 +53,8 @@ export async function SiteFooter() {
             <li><Link href="/guides/un-salaries" className="hover:text-ink">UN salary calculator</Link></li>
             <li><Link href="/guides/un-local-salaries" className="hover:text-ink">Local staff salaries</Link></li>
             <li><Link href="/guides/un-internships" className="hover:text-ink">Paid UN internships</Link></li>
-            <li><Link href="/alerts" className="hover:text-ink">Job alerts</Link></li>
-            {siteConfig.freeWeeklyEmail ? <li><Link href="/alerts#alert-signup" className="hover:text-ink">Free weekly email</Link></li> : null}
+            <li><Link href="/jobs?alert=1#search-alert" className="hover:text-ink">Job alerts</Link></li>
+            {siteConfig.freeWeeklyEmail ? <li><Link href="/pricing" className="hover:text-ink">Free and Premium</Link></li> : null}
             <li><Link href="/pricing" className="hover:text-ink">Pricing</Link></li>
             <li><Link href="/privacy" className="hover:text-ink">Privacy</Link></li>
             <li><Link href="/terms" className="hover:text-ink">Terms</Link></li>

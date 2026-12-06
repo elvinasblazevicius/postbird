@@ -5,7 +5,6 @@ import { WatchFields } from "@/components/alert-watch-step";
 import { FollowsLabel } from "@/components/follows-label";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
 import { CoverageLine } from "@/components/coverage-line";
-import { MAX_SAVED_SEARCHES } from "@/lib/saved-searches";
 import { PageHeader } from "@/components/page-header";
 import { PremiumInterestForm } from "@/components/token-forms";
 import { BILLING_LIVE } from "@/lib/billing/live";
@@ -20,10 +19,10 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const employers = employersPhrase(await euListingsOpen());
   return {
-    title: BILLING_LIVE ? "Daily alerts: free trial" : "Daily alerts: early access",
+    title: BILLING_LIVE ? `${siteConfig.premium.name}: free trial` : `${siteConfig.premium.name}: early access`,
     description: BILLING_LIVE
-      ? `Start a ${siteConfig.premium.trialDays}-day free trial of ${siteConfig.name} daily alerts: new ${employers} vacancies that match your searches, by email. Then ${siteConfig.premium.priceSummary}; cancel any time.`
-      : `Join early access to ${siteConfig.name} daily alerts: new ${employers} vacancies that match your searches, by email. Nothing is charged now.`,
+      ? `Start a ${siteConfig.premium.trialDays}-day free trial of ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day, closing-date reminders and CV matching. Then ${siteConfig.premium.priceSummary}; cancel any time.`
+      : `Join early access to ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day, by email. Nothing is charged now.`,
     robots: { index: false, follow: true },
     alternates: { canonical: "/pricing/trial" },
   };
@@ -86,7 +85,7 @@ export default async function TrialPage({ searchParams }: Props) {
             <p className="mt-2 text-[0.95rem]">
               {BILLING_LIVE
                 ? "Deadline reminders by email aren't available yet."
-                : <>Email reminders are part of {p.name.toLowerCase()}, so we can&apos;t send this one yet.</>} To be sure you don&apos;t miss it,{" "}
+                : <>Email reminders are part of {p.name}, so we can&apos;t send this one yet.</>} To be sure you don&apos;t miss it,{" "}
               <a href={`/api/calendar/${remindJob.id}`} rel="nofollow" className="font-semibold text-accent underline">add the deadline to your calendar</a>.
             </p>
           </div>
@@ -101,7 +100,7 @@ export default async function TrialPage({ searchParams }: Props) {
               // instead, and more searches (organization, place, grade) are added on the account page.
               searchLabel ? (
                 <p className="rounded-xl border border-sky-rule bg-sky-wash px-4 py-3 text-[0.95rem] text-ink">
-                  Your daily alerts will follow your search: <strong>{searchLabel}</strong>. You can add up to {MAX_SAVED_SEARCHES} searches after signing up.{" "}
+                  Your daily alerts will follow your search: <strong>{searchLabel}</strong>. You can add more searches after signing up.{" "}
                   <a href="/pricing/trial?restart=search#alert-signup" className="font-medium text-accent underline underline-offset-2">Start over with other keywords</a>
                 </p>
               ) : (
@@ -113,7 +112,7 @@ export default async function TrialPage({ searchParams }: Props) {
                   </summary>
                   <div className="space-y-1.5 border-t border-rule px-4 pb-4 pt-3">
                     <WatchFields part="keywords" search={null} searchLabel={null} />
-                    <p className="text-sm text-slate">Leave empty for every new vacancy. Add up to {MAX_SAVED_SEARCHES} searches later.</p>
+                    <p className="text-sm text-slate">Leave empty for every new vacancy. You can add more searches later.</p>
                   </div>
                 </details>
               )
@@ -123,10 +122,10 @@ export default async function TrialPage({ searchParams }: Props) {
         {siteConfig.freeWeeklyEmail ? (
           <p className="mt-6 rounded-xl border border-rule p-4 text-[0.95rem] text-ink">
             Once a week is enough?{" "}
-            <Link href={`/alerts${search ? `?search=${encodeURIComponent(search)}` : ""}#alert-signup`} className="font-semibold text-accent underline">
+            <Link href={`/jobs?${search ? `${search}&` : ""}alert=1#search-alert`} className="font-semibold text-accent underline">
               Get the free weekly email
             </Link>{" "}
-            for one search instead. No card needed.
+            instead. No card needed.
           </p>
         ) : null}
         <div className="mt-12">

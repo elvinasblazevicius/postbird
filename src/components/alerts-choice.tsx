@@ -2,7 +2,6 @@ import Link from "next/link";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { EARLY_ACCESS_BUTTON } from "@/lib/early-access-copy";
 import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
-import { MAX_SAVED_SEARCHES } from "@/lib/saved-searches";
 import { siteConfig } from "@/lib/site";
 import { TrackedLink } from "./tracking";
 
@@ -39,9 +38,9 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
         <strong className="text-lg text-ink">Weekly email</strong>
         <span className="rounded-md bg-paper px-2 py-0.5 text-xs font-bold text-ink">Free</span>
       </div>
-      <p className="text-[0.95rem] leading-snug text-ink">A round-up of new vacancies once a week.</p>
+      <p className="text-[0.95rem] leading-snug text-ink">New vacancies for your searches, once a week.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
-        {[item("Every Monday", "when"), item("1 search", "searches"), item("No card needed", "card")]}
+        {[item("Every Monday", "when"), item("As many searches as you like", "searches"), item("No card needed", "card")]}
       </ul>
       {weeklyForm ? <div className="mt-auto pt-1">{weeklyForm}</div> : (
         <Link
@@ -61,12 +60,12 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
           {BILLING_LIVE ? `${p.trialDays} days free` : "Coming soon"}
         </span>
       </div>
-      <p className="text-[0.95rem] leading-snug text-ink">For applying early and never missing a closing date.</p>
+      <p className="text-[0.95rem] leading-snug text-ink">{siteConfig.name} searches for you.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
         {[
           item(searchLabel ? <>Every day, for <strong className="text-ink" data-follows-copy="">{searchLabel}</strong></> : "Every day", "when"),
-          item(`Up to ${MAX_SAVED_SEARCHES} searches`, "searches"),
           item(`A reminder ${CLOSING_SOON_DAYS} days before each closing date`, "reminders"),
+          item("Vacancies ranked against your CV", "cv"),
         ]}
       </ul>
       <p className="text-xs leading-snug text-slate">

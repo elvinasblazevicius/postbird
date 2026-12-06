@@ -11,7 +11,7 @@ import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
 import { alertOrganizations, countryFacets, EXPERIENCE_BANDS, JOB_TYPES, regionFacets } from "@/lib/jobs";
-import { listSavedSearches, MAX_SAVED_SEARCHES, searchLimit } from "@/lib/saved-searches";
+import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +70,7 @@ export default async function AccountPage({ searchParams }: Props) {
   const hadPlan = hadTrialBefore(acct, await trialUsedElsewhere(acct.email, acct.id));
   const alertsOn = acct.billing_status === "trialing" || acct.billing_status === "active";
   const paying = LIVE_STATUSES.includes(acct.billing_status);
-  const limit = searchLimit(acct.billing_status);
+  const limit = searchLimit();
   // Billing (Paddle's portal) once there is a Paddle customer or subscription; the customer is checked against this address before it opens.
   const billing = Boolean(acct.paddle_customer_id || acct.paddle_subscription_id);
   // The free weekly email goes only to confirmed addresses without a plan.
@@ -118,18 +118,17 @@ export default async function AccountPage({ searchParams }: Props) {
         <p className="mt-1 text-[0.95rem] text-slate">
           {paying ? (
             <>
-              Each email lists the new vacancies matching any of these searches, and matching ones closing in the next 3 days. Up to {MAX_SAVED_SEARCHES} searches.
+              Each email lists the new vacancies matching any of these searches, and matching ones closing in the next 3 days.
               {alertsOn ? "" : " Alerts are sent only while your plan is in trial or active."}
             </>
           ) : weekly ? (
             <>
-              Your free weekly email lists the past week&apos;s new matches for one search{searches.length > 1 ? " (the first one below)" : ""}. To follow a different
-              search, remove this one and add another.
+              Your free weekly email lists the past week&apos;s new matches for each of these searches, on Mondays.
             </>
           ) : (
             <>
-              Without a plan you can keep one saved search.
-              {siteConfig.freeWeeklyEmail ? <> <Link href="/alerts" className="text-accent underline">Get the free weekly email</Link> to receive its new matches on Mondays.</> : null}
+              Save searches here, or with &ldquo;Get alerts for this search&rdquo; on the jobs page.
+              {siteConfig.freeWeeklyEmail ? " Their new matches come in a free email every Monday." : null}
             </>
           )}
         </p>
@@ -176,7 +175,7 @@ export default async function AccountPage({ searchParams }: Props) {
             </div>
           )
         ) : (
-          <p className="mt-4 text-sm text-slate">You have the most searches your plan allows. Remove one to add another.</p>
+          <p className="mt-4 text-sm text-slate">You have {limit} saved searches, the most an account can keep. Remove one to add another.</p>
         )}
       </section>
 
@@ -192,7 +191,7 @@ export default async function AccountPage({ searchParams }: Props) {
         {planLines(acct).map((l) => <p key={l} className="mt-3 text-[0.95rem] text-ink">{l}</p>)}
         {weekly ? (
           <p className="mt-3 text-[0.95rem] text-ink">
-            A plan adds daily alerts and up to {MAX_SAVED_SEARCHES} searches, sent instead of the weekly email.
+            {siteConfig.premium.name} sends your matches every day instead of weekly, reminds you before each closing date, and ranks vacancies against your CV.
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap items-center gap-3">

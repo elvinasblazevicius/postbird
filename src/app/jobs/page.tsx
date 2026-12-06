@@ -49,7 +49,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default async function JobsPage({ searchParams }: Props) {
-  const filters = parseFilters(await searchParams);
+  const sp = await searchParams;
+  const filters = parseFilters(sp);
   const heading = activeFilterCount(filters) ? await describe(filters) : "All international jobs";
   return (
     <>
@@ -61,7 +62,7 @@ export default async function JobsPage({ searchParams }: Props) {
         note={INDEPENDENCE_NOTE}
       />
       <div className="mx-auto max-w-[78rem] px-4 py-4 sm:px-6 sm:py-8">
-        <JobsBrowser filters={filters} />
+        <JobsBrowser filters={filters} openAlert={sp.alert === "1"} />
       </div>
     </>
   );

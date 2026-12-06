@@ -4,7 +4,6 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
 import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
-import { MAX_SAVED_SEARCHES } from "@/lib/saved-searches";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -199,35 +198,44 @@ const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing") 
  * offers daily alerts (the free trial once billing is live, early access before;
  * no trial to an address that has had a plan: hadTrial).
  */
-export function weeklyEmail(opts: { group: AlertGroup; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean }) {
-  const all = opts.search === "";
-  const g = capGroups([opts.group])[0];
+export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean }) {
+  // One search: one list, as always. Several saved searches: a section for each (the daily alerts' layout).
+  const multi = opts.groups.length > 1;
+  const all = !multi && opts.search === "";
+  const groups = capGroups(opts.groups);
+  const total = newVacancyCount(opts.groups);
   const subject = all
-    ? `${g.total} new international ${g.total === 1 ? "vacancy" : "vacancies"} this week`
-    : `${g.total} new ${g.total === 1 ? "vacancy matches" : "vacancies match"} your search this week`;
-  const rows = jobRowsHtml(g.jobs, "digest");
-  const more = g.total > g.jobs.length ? moreLink(g.url, `See all ${g.total} new vacancies on ${siteConfig.name}`) : "";
+    ? `${total} new international ${total === 1 ? "vacancy" : "vacancies"} this week`
+    : `${total} new ${total === 1 ? "vacancy matches" : "vacancies match"} your ${multi ? "searches" : "search"} this week`;
+  const listed = new Set(groups.flatMap((g) => g.jobs.map((j) => j.id)));
+  const sections = groups.map((g, i) => {
+    const more = opts.groups[i].total > g.jobs.filter((j) => listed.has(j.id)).length
+      ? moreLink(g.url, multi ? `See all ${g.total} on ${siteConfig.name}` : `See all ${g.total} new vacancies on ${siteConfig.name}`)
+      : "";
+    const rows = g.jobs.length ? jobRowsHtml(g.jobs, "digest") : `<p style="font-size:14px;color:${C.slate};margin:0">Its new matches are already listed in this email.</p>`;
+    return `${multi ? sectionHead(g.label, `${g.total} new`) : ""}${rows}${more}`;
+  }).join("");
   const p = siteConfig.premium;
   const upsell = BILLING_LIVE
-    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Daily alerts send new matches every day, with a reminder before each closing date.", link: opts.hadTrial ? "Get daily alerts" : `Start a ${p.trialDays}-day free trial` }
-    : { lead: "Daily alerts with up to 20 searches are coming.", link: "Join early access" };
-  const intro = all ? "The newest vacancies of the past week." : `New this week for your search: ${g.label}.`;
+    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before each closing date and ranks vacancies against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
+    : { lead: "Daily alerts with closing-date reminders are coming.", link: "Join early access" };
+  const intro = all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
   const html = layout(
     subject,
     `<h1 style="font-family:${FONT};font-size:24px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;margin:0 0 8px">This week's new vacancies</h1>
      <p style="font-size:15px;color:#566476;margin:0 0 10px">${esc(intro)} Apply on each employer's own website.</p>
-     ${rows}${more}
+     ${sections}
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`,
     `${esc(siteConfig.disclaimer)}<br><br>${shareLine()}<br><br>You get this free weekly email because you signed up on ${esc(siteConfig.name)}.
-    <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your search</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>`,
+    <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>`,
   );
+  const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}`).join("\n\n");
   const text =
     `This week's new vacancies on ${siteConfig.name}\n${intro}\n\n` +
-    jobRowsText(g.jobs, "digest") +
-    (g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : "") +
+    textSections +
     `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
-    `\n\nChange your search: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\n\n${postal()}`;
+    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\n\n${postal()}`;
   return { subject, html, text };
 }
 
@@ -265,7 +273,7 @@ function chargeLine(plan: string): string {
  * without one gets no trial wording.
  */
 export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string; trialEndsAt: string | null; plan: string }) {
-  const subject = `Your ${siteConfig.name} ${siteConfig.premium.name.toLowerCase()} are on`;
+  const subject = `Your ${siteConfig.name} ${siteConfig.premium.name} is on`;
   const refundsUrl = absoluteUrl("/refunds");
   const charge = chargeLine(opts.plan);
   const trial = opts.trialEndsAt
@@ -275,14 +283,14 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
   const refundHtml = `Refund policy: <a href="${esc(refundsUrl)}" style="color:#566476">${esc(refundsUrl)}</a>`;
   const html = layout(
     subject,
-    `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">Welcome to ${esc(siteConfig.premium.name.toLowerCase())}</h1>
+    `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">Welcome to ${esc(siteConfig.premium.name)}</h1>
      <p style="font-size:16px;line-height:1.6;margin:0 0 12px">We'll email you once a day with new vacancies that match your saved searches, and remind you of matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.</p>
      <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#566476">${esc(billing)} ${refundHtml}</p>
      <p style="margin:0 0 20px">${button(opts.accountUrl, "Open my account")}</p>
-     <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">On your account page you can add up to 20 saved searches, choose daily or weekly emails, and manage billing. Keep this email: the button is your private link.</p>`,
+     <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">On your account page you can add as many saved searches as you like, add your CV for matching, choose daily or weekly emails, and manage billing. Keep this email: the button is your private link.</p>`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
   );
-  const text = `Welcome to ${siteConfig.premium.name.toLowerCase()} on ${siteConfig.name}.\n\nWe'll email you once a day with new vacancies that match your saved searches, and remind you of matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.\n\n${billing} Refund policy: ${refundsUrl}\n\nYour account (keep this link private): ${opts.accountUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\nWe'll email you once a day with new vacancies that match your saved searches, and remind you of matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.\n\n${billing} Refund policy: ${refundsUrl}\n\nYour account (keep this link private): ${opts.accountUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };
 }
 
@@ -293,12 +301,12 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
  */
 export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: string; purpose?: "manage" | "cancel" | "already" | "gift" }) {
   const purpose = opts.purpose ?? "manage";
-  const plan = siteConfig.premium.name.toLowerCase();
+  const plan = siteConfig.premium.name;
   const copy = purpose === "gift"
     ? {
         // A free plan given by the site owner (Admin → Subscribers): never charged.
         subject: `You've been given free ${plan} on ${siteConfig.name}`,
-        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, up to ${MAX_SAVED_SEARCHES} searches, and a reminder ${CLOSING_SOON_DAYS} days before each closing date. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
+        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, a reminder ${CLOSING_SOON_DAYS} days before each closing date, and vacancies ranked against your CV. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
         button: "Set up my searches",
       }
     : purpose === "cancel"
@@ -341,7 +349,7 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
  * no second free trial). Sent only to the address itself.
  */
 export function checkoutLinkEmail(opts: { continueUrl: string; hours: number }) {
-  const plan = siteConfig.premium.name.toLowerCase();
+  const plan = siteConfig.premium.name;
   const subject = `Continue to ${siteConfig.name} ${plan}`;
   const lead = `Someone, probably you, asked to start ${plan} with this address. Open the link to see the plan's terms for this address and continue to payment.`;
   const note = `The link works once and expires in ${opts.hours} hours. If you didn't ask for this, ignore this email: nothing happens and nothing is charged.`;
@@ -362,7 +370,7 @@ export function checkoutLinkEmail(opts: { continueUrl: string; hours: number }) 
  * the contact address (see replyTo in src/lib/email.ts); the owner refunds it in Paddle.
  */
 export function duplicatePlanEmail() {
-  const plan = siteConfig.premium.name.toLowerCase();
+  const plan = siteConfig.premium.name;
   const subject = "We canceled a duplicate plan";
   const lead = `We canceled a duplicate plan for this address: two checkouts for ${plan} were completed at about the same time. Your first plan keeps running as before, and the duplicate won't be charged again.`;
   const note = "If you were charged for the duplicate, reply to this email and we'll refund the charge.";
@@ -447,18 +455,18 @@ export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]
 // unsubscribed from alerts; that's why their footer has no unsubscribe link.
 
 const planFooter = (accountUrl: string) =>
-  `You're receiving this because this address has a ${esc(siteConfig.name)} ${esc(siteConfig.premium.name.toLowerCase())} plan. It is not a marketing email.
+  `You're receiving this because this address has a ${esc(siteConfig.name)} ${esc(siteConfig.premium.name)} plan. It is not a marketing email.
     <br><a href="${esc(accountUrl)}" style="color:#566476">Your account</a>: change searches, manage billing or cancel.`;
 
 const planFooterText = (accountUrl: string) =>
-  `You're receiving this because this address has a ${siteConfig.name} ${siteConfig.premium.name.toLowerCase()} plan. Your account: ${accountUrl}\n\n${postal()}`;
+  `You're receiving this because this address has a ${siteConfig.name} ${siteConfig.premium.name} plan. Your account: ${accountUrl}\n\n${postal()}`;
 
 /** About 3 days before a free trial turns into the first payment (sent once). */
 export function trialReminderEmail(opts: { plan: string; price: string; chargeDate: string; accountUrl: string }) {
   const date = formatDate(opts.chargeDate);
   const subject = `Your ${siteConfig.name} free trial ends on ${date}`;
   const lines = [
-    `Your free trial of ${siteConfig.name} ${siteConfig.premium.name.toLowerCase()} ends on ${date}.`,
+    `Your free trial of ${siteConfig.name} ${siteConfig.premium.name} ends on ${date}.`,
     `On that day your first payment of ${opts.price} ${EMAIL_TAX_NOTE} is taken for your plan: ${opts.plan}. After that the plan renews automatically until you cancel.`,
     `If you don't want to pay, cancel before ${date} on your account page. If you cancel before then, you pay nothing.`,
   ];
@@ -506,7 +514,7 @@ export function paidConfirmationEmail(opts: {
 }) {
   const p = siteConfig.premium;
   const subject = `Confirm your email for ${siteConfig.name} alerts`;
-  const plan = `${siteConfig.name} ${p.name.toLowerCase()}`;
+  const plan = `${siteConfig.name} ${p.name}`;
   const intro = opts.trialEndsAt
     ? `You started a ${p.trialDays}-day free trial of ${plan}. Confirm this address to start your alerts.`
     : `A ${plan} plan was started with this email address. Confirm this address to start your alerts.`;
@@ -536,7 +544,7 @@ export function paidConfirmationEmail(opts: {
 /** The one email promised to the early-access list: alerts are open. */
 export function alertsOpenEmail(opts: { trialUrl: string; unsubscribeUrl: string }) {
   const p = siteConfig.premium;
-  const subject = `${siteConfig.name} ${p.name.toLowerCase()} are open`;
+  const subject = `${siteConfig.name} ${p.name} is open`;
   const lines = [
     `You joined the early-access list for ${siteConfig.name} ${p.name.toLowerCase()}. They're open now: new vacancies that match your saved searches, by email, daily or weekly.`,
     `You can start with a ${p.trialDays}-day free trial. A card is needed to start it. If you don't cancel during the trial, the plan costs ${p.priceSummary} ${EMAIL_TAX_NOTE} and renews until you cancel.`,
@@ -544,7 +552,7 @@ export function alertsOpenEmail(opts: { trialUrl: string; unsubscribeUrl: string
   ];
   const html = layout(
     subject,
-    `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">${esc(p.name)} are open</h1>
+    `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">${esc(p.name)} is open</h1>
      ${lines.map((l) => `<p style="font-size:16px;line-height:1.6;margin:0 0 12px">${esc(l)}</p>`).join("")}
      <p style="margin:8px 0 0">${button(opts.trialUrl, `Start my ${p.trialDays}-day free trial`)}</p>`,
     `You received this because you joined the early-access list on ${esc(siteConfig.name)}. <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>.`,

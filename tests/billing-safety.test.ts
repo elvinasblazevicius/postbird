@@ -27,7 +27,7 @@ describe("confirmation email for a trial started at an unconfirmed address", () 
     const m = paidConfirmationEmail({ ...base, trialEndsAt, confirmBy: confirmDeadline(trialEndsAt) });
     expect(m.subject).toBe("Confirm your email for Postbird alerts");
     for (const body of [m.text, m.html]) {
-      expect(body).toContain("You started a 14-day free trial of Postbird daily alerts. Confirm this address to start your alerts.");
+      expect(body).toContain("You started a 14-day free trial of Postbird Premium. Confirm this address to start your alerts.");
       expect(body).toContain("Your trial ends on 23 Nov 2026; then $19.99 every 3 months, renewing automatically until you cancel.");
       expect(body).toContain("21 Nov 2026, we cancel the trial and nothing is charged.");
       expect(body).toContain("Nueva Nova LLC");

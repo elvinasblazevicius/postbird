@@ -324,7 +324,7 @@ export default async function HomePage() {
             </p>
           </div>
           {siteConfig.freeWeeklyEmail ? (
-            <AlertsChoice weeklyHref="/alerts#alert-signup" trialHref="/pricing/trial" source="home-daily" onBand />
+            <AlertsChoice weeklyHref="/jobs?alert=1#search-alert" trialHref="/pricing/trial" source="home-daily" onBand />
           ) : (
             <AlertSignup source="home" tone="dark" />
           )}

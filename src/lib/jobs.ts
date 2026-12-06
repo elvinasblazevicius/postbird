@@ -1,3 +1,4 @@
+import { splitKeywords } from "@/lib/keywords";
 import { stripBoardText } from "@/lib/board-text";
 import { cache } from "react";
 import { ALL_CATEGORIES, categoryBySlug } from "@/config/categories";
@@ -159,7 +160,7 @@ export function filtersFromQuery(query: string): JobFilters {
 export function parseFilters(sp: SP): JobFilters {
   const f: JobFilters = {};
   const q = first(sp.q);
-  if (q) f.q = q.slice(0, 120);
+  if (q) f.q = q.slice(0, 240);
   const orgs = slugs(sp.org).filter((org) => /^[a-z0-9-]{1,80}$/.test(org));
   if (orgs.length) f.org = tidyList(orgs);
   // "where" is the combined region/country field used by the search forms; it, "country", "region"
@@ -259,6 +260,8 @@ const isListed = () => sql`${isOpen()} and not exists (
 /** Apply what the search words mean ("un", "remote", "internship", a country) as filters. */
 export function withSearchIntent(f: JobFilters): JobFilters {
   if (!f.q) return f;
+  // Several keywords: each is searched as written (any of them), without reading filters from the words.
+  if (splitKeywords(f.q).length > 1) return f;
   const i = interpretQuery(f.q);
   const words = queryWords(f.q);
   // Only for the filters these words set (a filter chosen in the form is exact).
@@ -572,6 +575,12 @@ function looseRank(terms: string[], weights: number[]): Frag {
 }
 
 function textCondition(q: string, mode: MatchMode): Frag {
+  // Several keywords: a vacancy matching any of them, each keyword matched in full (all its words).
+  const keywords = splitKeywords(q);
+  if (keywords.length > 1) {
+    const each = keywords.map((k) => textCondition(k, mode));
+    return sql`(${each.reduce((a, b) => sql`${a} or ${b}`)})`;
+  }
   if (mode === "any") {
     // Any of the words, each where it really appears: no similar spellings, so every result holds a search word.
     const loose = searchWords(q).map(wordCondition);

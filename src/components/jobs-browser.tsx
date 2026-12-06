@@ -1,3 +1,4 @@
+import { KeywordField, splitKeywords } from "./keyword-field";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { categoryBySlug } from "@/config/categories";
@@ -13,6 +14,8 @@ import siteConfig from "@site-config";
 import { JobList } from "./job-card";
 import { FilterForm } from "./search-forms";
 import { TrackedLink } from "./tracking";
+import { FreeWeeklyForm } from "./token-forms";
+import { describeSearch } from "@/lib/saved-searches";
 import { TrackOnMount } from "./tracking";
 
 function Pagination({ page, pages, filters, base, showLast = true }: { page: number; pages: number; filters: JobFilters; base: string; showLast?: boolean }) {
@@ -78,7 +81,16 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
     chips.push({ key, label, href: h, fromSearch: search });
     removals.push({ key, label, href: h, phrase });
   };
-  if (own.q) single("q", `Keywords: “${own.q}”`, { q: undefined, sort: undefined }, false, `“${own.q}”`);
+  // One chip per keyword; removing one keeps the others.
+  if (own.q) {
+    const kws = splitKeywords(own.q);
+    if (kws.length > 1) {
+      for (const k of kws) {
+        const rest = kws.filter((x) => x !== k).join(", ");
+        single("q", `Keyword: “${k}”`, { q: rest || undefined, sort: undefined }, false, `“${k}”`);
+      }
+    } else single("q", `Keywords: “${own.q}”`, { q: undefined, sort: undefined }, false, `“${own.q}”`);
+  }
   const orgs = own.org ?? [];
   const orgName = (slug: string) => facets.orgs.find((o) => o.slug === slug)?.name ?? slug;
   for (const o of orgs) chips.push({ key: "org", label: `Organization: ${orgName(o)}`, href: href({ org: without(orgs, o) }), fromSearch: false });
@@ -154,17 +166,15 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
 function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: string }) {
   return (
     <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 lg:hidden">
-      <label htmlFor="mobile-q" className="sr-only">Keywords</label>
-      <input
-        id="mobile-q"
-        name="q"
-        form={formId}
-        type="search"
-        defaultValue={filters.q ?? ""}
-        placeholder="Job title or keyword"
-        className="min-w-0 flex-1 rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
-      />
-      <button type="submit" form={formId} className="rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-accent">Search</button>
+      <div className="min-w-0 flex-1">
+        <KeywordField
+          id="mobile-q"
+          form={formId}
+          defaultValue={filters.q ?? ""}
+          inputClassName="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
+        />
+      </div>
+      <button type="submit" form={formId} className="self-start rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-accent">Search</button>
     </div>
   );
 }
@@ -183,6 +193,37 @@ export function coverageLine(dated: number, total: number): string {
 }
 
 /** The yellow "get alerts" button: the one bright action next to search results. */
+/**
+ * "Get alerts for this search": opens in place (no other page). The free weekly email for exactly
+ * this search, email address only; then one line offering Premium (every day, closing-date
+ * reminders, CV matching) for the same search. Opened by the header's "Get job alerts" too.
+ */
+function SearchAlertPanel({ search, label, hasFilters, open }: { search: string; label: string | null; hasFilters: boolean; open: boolean }) {
+  const p = siteConfig.premium;
+  return (
+    <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
+      <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
+        {hasFilters ? "Get alerts for this search" : "Get alerts for new vacancies"}
+      </summary>
+      <div className="max-w-xl rounded-xl border border-sky-rule bg-sky-wash p-4 sm:p-5">
+        <p className="text-[0.95rem] text-ink">
+          New vacancies for <strong>{label ?? "all new vacancies"}</strong>, by email every Monday. Free, no card.
+        </p>
+        {!hasFilters ? <p className="mt-1 text-sm text-slate">Tip: add keywords or filters first, and the alert follows them.</p> : null}
+        <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
+        {BILLING_LIVE ? (
+          <p className="mt-3 border-t border-sky-rule pt-3 text-sm text-ink">
+            Every day instead, with a reminder before each closing date and matches ranked against your CV:{" "}
+            <TrackedLink href={`/pricing/trial?search=${encodeURIComponent(search)}`} event="premium_cta_click" source="search-alert-panel" className="font-semibold text-accent underline underline-offset-2">
+              {p.name}, {p.trialDays} days free
+            </TrackedLink>
+          </p>
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
 const ALERT_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-highlight px-3.5 py-1.5 text-[0.95rem] font-semibold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.12)] hover:brightness-95";
 
 export async function JobsBrowser({
@@ -193,6 +234,7 @@ export async function JobsBrowser({
   alertNoun,
   emptyTitle,
   generalAlert = false,
+  openAlert = false,
 }: {
   filters: JobFilters;
   fixed?: Partial<JobFilters>;
@@ -204,6 +246,8 @@ export async function JobsBrowser({
   emptyTitle?: string;
   /** The empty-results email offer is the general one (no search, no noun): e.g. a landing page with no listings at all. */
   generalAlert?: boolean;
+  /** Open the "Get alerts for this search" panel (the header's "Get job alerts" link: /jobs?alert=1). */
+  openAlert?: boolean;
 }) {
   // A landing page fixed to a place (/locations/kenya) replaces every place in the URL rather than adding to them.
   const effective: JobFilters = { ...filters, ...fixed, ...(fixed.country || fixed.region ? { country: fixed.country, region: fixed.region } : {}) };
@@ -229,6 +273,7 @@ export async function JobsBrowser({
   const showTotal = base === "/jobs" || userFilters > 0 || result.total >= siteConfig.showVacancyCountFrom;
   const to = from + result.items.length - 1;
   const alertSearch = jobsUrl({ ...effective, page: undefined, sort: undefined }).replace(/^\/jobs\??/, "");
+  const alertLabel = alertSearch ? await describeSearch(alertSearch).catch(() => null) : null;
   const alertPage = siteConfig.freeWeeklyEmail ? "/alerts" : "/pricing/trial";
   const alertHref = generalAlert ? alertPage : `${alertPage}?search=${encodeURIComponent(alertSearch)}`;
   const noun = generalAlert ? "" : [userFilters > 0 ? "matching" : null, alertNoun].filter(Boolean).join(" ");
@@ -251,14 +296,12 @@ export async function JobsBrowser({
   const dated = result.total > 0 && result.matchMode === "all" ? await countDated(effective).catch(() => null) : null;
 
   // The alert button and closing-date coverage for a search with exact matches (not an any-word fallback: alerts match every word,
-  // so they would not send those jobs). Above the results on wide screens; on phones after the first three cards.
+  // so they would not send those jobs). Above the results, once (the panel holds a form).
   const alertRow = result.total > 0 && result.matchMode === "all" ? (
     <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink">
       {siteConfig.freeWeeklyEmail ? (
-        // One short link: the alerts page offers the free weekly email and daily alerts for this search.
-        <Link href={`/alerts?search=${encodeURIComponent(alertSearch)}`} className={`-my-1 ${ALERT_BUTTON}`}>
-          {userFilters > 0 ? "Get alerts for this search" : "Get alerts for new vacancies"}
-        </Link>
+        // Right here, no other page: the free weekly email for this exact search, and Premium in one line.
+        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} />
       ) : (
         <TrackedLink
           href={`/pricing/trial?search=${encodeURIComponent(alertSearch)}`}
@@ -367,10 +410,10 @@ export async function JobsBrowser({
           </div>
         ) : null}
 
-        {alertRow ? <div className="max-sm:hidden">{alertRow}</div> : null}
+        {alertRow}
 
         {result.items.length ? (
-          <JobList jobs={result.items} firstPage={result.page === 1} phoneExtra={alertRow ? { after: 3, node: <div className="rounded-xl bg-sky-wash p-3 [&>div]:mb-0">{alertRow}</div> } : undefined} />
+          <JobList jobs={result.items} firstPage={result.page === 1} />
         ) : (
           <div className="rounded-xl border border-dashed border-rule p-6 sm:p-8">
             <p className="font-display text-xl text-ink">

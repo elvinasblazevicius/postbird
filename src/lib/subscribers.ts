@@ -6,7 +6,7 @@ import { absoluteUrl } from "@/lib/site";
 import { isMetaVisit } from "@/lib/ad-visit";
 import { recordEvent } from "@/lib/analytics";
 import { releaseDailyQuota, takeDailyQuotaSlot, type QuotaSlot } from "@/lib/rate-limit";
-import { replaceWithWeeklySearch } from "@/lib/saved-searches";
+import { addWeeklySearch } from "@/lib/saved-searches";
 import { storeMarkerFingerprint, writeTrialMarkers } from "@/lib/billing/trial-markers";
 import { sharedSecret } from "@/lib/server-secret";
 import { ALERT_STATUSES, LIVE_STATUSES } from "@/lib/billing/statuses";
@@ -202,8 +202,8 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
               subscribers.attribution->>'utm_source' as utm_source,
               subscribers.attribution->>'fbclid' as fbclid`;
     const row = updated[0];
-    // The free weekly email follows one search: the one just chosen. A plan keeps its own searches.
-    if (row && row.weekly_search !== null && !row.plan_live) await replaceWithWeeklySearch(row.id, row.weekly_search, tx);
+    // The search just chosen joins the subscriber's searches (free or paid).
+    if (row && row.weekly_search !== null) await addWeeklySearch(row.id, row.weekly_search, tx);
     return updated;
   });
   if (rows.length !== 1) return { ok: false };

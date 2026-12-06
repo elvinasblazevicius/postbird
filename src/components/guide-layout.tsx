@@ -90,7 +90,7 @@ export function GuideLayout({
             ))}
           </ul>
           <p className="mt-3 text-[0.95rem] text-tint-ink">
-            <Link href="/alerts" className="font-semibold text-accent underline">Get new matches by email</Link>, so you see them while there is still time to apply.
+            <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline">Get new matches by email</Link>, so you see them while there is still time to apply.
           </p>
         </section>
         <section aria-labelledby="sources-h" className="mt-10 text-[0.95rem]">

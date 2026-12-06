@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 const TITLE = "Pricing — job alerts for international jobs";
 const DESCRIPTION = siteConfig.freeWeeklyEmail
-  ? `Browsing every vacancy is free, and so is a weekly email with new matches for one search. ${siteConfig.premium.name} with up to 20 searches: ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`
+  ? `Searching every vacancy is free, and so is a weekly email for all your saved searches. ${siteConfig.premium.name} adds daily alerts, closing-date reminders and CV matching: ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`
   : `Browsing every vacancy is free. ${siteConfig.premium.name}: new vacancies by email, filtered by keyword, organization and location. ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`;
 
 export const metadata: Metadata = {
@@ -69,14 +69,14 @@ export default async function PricingPage() {
         [
           "What's in the free weekly email?",
           <>
-            Every Monday, the past week&apos;s new vacancies that match one search you choose (keywords, organization, location), or the week&apos;s newest vacancies if you
-            choose nothing. It lists up to 10, with a link to see the rest. If nothing new matches, we don&apos;t send it that week. No card or account is needed, and
-            every email has a one-click unsubscribe. <Link href="/alerts#alert-signup" className="text-accent underline">Get the weekly email</Link>
+            Every Monday, the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save as many searches as
+            you like: on the jobs page, choose your filters and press &ldquo;Get alerts for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
+            card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
         ],
         [
-          "What do daily alerts add?",
-          <>New matches every day instead of once a week, so you see a vacancy up to 6 days sooner and can be among the first to apply, and up to 20 searches instead of one, each with the same full filters. Each alert also lists matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. While you have a paid plan you get your alerts instead of the weekly email, not both.</>,
+          `What does ${p.name} add?`,
+          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder of matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. And matching to your CV: upload it once, and vacancies are ranked by how well they fit, with what fits and what&apos;s missing. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
         ],
       ]
     : [];
@@ -84,7 +84,7 @@ export default async function PricingPage() {
     ...freeFaq,
     ...billingFaq,
     [
-      siteConfig.freeWeeklyEmail ? "Will daily alerts email me every day?" : "Will I get an email every day?",
+      siteConfig.freeWeeklyEmail ? `Will ${p.name} email me every day?` : "Will I get an email every day?",
       <>Only when there is something to tell you: a new match, or a matching vacancy that closes in the next 3 days. If there is neither, we don&apos;t send an email that day.</>,
     ],
     [
@@ -103,7 +103,7 @@ export default async function PricingPage() {
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]}
         intro={
           siteConfig.freeWeeklyEmail
-            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Daily alerts${BILLING_LIVE ? "" : ", launching soon,"} email you new matches every day for up to 20 searches, and remind you of each matching vacancy 3 days before its published closing date. Every vacancy, search and filter stays free, and so does a weekly email for one search.`
+            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Search and every filter are free, with a weekly email for your saved searches. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} searches for you: new matches every day, a reminder before each closing date, and vacancies ranked against your CV.`
             : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`
         }
       >
@@ -113,7 +113,7 @@ export default async function PricingPage() {
             <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="inline-flex min-h-11 items-center rounded-[10px] bg-highlight px-5 font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95">
               Start {p.trialDays}-day free trial
             </TrackedLink>
-            <Link href="/alerts#alert-signup" className="font-semibold text-accent underline underline-offset-2">Prefer free? Get the weekly email, no card needed</Link>
+            <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline underline-offset-2">Prefer free? Get the weekly email, no card needed</Link>
           </div>
         ) : null}
       </PageHeader>
@@ -125,7 +125,7 @@ export default async function PricingPage() {
 
         <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7 md:order-2" aria-labelledby="plan-premium">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="plan-premium" className="text-2xl font-semibold leading-tight text-ink">{siteConfig.freeWeeklyEmail ? "Daily alerts" : p.name}</h2>
+            <h2 id="plan-premium" className="text-2xl font-semibold leading-tight text-ink">{p.name}</h2>
             {BILLING_LIVE
               ? <span className="rounded-md bg-[#ffe680] px-2 py-0.5 text-xs font-bold text-ink">{p.trialDays} days free</span>
               : <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink">Launching soon</span>}
@@ -135,7 +135,7 @@ export default async function PricingPage() {
             {p.features.map((f, i) => (
               <li key={f} className={`flex gap-2.5 ${i === 0 ? "font-semibold" : ""}`}><Check />{f}</li>
             ))}
-            {siteConfig.freeWeeklyEmail ? <li className="flex gap-2.5 text-slate"><Check />Everything in Free, with alerts in place of the weekly email</li> : null}
+            {siteConfig.freeWeeklyEmail ? <li className="flex gap-2.5 text-slate"><Check />Everything in Free, with daily alerts in place of the weekly email</li> : null}
           </ul>
           {/* Plain price text: the plan is chosen at the trial form, not here. */}
           <dl className="mt-6 flex-1 space-y-3 border-t border-rule pt-5">
@@ -166,13 +166,13 @@ export default async function PricingPage() {
           <ul className="mt-6 space-y-3 text-ink">
             {[
               "Every vacancy, search and filter",
-              "Closing dates, and a link to add them to your calendar",
-              ...(siteConfig.freeWeeklyEmail ? ["A weekly email for one search, every Monday"] : []),
+              "Save as many searches as you like",
+              ...(siteConfig.freeWeeklyEmail ? ["A weekly email with their new matches, every Monday"] : []),
             ].map((f) => (
               <li key={f} className="flex gap-2.5"><Check />{f}</li>
             ))}
           </ul>
-          <Link href={siteConfig.freeWeeklyEmail ? "/alerts#alert-signup" : "/jobs"} className="mt-8 rounded-lg border-2 border-brand bg-paper px-5 py-3 text-center font-semibold text-brand hover:bg-mist">
+          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="mt-8 rounded-lg border-2 border-brand bg-paper px-5 py-3 text-center font-semibold text-brand hover:bg-mist">
             {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
           </Link>
         </section>
@@ -187,7 +187,7 @@ export default async function PricingPage() {
           <ul className="mt-3 space-y-2.5 leading-relaxed text-ink">
             {[
               oneEmailLine(cov),
-              `${siteConfig.freeWeeklyEmail ? "Daily alerts also list" : "Each alert also lists"} matching vacancies that close in the next 3 days, once each.`,
+              `${siteConfig.freeWeeklyEmail ? `${p.name} alerts also list` : "Each alert also lists"} matching vacancies that close in the next 3 days, once each.`,
               "A search can leave out local-only posts: those usually open only to nationals or residents of the duty-station country.",
               "When we find the same vacancy on more than one site, we list it once (matched by organization and vacancy number, or by title, place and closing date).",
             ].map((line) => (

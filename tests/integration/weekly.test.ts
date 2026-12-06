@@ -120,14 +120,14 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(searches[0].label).toBe("“nurse”, at Weekly Agency");
     });
 
-    it("signing up again with another search replaces the free search once confirmed (still one)", async () => {
+    it("signing up again with another search adds it once confirmed (searches are unlimited)", async () => {
       const id = await freeSub("again@example.org", "q=nurse");
       await subscribers.signup({ email: "again@example.org", kind: "alerts", weeklySearch: "q=pilot" });
       // Nothing changes before the owner confirms.
       expect((await sql`select search from saved_searches where subscriber_id = ${id}`).map((r: { search: string }) => r.search)).toEqual(["q=nurse"]);
       const [{ confirm_token }] = await sql`select confirm_token from subscribers where id = ${id}`;
       await subscribers.confirmSubscriber(confirm_token);
-      expect((await sql`select search from saved_searches where subscriber_id = ${id}`).map((r: { search: string }) => r.search)).toEqual(["q=pilot"]);
+      expect((await sql`select search from saved_searches where subscriber_id = ${id} order by created_at, id`).map((r: { search: string }) => r.search)).toEqual(["q=nurse", "q=pilot"]);
     });
 
     it("choosing nothing means the week's newest vacancies ('' saved)", async () => {
@@ -146,27 +146,35 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(await sql`select 1 from saved_searches where subscriber_id = ${id}`).toHaveLength(0);
     });
 
-    it("free subscribers are limited to one saved search; a plan allows twenty", async () => {
+    it("anyone may keep many saved searches, free or paid, up to a hidden safety cap of 50", async () => {
       const id = await freeSub("limit@example.org", "q=nurse");
-      const second = await saved.addSavedSearch(id, "q=pilot");
-      expect(second.ok).toBe(false);
-      expect(!second.ok && second.error).toMatch(/free weekly email uses one search/);
-      // The database refuses it too, whatever the code path.
-      await expect(sql`insert into saved_searches (subscriber_id, search) values (${id}, 'q=driver')`).rejects.toMatchObject({ code: "P0001" });
-      expect(await sql`select 1 from saved_searches where subscriber_id = ${id}`).toHaveLength(1);
-      expect(saved.searchLimit("none")).toBe(1);
-      expect(saved.searchLimit("canceled")).toBe(1);
-
-      await sql`update subscribers set billing_status = 'trialing' where id = ${id}`;
-      // One search is there already; a plan allows 20 in all.
-      for (let i = 2; i <= 20; i++) expect((await saved.addSavedSearch(id, `q=role${i}`)).ok).toBe(true);
+      for (let i = 2; i <= 50; i++) expect((await saved.addSavedSearch(id, `q=role${i}`)).ok).toBe(true);
+      expect(saved.searchLimit()).toBe(50);
       const oneTooMany = await saved.addSavedSearch(id, "q=clerk");
-      expect(!oneTooMany.ok && oneTooMany.error).toMatch(/up to 20 searches/);
+      expect(!oneTooMany.ok && oneTooMany.error).toMatch(/50 saved searches/);
+      // The database refuses it too, whatever the code path.
       await expect(sql`insert into saved_searches (subscriber_id, search) values (${id}, 'q=clerk')`).rejects.toMatchObject({ code: "P0001" });
     });
   });
 
   describe("Monday send", () => {
+    it("a free subscriber with several saved searches gets one email with a section for each", async () => {
+      const id = await freeSub("many@example.org", "q=nurse");
+      expect((await saved.addSavedSearch(id, "q=pilot")).ok).toBe(true);
+      await addJob("Nurse coordinator", 2);
+      await addJob("Pilot instructor", 3);
+      await addJob("Accountant", 1);
+      const res = await digest.runDigest({ at: monday });
+      expect(res).toMatchObject({ status: "sent", recipients: 1, sent: 1 });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].subject).toBe("2 new vacancies match your searches this week");
+      expect(sent[0].text).toContain("Nurse coordinator");
+      expect(sent[0].text).toContain("Pilot instructor");
+      expect(sent[0].text).not.toContain("Accountant");
+      // Both searches' windows move on.
+      expect((await sql`select last_sent_at from saved_searches where subscriber_id = ${id}`).every((r: { last_sent_at: Date | null }) => r.last_sent_at !== null)).toBe(true);
+    });
+
     it("a free subscriber with a saved search gets only the past week's new, open matches", async () => {
       const id = await freeSub("nurse@example.org", "q=nurse");
       await addJob("Nurse coordinator", 2);
@@ -186,7 +194,7 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(m.text).toContain("Senior nurse");
       expect(m.text).not.toMatch(/demo|Nurse closed|Accountant|Nurse old/);
       // One calm line about daily alerts, with the search filled in, and the usual links.
-      expect(m.text).toContain("Some vacancies close within days of being posted, before the next weekly email. Daily alerts send new matches every day, with a reminder before each closing date. Start a 14-day free trial: http://localhost:3000/pricing/trial?search=q%3Dnurse&");
+      expect(m.text).toContain("Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before each closing date and ranks vacancies against your CV. Start a 14-day free trial: http://localhost:3000/pricing/trial?search=q%3Dnurse&");
       expect(m.text).toContain("/account?t=");
       expect(m.headers?.["List-Unsubscribe"]).toContain("/api/unsubscribe?token=");
       // The idempotency key is built from the recipient's id for this week.
