@@ -54,7 +54,7 @@ export function normalizeSearch(raw: string | null | undefined): string | null {
 }
 
 /** Filters of a saved search that the alert sign-up's "What should we watch for?" step carries over unchanged. */
-const STEP_KEEP = ["category", "grade", "type", "remote", "lang", "exp", "orgtype", "closing", "hidelocal", "hideintern", "intitle", "unstated"] as const;
+const STEP_KEEP = ["category", "grade", "type", "remote", "lang", "exp", "orgtype", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "intitle", "unstated"] as const;
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -156,6 +156,8 @@ export async function describeSearch(query: string): Promise<string | null> {
   if (f.closing) parts.push(`closing within ${f.closing} days`);
   if (f.hidelocal) parts.push("without local-only posts");
   if (f.hideintern) parts.push("without internships and traineeships");
+  if (f.hideconsult) parts.push("without consultancies");
+  if (f.hidevol) parts.push("without volunteer posts");
   if (f.intitle && f.q) parts.push("keywords in titles only");
   if (f.unstated) parts.push(`also those that don't state ${orList(derivedFilters(f).map((k) => STATED_DETAIL[k]))}`);
   return parts.length ? parts.join(", ") : null;

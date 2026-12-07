@@ -343,7 +343,7 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
           options={facets.edus.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
       ) : null}
       {checks && facets.langs && (facets.langs.some((l) => l.count) || filters.lang?.length) ? (
-        <CheckList name="lang" label="Language" selected={filters.lang} visible={6}
+        <CheckList name="lang" label="Language required besides English" selected={filters.lang} visible={6}
           options={[...facets.langs, ...(filters.lang ?? []).filter((x) => !facets.langs!.some((l) => l.lang === x)).map((x) => ({ lang: x, count: 0 }))]
             .map((l) => ({ value: l.lang, label: l.lang, count: l.count }))} />
       ) : null}
@@ -405,7 +405,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* On phones the labels are visually hidden (still read by screen readers) and Where sits beside the button, to keep jobs near the top. */}
       <div className="hero-main grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div className="col-span-2 sm:col-span-1">
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
         </div>
         <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
         {/* Level with the fields: below the height of their labels (which phones hide). */}
@@ -438,6 +438,27 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           <CheckList name="category" label="Category" visible={5} options={facets.categories.filter((c) => c.count > 0).map((c) => ({ value: c.slug, label: c.name, count: c.count }))} />
           <GradeChecks facets={facets} filters={{}} />
           <MoreFilterFields idPrefix="hero" filters={{}} facets={facets} part="checks" />
+        </div>
+        {/* The rest of the jobs page's filters, so "More filters" holds them all. */}
+        <div className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-2 sm:items-start">
+          <OrgFields facets={facets} filters={{}} idPrefix="hero-x" exclude chipsBelow />
+          <div className="grid gap-2 sm:mt-[1.625rem]">
+            <label htmlFor="hero-hidelocal" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
+              <input id="hero-hidelocal" type="checkbox" name="hidelocal" value="1" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              <span>
+                Hide local-only posts
+                <span className="block text-xs text-slate">National Officer, General Service and other posts usually open only to nationals or residents</span>
+              </span>
+            </label>
+            <label htmlFor="hero-hideconsult" className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
+              <input id="hero-hideconsult" type="checkbox" name="hideconsult" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              Hide consultancies
+            </label>
+            <label htmlFor="hero-hidevol" className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
+              <input id="hero-hidevol" type="checkbox" name="hidevol" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              Hide volunteer posts
+            </label>
+          </div>
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
         <button type="submit" className="mt-5 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent lg:hidden">Search jobs</button>
@@ -491,6 +512,14 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
         <input type="checkbox" name="hideintern" value="1" defaultChecked={!!filters.hideintern} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
         Hide internships and traineeships
+      </label>
+      <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
+        <input type="checkbox" name="hideconsult" value="1" defaultChecked={!!filters.hideconsult} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+        Hide consultancies
+      </label>
+      <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
+        <input type="checkbox" name="hidevol" value="1" defaultChecked={!!filters.hidevol} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+        Hide volunteer posts
       </label>
       <details data-fold="more" className="group/more" open={moreIsOpen(filters)}>
         <MoreToggle />

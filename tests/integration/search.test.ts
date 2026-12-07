@@ -144,6 +144,13 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     expect(await titles({ country: ["fiji"] })).toHaveLength(6);
     expect(await titles({ country: ["fiji"], hideintern: true })).toEqual(["Internal Auditor", "International Consultant"]);
     expect(jobs.jobsUrl({ hideintern: true })).toBe("/jobs?hideintern=1");
+    // Consultancies and volunteer posts, by contract type or title word; "Consular" is not a consultancy.
+    await sql`update jobs set title = 'Consular Assistant' where slug = 'fj-5'`;
+    expect(await titles({ country: ["fiji"], hideconsult: true })).not.toContain("International Consultant");
+    expect(await titles({ country: ["fiji"], hideconsult: true })).toContain("Consular Assistant");
+    await sql`update jobs set title = 'UN Volunteer Communications Officer' where slug = 'fj-0'`;
+    expect(await titles({ country: ["fiji"], hidevol: true })).not.toContain("UN Volunteer Communications Officer");
+    expect(jobs.jobsUrl({ hideconsult: true, hidevol: true })).toBe("/jobs?hideconsult=1&hidevol=1");
     expect(jobs.parseFilters({ hideintern: "1" }).hideintern).toBe(true);
     await sql`delete from jobs where slug like 'fj-%'`;
   });
