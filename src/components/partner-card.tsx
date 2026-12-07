@@ -1,16 +1,21 @@
-import { partnerFor, type Partner } from "@/lib/partners";
+import { partnerFor, type PartnerJob } from "@/lib/partners";
+import { CopyCode } from "./copy-code";
 import { TrackedLink } from "./tracking";
 
 /**
  * A partner offer that fits this vacancy (src/lib/partners.ts), as a slim banner: icon, two short
  * lines, the code, a solid button, and a plain disclosure. Hidden in a Premium member's browser.
  */
-export function PartnerCard({ job, source, className = "" }: { job: Parameters<Partner["fits"]>[0]; source: string; className?: string }) {
+export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; source: string; className?: string }) {
   const p = partnerFor(job);
   if (!p) return null;
+  const { title, text } = p.copy(job);
   return (
-    <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className={`rounded-xl border border-sky-rule bg-sky-wash px-4 py-3.5 ${className}`}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className={`relative overflow-hidden rounded-xl border border-sky-rule bg-sky-wash bg-[linear-gradient(105deg,var(--sky-wash)_35%,#a9d8fb)] px-4 py-3.5 ${className}`}>
+      {/* The site's own dotted world map (white dots) behind the right side: draws the eye, says "abroad". */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/world-dots.svg" alt="" aria-hidden="true" className="world-dots -right-24 -top-6 h-[calc(100%+3rem)] w-auto opacity-90" />
+      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-[999_1_16rem] items-start gap-3">
           <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper text-brand">
             <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
@@ -18,11 +23,11 @@ export function PartnerCard({ job, source, className = "" }: { job: Parameters<P
             </svg>
           </span>
           <div className="min-w-0">
-            <p className="font-bold leading-snug text-ink">{p.title}</p>
-            <p className="text-sm text-slate">{p.text}</p>
+            <p className="font-bold leading-snug text-ink">{title}</p>
+            <p className="text-sm text-slate">{text}</p>
             {p.offer ? (
               <p className="mt-1 text-sm text-ink">
-                Code <span className="select-all rounded border border-dashed border-field bg-paper px-1 font-semibold tracking-wide">{p.offer.code}</span>: {p.offer.text}
+                Code <CopyCode code={p.offer.code} />: {p.offer.text}
               </p>
             ) : null}
           </div>
@@ -40,7 +45,7 @@ export function PartnerCard({ job, source, className = "" }: { job: Parameters<P
           <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
         </TrackedLink>
       </div>
-      <p className="mt-2 text-xs text-slate">{p.name} partner link: we may earn a commission.</p>
+      <p className="relative mt-2 text-xs text-slate">{p.name} partner link: we may earn a commission.</p>
     </aside>
   );
 }

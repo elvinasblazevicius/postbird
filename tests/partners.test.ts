@@ -20,3 +20,12 @@ describe("partner offers on vacancy pages", () => {
     expect(partnerFor(job({ title: "Internal Auditor" }))).toBeNull();
   });
 });
+
+describe("partner offer wording", () => {
+  it("speaks to interns and consultants separately", () => {
+    const intern = job({ job_type: "Internship" });
+    const consult = job({ job_type: "Consultancy" });
+    expect(partnerFor(intern)!.copy(intern).title).toBe("Health insurance for your internship");
+    expect(partnerFor(consult)!.copy(consult).title).toBe("Health insurance for your consultancy");
+  });
+});
