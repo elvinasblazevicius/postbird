@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_COOKIE, verifySessionValue } from "@/lib/admin-auth";
 import { OWNER_COOKIE, OWNER_COOKIE_MAX_AGE } from "@/lib/owner";
+import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
+
+const ACCOUNT_PAGES = ["/account", "/account/matches"];
+const TOKEN = /^[0-9a-f]{64}$/;
 
 /**
  * Whether a request path's percent-encoding is valid ("/jobs/%ZZ" is not).
@@ -17,7 +21,7 @@ export function isDecodablePath(pathname: string): boolean {
 }
 
 /**
- * Keeps /admin behind the admin login (and marks a signed-in browser as the owner's, so its
+ * Remembers a subscriber's account in this browser (src/lib/account-session.ts), keeps /admin behind the admin login (and marks a signed-in browser as the owner's, so its
  * visits aren't counted), and answers 400 for a path with
  * malformed percent-encoding. The matcher below only sends it /admin and
  * paths that contain a "%", so ordinary pages (including the CDN-cached
@@ -30,6 +34,23 @@ export function proxy(request: NextRequest) {
       status: 400,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
+  }
+  if (ACCOUNT_PAGES.includes(pathname)) {
+    const t = request.nextUrl.searchParams.get("t") ?? "";
+    // The emailed link: this browser remembers the account (the page itself checks the token).
+    if (TOKEN.test(t)) {
+      const res = NextResponse.next();
+      rememberAccount(res.cookies, t, request.nextUrl.protocol === "https:");
+      return res;
+    }
+    // "Your account" in the header: opens with the remembered link.
+    const saved = request.cookies.get(ACCOUNT_COOKIE)?.value ?? "";
+    if (!t && TOKEN.test(saved)) {
+      const url = request.nextUrl.clone();
+      url.searchParams.set("t", saved);
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
   }
   if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return NextResponse.next();
   if (pathname === "/admin/login") return NextResponse.next();
@@ -46,6 +67,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Static files (/_next/static, /_next/image) are never matched; any other path with a "%" is.
-  matcher: ["/admin", "/admin/:path*", "/((?!_next/static/|_next/image).*%.*)"],
+  // Static files (/_next/static, /_next/image) are never matched; any other path with a "%" is, and the two account pages.
+  matcher: ["/admin", "/admin/:path*", "/((?!_next/static/|_next/image).*%.*)", "/account", "/account/matches"],
 };

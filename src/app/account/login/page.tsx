@@ -25,9 +25,12 @@ export default function AccountLoginPage() {
   return (
     <div className="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-20">
       <h1 className="text-[2rem] font-semibold text-ink">Sign in</h1>
+      <p data-signed-in-only="" className="mt-4 rounded-xl bg-remote-bg p-4 text-ink">
+        You&apos;re signed in on this browser. <Link href="/account" className="font-semibold text-accent underline underline-offset-2">Go to your account</Link>
+      </p>
       <p className="mt-3 text-lg text-slate">
-        There&apos;s no password: enter the address you get our emails at and we&apos;ll email you a private link to your account, where you change your searches, switch
-        between daily and weekly emails, or unsubscribe.
+        There&apos;s no password: enter the address you get our emails at and we&apos;ll email you a private link to your account, where you see your plan and billing and your CV matches, change your searches,
+        switch between daily and weekly emails, or unsubscribe. Once you open the link, this browser stays signed in.
       </p>
 
       <section aria-label="Email me my account link" className="mt-6 rounded-xl border border-rule p-5 sm:p-6">

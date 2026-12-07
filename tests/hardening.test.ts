@@ -26,7 +26,7 @@ describe("malformed percent-encoding in the path", () => {
     expect(admin.headers.get("location")).toBe("http://localhost/admin/login");
   });
 
-  it("runs only for /admin and for paths with a '%', never for static files", () => {
+  it("runs only for /admin, the account pages and paths with a '%', never for static files", () => {
     // The same conversion Next.js applies to a matcher with its own regular expression.
     const re = new RegExp(`^${proxyConfig.matcher[2].replace(/\//g, "\\/")}$`);
     for (const p of ["/jobs/%ZZ", "/organizations/caf%C3%A9", "/%"]) expect(re.test(p)).toBe(true);

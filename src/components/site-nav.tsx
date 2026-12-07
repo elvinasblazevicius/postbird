@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { isMetaVisit, META_VISIT_QUERY } from "@/lib/ad-visit";
 
-export type NavItem = { href: string; label: string };
+/** `only`: shown only to a browser that is signed in ("in") or isn't ("out"), see src/lib/account-session.ts. */
+export type NavItem = { href: string; label: string; only?: "in" | "out" };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -156,7 +157,7 @@ export function MobileMenu({ main, employers, more }: { main: NavItem[]; employe
   const { pathname, open, toggle, close, root, trigger } = useMenu();
   const panelId = useId();
   const item = (n: NavItem) => (
-    <li key={n.href}>
+    <li key={n.href} data-signed-in-only={n.only === "in" ? "" : undefined} data-signed-out-only={n.only === "out" ? "" : undefined}>
       <Link
         href={n.href}
         onClick={close}

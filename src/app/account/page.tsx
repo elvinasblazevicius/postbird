@@ -4,6 +4,7 @@ import { AccountUnsubscribe, AddSearchForm, CancelPlanButton, FrequencyForm, Por
 import { ALL_CATEGORIES } from "@/config/categories";
 import { COUNTRIES } from "@/config/countries";
 import { CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
+import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
 import { OrgFields, WhereFields, type FacetData } from "@/components/search-forms";
 import { GRADE_GROUPS, LANGUAGES } from "@/config/regions";
@@ -61,8 +62,9 @@ export default async function AccountPage({ searchParams }: Props) {
   if (!acct) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+        <ForgetAccount />
         <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
-        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid. Use the link in any of our emails, or ask for a new one.</p>
+        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid, or a newer one was emailed since. Use the link in any of our emails, or ask for a new one.</p>
         <p className="mt-6">
           <Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me my account link</Link>
         </p>
@@ -296,7 +298,13 @@ export default async function AccountPage({ searchParams }: Props) {
         Need help or missing something? <Link href="/feedback" className="font-medium text-accent underline underline-offset-2">Tell us</Link>
         {siteConfig.contactEmail ? <> or email <a href={`mailto:${siteConfig.contactEmail}`} className="font-medium text-accent underline underline-offset-2">{siteConfig.contactEmail}</a></> : null}.
       </p>
-      <p className="mt-8 text-sm text-slate">Keep this page&apos;s address private: anyone with it can change your alerts.</p>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5">
+        <p className="text-sm text-slate">Keep this page&apos;s address private: anyone with it can change your alerts.</p>
+        {/* This browser remembers the account (src/lib/account-session.ts) until signed out here. */}
+        <form action="/account/signout" method="post">
+          <button type="submit" className="min-h-11 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:bg-mist">Sign out of this browser</button>
+        </form>
+      </div>
     </div>
   );
 }

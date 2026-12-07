@@ -313,3 +313,6 @@ html:is([data-navigating], [data-filtering]) { cursor: progress; }
 
 /* A Premium member's browser (src/components/premium-member.tsx): no Premium promotions. */
 html[data-premium] [data-premium-promo] { display: none; }
+
+/* A browser that opened its account link (src/lib/account-session.ts): "Your account" instead of "Sign in". */
+html:not([data-signed-in]) [data-signed-in-only], html[data-signed-in] [data-signed-out-only] { display: none; }

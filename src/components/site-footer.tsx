@@ -60,7 +60,8 @@ export async function SiteFooter() {
             <li><Link href="/privacy" className="hover:text-ink">Privacy</Link></li>
             <li><Link href="/terms" className="hover:text-ink">Terms</Link></li>
             <li><Link href="/refunds" className="hover:text-ink">Refunds</Link></li>
-            <li><Link href="/account/login" className="hover:text-ink">Sign in: manage or cancel alerts</Link></li>
+            <li data-signed-out-only=""><Link href="/account/login" className="hover:text-ink">Sign in: manage or cancel alerts</Link></li>
+            <li data-signed-in-only=""><Link href="/account" className="hover:text-ink">Your account</Link></li>
             <li><Link href="/feedback" className="hover:text-ink">Suggest a feature</Link></li>
             <li><Link href="/share" className="hover:text-ink">Share your experience</Link></li>
             <li><Link href="/contact" className="hover:text-ink">Contact</Link></li>
