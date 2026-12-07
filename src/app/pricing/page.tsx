@@ -175,7 +175,7 @@ export default async function PricingPage() {
           </section>
         )}
         <section className="flex flex-col self-start rounded-2xl border border-rule p-7 md:order-1" aria-labelledby="plan-free">
-          <h2 id="plan-free" className="text-2xl font-semibold leading-tight text-ink">Free</h2>
+          <h2 id="plan-free" className="font-display text-[2.25rem] font-bold leading-tight text-ink">Free</h2>
           <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>
           <ul className="mt-6 space-y-3 text-ink">
             {[

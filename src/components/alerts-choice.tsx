@@ -28,16 +28,14 @@ function Check() {
 
 export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, weeklyForm, searchLabel }: { weeklyHref: string; trialHref: string; source: string; onBand?: boolean; weeklyForm?: React.ReactNode; searchLabel?: string | null }) {
   const p = siteConfig.premium;
-  // plans[0] is monthly, plans[1] the 3-month plan (site.config.ts).
-  const [monthly, quarterly] = p.plans;
   // The two cards answer the same three questions in the same order (how often, how many searches, what else),
   // with one line on who each is for, so the choice is quick; prices and terms in one short line.
   const item = (body: React.ReactNode, key: string) => <li key={key} className="flex gap-2"><Check /><span>{body}</span></li>;
   const weekly = (
     <div id={weeklyForm ? "alert-signup" : undefined} className={`on-light flex scroll-mt-24 flex-col gap-2 rounded-[14px] border-[3px] p-4 ${onBand ? "border-[#cbe3fa] bg-[#cbe3fa]" : "border-rule/0 bg-paper ring-1 ring-rule sm:p-5"}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="text-lg text-ink">Weekly email</strong>
-        <span className="rounded-md bg-paper px-2 py-0.5 text-xs font-bold text-ink">Free</span>
+        <strong className="font-display text-[1.75rem] font-bold leading-tight text-ink">Free</strong>
+        <span className="rounded-md bg-mist px-2 py-0.5 text-xs font-bold text-ink">Weekly email</span>
       </div>
       <p className="text-[0.95rem] leading-snug text-ink">New vacancies for your searches, once a week.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
@@ -62,7 +60,8 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
         reminder: `A reminder ${CLOSING_SOON_DAYS} days before each closing date`,
       })}
       cta={{ href: trialHref, source, label: `Try ${p.name} free for ${p.trialDays} days` }}
-      footnote={`Card needed for the trial. Then ${monthly.price} a month or ${quarterly.price} per 3 months. Cancel any time in the trial and pay nothing.`}
+      price
+      footnote="Card needed for the trial. Cancel any time in the trial and pay nothing."
     />
   ) : (
     <div className={`flex flex-col gap-2 rounded-[14px] border-[3px] border-highlight bg-paper p-4 ${onBand ? "" : "sm:p-5"}`}>

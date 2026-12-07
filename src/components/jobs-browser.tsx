@@ -222,24 +222,29 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
       <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
         <div className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="flex items-baseline justify-between gap-2">
-            <span className="font-display text-lg font-bold text-ink">Weekly</span>
-            <span className="text-sm font-semibold text-slate">Free</span>
+            <span className="font-display text-[1.75rem] font-bold leading-tight text-ink">Free</span>
+            <span className="text-sm font-semibold text-slate">Weekly email</span>
           </p>
-          <p className="mt-1 text-[0.95rem] text-ink">
-            New vacancies for <strong>{label ?? "all new vacancies"}</strong>, every Monday. No card.
-          </p>
-          {!hasFilters ? <p className="mt-1 text-sm text-slate">Tip: add keywords or filters first, and the alert follows them.</p> : null}
+          {/* Says plainly that the email follows the search on this page (or, with none, sends everything). */}
+          {hasFilters && label ? (
+            <p className="mt-1 text-[0.95rem] text-ink">Every Monday, only the new vacancies that match your search: <strong>{label}</strong>. No card.</p>
+          ) : (
+            <>
+              <p className="mt-1 text-[0.95rem] text-ink">Every Monday, all new vacancies. No card.</p>
+              <p className="mt-1 text-sm text-slate">To get only the ones that fit you, set keywords or filters on this page first: the email follows your search.</p>
+            </>
+          )}
           <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
         </div>
         {BILLING_LIVE ? (
           <PremiumCard
             promo
-            title={`Daily with ${p.name}`}
             badge={`${p.trialDays} days free`}
-            lead="The same search, working harder for you:"
+            lead="Daily email: the same search, working harder for you."
             items={premiumItems({ reminder })}
             cta={{ href: `/pricing/trial?search=${encodeURIComponent(search)}`, source: "search-alert-panel", label: `Try ${p.name} free for ${p.trialDays} days` }}
-            footnote={`Then ${p.priceSummary}. Cancel any time in the trial and pay nothing.`}
+            price
+            footnote="Cancel any time in the trial and pay nothing."
           />
         ) : null}
       </div>

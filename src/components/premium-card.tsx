@@ -13,7 +13,7 @@ export function premiumItems(opts: { every?: React.ReactNode; reminder?: string;
   return [
     { icon: "bell", text: opts.every ?? "New matches every day, so you can apply early" },
     { icon: "clock", text: opts.reminder ?? "A reminder 3 days before each closing date" },
-    { icon: "cv", text: opts.cv ?? "AI matching to your CV: what fits and what's missing" },
+    { icon: "cv", text: opts.cv ?? "Jobs suggested for you: AI matches every vacancy to your CV and shows what fits and what's missing" },
   ];
 }
 
@@ -31,7 +31,9 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
   );
 }
 
-export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId, promo = false }: {
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId, promo = false, price = false }: {
+  /** The price in large type above the button (the pricing page shows its own price list instead). */
+  price?: boolean;
   /** A promotion members don't need (hidden in their browser, see premium-member.tsx). */
   promo?: boolean;
   title?: string;
@@ -54,7 +56,7 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
       {/* A soft light in the corner, so the card reads as the richer option. */}
       <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className={`font-display font-bold ${lg ? "text-2xl" : "text-lg"}`}>{title ?? siteConfig.premium.name}</h2>
+        <h2 id={headingId} className={`font-display font-bold leading-tight ${lg ? "text-[2.25rem]" : "text-[1.75rem]"}`}>{title ?? siteConfig.premium.name}</h2>
         {badge ? <span className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
       </div>
       {lead ? <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">{lead}</p> : null}
@@ -71,6 +73,15 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
       </ul>
       {children}
       {extra ? <div className="relative">{extra}</div> : null}
+      {price ? (
+        <p className="relative mt-5 border-t border-white/15 pt-4">
+          <span className="font-display text-[2rem] font-bold leading-none">{siteConfig.premium.plans[0].price}</span>
+          <span className="text-[#c9d7f5]"> a month</span>
+          <span className="mt-1 block text-sm text-[#c9d7f5]">
+            or {siteConfig.premium.plans[1].price} for 3 months ({siteConfig.premium.plans[1].perMonth} a month), after {siteConfig.premium.trialDays} days free
+          </span>
+        </p>
+      ) : null}
       <div className="relative mt-auto pt-5">
         <TrackedLink
           href={cta.href}

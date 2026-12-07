@@ -125,6 +125,7 @@ export default async function HomePage() {
         <div className="hero-row mx-auto flex max-w-[78rem] flex-col gap-6 px-4 pb-7 pt-6 sm:px-6 sm:pb-10 sm:pt-11 lg:flex-row lg:items-center lg:gap-10">
           {/* The headline gets the width to fit on two lines on a laptop screen, so the first jobs show sooner. */}
           <div className="min-w-0 lg:flex-[1.75]">
+            <HeroFlags strip className="mb-3 lg:hidden" />
             <h1 className="max-w-[24ch] text-[1.9rem] font-bold leading-[1.06] text-ink sm:text-[3.25rem]">{copy.headline}</h1>
             {/* What the headline doesn't say: how much is here. "Updated every 2 hours" is in the facts strip below. */}
             <p className="mt-4 hidden max-w-[40rem] text-lg leading-relaxed text-tint-ink sm:block">
@@ -173,7 +174,8 @@ export default async function HomePage() {
               </ul>
             </nav> : null}
           </div>
-          <HeroFlags className="hero-flags lg:flex-1" />
+          {/* Wide screens: the tilted mosaic beside the search (phones have the strip above the headline). */}
+          <HeroFlags className="hero-flags max-lg:hidden lg:flex-1" />
         </div>
       </section>
 
