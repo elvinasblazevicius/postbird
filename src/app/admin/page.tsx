@@ -110,6 +110,20 @@ export default async function AdminHome({ searchParams }: Props) {
       from b left join events e on e.created_at >= b.start and e.created_at < b.stop
       group by b.start order by b.start`,
   ]);
+  // The last 24 hours, whatever period is chosen: visitors not brought by an ad. A visitor came from an ad
+  // when any of their page views carries an ad click id or a paid campaign tag, or came from Facebook or
+  // Instagram (where the only links to the site are the ads; a shared post would count as an ad too).
+  const [visits24] = await sql<{ organic: number; ads: number }[]>`
+    with v as (
+      select visitor,
+             bool_or(coalesce(props->'campaign' ? 'fbclid' or props->'campaign' ? 'msclkid'
+                     or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial')
+                     or referrer ~* '(^|[.])(facebook|instagram)[.]com$', false)) as from_ad
+      from events
+      where type = 'pageview' and visitor is not null and created_at >= now() - interval '24 hours'
+      group by visitor
+    )
+    select count(*) filter (where not from_ad)::int as organic, count(*) filter (where from_ad)::int as ads from v`;
   const [topCats, topOrgs, topSearches, topJobs, referrers, countries] = await Promise.all([
     sql<{ category: string; views: number; applies: number }[]>`
       select j.category, count(*) filter (where e.type = 'job_view')::int as views, count(*) filter (where e.type = 'apply_click')::int as applies
@@ -299,6 +313,7 @@ export default async function AdminHome({ searchParams }: Props) {
         <Stat label="Alert subscribers" value={subs.alerts} hint={`${subs.pending} awaiting confirmation; ${subs.unsub} unsubscribed`} />
         <Stat label="Premium waitlist" value={subs.waitlist} hint={`${subs.waitlist_pending} more awaiting confirmation`} />
         <Stat label="Feeds" value={`${feeds.active}/${feeds.total}`} hint={lastOk ? `Last import ${fmtDateTime(lastOk.started_at)}` : "Never imported"} />
+        <Stat label="Organic visitors, last 24 h" value={visits24.organic} hint={`not from ads: search engines, direct visits, other sites; ${visits24.ads} more came from ads (Facebook and Instagram visits count as ads)`} />
       </div>
 
       <h2 className="mt-10 text-xl font-semibold text-ink">Paid alerts {BILLING_LIVE ? `(Paddle ${PADDLE_ENV})` : "(billing not switched on)"}</h2>
