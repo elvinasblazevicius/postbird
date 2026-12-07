@@ -1,14 +1,16 @@
 /**
- * 193 Flags logo: "193" (the UN's member states) on a waving flag, on the site's deep navy.
- * The numerals are outlines of Bricolage Grotesque ExtraBold, so the mark looks the same everywhere.
- * Replace this SVG to change the logo, and update src/app/icon.svg (the browser-tab icon, also used in
- * the share images) and public/email-logo.png (96 × 96, in emails) to match.
+ * 193 Flags logo: three flagpoles rising left to right, each with an invented flag (none is a
+ * real country's), on a gold ground line, on the site's deep navy. A career going up, among the
+ * flags of the world.
+ *
+ * One drawing, several files; change them together:
+ *  - public/logo.svg: this mark in the header and footer (an <img>, so the flags' clip paths never
+ *    clash between two copies on one page);
+ *  - src/app/icon.svg: the same file, as the browser-tab icon and in the share images (src/lib/og.tsx);
+ *  - public/email-logo.png (96 × 96), public/icon-192.png, icon-512.png, icon-maskable-512.png and
+ *    src/app/apple-icon.png: PNG exports for emails and phones' home screens.
  */
 export function BrandMark({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#0A2566" />
-      <path d="M5 8.6C9.4 6.4 12.6 10.4 16.6 8.6S23.6 6.4 27 8.6V23.2C23.6 21 20.6 25 16.6 23.2S9.4 21 5 23.2Z" fill="#FFC83D" /><path transform="translate(7.76 19.91) scale(0.0118)" d="M109 0V-436H24V-576Q67 -576 94 -594Q120 -611 129 -660H271V0Z M583 15Q540 15 499 5Q459 -5 428 -28Q397 -51 377 -88Q358 -125 355 -180L501 -206Q505 -179 514 -160Q522 -142 534 -132Q546 -122 559 -118Q573 -113 587 -113Q617 -113 639 -129Q661 -144 674 -172Q687 -200 694 -239Q700 -278 700 -325Q700 -339 700 -354Q699 -369 698 -386Q697 -402 695 -416H684Q683 -371 669 -340Q654 -309 630 -290Q607 -271 579 -263Q551 -254 523 -254Q476 -254 436 -277Q395 -299 370 -343Q345 -387 345 -450Q345 -491 357 -530Q369 -570 397 -603Q425 -636 470 -656Q516 -675 582 -675Q674 -675 735 -635Q795 -595 826 -517Q856 -440 856 -329Q856 -209 823 -133Q791 -57 730 -21Q669 15 583 15ZM582 -360Q606 -360 625 -373Q643 -385 654 -408Q665 -431 665 -460Q665 -490 654 -510Q643 -530 625 -541Q607 -552 586 -552Q567 -552 552 -544Q537 -537 526 -524Q516 -510 510 -493Q505 -476 505 -456Q505 -428 514 -406Q524 -385 542 -372Q559 -360 582 -360Z M1134 14Q1072 14 1027 1Q982 -13 953 -39Q923 -65 908 -103Q893 -141 891 -189L1033 -224Q1034 -199 1040 -178Q1047 -156 1060 -141Q1073 -125 1093 -116Q1112 -108 1138 -108Q1165 -108 1186 -117Q1206 -127 1217 -147Q1229 -167 1229 -195Q1229 -237 1205 -264Q1181 -291 1132 -303Q1083 -316 1007 -315V-388L1192 -527V-535L918 -533V-661H1351V-524L1175 -386V-378Q1255 -376 1301 -351Q1347 -326 1368 -284Q1388 -242 1388 -193Q1388 -128 1360 -82Q1331 -36 1275 -11Q1219 14 1134 14Z" fill="#0A2566" />
-    </svg>
-  );
+  // eslint-disable-next-line @next/next/no-img-element -- a small static SVG; next/image adds nothing here.
+  return <img src="/logo.svg" alt="" width={64} height={64} className={className} />;
 }

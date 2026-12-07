@@ -24,7 +24,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page};padding:24px 10px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid ${C.rule};border-top:4px solid ${C.brand};border-radius:12px">
 <tr><td style="padding:20px 28px 16px;border-bottom:1px solid ${C.rule}">
-  <a href="${esc(absoluteUrl("/"))}" style="text-decoration:none;color:${C.ink}"><img src="${esc(absoluteUrl("/email-logo.png"))}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"><span style="vertical-align:middle;margin-left:10px;font-size:20px;font-weight:700;letter-spacing:-0.2px;color:${C.ink}">${esc(siteConfig.name)}</span></a>
+  <a href="${esc(absoluteUrl("/"))}" style="text-decoration:none;color:${C.ink}"><img src="${esc(absoluteUrl("/email-logo.png?v=2"))}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"><span style="vertical-align:middle;margin-left:10px;font-size:20px;font-weight:700;letter-spacing:-0.2px;color:${C.ink}">${esc(siteConfig.name)}</span></a>
 </td></tr>
 <tr><td style="padding:26px 28px 28px">${bodyHtml}</td></tr>
 <tr><td style="padding:18px 28px 22px;background:#fafbfc;border-top:1px solid ${C.rule};border-radius:0 0 12px 12px;font-size:12px;line-height:1.6;color:${C.slate}">${footerHtml}<br><br>${esc(footerHtml.includes(esc(siteConfig.disclaimer)) ? operatorLine() : postal())}</td></tr>
