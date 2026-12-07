@@ -30,8 +30,34 @@ function safePath(): string {
   }
 }
 
+/**
+ * Page views, job views and searches count only once the page is actually shown. Facebook's and
+ * Instagram's apps load an ad's landing page in the background when the ad appears (so it opens
+ * instantly if tapped), and browsers prerender pages: those loads run this code too, and counted
+ * every ad impression as a visitor. A page loaded out of sight sends its view when it becomes
+ * visible, or never. Clicks always come from a visible page, so they are sent at once.
+ */
+const PASSIVE: EventPayload["type"][] = ["pageview", "job_view", "search"];
+function whenShown(send: () => void) {
+  const hidden = () => document.visibilityState !== "visible" || (document as Document & { prerendering?: boolean }).prerendering === true;
+  if (!hidden()) return send();
+  const check = () => {
+    if (hidden()) return;
+    document.removeEventListener("visibilitychange", check);
+    document.removeEventListener("prerenderingchange", check);
+    send();
+  };
+  document.addEventListener("visibilitychange", check);
+  document.addEventListener("prerenderingchange", check);
+}
+
 /** Send an analytics event. Cookieless; never blocks navigation; never runs on private pages. */
 export function track(e: EventPayload) {
+  if (PASSIVE.includes(e.type)) return whenShown(() => send(e));
+  send(e);
+}
+
+function send(e: EventPayload) {
   if (isPrivatePath(location.pathname)) return;
   // The site owner's browsers (src/lib/owner.ts) send nothing.
   if (isOwnerCookie(document.cookie)) return;
