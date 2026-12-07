@@ -13,6 +13,8 @@ export type Partner = {
   title: string;
   text: string;
   cta: string;
+  /** An icon for the banner (src/components/partner-card.tsx). */
+  icon?: "shield";
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
   offer?: { code: string; text: string };
   /** Does this vacancy call for this offer? */
@@ -31,9 +33,10 @@ export const PARTNERS: Partner[] = [
     name: "SafetyWing",
     href: "https://safetywing.com/nomad-insurance?referenceID=24920804&campaign=campaign&utm_campaign=campaign&utm_source=24920804&utm_medium=Ambassador",
     title: "Health cover for consultants and interns",
-    text: "Consultants and interns usually arrange their own health insurance. SafetyWing covers medical care while you work abroad, paid every 4 weeks.",
-    cta: "See SafetyWing plans",
-    offer: { code: "193COVER", text: "8 weeks of electronics theft cover free, for new Nomad Insurance Essential members" },
+    icon: "shield",
+    text: "SafetyWing covers medical care abroad, paid every 4 weeks.",
+    cta: "See plans",
+    offer: { code: "193COVER", text: "8 weeks of free electronics theft cover for new members" },
     // Consultancies and internships abroad: not local-only posts (people at home) or remote work.
     fits: (j) => !j.local_only && !j.is_remote &&
       (["Consultancy", "Internship", "Traineeship"].includes(j.job_type ?? "") || CONSULT.test(fold(j.title)) || INTERN.test(fold(j.title))),
