@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 /**
  * A thin bar along the top of the window while the next page loads, so a click is answered at
  * once even when the page itself takes a moment. It starts when a link to another page of this
- * site is clicked and ends when the address has changed (the new page is on screen). The bar is
+ * site is clicked or a search is sent and ends when the address has changed (the new page is on screen). The bar is
  * drawn by CSS from `data-navigating` on <html> (globals.css); the filter form shows it too
  * (`data-filtering`, src/components/auto-submit.tsx). Wrap in <Suspense> (it reads the query string).
  */
@@ -35,10 +35,29 @@ export function NavProgress() {
       // Never left running: a cancelled or failed navigation ends the bar by itself.
       timer = setTimeout(() => document.documentElement.removeAttribute("data-navigating"), 12_000);
     };
+    // A search form sent to a page of this site (the home search, the search box on /jobs).
+    const onSubmit = (e: SubmitEvent) => {
+      const form = e.target as HTMLFormElement | null;
+      if (!form || form.method.toLowerCase() !== "get" || form.target === "_blank") return;
+      let to: URL;
+      try { to = new URL(form.action || location.href, location.href); } catch { return; }
+      if (to.origin !== location.origin || to.pathname.startsWith("/api/")) return;
+      const params = new URLSearchParams();
+      new FormData(form, e.submitter).forEach((v, k) => { if (typeof v === "string") params.append(k, v); });
+      if (to.pathname === location.pathname && params.toString() === location.search.slice(1)) return;
+      document.documentElement.setAttribute("data-navigating", "");
+      clearTimeout(timer);
+      timer = setTimeout(() => document.documentElement.removeAttribute("data-navigating"), 12_000);
+    };
     // In the capture phase: the site's own links cancel the browser's navigation (they load the page
     // in the background), which would otherwise look like "nothing to wait for" from here.
     document.addEventListener("click", onClick, true);
-    return () => { document.removeEventListener("click", onClick, true); clearTimeout(timer); };
+    document.addEventListener("submit", onSubmit, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("submit", onSubmit, true);
+      clearTimeout(timer);
+    };
   }, []);
   return null;
 }

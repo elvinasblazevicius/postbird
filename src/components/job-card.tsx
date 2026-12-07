@@ -177,7 +177,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
         </p>
         <H className="font-sans text-[1.1rem] font-bold leading-snug tracking-normal text-ink">
           {/* At most two lines in a list; the full title is on the job page (and in the tooltip). */}
-          <Link href={href} lang={lang?.code} title={job.title} className="line-clamp-2 transition-colors duration-150 after:absolute after:inset-0 after:rounded-xl group-hover:text-accent focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent">
+          <Link href={href} lang={lang?.code} title={job.title} className="line-clamp-3 sm:line-clamp-2 transition-colors duration-150 after:absolute after:inset-0 after:rounded-xl group-hover:text-accent focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent">
             {title}
           </Link>
         </H>

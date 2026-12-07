@@ -24,13 +24,19 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
   if (compact) {
     // In a list of vacancies, right after an EU institution's: one short row, plainly marked as our own book.
     return (
-      <aside aria-label="EPSO test preparation" className={`relative flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
+      <aside aria-label="EPSO test preparation" className={`flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={EPSO_BOOK.cover} alt="" width={48} height={77} className="h-[77px] w-12 shrink-0 rounded shadow-[0_2px_8px_rgba(11,31,58,0.18)]" loading="lazy" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-ink">Applying to the EU institutions? Practise for the EPSO tests.</p>
           <p className="mt-0.5 text-sm text-tint-ink">{EPSO_BOOK.title}: 400+ questions, 3 timed mock exams.</p>
           <p className="mt-1 text-xs text-slate">Our own book, published by {siteConfig.operator.name}. Not affiliated with EPSO.</p>
+          {/* Phones: the button under the text (no room beside it). */}
+          <TrackedLink href={EPSO_BOOK.href} event="book_click" source={source} target="_blank" rel="sponsored nofollow noopener" className="mt-2.5 inline-flex min-h-11 items-center gap-1.5 px-4 text-sm rounded-[10px] bg-brand font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent sm:hidden">
+            Get it on Amazon
+            <span className="sr-only"> (opens Amazon in a new tab)</span>
+            <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+          </TrackedLink>
         </div>
         <TrackedLink
           href={EPSO_BOOK.href}
@@ -38,15 +44,11 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
           source={source}
           target="_blank"
           rel="sponsored nofollow noopener"
-          className="hidden min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-brand bg-paper px-4 text-sm font-bold text-accent no-underline hover:bg-mist sm:inline-flex"
+          className="hidden min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-sm rounded-[10px] bg-brand font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent sm:inline-flex"
         >
-          See it on Amazon
+          Get it on Amazon
           <span className="sr-only"> (opens Amazon in a new tab)</span>
           <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
-        </TrackedLink>
-        {/* Phones: the whole row is the link (no room for a button). */}
-        <TrackedLink href={EPSO_BOOK.href} event="book_click" source={source} target="_blank" rel="sponsored nofollow noopener" className="absolute inset-0 sm:hidden" aria-label="See the EPSO workbook on Amazon (opens in a new tab)">
-          <span className="sr-only">See it on Amazon</span>
         </TrackedLink>
       </aside>
     );
@@ -74,9 +76,9 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
         source={source}
         target="_blank"
         rel="sponsored nofollow noopener"
-        className="inline-flex min-h-11 flex-[1_0_auto] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-brand px-5 text-[0.95rem] font-bold text-accent no-underline hover:bg-mist"
+        className="inline-flex min-h-11 flex-[1_0_auto] items-center justify-center gap-1.5 whitespace-nowrap px-5 text-[0.95rem] rounded-[10px] bg-brand font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent"
       >
-        See it on Amazon
+        Get it on Amazon
         <span className="sr-only"> (opens Amazon in a new tab)</span>
         <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
       </TrackedLink>
