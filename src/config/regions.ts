@@ -23,9 +23,10 @@ export const REGIONS: Region[] = [
     codes: "AF BD BN BT CN HK ID IN JP KH KP KR LA LK MM MN MO MV MY NP PH PK SG TH TL TW VN".split(" "),
   },
   {
+    // The South Caucasus is here, not in Europe: people filtering "Europe" don't expect Baku or Tbilisi.
     slug: "central-asia",
-    name: "Central Asia",
-    codes: "KG KZ TJ TM UZ".split(" "),
+    name: "Central Asia and Caucasus",
+    codes: "AM AZ GE KG KZ TJ TM UZ".split(" "),
   },
   {
     slug: "pacific",
@@ -35,7 +36,7 @@ export const REGIONS: Region[] = [
   {
     slug: "europe",
     name: "Europe",
-    codes: "AD AL AM AT AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split(" "),
+    codes: "AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split(" "),
   },
   {
     slug: "latin-america",
