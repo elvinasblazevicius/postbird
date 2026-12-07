@@ -179,3 +179,32 @@ describe("alert emails", () => {
     expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(5);
   });
 });
+
+describe("CV matches in alert emails", () => {
+  const fit = {
+    ...job(900),
+    match_score: 86,
+    match_reasons: [
+      { ok: true, text: "Your Master's degree meets the Master's degree asked for" },
+      { ok: false, text: "Asks for Arabic, which your CV doesn't mention" },
+      { ok: true, text: "French is on your CV" },
+      { ok: true, text: "A fourth reason" },
+    ],
+  };
+  const groups: AlertGroup[] = [
+    { label: "Best fits for your CV", url: "https://x/account/matches", jobs: [fit], total: 1 },
+    { label: "WASH", url: "https://x/jobs", jobs: [job(901)], total: 1 },
+  ];
+  const mail = alertEmail({ groups, frequency: "daily", accountUrl: "https://x/a", unsubscribeUrl: "https://x/u" });
+
+  it("shows the label and up to three reasons under a matched vacancy", () => {
+    expect(mail.html).toContain("Strong match");
+    expect(mail.html).toContain("French is on your CV");
+    expect(mail.html).not.toContain("A fourth reason");
+    expect(mail.text).toContain("Strong match\n  Fits: Your Master");
+    expect(mail.text).toContain("Missing: Asks for Arabic");
+  });
+  it("adds nothing to ordinary search matches", () => {
+    expect(mail.html.match(/Strong match/g)).toHaveLength(1);
+  });
+});
