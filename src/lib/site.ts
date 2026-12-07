@@ -1,6 +1,7 @@
 import siteConfig from "@site-config";
 import { categoryBySlug } from "@/config/categories";
 import { countryByCode } from "@/config/countries";
+import { sharedPlaceLabel } from "@/lib/country-match";
 import { LISTING_SETTINGS } from "@/config/import";
 import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 
@@ -105,10 +106,11 @@ export function locationLabel(j: { city: string | null; country_code: string | n
   const parts = [j.city, country].filter(Boolean) as string[];
   if (parts.length) {
     // avoid "Geneva, Switzerland" turning into "Switzerland, Switzerland"
-    return [...new Set(parts)].join(", ");
+    const label = [...new Set(parts)].join(", ");
+    return country ? label : sharedPlaceLabel(label);
   }
   // A long place line with an explanation in brackets ("Nairobi (Kenya or Lagos, Nigeria. Candidates must …)"): the place only.
-  if (j.location_text) return j.location_text.length > 40 ? j.location_text.replace(/\s*[(.].*$/, "").trim() || j.location_text : j.location_text;
+  if (j.location_text) return sharedPlaceLabel(j.location_text.length > 40 ? j.location_text.replace(/\s*[(.].*$/, "").trim() || j.location_text : j.location_text);
   if (j.is_remote) return "Remote";
   return NOT_SPECIFIED;
 }

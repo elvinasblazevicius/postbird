@@ -48,13 +48,36 @@ const INVERTED_NAMES: [string, string][] = [
   ["Guinea, Equatorial", "GQ"], ["Macedonia, North", "MK"],
 ];
 
+/**
+ * Places whose country is disputed or shared: never given one country, but found by the filters
+ * of each (a listing in Abyei is in both the Sudan and the South Sudan results), and labelled
+ * with both on the cards (sharedPlaceLabel).
+ */
+export const SHARED_PLACES: { name: string; codes: string[]; label: string }[] = [
+  { name: "Abyei", codes: ["SD", "SS"], label: "Sudan/South Sudan" },
+];
+
 const NAMES: Name[] = [
   ...COUNTRIES.flatMap((c) => [c.name, ...c.aliases].map((n) => ({ key: normalizePlace(n).trim(), code: c.code }))),
   ...INVERTED_NAMES.map(([n, code]) => ({ key: normalizePlace(n).trim(), code })),
+  ...SHARED_PLACES.flatMap((p) => p.codes.map((code) => ({ key: normalizePlace(p.name).trim(), code }))),
 ]
   .filter((n) => n.key.length >= 2)
   .filter((n, i, all) => all.findIndex((m) => m.key === n.key && m.code === n.code) === i)
   .sort((a, b) => b.key.length - a.key.length);
+
+/** Every country a name stands for (a shared place stands for several). */
+const CODES_BY_KEY = new Map<string, string[]>();
+for (const n of NAMES) CODES_BY_KEY.set(n.key, [...(CODES_BY_KEY.get(n.key) ?? []), n.code]);
+
+/** "Abyei" → "Abyei (Sudan/South Sudan)" when the text names a shared place and no country. */
+export function sharedPlaceLabel(text: string): string {
+  const s = normalizePlace(text);
+  const p = SHARED_PLACES.find((x) => s.includes(normalizePlace(x.name)));
+  if (!p) return text;
+  const named = countriesInLocation(text.replace(new RegExp(p.name, "gi"), " "));
+  return named.length ? text : `${text} (${p.label})`;
+}
 
 const contains = (outer: string, inner: string) => outer !== inner && ` ${outer} `.includes(` ${inner} `);
 
@@ -71,7 +94,7 @@ export function countriesInLocation(text: string | null | undefined): string[] {
   for (const n of NAMES) {
     const needle = ` ${n.key} `;
     if (!s.includes(needle)) continue;
-    if (!found.includes(n.code)) found.push(n.code);
+    for (const code of CODES_BY_KEY.get(n.key) ?? [n.code]) if (!found.includes(code)) found.push(code);
     // Blank the match so a shorter name inside it ("sudan" in "south sudan") is not read again.
     s = s.replaceAll(needle, " ".repeat(needle.length - 1) + " ");
   }
