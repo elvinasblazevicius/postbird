@@ -33,7 +33,7 @@ export const PARTNERS: Partner[] = [
     title: "Health cover for consultants and interns",
     text: "Consultants and interns usually arrange their own health insurance. SafetyWing covers medical care while you work abroad, paid every 4 weeks.",
     cta: "See SafetyWing plans",
-    offer: { code: "FREEELECTRONICSCOVER", text: "8 weeks of electronics theft cover free, for new Nomad Insurance Essential members" },
+    offer: { code: "193COVER", text: "8 weeks of electronics theft cover free, for new Nomad Insurance Essential members" },
     // Consultancies and internships abroad: not local-only posts (people at home) or remote work.
     fits: (j) => !j.local_only && !j.is_remote &&
       (["Consultancy", "Internship", "Traineeship"].includes(j.job_type ?? "") || CONSULT.test(fold(j.title)) || INTERN.test(fold(j.title))),
