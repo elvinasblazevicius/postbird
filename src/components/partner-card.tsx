@@ -30,6 +30,14 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
                 Code <CopyCode code={p.offer.code} />: {p.offer.text}
               </p>
             ) : null}
+            {p.offer ? (
+              <details className="mt-1 text-sm">
+                <summary className="cursor-pointer text-accent underline underline-offset-2">How to use the code</summary>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate">
+                  {p.offer.how.map((h) => <li key={h}>{h}</li>)}
+                </ul>
+              </details>
+            ) : null}
           </div>
         </div>
         <TrackedLink

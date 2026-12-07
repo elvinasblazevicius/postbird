@@ -1,6 +1,8 @@
 import { CONSULT_TITLE, INTERN_TITLE, type JobListItem } from "@/lib/jobs";
 
 /**
+ * SafetyWing pays 10% of Nomad Insurance Essential and Complete purchases, renewals included, for up to a year.
+ *
  * Partner (affiliate) offers: at most one per vacancy page, chosen by what the vacancy is
  * (src/components/partner-card.tsx), never in emails, and hidden from Premium members. Links are
  * the partners' own tracking links from Nueva Nova LLC's affiliate accounts. Partners' rules:
@@ -16,7 +18,7 @@ export type Partner = {
   /** An icon for the banner (src/components/partner-card.tsx). */
   icon?: "shield";
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
-  offer?: { code: string; text: string };
+  offer?: { code: string; text: string; how: string[] };
   /** Does this vacancy call for this offer? */
   fits: (job: PartnerJob) => boolean;
 };
@@ -41,7 +43,17 @@ export const PARTNERS: Partner[] = [
       ? { title: "Health insurance for your internship", text: "Most internships ask you to bring your own. SafetyWing covers medical care abroad, paid every 4 weeks." }
       : { title: "Health insurance for your consultancy", text: "Consultants usually arrange their own. SafetyWing covers medical care abroad, paid every 4 weeks." },
     cta: "Check prices",
-    offer: { code: "193COVER", text: "8 weeks of free electronics theft cover for new members" },
+    // SafetyWing's reward rules (ambassador dashboard, 7 Dec 2026): new accounts only, entered before signing up through
+    // the pink camera on the Nomad Insurance page, 28-day or annual Essential plans, and the add-on renews as paid after 8 weeks.
+    offer: {
+      code: "193COVER",
+      text: "8 weeks of free electronics theft cover for new members",
+      how: [
+        "On SafetyWing's Nomad Insurance page, tap the pink camera icon and enter the code before you create your account.",
+        "It works on the 28-day and annual Nomad Insurance Essential plans, for people who have never had a SafetyWing account.",
+        "After the 8 free weeks, the electronics theft cover renews as a paid add-on.",
+      ],
+    },
     // Consultancies and internships abroad: not local-only posts (people at home) or remote work.
     fits: (j) => !j.local_only && !j.is_remote && (isIntern(j) || isConsult(j)),
   },
