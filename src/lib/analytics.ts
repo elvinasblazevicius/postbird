@@ -11,7 +11,7 @@ import { isOwnerCookie } from "@/lib/owner";
 
 export const EVENT_TYPES = [
   "pageview", "job_view", "search", "apply_click", "alert_signup", "waitlist_signup",
-  "alert_confirmed", "premium_cta_click", "plan_choice", "book_click",
+  "alert_confirmed", "premium_cta_click", "plan_choice", "book_click", "partner_click",
   // Paid alerts (recorded by the Paddle webhook, with the subscriber's first-touch campaign in props.campaign).
   "trial_started", "subscription_canceled",
 ] as const;

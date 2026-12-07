@@ -76,7 +76,7 @@ export default async function AdminHome({ searchParams }: Props) {
     sql<{ total: number; active: number; erroring: number }[]>`
       select count(*)::int as total, count(*) filter (where is_active)::int as active,
              count(*) filter (where is_active and last_status = 'error')::int as erroring from feeds`,
-    sql<{ visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; searches: number; apply: number; apply_email: number; cta: number; book: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
+    sql<{ visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; searches: number; apply: number; apply_email: number; cta: number; book: number; partner: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
       select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
              count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'false')::int as visitors_new,
              count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as visitors_returning,
@@ -87,6 +87,7 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where type = 'apply_click' and props->>'via' = 'email')::int as apply_email,
              count(*) filter (where type = 'premium_cta_click')::int as cta,
              count(*) filter (where type = 'book_click')::int as book,
+             count(*) filter (where type = 'partner_click')::int as partner,
              count(*) filter (where type = 'alert_signup')::int as alert_signups,
              count(*) filter (where type = 'waitlist_signup')::int as waitlist_signups,
              count(*) filter (where type = 'alert_confirmed')::int as confirmed
@@ -393,6 +394,7 @@ export default async function AdminHome({ searchParams }: Props) {
         <div className="grid gap-4">
           <Stat label="Alert sign-ups" value={ev.alert_signups} hint={`${ev.confirmed} confirmations; ${rate(ev.alert_signups, ev.visitors)} of visitors signed up`} />
           <Stat label="EPSO book clicks" value={ev.book} hint="Clicks on the book box (EU institution pages). Sales show in your KDP reports." />
+          <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing and others) on vacancy pages. Earnings show in each partner's dashboard." />
         </div>
         <Card>
           <div className="text-sm text-slate">{period.hourly ? "Visitors by hour" : "Visitors by day"}</div>

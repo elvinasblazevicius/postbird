@@ -3,6 +3,7 @@ import { Flag } from "@/components/flag";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { EpsoBook, isEuInstitution } from "@/components/epso-book";
+import { PartnerCard } from "@/components/partner-card";
 import { deadlineTone, JobList, Tag } from "@/components/job-card";
 import { SaveButton, ShareButton } from "@/components/job-tools";
 import { Breadcrumbs } from "@/components/page-header";
@@ -440,7 +441,8 @@ export default async function JobPage({ params }: Props) {
             </section>
           ) : null}
 
-          {isEuInstitution(job.org_type) ? <EpsoBook className="mt-10" source="job-page" /> : null}
+          {/* One offer per page: the book on EU institution vacancies, otherwise a partner offer that fits (if any). */}
+          {isEuInstitution(job.org_type) ? <EpsoBook className="mt-10" source="job-page" /> : <PartnerCard job={job} source="job-page" className="mt-10" />}
 
           {orgOthers.length ? (
             <section className="mt-10" aria-labelledby="org-more-heading">
@@ -540,7 +542,8 @@ export default async function JobPage({ params }: Props) {
 
           {stickyApply}
 
-          {isEuInstitution(job.org_type) ? <EpsoBook className="mt-10" source="job-page" /> : null}
+          {/* One offer per page: the book on EU institution vacancies, otherwise a partner offer that fits (if any). */}
+          {isEuInstitution(job.org_type) ? <EpsoBook className="mt-10" source="job-page" /> : <PartnerCard job={job} source="job-page" className="mt-10" />}
 
           {/* Two small blocks: more in the category at other organizations, and a link to this organization's other vacancies. */}
           {more.length && category ? (
