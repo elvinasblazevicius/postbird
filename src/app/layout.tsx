@@ -104,6 +104,8 @@ export const metadata: Metadata = {
   // Title and description come from openGraph (Next.js fills them in), also on pages that set their own.
   twitter: { card: "summary_large_image" },
   formatDetection: { telephone: false },
+  // The name under the icon when added to an iPhone's home screen (src/app/manifest.ts for the rest).
+  appleWebApp: { title: siteConfig.shortName, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
