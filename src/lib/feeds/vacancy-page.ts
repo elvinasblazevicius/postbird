@@ -134,10 +134,17 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
     if (!it) return null;
     const place = typeof it.PrimaryLocation === "string" ? it.PrimaryLocation : null;
     const code = countryOf(it.PrimaryLocationCountry) ?? (place ? countryOf(place.split(",").pop()) : null);
-    const description = [it.ExternalDescriptionStr, it.ExternalQualificationsStr, it.ExternalResponsibilitiesStr].filter((x) => typeof x === "string").join("\n");
+    // IOM writes its text in the "Internal" fields and the short description; others in the "External" ones.
+    const description = [it.ShortDescriptionStr, it.ExternalDescriptionStr, it.ExternalQualificationsStr, it.ExternalResponsibilitiesStr, it.InternalDescriptionStr, it.InternalQualificationsStr, it.InternalResponsibilitiesStr]
+      .filter((x) => typeof x === "string" && x).join("\n");
+    // The closing date the vacancy states ("Apply by: 13/12/2026", day first, as IOM writes it) wins over
+    // the posting's end date when it is earlier: the posting can stay up a week after applications close.
+    const end = dateOnly(it.ExternalPostedEndDate);
+    const said = String(it.ShortDescriptionStr ?? "").match(/\bapply by:?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\b/i);
+    const stated = said && +said[2] >= 1 && +said[2] <= 12 && +said[1] >= 1 && +said[1] <= 31 ? `${said[3]}-${said[2].padStart(2, "0")}-${said[1].padStart(2, "0")}` : null;
     return {
       ...EMPTY_FACTS,
-      deadline: dateOnly(it.ExternalPostedEndDate),
+      deadline: stated && (!end || stated <= end) ? stated : end,
       countryCode: code,
       city: place && place.includes(",") ? place.split(",")[0].trim() || null : null,
       locationText: place,

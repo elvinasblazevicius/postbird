@@ -242,6 +242,7 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
     if (job.min_experience_years == null && f.experienceYears != null) r.filled.experience++;
     if (!job.languages?.length && f.languages?.length) r.filled.languages++;
   }
+  const fromSystem = Boolean(f?.via && ["oracle", "workday", "smartrecruiters", "uncareers"].includes(f.via));
   await sql`
     update jobs set
       page_checked_at = now(), page_attempts = page_attempts + 1, page_result = ${result},
@@ -253,7 +254,9 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
       page_grade = ${f?.grade ?? null}, page_experience_years = ${f?.experienceYears ?? null}, page_languages = ${f?.languages ?? null},
       -- The employer's page wins over a date one day later from the feed (its takedown date, or the same
       -- deadline read in another time zone): applicants must not be told a day too many.
-      deadline = case when ${deadline}::date is not null and deadline = ${deadline}::date + 1 then ${deadline}::date else coalesce(deadline, ${deadline}::date) end,
+      -- And a recruitment system's own date (oracle, workday, …) wins when it is earlier: the feed may carry
+      -- the posting's end date, a week after applications close (IOM's "Apply by").
+      deadline = case when ${deadline}::date is not null and (deadline = ${deadline}::date + 1 or (${fromSystem} and ${deadline}::date < deadline and ${deadline}::date >= current_date)) then ${deadline}::date else coalesce(deadline, ${deadline}::date) end,
       country_code = case when country_code is null and location_text is null then ${f?.countryCode ?? null} else country_code end,
       city = case when country_code is null and location_text is null then ${f?.city ?? null} else city end,
       location_text = case when country_code is null and location_text is null then ${f?.locationText?.slice(0, 200) ?? null} else location_text end,

@@ -44,6 +44,14 @@ describe("recruitment systems", () => {
     const f = factsFromSystem("oracle", { items: [{ PrimaryLocation: "Bunia, Democratic Republic of the Congo", PrimaryLocationCountry: "CD", ExternalPostedEndDate: "2026-11-16T23:00:00+00:00" }] });
     expect(f).toMatchObject({ deadline: "2026-11-16", countryCode: "CD", city: "Bunia" });
   });
+  it("takes IOM's stated 'Apply by' date over a later posting end date, and reads the Internal text fields", () => {
+    const f = factsFromSystem("oracle", { items: [{ PrimaryLocation: "Chuuk, Federated States of Micronesia", PrimaryLocationCountry: "FM", ExternalPostedEndDate: "2026-12-21T23:55:00+00:00",
+      ShortDescriptionStr: "Apply by: 13/12/2026\n\nThe IOM office is seeking…",
+      InternalQualificationsStr: "<p>Bachelor’s degree with five years of relevant professional experience.</p><p>For this position, fluency in English and French is required.</p>" }] });
+    expect(f).toMatchObject({ deadline: "2026-12-13", countryCode: "FM", experienceYears: 5 });
+    // A stated date after the end date is not believed.
+    expect(factsFromSystem("oracle", { items: [{ PrimaryLocation: "Bunia, Democratic Republic of the Congo", ExternalPostedEndDate: "2026-11-16T23:00:00+00:00", ShortDescriptionStr: "Apply by: 30/11/2026" }] })?.deadline).toBe("2026-11-16");
+  });
   it("reads SmartRecruiters' place (OECD) and Workday's (IRC)", () => {
     expect(factsFromSystem("smartrecruiters", { location: { city: "Paris", country: "fr", fullLocation: "Paris, Île-de-France Region, France" } })).toMatchObject({ countryCode: "FR", city: "Paris" });
     expect(factsFromSystem("workday", { jobPostingInfo: { location: "Louisville, KY USA", country: { descriptor: "United States of America" }, timeType: "Full time" } })).toMatchObject({ countryCode: "US", locationText: "Louisville, KY USA" });
