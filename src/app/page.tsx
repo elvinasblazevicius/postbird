@@ -1,4 +1,5 @@
 import { Testimonials } from "@/components/testimonials";
+import { EpsoBook } from "@/components/epso-book";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertSignup } from "@/components/alert-signup";
@@ -74,7 +75,6 @@ function PhoneWeekAndPlaces({ week, countries }: { week: WeekInReview; countries
 }
 
 /** What is true of every listing (see the comment above the facts strip below). */
-const FACTS = ["Updated every 2 hours", "Apply links go to the employer", "Local-only posts flagged", "No sign-in needed"];
 
 export default async function HomePage() {
   const [latest, orgs, countries, categories, stats, types, regions, grades, langs, exps, orgTypes, closing, week] = await Promise.all([
@@ -190,7 +190,7 @@ export default async function HomePage() {
           {latest.length ? (
             <>
               {/* One column, like /jobs: titles keep the row's width and the date chips line up. */}
-              <JobList jobs={latest} mobileLimit={5} bookSource="home-latest" />
+              <JobList jobs={latest} mobileLimit={5} />
               <Link href="/jobs" className="mt-4 block rounded-lg border border-rule bg-paper px-4 py-3 text-center font-medium text-accent hover:bg-mist sm:hidden">
                 {showTotal ? `See all ${stats.active.toLocaleString("en-US")} jobs` : "See all jobs"}
               </Link>
@@ -211,7 +211,7 @@ export default async function HomePage() {
             </div>
             <Link href="/jobs?sort=deadline" className="shrink-0 text-[0.95rem] font-medium text-accent hover:underline">All by closing date</Link>
           </div>
-          <div className="mt-5"><JobList jobs={closingSoon} bookSource={latest.some((j) => j.org_type === "EU institution") ? undefined : "home-closing"} /></div>
+          <div className="mt-5"><JobList jobs={closingSoon} /></div>
         </section>
       ) : null}
       {/* The week's numbers after the vacancies themselves. Phones get one compact module with the duty stations instead. */}
@@ -244,26 +244,20 @@ export default async function HomePage() {
       ) : null}
       </div>
 
-      {/* What is true of every listing: facts, not claims. Checked against the code: imports run every 2 hours
-          (.github/workflows/scheduled.yml), listings without an employer link aren't shown (src/lib/feeds), local-only
-          posts carry a tag (isLocalOnly in src/lib/grades.ts) and nothing on the site needs an account. */}
-      <section className="mx-auto mt-12 max-w-[78rem] px-4 sm:px-6" aria-labelledby="facts-heading">
-        <h2 id="facts-heading" className="sr-only">About the listings</h2>
-        <div className="flex flex-col gap-3 border-y border-rule py-4 sm:flex-row sm:items-center sm:justify-between">
-          {/* No text separators: the gap and a small mark before each fact, so a wrapped line never ends or starts with a lone "·". */}
-          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[0.95rem] text-ink">
-            {FACTS.map((f) => (
-              <li key={f} className="flex items-center gap-2 whitespace-nowrap">
-                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/60" />
-                {f}
-              </li>
-            ))}
-          </ul>
-          <div className="flex shrink-0 flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
-            <Link href="/guides/how-to-read-a-un-vacancy" className="text-accent hover:underline">How to read a UN vacancy</Link>
-            <Link href="/about" className="text-accent hover:underline">How it works</Link>
-          </div>
-        </div>
+      {/* Help before applying: our EPSO workbook (marked as our own) and the two guides, as cards instead of a
+          strip of facts (the hero already says the site is independent and every Apply goes to the employer). */}
+      <section className="mx-auto mt-12 grid max-w-[78rem] gap-3 px-4 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr]" aria-labelledby="help-heading">
+        <h2 id="help-heading" className="sr-only">Help with applying</h2>
+        <EpsoBook compact source="home" className="h-full" />
+        {[
+          { href: "/guides/how-to-read-a-un-vacancy", title: "How to read a UN vacancy", text: "Grades, contract types, who may apply and what the closing time means." },
+          { href: "/about", title: "How 193 Flags works", text: "Where the vacancies come from and how often they are updated." },
+        ].map((g) => (
+          <Link key={g.href} href={g.href} className="flex flex-col gap-1 rounded-xl border border-rule bg-paper px-4 py-3.5 text-ink no-underline hover:border-accent">
+            <span className="font-semibold text-accent">{g.title}</span>
+            <span className="text-sm text-slate">{g.text}</span>
+          </Link>
+        ))}
       </section>
 
       {/* Browse. Phones: two links instead of the two long lists. */}
