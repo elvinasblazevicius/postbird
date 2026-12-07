@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HomeLink } from "./home-link";
 import { siteConfig } from "@/lib/site";
 import { CookieSettingsLink } from "./ads";
 import { BrandMark } from "./brand-mark";
@@ -11,10 +12,10 @@ export async function SiteFooter() {
     <footer className="mt-24 border-t border-rule bg-mist">
       <div className="mx-auto grid max-w-[78rem] gap-10 px-4 py-12 sm:px-6 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="sm:col-span-2 lg:col-span-1">
-          <Link href="/" className="flex items-center gap-2.5 text-ink no-underline">
+          <HomeLink className="flex items-center gap-2.5 text-ink no-underline">
             <BrandMark className="h-6 w-6" />
             <span className="font-display text-lg font-semibold">{siteConfig.name}</span>
-          </Link>
+          </HomeLink>
           <p className="mt-4 max-w-md text-sm leading-relaxed text-slate">{siteConfig.disclaimer}</p>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-slate">
             {siteConfig.name} is run by {siteConfig.operator.name}, {siteConfig.operator.address}.

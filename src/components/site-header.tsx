@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { HomeLink } from "./home-link";
 import { ORG_TYPES } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
 import { employerTypeCounts } from "@/lib/jobs";
@@ -44,10 +44,10 @@ export async function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-rule bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
       <div className="mx-auto flex h-[72px] max-w-[78rem] items-center justify-between gap-3 px-4 sm:px-6 md:gap-6">
-        <Link href="/" className="group flex items-center gap-3 text-ink no-underline" aria-label={`${siteConfig.name} home`}>
+        <HomeLink className="group flex items-center gap-3 text-ink no-underline" ariaLabel={`${siteConfig.name} home`}>
           <BrandMark className="h-9 w-9 shrink-0" />
           <span className="font-display text-[1.3rem] font-semibold leading-none tracking-[-0.015em]">{siteConfig.name}</span>
-        </Link>
+        </HomeLink>
 
         <nav aria-label="Main" className="hidden items-center gap-4 whitespace-nowrap md:flex lg:gap-6">
           <FindJobsMenu employers={employers} />
