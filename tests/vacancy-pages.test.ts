@@ -61,8 +61,11 @@ describe("JobPosting record and labelled text", () => {
     expect(factsFromJobPosting(html)).toMatchObject({ deadline: "2026-12-02", countryCode: "FR", city: "Lyon", locationText: "Lyon, France", jobType: "Temporary", via: "jsonld" });
   });
   it("reads labelled facts from the main content, not the navigation", () => {
-    const html = `<html><body><nav>Offices: Kenya, Nigeria, France</nav><main><h1>Finance Officer</h1><p>Duty station: Nairobi, Kenya</p><p>Closing date: 30 November 2026</p></main><footer>Geneva</footer></body></html>`;
-    expect(factsFromText("Finance Officer", "https://jobs.example.org/1", html)).toMatchObject({ deadline: "2026-11-30", countryCode: "KE" });
+    // A closing date a month ahead of today (a date in the past is read as no closing date).
+    const ahead = new Date(Date.now() + 30 * 86_400_000);
+    const said = ahead.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    const html = `<html><body><nav>Offices: Kenya, Nigeria, France</nav><main><h1>Finance Officer</h1><p>Duty station: Nairobi, Kenya</p><p>Closing date: ${said}</p></main><footer>Geneva</footer></body></html>`;
+    expect(factsFromText("Finance Officer", "https://jobs.example.org/1", html)).toMatchObject({ deadline: ahead.toISOString().slice(0, 10), countryCode: "KE" });
   });
   it("accepts only plausible closing dates", () => {
     const today = new Date("2026-11-12T00:00:00Z");
