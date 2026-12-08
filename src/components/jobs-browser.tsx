@@ -143,10 +143,12 @@ function ChipLink({ chip }: { chip: Chip }) {
     <Link
       href={chip.href}
       aria-label={`Remove filter ${chip.label}`}
-      className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper py-1 pl-3 pr-2 text-sm text-ink hover:border-accent hover:text-accent"
+      className="group inline-flex min-h-9 items-center gap-2 rounded-full border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink no-underline hover:border-accent"
     >
       {chip.label}
-      <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-paper text-accent group-hover:bg-accent group-hover:text-white">
+        <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </span>
     </Link>
   );
 }
@@ -220,7 +222,13 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
       </summary>
       {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
       <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
-        <div className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
+        {/* A Premium member's browser (premium-member.tsx): no offers, just where their daily alerts are managed. */}
+        <div data-premium-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
+          <p className="font-display text-xl font-bold text-ink">You have {p.name}</p>
+          <p className="mt-1 text-[0.95rem] text-ink">Your daily alerts, closing-date reminders and CV matches are on your account page. Add this search there to get it every morning.</p>
+          <Link href="/account" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Go to your account</Link>
+        </div>
+        <div data-premium-promo="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="flex items-baseline justify-between gap-2">
             <span className="font-display text-[1.75rem] font-bold leading-tight text-ink">Free</span>
             <span className="text-sm font-semibold text-slate">Weekly email</span>
@@ -376,10 +384,14 @@ export async function JobsBrowser({
         {chips.length ? (
           // On phones the keyword is already in the search box above: its chip is left out there (and the row, when it is the only one).
           <div className={`mb-4 ${chips.every((c) => c.key === "q") ? "max-lg:hidden" : ""}`}>
-            <ul className="flex flex-wrap gap-2" aria-label="Filters in use">
+            <ul className="flex flex-wrap items-center gap-2" aria-label="Filters in use">
+              <li className="text-sm font-semibold text-slate">Filters:</li>
               {chips.map((c) => (
                 <li key={c.label} className={c.key === "q" ? "max-lg:hidden" : undefined}><ChipLink chip={c} /></li>
               ))}
+              {chips.length > 1 ? (
+                <li><Link href={jobsUrl({}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear all</Link></li>
+              ) : null}
             </ul>
           </div>
         ) : null}

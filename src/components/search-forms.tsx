@@ -531,7 +531,8 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       <UnstatedToggle filters={filters} idPrefix={P} />
       {/* Phones (the panel waits for this button): it stays in view at the bottom while the filters scroll. */}
       <div className={`flex items-center gap-3 pt-1 ${submitOnChange ? "" : "sticky bottom-0 z-10 -mx-1 border-t border-rule bg-paper px-1 pb-3 pt-3"}`}>
-        <button type="submit" className="flex-1 rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-accent">Show jobs</button>
+        {/* Hidden once filters apply by themselves (AutoSubmit marks the form data-live); kept without JavaScript and on phones. */}
+        <button type="submit" data-show-jobs="" className="flex-1 rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-accent">Show jobs</button>
         <Link href={jobsUrl({}, action)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-accent hover:bg-mist">Clear</Link>
       </div>
       <AutoSubmit formId={formId} onChange={submitOnChange} keepScroll={submitOnChange} />

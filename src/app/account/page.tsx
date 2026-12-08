@@ -215,7 +215,7 @@ export default async function AccountPage({ searchParams }: Props) {
               {describeFacts(cv.facts) ? <span className="text-slate"> We read: {describeFacts(cv.facts)}.</span> : null}
             </p>
             {!cv.matched_at || cv.matched_at < cv.updated_at ? (
-              <p className="mt-3 rounded-lg bg-signal-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
+              <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
             ) : topMatches.length ? (
               <ul className="mt-4 divide-y divide-rule border-y border-rule">
                 {topMatches.map((j) => (

@@ -49,6 +49,8 @@ export function AutoSubmit({ formId, onChange: submitOnChange = true, keepScroll
   useEffect(() => {
     const form = document.getElementById(formId) as HTMLFormElement | null;
     if (!form) return;
+    // Filters apply as they change: the "Show jobs" button has nothing left to do (globals.css hides it).
+    if (submitOnChange) form.setAttribute("data-live", "");
 
     if (restore?.formId === formId) {
       const { field, open, scroll } = restore;

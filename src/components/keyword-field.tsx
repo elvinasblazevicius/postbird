@@ -98,11 +98,11 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           placeholder={chips.length ? "Add another keyword" : placeholder}
           aria-describedby={hintId}
           autoComplete="off"
-          className={`${inputClassName} ${text.trim() ? "pr-16" : ""}`}
+          className={`${inputClassName} ${text.trim() ? "pr-[5.5rem]" : ""}`}
           form={form}
         />
         {text.trim() ? (
-          <button type="button" onClick={add} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper px-2 py-1 text-sm font-medium text-accent hover:border-accent">
+          <button type="button" onClick={add} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-brand px-3 py-1 text-sm font-bold text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:bg-accent">
             + Add
           </button>
         ) : null}
