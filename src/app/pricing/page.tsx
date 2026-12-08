@@ -110,7 +110,7 @@ export default async function PricingPage() {
       >
         {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
           // Both ways in on the first screen: the trial, and the free email for those who don't want a card on file.
-          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div data-premium-promo="" className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
             <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="inline-flex min-h-11 items-center rounded-[10px] bg-highlight px-5 font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95">
               Start {p.trialDays}-day free trial
             </TrackedLink>
@@ -129,6 +129,7 @@ export default async function PricingPage() {
             size="lg"
             headingId="plan-premium"
             className="md:order-2"
+            memberView
             badge={`${p.trialDays} days free`}
             items={[
               ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),

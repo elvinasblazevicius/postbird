@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { siteConfig } from "@/lib/site";
 import { TrackedLink } from "./tracking";
 
@@ -31,11 +32,13 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
   );
 }
 
-export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId, promo = false, price = false }: {
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId, promo = false, price = false, memberView = false }: {
   /** The price in large type above the button (the pricing page shows its own price list instead). */
   price?: boolean;
   /** A promotion members don't need (hidden in their browser, see premium-member.tsx). */
   promo?: boolean;
+  /** In a member's browser: "Your current plan" in place of the badge, and a link to their account in place of the trial button. */
+  memberView?: boolean;
   title?: string;
   /** The gold tag beside the name ("14 days free"). */
   badge?: string | null;
@@ -57,7 +60,8 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
       <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-2">
         <h2 id={headingId} className={`font-display font-bold leading-tight ${lg ? "text-[2.25rem]" : "text-[1.75rem]"}`}>{title ?? siteConfig.premium.name}</h2>
-        {badge ? <span className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
+        {badge ? <span data-premium-promo={memberView ? "" : undefined} className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
+        {memberView ? <span data-premium-only="" className="rounded-full bg-[#d8f5e3] px-2.5 py-0.5 text-xs font-bold text-[#0f5132]">Your current plan</span> : null}
       </div>
       {lead ? <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">{lead}</p> : null}
       <ul className={`relative mt-3 ${lg ? "space-y-3.5 text-base" : "space-y-2.5 text-[0.95rem]"}`}>
@@ -82,7 +86,14 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
           </span>
         </p>
       ) : null}
-      <div className="relative mt-auto pt-5">
+      {memberView ? (
+        <div data-premium-only="" className="relative mt-auto pt-5">
+          <Link href="/account" className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-white px-4 py-2.5 text-center text-[0.95rem] font-bold text-ink no-underline hover:bg-[#e8eefc]">
+            Manage your alerts and plan
+          </Link>
+        </div>
+      ) : null}
+      <div data-premium-promo={memberView ? "" : undefined} className="relative mt-auto pt-5">
         <TrackedLink
           href={cta.href}
           event="premium_cta_click"
