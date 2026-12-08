@@ -1,3 +1,4 @@
+import { notifyOwner } from "@/lib/owner-notify";
 import { randomBytes } from "node:crypto";
 import { sql, transaction, type Tx } from "@/lib/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
@@ -170,7 +171,7 @@ export type ConfirmResult =
 export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
   if (!isLinkToken(t)) return { ok: false };
   const rows = await transaction(async (tx) => {
-    const updated = await tx<{ id: number; premium_waitlist: boolean; wants_alerts: boolean; weekly_email: boolean; paid_plan: boolean; plan_live: boolean; plan_gift: boolean; trial_canceled: boolean; weekly_search: string | null; utm_source: string | null; fbclid: string | null }[]>`
+    const updated = await tx<{ id: number; premium_waitlist: boolean; wants_alerts: boolean; weekly_email: boolean; paid_plan: boolean; plan_live: boolean; plan_gift: boolean; trial_canceled: boolean; weekly_search: string | null; utm_source: string | null; fbclid: string | null; email: string; new_signup: boolean }[]>`
     with prev as (
       select id, status as prev_status, pending_changes as prev_changes from subscribers where confirm_token = ${t} for update
     )
@@ -200,7 +201,9 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
                and exists (select 1 from billing_flags f where f.subscription_id = subscribers.paddle_subscription_id and f.kind = 'trial_unconfirmed')) as trial_canceled,
               prev.prev_changes->>'weekly_search' as weekly_search,
               subscribers.attribution->>'utm_source' as utm_source,
-              subscribers.attribution->>'fbclid' as fbclid`;
+              subscribers.attribution->>'fbclid' as fbclid,
+              subscribers.email,
+              prev.prev_status in ('pending', 'unsubscribed') as new_signup`;
     const row = updated[0];
     // The search just chosen joins the subscriber's searches (free or paid).
     if (row && row.weekly_search !== null) await addWeeklySearch(row.id, row.weekly_search, tx);
@@ -209,6 +212,10 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
   if (rows.length !== 1) return { ok: false };
   await recordEvent({ type: "alert_confirmed" });
   const r = rows[0];
+  // A new (or returning) free subscriber; Premium sign-ups are reported by the Paddle webhook instead.
+  if (r.new_signup && !r.paid_plan && (r.wants_alerts || r.weekly_email)) {
+    await notifyOwner({ kind: "free_signup", email: r.email, weekly: r.weekly_email && !r.wants_alerts, source: r.utm_source });
+  }
   return {
     ok: true, id: r.id, waitlist: r.premium_waitlist, alerts: r.wants_alerts, weekly: r.weekly_search !== null,
     weeklyEmail: r.weekly_email, paidPlan: r.paid_plan, planGift: r.plan_gift && r.paid_plan, trialCanceled: r.trial_canceled,

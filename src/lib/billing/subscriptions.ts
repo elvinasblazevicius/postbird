@@ -12,6 +12,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { recordEvent } from "@/lib/analytics";
+import { notifyOwner } from "@/lib/owner-notify";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { ALERT_STATUSES, BILLING_FLAG_KINDS, LIVE_STATUSES, type BillingFlagKind, type BillingStatus } from "@/lib/billing/statuses";
 import { PADDLE_PRICE_MONTHLY, PADDLE_PRICE_QUARTERLY } from "@/lib/billing/live";
@@ -258,6 +259,8 @@ export function transitionEffects(
     /** A new subscription in trial (re-sent snapshots of the same trial don't count twice). */
     trialStarted: next.status === "trialing" && !(sameSub && prev.status === "trialing"),
     canceled: next.status === "canceled" && !(sameSub && prev.status === "canceled"),
+    /** The first payment of a subscription: it turns active from a trial or straight after checkout (renewals and recovered payments stay active, so they don't count). */
+    firstPayment: next.status === "active" && !(sameSub && ["active", "past_due", "paused"].includes(prev.status)),
     /** The welcome email with the account link goes out once, when alerts first start at a confirmed address. */
     sendWelcome: ALERT_STATUSES.includes(next.status) && next.confirmed && !prev.welcomeSent,
     /** A running subscription newly linked to an address that isn't confirmed: ask its owner to confirm. */
@@ -309,7 +312,7 @@ export type HandleResult = {
 };
 
 /** Analytics recorded after the transaction commits. */
-type Effects = { trialStarted: boolean; canceled: boolean; visitor: string | null; props: Record<string, unknown> };
+type Effects = { trialStarted: boolean; canceled: boolean; firstPayment: boolean; email: string; plan: string | null; source: string | null; visitor: string | null; props: Record<string, unknown> };
 
 const SUBSCRIPTION_EVENTS = new Set([
   "subscription.created", "subscription.updated", "subscription.activated", "subscription.trialing",
@@ -353,7 +356,21 @@ export async function handlePaddleEvent(event: PaddleEvent): Promise<HandleResul
   const fx = res.effects;
   if (fx?.trialStarted) await recordEvent({ type: "trial_started", visitor: fx.visitor, props: fx.props });
   if (fx?.canceled) await recordEvent({ type: "subscription_canceled", props: fx.props });
+  if (fx) {
+    const who = { email: fx.email, plan: fx.plan, source: fx.source };
+    if (fx.trialStarted) await notifyOwner({ kind: "trial_started", ...who });
+    if (fx.firstPayment) await notifyOwner({ kind: "first_payment", ...who });
+    if (fx.canceled) await notifyOwner({ kind: "canceled", ...who });
+  }
   return res.result;
+}
+
+/** Where the subscriber first came from, for the owner's notice: "facebook / winter-ad", "google" or null. */
+function attributionSource(a: unknown): string | null {
+  const o = (a ?? {}) as Record<string, unknown>;
+  const s = typeof o.utm_source === "string" ? o.utm_source : typeof o.fbclid === "string" ? "facebook" : null;
+  const c = typeof o.utm_campaign === "string" ? o.utm_campaign : null;
+  return s ? (c ? `${s} / ${c}` : s) : typeof o.referrer === "string" ? o.referrer : null;
 }
 
 function isoOrNull(v: unknown): string | null {
@@ -784,7 +801,11 @@ async function applySubscription(tx: Tx, sub: PaddleSubscription, occurredAt: st
         ? { subscriberId: target.subscriberId, email: row.email, confirmToken: row.confirm_token, subscriptionId: sub.id, manageToken: row.manage_token, trialEndsAt, planInterval: row.plan_interval, sendDay: "start" }
         : undefined,
     },
-    effects: { trialStarted: fx.trialStarted, canceled: fx.canceled, visitor: target.checkout?.visitor ?? null, props },
+    effects: {
+      trialStarted: fx.trialStarted, canceled: fx.canceled, firstPayment: fx.firstPayment,
+      email: row.email, plan: row.plan_interval ?? null, source: attributionSource(row.attribution),
+      visitor: target.checkout?.visitor ?? null, props,
+    },
   };
 }
 

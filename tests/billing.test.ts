@@ -103,13 +103,17 @@ describe("subscription state", () => {
   it("starts the trial, sends the welcome and counts a cancellation exactly once", () => {
     const fresh = { subscriptionId: null, status: "none" as const, welcomeSent: false };
     expect(transitionEffects(fresh, { subscriptionId: "sub_a", status: "trialing", confirmed: true }))
-      .toEqual({ trialStarted: true, canceled: false, sendWelcome: true, askConfirm: false });
+      .toEqual({ trialStarted: true, canceled: false, firstPayment: false, sendWelcome: true, askConfirm: false });
     // The same trial again (subscription.trialing after subscription.created).
     expect(transitionEffects({ subscriptionId: "sub_a", status: "trialing", welcomeSent: true }, { subscriptionId: "sub_a", status: "trialing", confirmed: true }))
-      .toEqual({ trialStarted: false, canceled: false, sendWelcome: false, askConfirm: false });
-    // Trial converts to paying: no new trial, no second welcome.
+      .toEqual({ trialStarted: false, canceled: false, firstPayment: false, sendWelcome: false, askConfirm: false });
+    // Trial converts to paying: no new trial, no second welcome, the first payment.
     expect(transitionEffects({ subscriptionId: "sub_a", status: "trialing", welcomeSent: true }, { subscriptionId: "sub_a", status: "active", confirmed: true }))
-      .toEqual({ trialStarted: false, canceled: false, sendWelcome: false, askConfirm: false });
+      .toEqual({ trialStarted: false, canceled: false, firstPayment: true, sendWelcome: false, askConfirm: false });
+    // Renewals and a recovered payment are not first payments; a plan paid at checkout (no trial) is.
+    expect(transitionEffects({ subscriptionId: "sub_a", status: "active", welcomeSent: true }, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(false);
+    expect(transitionEffects({ subscriptionId: "sub_a", status: "past_due", welcomeSent: true }, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(false);
+    expect(transitionEffects(fresh, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(true);
     expect(transitionEffects({ subscriptionId: "sub_a", status: "active", welcomeSent: true }, { subscriptionId: "sub_a", status: "canceled", confirmed: true }).canceled).toBe(true);
     expect(transitionEffects({ subscriptionId: "sub_a", status: "canceled", welcomeSent: true }, { subscriptionId: "sub_a", status: "canceled", confirmed: true }).canceled).toBe(false);
     // Past due or paused don't trigger a welcome.
@@ -119,7 +123,7 @@ describe("subscription state", () => {
   it("an address that isn't confirmed gets a confirmation link instead of the welcome, once per subscription", () => {
     const fresh = { subscriptionId: null, status: "none" as const, welcomeSent: false };
     expect(transitionEffects(fresh, { subscriptionId: "sub_a", status: "trialing", confirmed: false }))
-      .toEqual({ trialStarted: true, canceled: false, sendWelcome: false, askConfirm: true });
+      .toEqual({ trialStarted: true, canceled: false, firstPayment: false, sendWelcome: false, askConfirm: true });
     // Later events for the same subscription don't ask again.
     expect(transitionEffects({ subscriptionId: "sub_a", status: "trialing", welcomeSent: false }, { subscriptionId: "sub_a", status: "active", confirmed: false }).askConfirm).toBe(false);
     // A canceled subscription asks nothing.
