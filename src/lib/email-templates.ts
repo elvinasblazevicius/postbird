@@ -4,7 +4,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
 import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
-import { matchLabel } from "@/lib/matching/score";
+import { matchLabel, matchSteps } from "@/lib/matching/score";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -176,13 +176,15 @@ function matchHtml(j: JobListItem): string {
   const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN)
     .map((r) => `<div style="font-size:13px;line-height:1.45;color:${C.ink};margin:2px 0 0"><span style="color:${r.ok ? "#0a7a55" : "#9b1c1c"};font-weight:700">${r.ok ? "&#10003;" : "&#10007;"}</span>&nbsp; ${esc(r.text)}</div>`)
     .join("");
-  return `<div style="margin:8px 0 0;padding:8px 12px;border-radius:8px;background:#eef6ff"><div style="font-size:13px;font-weight:700;color:${C.ink}">${esc(label)}</div>${reasons}</div>`;
+  const n = matchSteps(m.match_score);
+  const steps = `<span style="color:#0a7a55;letter-spacing:1px">${"&#9679;".repeat(n)}</span><span style="color:#c9d7e6;letter-spacing:1px">${"&#9679;".repeat(5 - n)}</span>`;
+  return `<div style="margin:8px 0 0;padding:8px 12px;border-radius:8px;background:#eef6ff"><div style="font-size:13px;font-weight:700;color:${C.ink}">${esc(label)} &nbsp;${steps}</div>${reasons}</div>`;
 }
 
 function matchText(j: JobListItem): string {
   const m = j as JobListItem & Matched;
   if (typeof m.match_score !== "number") return "";
-  const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN).map((r) => `\n  ${r.ok ? "Fits" : "Missing"}: ${r.text}`).join("");
+  const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN).map((r) => `\n  ${r.ok ? "Fits" : "Check"}: ${r.text}`).join("");
   return `\n${matchLabel(m.match_score) ?? "Possible match"}${reasons}`;
 }
 

@@ -202,7 +202,7 @@ describe("CV matches in alert emails", () => {
     expect(mail.html).toContain("French is on your CV");
     expect(mail.html).not.toContain("A fourth reason");
     expect(mail.text).toContain("Strong match\n  Fits: Your Master");
-    expect(mail.text).toContain("Missing: Asks for Arabic");
+    expect(mail.text).toContain("Check: Asks for Arabic");
   });
   it("adds nothing to ordinary search matches", () => {
     expect(mail.html.match(/Strong match/g)).toHaveLength(1);

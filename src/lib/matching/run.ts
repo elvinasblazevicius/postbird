@@ -15,7 +15,7 @@ import { ALERT_STATUSES } from "@/lib/billing/statuses";
 import { sql, transaction } from "@/lib/db";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import type { CvFacts } from "./facts";
-import { cvParts, dot, jobPassage, KEEP, scoreMatch, spreadOf } from "./score";
+import { cvParts, dot, experienceEntries, jobPassage, KEEP, scoreMatch, spreadOf } from "./score";
 
 export const MODEL = "Xenova/multilingual-e5-small";
 export const DIMS = 384;
@@ -105,8 +105,9 @@ export async function runMatching(opts: { embed?: Embed; log?: (s: string) => vo
     }
 
     // 3. Every live CV against every open vacancy.
-    const jobs = await sql<{ id: number; title: string; min_education: string | null; min_experience_years: number | null; languages: string[] | null; embedding: number[] }[]>`
-      select j.id::int as id, j.title, j.min_education, j.min_experience_years, j.languages, e.embedding
+    const jobs = await sql<{ id: number; title: string; min_education: string | null; min_experience_years: number | null; languages: string[] | null; local_only: boolean | null; country_code: string | null; text: string; embedding: number[] }[]>`
+      select j.id::int as id, j.title, j.min_education, j.min_experience_years, j.languages, j.local_only, j.country_code,
+             left(regexp_replace(coalesce(j.description_html, j.summary, ''), '<[^>]+>', ' ', 'g'), 4000) as text, e.embedding
       from job_embeddings e join jobs j on j.id = e.job_id
       where j.status = 'active' and not j.held and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)`;
     const ready = await sql<{ subscriber_id: number; cv_text: string; facts: CvFacts; embedding: number[]; chunk_count: number }[]>`
@@ -122,10 +123,10 @@ export async function runMatching(opts: { embed?: Embed; log?: (s: string) => vo
         return 0.5 * whole + 0.5 * best;
       });
       const spread = spreadOf(sims);
-      const lower = cv.cv_text.toLowerCase();
+      const entries = experienceEntries(cv.cv_text);
       const facts: CvFacts = { degree: cv.facts?.degree ?? null, years: cv.facts?.years ?? null, languages: cv.facts?.languages ?? [] };
       const scored = jobs
-        .map((j, i) => ({ job_id: j.id, ...scoreMatch(sims[i], spread, facts, lower, j) }))
+        .map((j, i) => ({ job_id: j.id, ...scoreMatch(sims[i], spread, facts, cv.cv_text, j, entries) }))
         .filter((m) => m.score >= KEEP)
         .sort((a, b) => b.score - a.score)
         .slice(0, MAX_MATCHES);
