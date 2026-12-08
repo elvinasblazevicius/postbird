@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { HomeLink } from "./home-link";
 import { ORG_TYPES } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
@@ -61,24 +62,31 @@ export async function SiteHeader() {
           <SavedCount className="-mx-2 px-2" />
           <span className="h-6 w-px bg-rule max-lg:hidden" aria-hidden="true" />
           {/* Existing subscribers: no password; the sign-in page emails their private account link. */}
-          <span data-signed-out-only="" className="max-lg:hidden"><NavLink href="/account/login">Sign in</NavLink></span>
-          <span data-signed-in-only="" className="max-lg:hidden"><NavLink href="/account">Your account</NavLink></span>
+          {/* A member's browser (premium-member.tsx) shows the Premium pill instead of these three. */}
+          <span data-signed-out-only="" data-premium-promo="" className="max-lg:hidden"><NavLink href="/account/login">Sign in</NavLink></span>
+          <span data-signed-in-only="" data-premium-promo="" className="max-lg:hidden"><NavLink href="/account">Your account</NavLink></span>
           {/* The one yellow button in the header: alerts are what a first-time visitor is asked for. */}
-          <AlertsButton className="whitespace-nowrap rounded-lg bg-highlight px-3 py-2 text-[0.95rem] font-semibold text-ink shadow-[inset_0_-2px_0_rgb(0_0_0/0.12)] hover:brightness-95 lg:px-4">
-            {ALERTS_LABEL}
-          </AlertsButton>
+          <span data-premium-promo="">
+            <AlertsButton className="whitespace-nowrap rounded-lg bg-highlight px-3 py-2 text-[0.95rem] font-semibold text-ink shadow-[inset_0_-2px_0_rgb(0_0_0/0.12)] hover:brightness-95 lg:px-4">
+              {ALERTS_LABEL}
+            </AlertsButton>
+          </span>
+          <PremiumPill />
         </nav>
 
         <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:hidden">
           {/* Narrow phones: the saved-jobs link is in the menu, so the header never grows wider than the screen. */}
           <span className="max-[419.98px]:hidden"><SavedCount className="px-1.5" /></span>
           {/* Below 360px wide (e.g. 320px phones) an envelope with the same name for screen readers, so the header never scrolls sideways. */}
-          <AlertsButton className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-highlight px-2.5 py-2 text-sm font-semibold text-ink hover:brightness-95 min-[360px]:px-3">
-            <svg viewBox="0 0 20 20" className="h-5 w-5 min-[360px]:hidden" aria-hidden="true">
-              <path d="M3 5.5h14v9H3z M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-            </svg>
-            <span className="max-[359.98px]:sr-only">{ALERTS_LABEL}</span>
-          </AlertsButton>
+          <span data-premium-promo="">
+            <AlertsButton className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-highlight px-2.5 py-2 text-sm font-semibold text-ink hover:brightness-95 min-[360px]:px-3">
+              <svg viewBox="0 0 20 20" className="h-5 w-5 min-[360px]:hidden" aria-hidden="true">
+                <path d="M3 5.5h14v9H3z M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+              </svg>
+              <span className="max-[359.98px]:sr-only">{ALERTS_LABEL}</span>
+            </AlertsButton>
+          </span>
+          <PremiumPill />
           <MobileMenu
             main={[{ href: "/jobs", label: "Find jobs" }, ...NAV, { href: "/account/login", label: "Sign in", only: "out" }, { href: "/account", label: "Your account", only: "in" }]}
             employers={employers}
@@ -91,5 +99,23 @@ export async function SiteHeader() {
         </div>
       </div>
     </header>
+  );
+}
+
+/** In a member's browser, in place of "Get job alerts": shows they have Premium and opens their account. */
+function PremiumPill() {
+  return (
+    <Link
+      href="/account"
+      data-premium-only=""
+            className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0A2566] py-1.5 px-3 min-[360px]:pl-2.5 min-[360px]:pr-3.5 text-sm font-semibold text-white no-underline hover:bg-brand md:min-h-0 md:text-[0.95rem]"
+    >
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] text-highlight" aria-hidden="true">
+        <circle cx="10" cy="10" r="7" fill="currentColor" />
+        <path d="M6.8 10.2l2.2 2.2 4.2-4.6" fill="none" stroke="#0A2566" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {/* Below 360px wide just the gold tick, like the envelope on "Get job alerts", so the header never scrolls sideways. */}
+      <span className="max-[359.98px]:sr-only">{siteConfig.premium.name}</span>
+    </Link>
   );
 }
