@@ -64,7 +64,23 @@ export function confirmationEmail(opts: { confirmUrl: string; waitlist: boolean;
 
 // ── Job lists in alert emails ────────────────────────────────
 
-export type AlertGroup = { label: string; url: string; jobs: JobListItem[]; total: number };
+export type AlertGroup = {
+  label: string; url: string; jobs: JobListItem[]; total: number;
+  /** The saved search behind this section, if any; with stopUrl, the email offers to stop just this search. */
+  searchId?: number | null; stopUrl?: string;
+};
+
+/** "Stop emails for this search": a link to the unsubscribe page with that search picked, on emails with several searches. */
+export function withStopLinks(groups: AlertGroup[], unsubscribeToken: string): AlertGroup[] {
+  const searches = groups.filter((g) => g.searchId);
+  if (searches.length < 2) return groups;
+  return groups.map((g) => (g.searchId ? { ...g, stopUrl: absoluteUrl(`/alerts/unsubscribe?token=${unsubscribeToken}&search=${g.searchId}`) } : g));
+}
+
+const stopHtml = (g: AlertGroup) =>
+  g.stopUrl ? `<p style="margin:10px 0 0;font-size:13px"><a href="${esc(g.stopUrl)}" style="color:#566476">Stop emails for this search</a></p>` : "";
+const stopText = (g: AlertGroup) => (g.stopUrl ? `
+Stop emails for this search: ${g.stopUrl}` : "");
 
 /**
  * At most this many vacancies are listed in one email, across all its searches: Gmail clips
@@ -238,7 +254,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
       ? moreLink(g.url, multi ? `See all ${g.total} on ${siteConfig.name}` : `See all ${g.total} new vacancies on ${siteConfig.name}`)
       : "";
     const rows = g.jobs.length ? jobRowsHtml(g.jobs, "digest") : `<p style="font-size:14px;color:${C.slate};margin:0">Its new matches are already listed in this email.</p>`;
-    return `${multi ? sectionHead(g.label, `${g.total} new`) : ""}${rows}${more}`;
+    return `${multi ? sectionHead(g.label, `${g.total} new`) : ""}${rows}${more}${stopHtml(g)}`;
   }).join("");
   const p = siteConfig.premium;
   const upsell = BILLING_LIVE
@@ -254,7 +270,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     `${esc(siteConfig.disclaimer)}<br><br>${shareLine()}<br><br>You get this free weekly email because you signed up on ${esc(siteConfig.name)}.
     <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>`,
   );
-  const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}`).join("\n\n");
+  const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}${stopText(g)}`).join("\n\n");
   const text =
     `This week's new vacancies on ${siteConfig.name}\n${intro}\n\n` +
     textSections +
@@ -441,7 +457,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]
       const rows = g.jobs.length
         ? jobRowsHtml(g.jobs, "alert")
         : `<p style="font-size:14px;color:${C.slate};margin:0">${esc(LISTED_ELSEWHERE)}</p>`;
-      return `${sectionHead(g.label, `${g.total} new`)}${rows}${more}`;
+      return `${sectionHead(g.label, `${g.total} new`)}${rows}${more}${stopHtml(g)}`;
     })
     .join("");
   const when = opts.frequency === "daily" ? "since yesterday's email" : "since last week's email";
@@ -469,7 +485,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]
       ...(closingText ? [closingText] : []),
       ...groups.map((g, i) => `${g.label} (${g.total} new)\n\n` +
         (g.jobs.length ? jobRowsText(g.jobs, "alert") : LISTED_ELSEWHERE) +
-        (hasMore[i] ? `\n\nSee all ${g.total}: ${g.url}` : "")),
+        (hasMore[i] ? `\n\nSee all ${g.total}: ${g.url}` : "") + stopText(g)),
     ].join("\n\n---\n\n") +
     `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };

@@ -9,6 +9,7 @@ import { clientIp, safeRateLimit } from "@/lib/rate-limit";
 import { planRenewal, runWelcomeRetries } from "@/lib/billing/notices";
 import { confirmSubscriber, findByUnsubscribeToken, signup, unsubscribe, type SignupKind } from "@/lib/subscribers";
 import { sql } from "@/lib/db";
+import { listSavedSearches, removeSavedSearch } from "@/lib/saved-searches";
 import { sendAccountLink } from "@/lib/account";
 
 export type FormState = {
@@ -151,6 +152,27 @@ export async function planChoiceAction(choice: string, source: string): Promise<
   if ((await safeRateLimit(`plan:${clientIp(h)}`, 10, 3600)) !== "ok") return false;
   await recordEvent({ type: "plan_choice", visitor: visitorFromHeaders(h), props: { plan: choice, source: source.slice(0, 40) } });
   return true;
+}
+
+/**
+ * "Stop emails for this search" (the unsubscribe page, from the link under a search in an alert or
+ * weekly email): removes that one saved search; the others keep coming. The last search can't be
+ * stopped this way: that is "Unsubscribe", which stops all emails.
+ */
+export async function stopSearchAction(_prev: FormState, form: FormData): Promise<FormState> {
+  try {
+    const sub = await findByUnsubscribeToken(form.get("token"));
+    if (!sub) return { status: "error", message: "This link isn't valid any more. Use the link in your latest email from us." };
+    const id = Number(form.get("id"));
+    const searches = await listSavedSearches(sub.id);
+    if (!Number.isInteger(id) || !searches.some((s) => s.id === id)) return { status: "success", message: "That search is already stopped." };
+    if (searches.length < 2) return { status: "error", message: "This is your only search. To stop these emails, use Unsubscribe below." };
+    await removeSavedSearch(sub.id, id);
+    return { status: "success", message: "Stopped. You'll keep getting emails for your other searches." };
+  } catch (e) {
+    console.error("stop search failed", (e as Error).message);
+    return { status: "error", message: SERVER_ERROR };
+  }
 }
 
 export async function unsubscribeAction(_prev: FormState, form: FormData): Promise<FormState> {

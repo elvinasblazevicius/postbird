@@ -1,29 +1,61 @@
 import type { Metadata } from "next";
 import { StripUrlToken } from "@/components/strip-url-token";
-import { CancelPlanForm, UnsubscribeForm } from "@/components/token-forms";
+import { CancelPlanForm, StopSearchForm, UnsubscribeForm } from "@/components/token-forms";
 import { planRenewal } from "@/lib/billing/notices";
 import { findByUnsubscribeToken } from "@/lib/subscribers";
+import { describeSearch, listSavedSearches } from "@/lib/saved-searches";
 
 export const dynamic = "force-dynamic";
 // The token is in the address: no referrer at all goes to any other site, and the token is taken
 // out of the address bar once the page has loaded (the forms carry it).
 export const metadata: Metadata = { title: "Unsubscribe", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-const TOKEN_PARAMS = ["token"];
+const TOKEN_PARAMS = ["token", "search"];
 
-type Props = { searchParams: Promise<{ token?: string | string[] }> };
+type Props = { searchParams: Promise<{ token?: string | string[]; search?: string | string[] }> };
 
 export default async function UnsubscribePage({ searchParams }: Props) {
-  const raw = (await searchParams).token;
+  const params = await searchParams;
+  const raw = params.token;
   // A repeated parameter arrives as an array; findByUnsubscribeToken accepts only a well-formed token.
   const token = typeof raw === "string" ? raw : "";
   const sub = await findByUnsubscribeToken(token);
   // A running plan (trial, paying, payment overdue or paused): unsubscribing stops emails, not the plan.
   const renewal = sub ? planRenewal(sub) : null;
+  // Several saved searches: one can be stopped and the rest kept (the link under a search in an email picks it).
+  const searches = sub && sub.status !== "unsubscribed"
+    ? await Promise.all((await listSavedSearches(sub.id).catch(() => [])).map(async (s) => ({ id: s.id, label: s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies") })))
+    : [];
+  const picked = searches.length > 1 ? searches.find((s) => String(s.id) === (typeof params.search === "string" ? params.search : "")) : undefined;
+  const others = searches.length > 1 ? searches.filter((s) => s !== picked) : [];
+  const stopOne = searches.length > 1 ? (
+    <div className="mt-4 mb-8 rounded-xl border border-rule bg-paper p-5">
+      {picked ? (
+        <>
+          <p className="text-lg text-ink">Stop emails for <strong>{picked.label}</strong> and keep your other searches?</p>
+          <div className="mt-4"><StopSearchForm token={token} id={picked.id} primary /></div>
+        </>
+      ) : (
+        <p className="text-lg text-ink">Stop just one of your searches and keep the rest:</p>
+      )}
+      {others.length ? (
+        <ul className="mt-4 divide-y divide-rule border-t border-rule">
+          {others.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-3 py-3">
+              <span className="min-w-0 flex-1 text-ink">{s.label}</span>
+              <StopSearchForm token={token} id={s.id} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  ) : null;
   return (
     <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
       <StripUrlToken params={TOKEN_PARAMS} />
-      <h1 className="text-[2rem] font-semibold text-ink">Unsubscribe</h1>
+      <h1 className="text-[2rem] font-semibold text-ink">{picked ? "Stop a search" : "Unsubscribe"}</h1>
+      {stopOne}
+      {stopOne ? <h2 className="text-xl font-semibold text-ink">Or stop all emails</h2> : null}
       {!sub ? (
         <p className="mt-3 text-lg text-slate">This unsubscribe link isn&apos;t valid. Use the link at the bottom of any of our emails.</p>
       ) : renewal ? (

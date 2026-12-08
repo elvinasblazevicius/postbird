@@ -4,7 +4,7 @@
  * HTML and hides everything after the cut, including the unsubscribe link.
  */
 import { describe, expect, it } from "vitest";
-import { alertEmail, capGroups, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, type AlertGroup } from "@/lib/email-templates";
+import { alertEmail, capGroups, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import type { JobListItem } from "@/lib/jobs";
 
 const LONG = "Senior Programme Management Officer for Monitoring, Evaluation, Accountability and Learning (MEAL) in Humanitarian Coordination & Resilience Programmes <Regional Hub>, with travel to field locations across the Sahel";
@@ -206,5 +206,24 @@ describe("CV matches in alert emails", () => {
   });
   it("adds nothing to ordinary search matches", () => {
     expect(mail.html.match(/Strong match/g)).toHaveLength(1);
+  });
+});
+
+describe("stop one search from an email", () => {
+  const groups: AlertGroup[] = [
+    { label: "WASH", url: "https://x/jobs?q=wash", jobs: [job(910)], total: 1, searchId: 11 },
+    { label: "Gender", url: "https://x/jobs?q=gender", jobs: [job(911)], total: 1, searchId: 12 },
+  ];
+
+  it("links each search to the unsubscribe page with that search picked", () => {
+    const linked = withStopLinks(groups, "tok-0123456789abcdefghij");
+    const mail = alertEmail({ groups: linked, frequency: "daily", accountUrl: "https://x/a", unsubscribeUrl: "https://x/u" });
+    expect(mail.html.match(/Stop emails for this search/g)).toHaveLength(2);
+    expect(mail.html).toContain("/alerts/unsubscribe?token=tok-0123456789abcdefghij&amp;search=12");
+    expect(mail.text).toContain("Stop emails for this search: http://localhost:3000/alerts/unsubscribe?token=tok-0123456789abcdefghij&search=11");
+  });
+
+  it("offers nothing with a single search (Unsubscribe covers it)", () => {
+    expect(withStopLinks(groups.slice(0, 1), "tok-0123456789abcdefghij")[0].stopUrl).toBeUndefined();
   });
 });

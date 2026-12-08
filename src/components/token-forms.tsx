@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
-import { confirmAction, unsubscribeAction, type FormState } from "@/app/actions";
+import { confirmAction, stopSearchAction, unsubscribeAction, type FormState } from "@/app/actions";
 import { alertSignupAction } from "@/app/alert-actions";
 import { unsubscribeCancelLinkAction } from "@/app/billing-actions";
 import siteConfig from "@site-config";
@@ -93,6 +93,26 @@ export function UnsubscribeForm({ token, label = "Unsubscribe", secondary = fals
           : "rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60"}
       >
         {pending ? "Unsubscribing…" : label}
+      </button>
+    </form>
+  );
+}
+
+/** "Stop this search" on the unsubscribe page: removes one saved search, keeps the rest. */
+export function StopSearchForm({ token, id, label = "Stop this search", primary = false }: { token: string; id: number; label?: string; primary?: boolean }) {
+  const [state, action, pending] = useActionState(stopSearchAction, initial);
+  if (state.status !== "idle") return <Result state={state} />;
+  return (
+    <form action={action}>
+      <input type="hidden" name="token" value={token} />
+      <input type="hidden" name="id" value={id} />
+      <button
+        disabled={pending}
+        className={primary
+          ? "rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60"
+          : "min-h-11 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"}
+      >
+        {pending ? "Stopping…" : label}
       </button>
     </form>
   );

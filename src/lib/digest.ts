@@ -26,7 +26,7 @@ import { sql, transaction } from "@/lib/db";
 import { batchKey, isEmailConfigured, sendBatch, type OutgoingEmail } from "@/lib/email";
 import { recordDailyJob } from "@/lib/heartbeat";
 import { recordOpsEvent } from "@/lib/ops-events";
-import { alertEmail, capGroups, CLOSING_SOON_DAYS, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, type AlertGroup } from "@/lib/email-templates";
+import { alertEmail, capGroups, CLOSING_SOON_DAYS, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import { closingSoonForAlert, cvMatchedJobs, filtersFromQuery, jobsUrl, searchJobs, type JobListItem } from "@/lib/jobs";
 import { STRONG } from "@/lib/matching/score";
@@ -174,7 +174,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
         return {
           to: c.email,
           ...weeklyEmail({
-            groups: o.groups,
+            groups: withStopLinks(o.groups, c.unsubscribe_token),
             search: o.row.search,
             trialUrl: checkout.has(c.id) ? continueUrl(checkout.get(c.id)!) : o.trialUrl,
             // One free trial per person: someone who had a plan isn't offered another trial.
@@ -234,6 +234,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
           const label = r.search ? (r.label || (await labels.get(r.search)!) || "Your search") : "All new vacancies";
           groups.push({
             label,
+            searchId: r.search_id,
             // "See all" opens the search on the site, limited to the past week (close to, not exactly, the email's window).
             url: absoluteUrl(jobsUrl({ ...filters, page: undefined, sort: undefined, posted: "7" })) + "&utm_source=digest&utm_medium=email",
             jobs: res.items,
@@ -403,7 +404,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
         const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
         return {
           to: c.email,
-          ...alertEmail({ groups: o.groups, closing: o.closing, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
+          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), closing: o.closing, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
           headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           idempotencyKey: o.key,
         };
@@ -488,6 +489,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
             const posted = sub.frequency === "daily" ? "1" : "7";
             groups.push({
               label: s.label || "All new vacancies",
+              searchId: s.id,
               url: absoluteUrl(jobsUrl({ ...filtersFromQuery(s.search), page: undefined, sort: undefined, posted })) + "&utm_source=alert&utm_medium=email",
               jobs: res.items,
               total: res.total,
