@@ -135,14 +135,13 @@ export function checkReview(answer: unknown): { score: number; reasons: Reason[]
 type Answer = { text: string; usd: number };
 
 /** One call to the Messages API: the CV as a cached first block, then the vacancies. */
-async function ask(key: string, model: string, system: string, cv: string, rest: string, maxTokens: number): Promise<Answer> {
+async function ask(key: string, model: string, system: string, cv: string, rest: string, maxTokens: number, attempt = 1): Promise<Answer> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
-      temperature: 0,
       system,
       messages: [{
         role: "user",
@@ -154,6 +153,12 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
     }),
     signal: AbortSignal.timeout(120_000),
   });
+  // Too many requests at once, or the service busy: wait as told (or a little more each time), up to three tries.
+  if ((res.status === 429 || res.status === 529 || res.status >= 500) && attempt < 3) {
+    const wait = Math.min(60, Number(res.headers.get("retry-after")) || 10 * attempt) * 1000;
+    await new Promise((r) => setTimeout(r, wait));
+    return ask(key, model, system, cv, rest, maxTokens, attempt + 1);
+  }
   if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = (await res.json()) as {
     content?: { type: string; text?: string }[];
@@ -165,7 +170,7 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
   return { text: (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), usd };
 }
 
-/** The AI, or null without ANTHROPIC_API_KEY (matching then stays on our own model). */
+/** The AI, or null without ANTHROPIC_API_KEY (then nothing is matched). */
 export function anthropicAi(key = process.env.ANTHROPIC_API_KEY): Ai | null {
   if (!key) return null;
   const usage: Usage = { calls: 0, failed: 0, usd: 0 };

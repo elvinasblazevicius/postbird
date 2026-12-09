@@ -157,16 +157,16 @@ export default function PrivacyPage() {
             <H2 id="cv">Your CV ({siteConfig.premium.name})</H2>
             <p>
               If you add your CV on your account page, we read its text on our own server and keep only the text, never the file. From it we note your highest
-              degree, years of experience and languages, and our scheduled job compares it with each open vacancy, using a language model that runs inside that
-              job. It is never shown to employers or anyone else, and our hosting providers below store and process it only for us.
+              degree, years of experience and languages, shown on your account page. It is never shown to employers or anyone else, and our hosting providers
+              below store and process it only for us.
             </p>
             <p>
-              <strong>AI matching</strong>, only if you agree (a tick box when you add your CV, or a button on your account page): our scheduled job also sends
-              your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write the reasons shown
-              with your matches. Before sending, we remove your name, email address, phone numbers, web links, street address, date of birth, ID numbers,
-              marital status and gender; your nationality stays, because some vacancies are open only to nationals. Anthropic processes it only to answer us,
-              under its commercial terms, and doesn&apos;t use it to train its models. We keep what the AI said about each vacancy with your matches. You can turn
-              AI matching off at any time on your account page, which deletes what the AI said; your CV is then matched by our own model only.
+              <strong>AI matching.</strong> Your CV is matched by AI, only if you agree (a tick box when you add your CV, or a button on your account page): our
+              scheduled job sends your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write
+              the reasons shown with your matches. Before sending, we remove your name, email address, phone numbers, web links, street address, date of birth,
+              ID numbers, marital status and gender; your nationality stays, because some vacancies are open only to nationals. Anthropic processes it only to
+              answer us, under its commercial terms, and doesn&apos;t use it to train its models. We keep what the AI said about each vacancy with your matches.
+              You can turn AI matching off at any time on your account page: your CV is then no longer matched, and what the AI said is deleted.
             </p>
             <p>
               You can replace or delete your CV on your account page at any time; deleting it removes the text and every match at once. If your{" "}
@@ -226,7 +226,7 @@ export default function PrivacyPage() {
           <li>Resend (United States): sends our emails.</li>
           {mail ? <li>Our email hosting provider: receives and stores the messages you send to {mailLink}.</li> : null}
           <li>GitHub (United States): runs our scheduled jobs, including sending alert emails and matching CVs to vacancies.</li>
-          {BILLING_LIVE ? <li>Anthropic (United States): AI matching of CVs to vacancies, only for subscribers who turn it on, with contact details removed.</li> : null}
+          {BILLING_LIVE ? <li>Anthropic (United States): AI matching of CVs to vacancies, only for subscribers who agree to it, with contact details removed.</li> : null}
           <li>Microsoft (United States): advertising measurement, only as described above.</li>
           {META ? <li>Meta Platforms (Ireland and United States): advertising measurement for our Facebook and Instagram ads, only as described above.</li> : null}
           {BILLING_LIVE ? <li>Paddle (United Kingdom): sells subscriptions as merchant of record and processes payments.</li> : null}

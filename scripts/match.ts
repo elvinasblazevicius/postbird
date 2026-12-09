@@ -1,6 +1,5 @@
 /**
- * Ranks open vacancies against Premium subscribers' CVs (src/lib/matching/run.ts). Needs the model
- * package, which only the workflow installs: npm install --no-save @huggingface/transformers@4.3.2
+ * Matches open vacancies to Premium subscribers' CVs by AI (src/lib/matching/run.ts; needs ANTHROPIC_API_KEY).
  * Usage: npm run match
  *        npm run -s match -- --count   prints how many CVs there are to match (0 when the table doesn't exist yet), nothing else
  */

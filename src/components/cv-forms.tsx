@@ -22,7 +22,7 @@ function Message({ state }: { state: FormState }) {
 export const AI_MATCHING_TERMS =
   "Anthropic's Claude AI compares your CV with each vacancy's requirements and explains what you meet and what's missing. We remove your name and contact details first, and Anthropic doesn't use your CV to train its models.";
 
-/** `askAi`: offer AI matching (not agreed yet); ticking the box is the consent. */
+/** `askAi`: not agreed to AI matching yet, so the box to agree is shown (and needed: matching is done by AI). */
 export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: boolean; askAi?: boolean }) {
   const [state, action, pending] = useActionState(saveCvAction, initial);
   const [paste, setPaste] = useState(false);
@@ -43,8 +43,8 @@ export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: b
       )}
       {askAi ? (
         <label className="mt-3 flex items-start gap-2.5 rounded-lg bg-mist p-3 text-sm text-ink">
-          <input type="checkbox" name="ai" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" />
-          <span><span className="font-semibold">Use AI matching (recommended).</span> {AI_MATCHING_TERMS} Without it, only our own simpler software ranks vacancies.</span>
+          <input type="checkbox" name="ai" required className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" />
+          <span><span className="font-semibold">I agree to AI matching.</span> {AI_MATCHING_TERMS}</span>
         </label>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -79,11 +79,12 @@ export function AiMatchingForm({ t, on }: { t: string; on: boolean }) {
       {on ? (
         <p className="text-sm text-slate">
           AI matching is on: Anthropic&apos;s Claude compares your CV, without your name and contact details, with each vacancy.{" "}
-          <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60">{pending ? "Turning off…" : "Turn it off"}</button>
+          <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60">{pending ? "Turning off…" : "Turn it off"}</button>{" "}
+          (this stops matching your CV).
         </p>
       ) : (
         <>
-          <p className="font-semibold text-ink">Get smarter matches with AI</p>
+          <p className="font-semibold text-ink">Turn on AI matching to see the vacancies that fit your CV</p>
           <p className="mt-1 text-sm text-ink">{AI_MATCHING_TERMS} You can turn it off at any time.</p>
           <button disabled={pending} className={`${primary} mt-3`}>{pending ? "Turning on…" : "Turn on AI matching"}</button>
         </>

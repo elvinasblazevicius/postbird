@@ -215,7 +215,7 @@ export default async function AccountPage({ searchParams }: Props) {
               {describeFacts(cv.facts) ? <span className="text-slate"> We read: {describeFacts(cv.facts)}.</span> : null}
             </p>
             <AiMatchingForm t={acct.manage_token} on={Boolean(cv.ai_consent_at)} />
-            {!cv.matched_at || cv.matched_at < cv.updated_at ? (
+            {!cv.ai_consent_at ? null : !cv.matched_at || cv.matched_at < cv.updated_at ? (
               <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
             ) : topMatches.length ? (
               <ul className="mt-4 divide-y divide-rule border-y border-rule">
@@ -229,7 +229,7 @@ export default async function AccountPage({ searchParams }: Props) {
             ) : (
               <p className="mt-3 text-[0.95rem] text-slate">No open vacancy fits your CV well right now. New vacancies are matched every few hours.</p>
             )}
-            {cv.matched_at && cv.matched_at >= cv.updated_at ? (
+            {cv.ai_consent_at && cv.matched_at && cv.matched_at >= cv.updated_at ? (
               <p className="mt-4"><Link href={matchesUrl} className="inline-flex rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent">See all your matches</Link></p>
             ) : null}
             <details className="mt-5 [&[open]>summary]:mb-1">
@@ -241,8 +241,8 @@ export default async function AccountPage({ searchParams }: Props) {
         )}
         {paying ? (
           <p className="mt-4 text-sm text-slate">
-            We keep only your CV&apos;s text, never the file, and never show it to employers. With AI matching on, Anthropic&apos;s Claude reads it without your name and
-            contact details; with it off, only our own software does. Delete it at any time.
+            We keep only your CV&apos;s text, never the file, and never show it to employers. For matching, Anthropic&apos;s Claude reads it without your name and
+            contact details, and doesn&apos;t use it to train its models. Delete it at any time.
           </p>
         ) : null}
       </section>
