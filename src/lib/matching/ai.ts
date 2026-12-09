@@ -201,7 +201,8 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: str
     async screen(cv, jobs) {
       const rest = `Rate the candidate's fit for each of these ${jobs.length} vacancies.\n\n${jobs.map((j) => `<vacancy>\n${jobBlock(j, 2500)}\n</vacancy>`).join("\n\n")}`;
       // The models think before answering: room for that as well as the answer (only what is used is paid for).
-      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 8000, opts.screenThinking ?? false);
+      // With thinking (tried both ways on live vacancies): it judges eligibility and seniority far better, for about half as much again.
+      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 8000, opts.screenThinking ?? true);
       const fits = checkScreen(answer, jobs.map((j) => j.id));
       if (!fits.size) debug?.(`screen answer with no usable fits: ${JSON.stringify(answer).slice(0, 600)}`);
       return fits;
