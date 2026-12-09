@@ -199,13 +199,14 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: str
     usage,
     async screen(cv, jobs) {
       const rest = `Rate the candidate's fit for each of these ${jobs.length} vacancies.\n\n${jobs.map((j) => `<vacancy>\n${jobBlock(j, 2500)}\n</vacancy>`).join("\n\n")}`;
-      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 400 + jobs.length * 40);
+      // The models think before answering: room for that as well as the answer (only what is used is paid for).
+      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 8000);
       const fits = checkScreen(answer, jobs.map((j) => j.id));
       if (!fits.size) debug?.(`screen answer with no usable fits: ${JSON.stringify(answer).slice(0, 600)}`);
       return fits;
     },
     async review(cv, job) {
-      return checkReview(await call(REVIEW_MODEL, REVIEW_PROMPT, cv, `<vacancy>\n${jobBlock(job, 9000)}\n</vacancy>`, 900));
+      return checkReview(await call(REVIEW_MODEL, REVIEW_PROMPT, cv, `<vacancy>\n${jobBlock(job, 9000)}\n</vacancy>`, 6000));
     },
   };
 }
