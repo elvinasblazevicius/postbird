@@ -136,13 +136,14 @@ export function checkReview(answer: unknown): { score: number; reasons: Reason[]
 type Answer = { text: string; usd: number; info: string };
 
 /** One call to the Messages API: the CV as a cached first block, then the vacancies. */
-async function ask(key: string, model: string, system: string, cv: string, rest: string, maxTokens: number, attempt = 1): Promise<Answer> {
+async function ask(key: string, model: string, system: string, cv: string, rest: string, maxTokens: number, think: boolean, attempt = 1): Promise<Answer> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
+      ...(think ? {} : { thinking: { type: "disabled" } }),
       system,
       messages: [{
         role: "user",
@@ -158,7 +159,7 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
   if ((res.status === 429 || res.status === 529 || res.status >= 500) && attempt < 3) {
     const wait = Math.min(60, Number(res.headers.get("retry-after")) || 10 * attempt) * 1000;
     await new Promise((r) => setTimeout(r, wait));
-    return ask(key, model, system, cv, rest, maxTokens, attempt + 1);
+    return ask(key, model, system, cv, rest, maxTokens, think, attempt + 1);
   }
   if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = (await res.json()) as {
@@ -178,13 +179,13 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
  * `debug`: shown each raw answer that couldn't be read (the trial only: answers can quote the CV,
  * and the scheduled job's logs are public).
  */
-export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: string) => void): Ai | null {
+export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: string) => void, opts: { screenThinking?: boolean } = {}): Ai | null {
   if (!key) return null;
   const usage: Usage = { calls: 0, failed: 0, usd: 0 };
-  const call = async (model: string, system: string, cv: string, rest: string, maxTokens: number): Promise<unknown> => {
+  const call = async (model: string, system: string, cv: string, rest: string, maxTokens: number, think = true): Promise<unknown> => {
     usage.calls++;
     try {
-      const a = await ask(key, model, system, cv, rest, maxTokens);
+      const a = await ask(key, model, system, cv, rest, maxTokens, think);
       usage.usd += a.usd;
       const json = firstJson(a.text);
       if (json === null) debug?.(`unreadable answer from ${model} (${a.info}): ${a.text.slice(0, 600)}`);
@@ -200,7 +201,7 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: str
     async screen(cv, jobs) {
       const rest = `Rate the candidate's fit for each of these ${jobs.length} vacancies.\n\n${jobs.map((j) => `<vacancy>\n${jobBlock(j, 2500)}\n</vacancy>`).join("\n\n")}`;
       // The models think before answering: room for that as well as the answer (only what is used is paid for).
-      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 8000);
+      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 8000, opts.screenThinking ?? false);
       const fits = checkScreen(answer, jobs.map((j) => j.id));
       if (!fits.size) debug?.(`screen answer with no usable fits: ${JSON.stringify(answer).slice(0, 600)}`);
       return fits;

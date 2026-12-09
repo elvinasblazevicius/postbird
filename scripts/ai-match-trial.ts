@@ -56,13 +56,19 @@ async function main() {
   }));
   const cv = redactCv(CV);
   console.log("The CV as the AI sees it:\n" + cv + "\n");
-  const fits = new Map<number, number>();
-  for (let i = 0; i < jobs.length; i += 12) for (const [k, v] of await ai.screen(cv, jobs.slice(i, i + 12))) fits.set(k, v);
+  // The screen as used (no thinking), next to the same screen with thinking, to compare.
+  const thinking = anthropicAi(undefined, (s) => console.log(`DEBUG ${s}`), { screenThinking: true })!;
+  const fits = new Map<number, number>(), fitsT = new Map<number, number>();
+  for (let i = 0; i < jobs.length; i += 12) {
+    for (const [k, v] of await ai.screen(cv, jobs.slice(i, i + 12))) fits.set(k, v);
+    for (const [k, v] of await thinking.screen(cv, jobs.slice(i, i + 12))) fitsT.set(k, v);
+  }
+  const screenUsd = ai.usage.usd;
   const ranked = [...jobs].sort((a, b) => (fits.get(b.id) ?? -1) - (fits.get(a.id) ?? -1));
-  console.log("Screen (Haiku):");
-  for (const j of ranked) console.log(`  ${String(fits.get(j.id) ?? "–").padStart(3)}  #${j.id} ${j.title} — ${j.org ?? ""}${j.nationalsOnly ? " (nationals only)" : ""}`);
-  console.log("\nReviews (Sonnet), best 6 screened:");
-  for (const j of ranked.slice(0, 6)) {
+  console.log(`Screen (Haiku), without thinking ($${screenUsd.toFixed(4)}) | with thinking ($${thinking.usage.usd.toFixed(4)}):`);
+  for (const j of ranked) console.log(`  ${String(fits.get(j.id) ?? "–").padStart(3)} | ${String(fitsT.get(j.id) ?? "–").padStart(3)}  #${j.id} ${j.title} — ${j.org ?? ""}${j.nationalsOnly ? " (nationals only)" : ""}`);
+  console.log("\nReviews (Sonnet), best 3 screened:");
+  for (const j of ranked.slice(0, 3)) {
     const r = await ai.review(cv, j);
     console.log(`\n#${j.id} ${j.title} — ${j.org ?? ""}, ${j.place ?? ""}\n  score ${r?.score ?? "failed"}`);
     for (const x of r?.reasons ?? []) console.log(`  ${{ met: "✓", partial: "◐", missing: "✗", check: "?" }[x.level ?? "met"]} ${x.text}`);
