@@ -2,4 +2,3 @@
 -- (subscriber_cvs.embedding, chunk_count and embedded_at stay, unused, until the website that reads
 -- embedded_at is replaced; a later migration can drop them.)
 drop table if exists job_embeddings;
-update subscriber_cvs set embedding = null, chunk_count = null;

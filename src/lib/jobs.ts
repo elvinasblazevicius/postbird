@@ -862,7 +862,7 @@ export async function closingSoonForAlert(opts: { searches: string[]; subscriber
 export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: Reason[] };
 
 /**
- * Open vacancies ranked against a subscriber's CV (cv_matches, written by src/lib/matching/run.ts),
+ * Open vacancies matched to a subscriber's CV by AI (cv_matches, written by src/lib/matching/run.ts),
  * best first. `listedAfter`: only those first listed since then (the daily alert's new ones).
  */
 export async function cvMatchedJobs(subscriberId: number, opts: { limit: number; minScore: number; listedAfter?: Date; excludeDemo?: boolean }): Promise<CvMatchedJob[]> {
@@ -872,6 +872,8 @@ export async function cvMatchedJobs(subscriberId: number, opts: { limit: number;
     join jobs j on j.id = m.job_id
     left join organizations o on o.id = j.organization_id
     where m.subscriber_id = ${subscriberId} and m.score >= ${opts.minScore} and ${isListed()}
+      -- Matching is by AI only, with consent: older matches of a CV without it aren't shown or emailed.
+      and exists (select 1 from subscriber_cvs c where c.subscriber_id = m.subscriber_id and c.ai_consent_at is not null)
       ${opts.excludeDemo ? sql`and not j.is_demo` : sql``}
       ${opts.listedAfter ? sql`and coalesce(j.listed_at, j.first_seen_at) > ${opts.listedAfter}` : sql``}
     order by m.score desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc
