@@ -362,14 +362,24 @@ export async function JobsBrowser({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr] lg:gap-8">
       <aside>
         <MobileKeyword key={`k:${formKey}`} filters={filters} formId="filters-mobile" />
-        <details className="group/panel rounded-xl border border-rule p-4 lg:hidden" open={false}>
-          <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-ink [&::-webkit-details-marker]:hidden">
+        {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list. */}
+        <details className="group/panel rounded-xl border-2 border-accent/50 bg-tint lg:hidden open:border-rule open:bg-paper" open={false}>
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 px-4 py-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-accent" aria-hidden="true">
+              <path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              <circle cx="13" cy="5" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <circle cx="7" cy="10" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <circle cx="15" cy="15" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+            Filters
             {/* The keyword is in the box above, not in this panel: not counted here. */}
-            Filters{userFilters - (filters.q ? 1 : 0) > 0 ? ` (${userFilters - (filters.q ? 1 : 0)})` : ""}
-            <span className="text-sm text-accent group-open/panel:hidden">Show</span>
-            <span className="hidden text-sm text-accent group-open/panel:inline">Hide</span>
+            {userFilters - (filters.q ? 1 : 0) > 0 ? (
+              <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-bold text-ink">{userFilters - (filters.q ? 1 : 0)} on</span>
+            ) : null}
+            <span className="ml-auto rounded-full bg-accent px-3.5 py-1 text-sm font-semibold text-white group-open/panel:hidden">Show</span>
+            <span className="ml-auto hidden rounded-full border border-accent px-3.5 py-1 text-sm font-semibold text-accent group-open/panel:inline">Hide</span>
           </summary>
-          <div className="mt-4">
+          <div className="px-4 pb-4 pt-1">
             <FilterForm key={`m:${formKey}`} formId="filters-mobile" filters={filters} facets={facets} action={base} hidden={formHidden} submitOnChange={false} keyword={false} />
           </div>
         </details>
