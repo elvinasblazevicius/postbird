@@ -389,9 +389,6 @@ describe("language names in the search words", () => {
   });
 });
 
-describe("account page: build a search from filters", () => {
-});
-
 describe("entry-level words", () => {
   it("read as the lowest experience band", () => {
     expect(interpretQuery("entry level finance")).toEqual({ text: "finance", exp: "0-2" });
