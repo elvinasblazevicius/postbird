@@ -132,7 +132,8 @@ export function checkReview(answer: unknown): { score: number; reasons: Reason[]
   return reasons.length ? { score, reasons } : null;
 }
 
-type Answer = { text: string; usd: number };
+/** The answer's text, its cost, and how it ended with which kinds of content (for the trial's debugging). */
+type Answer = { text: string; usd: number; info: string };
 
 /** One call to the Messages API: the CV as a cached first block, then the vacancies. */
 async function ask(key: string, model: string, system: string, cv: string, rest: string, maxTokens: number, attempt = 1): Promise<Answer> {
@@ -162,12 +163,14 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
   if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = (await res.json()) as {
     content?: { type: string; text?: string }[];
+    stop_reason?: string;
     usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
   };
   const [pin, pout] = PRICES[model] ?? [0, 0];
   const u = data.usage ?? {};
   const usd = ((u.input_tokens ?? 0) * pin + (u.cache_read_input_tokens ?? 0) * pin * 0.1 + (u.cache_creation_input_tokens ?? 0) * pin * 1.25 + (u.output_tokens ?? 0) * pout) / 1e6;
-  return { text: (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), usd };
+  const info = `stop ${data.stop_reason}, blocks ${(data.content ?? []).map((c) => c.type).join("+")}, output tokens ${u.output_tokens}`;
+  return { text: (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(""), usd, info };
 }
 
 /** The AI, or null without ANTHROPIC_API_KEY (then nothing is matched). */
@@ -184,7 +187,7 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: str
       const a = await ask(key, model, system, cv, rest, maxTokens);
       usage.usd += a.usd;
       const json = firstJson(a.text);
-      if (json === null) debug?.(`unreadable answer from ${model}: ${a.text.slice(0, 600)}`);
+      if (json === null) debug?.(`unreadable answer from ${model} (${a.info}): ${a.text.slice(0, 600)}`);
       return json;
     } catch (e) {
       usage.failed++;
