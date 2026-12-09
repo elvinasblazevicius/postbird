@@ -171,7 +171,11 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
 }
 
 /** The AI, or null without ANTHROPIC_API_KEY (then nothing is matched). */
-export function anthropicAi(key = process.env.ANTHROPIC_API_KEY): Ai | null {
+/**
+ * `debug`: shown each raw answer that couldn't be read (the trial only: answers can quote the CV,
+ * and the scheduled job's logs are public).
+ */
+export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: string) => void): Ai | null {
   if (!key) return null;
   const usage: Usage = { calls: 0, failed: 0, usd: 0 };
   const call = async (model: string, system: string, cv: string, rest: string, maxTokens: number): Promise<unknown> => {
@@ -179,7 +183,9 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY): Ai | null {
     try {
       const a = await ask(key, model, system, cv, rest, maxTokens);
       usage.usd += a.usd;
-      return firstJson(a.text);
+      const json = firstJson(a.text);
+      if (json === null) debug?.(`unreadable answer from ${model}: ${a.text.slice(0, 600)}`);
+      return json;
     } catch (e) {
       usage.failed++;
       console.error("AI matching call failed:", (e as Error).message);
@@ -190,7 +196,10 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY): Ai | null {
     usage,
     async screen(cv, jobs) {
       const rest = `Rate the candidate's fit for each of these ${jobs.length} vacancies.\n\n${jobs.map((j) => `<vacancy>\n${jobBlock(j, 2500)}\n</vacancy>`).join("\n\n")}`;
-      return checkScreen(await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 60 + jobs.length * 25), jobs.map((j) => j.id));
+      const answer = await call(SCREEN_MODEL, SCREEN_PROMPT, cv, rest, 400 + jobs.length * 40);
+      const fits = checkScreen(answer, jobs.map((j) => j.id));
+      if (!fits.size) debug?.(`screen answer with no usable fits: ${JSON.stringify(answer).slice(0, 600)}`);
+      return fits;
     },
     async review(cv, job) {
       return checkReview(await call(REVIEW_MODEL, REVIEW_PROMPT, cv, `<vacancy>\n${jobBlock(job, 9000)}\n</vacancy>`, 900));

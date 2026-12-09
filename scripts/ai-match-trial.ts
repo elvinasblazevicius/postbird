@@ -36,7 +36,7 @@ SKILLS
 KoboToolbox, ODK, Stata, R, Power BI, Excel; theory of change and logframes; qualitative interviews.`;
 
 async function main() {
-  const ai = anthropicAi();
+  const ai = anthropicAi(undefined, (s) => console.log(`DEBUG ${s}`));
   if (!ai) { console.error("::error::Add the ANTHROPIC_API_KEY repository secret."); process.exit(1); }
   const sql = getSql();
   const near = ["%monitoring%", "%evaluation%", "%M&E%", "%MEAL%", "%data%", "%information management%"];
