@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AccountUnsubscribe, AddSearchForm, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
-import { ALL_CATEGORIES } from "@/config/categories";
-import { COUNTRIES } from "@/config/countries";
+import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
-import { OrgFields, WhereFields, type FacetData } from "@/components/search-forms";
-import { GRADE_GROUPS, LANGUAGES } from "@/config/regions";
 import { findByManageToken, type Account } from "@/lib/account";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
-import { alertOrganizations, countryFacets, cvMatchedJobs, EDUCATION_OPTIONS, EXPERIENCE_BANDS, JOB_TYPES, regionFacets } from "@/lib/jobs";
+import { cvMatchedJobs } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
 import { GOOD, matchLabel } from "@/lib/matching/score";
@@ -82,42 +78,18 @@ export default async function AccountPage({ searchParams }: Props) {
   const billing = Boolean(acct.paddle_customer_id || acct.paddle_subscription_id);
   // The free weekly email goes only to confirmed addresses without a plan.
   const weekly = siteConfig.freeWeeklyEmail && !paying && acct.weekly_email && acct.status === "confirmed";
-  // The Organization and Where pickers of the alert sign-up (several of each), every country offered.
-  const [orgs, openCountries, regions] = await Promise.all([alertOrganizations().catch(() => []), countryFacets(false).catch(() => []), regionFacets(false).catch(() => [])]);
-  const openCount = new Map(openCountries.map((c) => [c.slug, c.count]));
   // The CV and its best matches (Premium).
   const cv = paying ? await getCv(acct.id).catch(() => null) : null;
   const topMatches = cv?.matched_at ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => []) : [];
   const matchesUrl = `/account/matches?t=${encodeURIComponent(acct.manage_token)}`;
-  const facets: FacetData = {
-    orgs: orgs.map((o) => ({ slug: o.slug, name: o.name, count: o.count })),
-    countries: [...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ slug: c.slug, name: c.name, count: openCount.get(c.slug) ?? 0 })),
-    regions, categories: [], grades: [],
-  };
   const card = "rounded-xl border border-rule bg-paper p-6";
 
   const how = acct.frequency === "weekly" ? "Weekly" : "Daily";
   const summary = paying
     ? !alertsOn ? "Your alerts are on hold: see Plan and billing below."
       : searches.length ? `${how} alerts are on for your ${searches.length === 1 ? "saved search" : `${searches.length} saved searches`}.`
-      : `${how} alerts are on, but you have no saved search yet: add one below.`
+      : `${how} alerts are on, but you have no saved search yet: add one from the jobs page.`
     : weekly ? "You get the free weekly email on Mondays." : "No alerts are being sent.";
-  const addForm = (
-    <AddSearchForm
-      t={acct.manage_token}
-      placeFields={<>
-        <OrgFields facets={facets} filters={{}} idPrefix="add" counts={false} />
-        <OrgFields facets={facets} filters={{}} idPrefix="add" counts={false} exclude />
-        <WhereFields facets={facets} filters={{}} idPrefix="add" counts={false} placeholder="Anywhere: type a country or region" />
-      </>}
-      categories={ALL_CATEGORIES.map((c) => ({ value: c.slug, label: c.name }))}
-      grades={GRADE_GROUPS.map((g) => ({ value: g.value, label: g.name }))}
-      types={JOB_TYPES.map((x) => ({ value: x, label: x }))}
-      langs={LANGUAGES.map((l) => ({ value: l, label: l }))}
-      exps={EXPERIENCE_BANDS.map((b) => ({ value: b.value, label: b.name }))}
-      edus={EDUCATION_OPTIONS.map((o) => ({ value: o.value, label: o.name }))}
-    />
-  );
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
@@ -126,7 +98,7 @@ export default async function AccountPage({ searchParams }: Props) {
       <p className="mt-1 text-slate">{acct.email}</p>
       <p className="mt-4 rounded-lg bg-mist px-4 py-3 text-[0.95rem] text-ink">{summary}</p>
 
-      {/* 1. What we send: the searches, how often, and adding one. */}
+      {/* 1. What we send: the searches (added on the jobs page) and how often. */}
       <section className={`${card} mt-6`} aria-labelledby="searches-h">
         <h2 id="searches-h" className="text-lg font-semibold text-ink">Your job alerts</h2>
         <p className="mt-1 text-[0.95rem] text-slate">
@@ -141,7 +113,7 @@ export default async function AccountPage({ searchParams }: Props) {
             </>
           ) : (
             <>
-              Save searches here, or with &ldquo;Get alerts for this search&rdquo; on the jobs page.
+              Add a search with &ldquo;Get alerts for this search&rdquo; on the jobs page.
               {siteConfig.freeWeeklyEmail ? " Their new matches come in a free email every Monday." : null}
             </>
           )}
@@ -172,25 +144,21 @@ export default async function AccountPage({ searchParams }: Props) {
           </ul>
         ) : (
           <p className="mt-5 rounded-lg bg-signal-bg p-3 text-[0.95rem] text-ink">
-            {weekly ? "You have no saved search, so your weekly email lists the week's newest vacancies. Add one below to narrow it." : "You have no saved searches yet, so no alerts are sent. Add one below."}
+            {weekly ? "You have no saved search, so your weekly email lists the week's newest vacancies. Add one from the jobs page to narrow it." : "You have no saved searches yet, so no alerts are sent. Add one from the jobs page."}
           </p>
         )}
 
-        {searches.length < limit ? (
-          searches.length ? (
-            <details className="mt-6 [&[open]>summary]:mb-4">
-              <summary className="inline-flex cursor-pointer items-center rounded-lg border border-rule px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Add another search</summary>
-              {addForm}
-            </details>
+        {/* Searches are added on the jobs page only, where the results show what the alert will send. */}
+        <p className="mt-5 text-[0.95rem] text-ink">
+          {searches.length >= limit && limit > 1 ? (
+            <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
-            <div className="mt-6">
-              <h3 className="mb-3 font-semibold text-ink">Add a search</h3>
-              {addForm}
-            </div>
-          )
-        ) : (
-          <p className="mt-4 text-sm text-slate">You have {limit} saved searches, the most an account can keep. Remove one to add another.</p>
-        )}
+            <>
+              To {paying ? "add" : searches.length ? "change your" : "add a"} search, <Link href="/jobs" className="font-semibold text-accent underline underline-offset-2">search the jobs</Link> with
+              the keywords and filters you want, then choose &ldquo;Get alerts for this search&rdquo;.{!paying && searches.length ? " It replaces this one." : ""}
+            </>
+          )}
+        </p>
       </section>
 
       {/* 2. The CV (Premium). */}

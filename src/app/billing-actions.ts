@@ -4,7 +4,7 @@
  * Server actions for paid daily alerts: starting a Paddle checkout and the
  * account page. Only used when billing is live (src/lib/billing/live.ts).
  */
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { after } from "next/server";
@@ -12,13 +12,14 @@ import { cleanCampaign, visitorFromHeaders } from "@/lib/analytics";
 import { parseMetaMatch, sendCapiEvent } from "@/lib/meta-capi";
 import { planPriceNumber } from "@/lib/early-access-copy";
 import { accountUrl, findByManageToken, sendAccountLink } from "@/lib/account";
+import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { checkoutReply, continueCheckout, createCheckoutLink, sendCheckoutLink, type CheckoutState } from "@/lib/billing/checkout-links";
 import { planRenewal } from "@/lib/billing/notices";
 import { renewalAcknowledged, RENEWAL_ACK_REQUIRED } from "@/lib/billing/renewal-consent";
 import { createPortalSession, isPaddleApiConfigured, userPaddleBudget } from "@/lib/billing/paddle";
 import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor, type BillingTarget, type CheckoutPlan } from "@/lib/billing/subscriptions";
-import { sql } from "@/lib/db";
+import { sql, transaction } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { addSavedSearch, normalizeSearch, removeSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
@@ -159,36 +160,29 @@ function orError<T>(name: string, p: Promise<T>): Promise<T | "error"> {
   });
 }
 
-/** Adds a saved search, from a pasted /jobs link or from the filter fields. */
-export async function addSearchAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const acct = await orError("add search", accountFrom(form));
-  if (acct === "error") return { status: "error", message: SERVER_ERROR };
-  if (!acct) return INVALID_LINK;
-  let search: string | null;
-  const pasted = String(form.get("link") ?? "").trim();
-  if (pasted) {
-    search = normalizeSearch(pasted);
-    if (search === null) return { status: "error", message: "That doesn't look like a search link from our jobs page. Run a search on Jobs, then copy the address from your browser." };
-  } else {
-    // Every field the account search builder offers; org, where and grade may repeat.
-    const params = new URLSearchParams();
-    for (const k of ["q", "where", "org", "xorg", "category", "grade", "type", "lang", "exp", "edu", "remote", "hidelocal", "hideintern", "hideconsult", "hidevol", "intitle"]) {
-      for (const raw of form.getAll(k).slice(0, 10)) {
-        const v = String(raw ?? "").trim().slice(0, 240);
-        if (v) params.append(k, v);
-      }
+/**
+ * "Add this search to my alerts" on the jobs page, in a signed-in browser (the account cookie,
+ * src/lib/account-session.ts): the search joins the account's alerts. A free account follows one
+ * search, so it is replaced. (Searches are added here only, never on the account page.)
+ */
+export async function saveSearchFromJobsAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return guarded("save search from jobs", async () => {
+    const token = (await cookies()).get(ACCOUNT_COOKIE)?.value ?? "";
+    const acct = token ? await findByManageToken(token) : null;
+    if (!acct || acct.status !== "confirmed") return { status: "error", message: "Sign in on this browser first: open the account link we email you." };
+    const search = normalizeSearch(String(form.get("search") ?? ""));
+    if (search === null) return { status: "error", message: "This search can't be saved. Change a filter and try again." };
+    if (LIVE_STATUSES.includes(acct.billing_status)) {
+      const res = await addSavedSearch(acct.id, search);
+      if (!res.ok) return { status: "error", message: res.error };
+      return { status: "success", message: res.added ? "Added to your alerts. Its new vacancies come with your next email." : "This search is already in your alerts." };
     }
-    search = jobsUrl({ ...filtersFromQuery(params.toString()), page: undefined, sort: undefined, posted: undefined }).replace(/^\/jobs\??/, "");
-  }
-  try {
-    const res = await addSavedSearch(acct.id, search);
-    if (!res.ok) return { status: "error", message: res.error };
-    refresh();
-    return { status: "success", message: res.added ? "Search saved. New matches come with your next alert." : "You already have this search." };
-  } catch (e) {
-    console.error("add search failed", (e as Error).message);
-    return { status: "error", message: SERVER_ERROR };
-  }
+    await transaction(async (tx) => {
+      await tx`delete from saved_searches where subscriber_id = ${acct.id}`;
+      await addSavedSearch(acct.id, search, tx);
+    });
+    return { status: "success", message: "Saved: your free Monday email now follows this search." };
+  });
 }
 
 /**

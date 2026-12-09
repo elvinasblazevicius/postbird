@@ -314,6 +314,8 @@ html:is([data-navigating], [data-filtering]) { cursor: progress; }
 /* A Premium member's browser (src/components/premium-member.tsx): no Premium promotions. */
 html[data-premium] [data-premium-promo] { display: none; }
 html:not([data-premium]) [data-premium-only] { display: none; }
+/* A member's "Your alerts" card on the jobs page is alone in its row (no Premium offer beside it). */
+html[data-premium] [data-save-search] { grid-column: 1 / -1; }
 
 /* A filter form that applies changes by itself (src/components/auto-submit.tsx) needs no "Show jobs" button. */
 form[data-live] [data-show-jobs] { display: none; }

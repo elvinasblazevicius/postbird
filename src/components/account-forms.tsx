@@ -1,12 +1,11 @@
 "use client";
 
 /** Forms on the account page (/account) and "Email me my account link" (/account/login). */
-import { KeywordField } from "./keyword-field";
 import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
 import {
-  accountLinkAction, accountUnsubscribeAction, addSearchAction, frequencyAction, portalAction, removeSearchAction, restartPlanAction, resubscribeAction,
+  accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, restartPlanAction, resubscribeAction,
 } from "@/app/billing-actions";
 
 const initial: FormState = { status: "idle", message: "" };
@@ -37,115 +36,22 @@ export function RemoveSearchButton({ t, id }: { t: string; id: number }) {
   );
 }
 
-type Opt = { value: string; label: string };
-
-/** The "Build a search from filters" fields, in the order a /jobs link writes them. Every one but the keywords may repeat. */
-const BUILDER_FIELDS = ["q", "org", "xorg", "where", "grade", "lang", "exp", "edu", "category", "remote", "type", "hidelocal", "hideintern", "hideconsult", "hidevol", "intitle"] as const;
-
 /**
- * The builder's filters as a /jobs link, the same saved search the Jobs page's address gives
- * ("" fields left out; a field chosen several times is repeated), for the "link" field the server reads.
+ * "Add this search to my alerts": the jobs page's alert panel, in a signed-in browser (see
+ * saveSearchFromJobsAction). `search`: the page's search, as in its address.
  */
-export function builderLink(form: FormData): string {
-  const p = new URLSearchParams();
-  for (const k of BUILDER_FIELDS) {
-    for (const raw of form.getAll(k).slice(0, 10)) {
-      const v = String(raw ?? "").trim().slice(0, 120);
-      if (v) p.append(k, v);
-    }
-  }
-  const q = p.toString();
-  return q ? `/jobs?${q}` : "/jobs";
-}
-
-/** A short list where any number can be ticked (a listing matching any of them counts), as pills. */
-function Choices({ name, label, options, hint }: { name: string; label: string; options: Opt[]; hint?: string }) {
+export function SaveSearchButton({ search }: { search: string }) {
+  const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-sm font-medium text-ink">{label}</legend>
-      {hint ? <p className="-mt-1 mb-2 text-xs text-slate">{hint}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        {options.map((o) => (
-          <label key={o.value} className="cursor-pointer">
-            <input type="checkbox" name={name} value={o.value} className="peer sr-only" />
-            <span className="inline-block rounded-full border border-rule bg-paper px-3 py-1.5 text-sm text-ink peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
-              {o.label}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-/**
- * Add a search: pick filters (several places, organizations, grades… each; a vacancy matching any
- * of the choices in a field counts), or paste a link from the Jobs page. `placeFields`: the
- * Organization and Where pickers, rendered on the server (their lists come from the database).
- */
-export function AddSearchForm({ t, placeFields, categories, grades, types, langs, exps, edus }: {
-  t: string; placeFields: React.ReactNode; categories: Opt[]; grades: Opt[]; types: Opt[]; langs: Opt[]; exps: Opt[]; edus: Opt[];
-}) {
-  const [state, action, pending] = useActionState(addSearchAction, initial);
-  // Without a pasted link, the picked filters go as a link, so every one of them is saved exactly as on the Jobs page.
-  const submit = (form: FormData) => {
-    if (!String(form.get("link") ?? "").trim()) form.set("link", builderLink(form));
-    return action(form);
-  };
-  return (
-    <form action={submit} className="space-y-5">
-      <input type="hidden" name="t" value={t} />
-      <div>
-        <KeywordField id="add-q" label="Keywords (optional)" labelClassName="mb-1.5 block text-sm font-medium text-ink" placeholder="e.g. data analyst" inputClassName={field} />
-      </div>
-      <div className="grid gap-5 sm:grid-cols-2">{placeFields}</div>
-      <details className="rounded-lg border border-rule p-4 [&[open]>summary]:mb-4">
-        <summary className="cursor-pointer text-sm font-semibold text-ink">More filters: grade, category, contract, languages</summary>
-        <div className="space-y-5">
-          <Choices name="grade" label="Grade" options={grades} />
-          <Choices name="category" label="Category" options={categories} />
-          <Choices name="type" label="Contract type" options={types} />
-          <Choices name="exp" label="Experience required" options={exps} />
-          <Choices name="edu" label="Degree required" options={edus} />
-          <Choices name="lang" label="Language in the requirements" options={langs} hint="Vacancies that ask for any of these" />
-          <div className="space-y-2">
-            <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
-              <input type="checkbox" name="remote" value="1" className="h-4 w-4 accent-[var(--accent)]" />
-              Remote only
-            </label>
-            <label className="flex items-start gap-2.5 text-[0.95rem] text-ink">
-              <input type="checkbox" name="hidelocal" value="1" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              <span>
-                Hide local-only posts
-                <span className="block text-xs text-slate">National Officer, General Service, national consultant and other posts open only to nationals or residents</span>
-              </span>
-            </label>
-            <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
-              <input type="checkbox" name="hideintern" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Hide internships and traineeships
-            </label>
-            <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
-              <input type="checkbox" name="intitle" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Keywords in job titles only
-            </label>
-            <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
-              <input type="checkbox" name="hideconsult" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Hide consultancies
-            </label>
-            <label className="flex items-center gap-2.5 text-[0.95rem] text-ink">
-              <input type="checkbox" name="hidevol" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Hide volunteer posts
-            </label>
-          </div>
-        </div>
-      </details>
-      <details className="rounded-lg border border-rule p-4 [&[open]>summary]:mb-3">
-        <summary className="cursor-pointer text-sm font-semibold text-ink">Or paste a search from the Jobs page</summary>
-        <label htmlFor="add-link" className="mb-1.5 block text-sm text-ink">Search and filter on the Jobs page, copy the address from your browser and paste it here. It is used instead of the filters above.</label>
-        <input id="add-link" name="link" placeholder="https://…/jobs?q=…" className={field} />
-      </details>
-      <button disabled={pending} className={primary}>{pending ? "Saving…" : "Save this search"}</button>
+    <form action={action} className="mt-3">
+      <input type="hidden" name="search" value={search} />
+      <button disabled={pending || state.status === "success"} className={primary}>
+        {pending ? "Adding…" : state.status === "success" ? "Added" : "Add this search to my alerts"}
+      </button>
       <Message state={state} />
+      {state.status === "success" ? (
+        <p className="mt-1 text-sm"><a href="/account" className="text-accent underline underline-offset-2">See your alerts</a></p>
+      ) : null}
     </form>
   );
 }

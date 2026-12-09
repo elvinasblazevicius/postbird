@@ -17,6 +17,7 @@ import { JobList } from "./job-card";
 import { FilterForm } from "./search-forms";
 import { TrackedLink } from "./tracking";
 import { FreeWeeklyForm } from "./token-forms";
+import { SaveSearchButton } from "./account-forms";
 import { describeSearch } from "@/lib/saved-searches";
 import { TrackOnMount } from "./tracking";
 
@@ -222,13 +223,23 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
       </summary>
       {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
       <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
-        {/* A Premium member's browser (premium-member.tsx): no offers, just where their daily alerts are managed. */}
-        <div data-premium-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
-          <p className="font-display text-xl font-bold text-ink">You have {p.name}</p>
-          <p className="mt-1 text-[0.95rem] text-ink">Your daily alerts, closing-date reminders and CV matches are on your account page. Add this search there to get it every morning.</p>
-          <Link href="/account" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Go to your account</Link>
+        {/* Signed in on this browser: one button adds this search to the account's alerts (searches are added only here). */}
+        <div data-signed-in-only="" data-save-search="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
+          <p className="font-display text-xl font-bold text-ink">Your alerts</p>
+          <p className="mt-1 text-[0.95rem] text-ink">
+            {hasFilters && label ? <>Get the new vacancies for <strong>{label}</strong></> : <>Get all new vacancies</>}
+            <span data-premium-only=""> in your daily email.</span>
+            <span data-premium-promo=""> in your free Monday email. It follows one search, so this replaces your current one.</span>
+          </p>
+          <SaveSearchButton search={search} />
         </div>
-        <div data-premium-promo="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
+        {/* A Premium member not signed in on this browser: sign in to add the search (no offers). */}
+        <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
+          <p className="font-display text-xl font-bold text-ink">You have {p.name}</p>
+          <p className="mt-1 text-[0.95rem] text-ink">Sign in on this browser to add this search to your daily alerts with one tap.</p>
+          <Link href="/account/login" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
+        </div>
+        <div data-premium-promo="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="flex items-baseline justify-between gap-2">
             <span className="font-display text-[1.75rem] font-bold leading-tight text-ink">Free</span>
             <span className="text-sm font-semibold text-slate">Weekly email</span>

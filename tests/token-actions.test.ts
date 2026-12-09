@@ -32,7 +32,6 @@ describe("token actions when the database fails", () => {
     expect(await billing.removeSearchAction(idle, fd({ t, id: "3" }))).toEqual(SERVER_ERROR);
     expect(await billing.accountUnsubscribeAction(idle, fd({ t }))).toEqual(SERVER_ERROR);
     expect(await billing.resubscribeAction(idle, fd({ t }))).toEqual(SERVER_ERROR);
-    expect(await billing.addSearchAction(idle, fd({ t, link: "/jobs?q=nurse" }))).toEqual(SERVER_ERROR);
     expect(await billing.portalAction(idle, fd({ t }))).toEqual(SERVER_ERROR);
     expect(await billing.unsubscribeCancelLinkAction(idle, fd({ token: "b".repeat(32) }))).toEqual(SERVER_ERROR);
     expect(await actions.confirmAction(idle, fd({ token: "c".repeat(32) }))).toEqual(SERVER_ERROR);

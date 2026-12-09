@@ -390,14 +390,6 @@ describe("language names in the search words", () => {
 });
 
 describe("account page: build a search from filters", () => {
-  it("saves every picked filter, as the Jobs page's address would", async () => {
-    const { builderLink } = await import("@/components/account-forms");
-    const form = new FormData();
-    for (const [k, v] of [["t", "tok"], ["link", ""], ["q", "data"], ["org", "unicef"], ["where", "region-africa"], ["grade", "P"], ["lang", "French"], ["exp", "3-5"], ["category", ""], ["type", ""], ["hidelocal", "1"]]) form.set(k, v);
-    expect(builderLink(form)).toBe("/jobs?q=data&org=unicef&where=region-africa&grade=P&lang=French&exp=3-5&hidelocal=1");
-    expect(normalizeSearch(builderLink(form))).toBe("q=data&org=unicef&region=africa&grade=P&lang=French&exp=3-5&hidelocal=1");
-    expect(normalizeSearch(builderLink(new FormData()))).toBe("");
-  });
 });
 
 describe("entry-level words", () => {
