@@ -77,7 +77,7 @@ export default async function PricingPage() {
         ],
         [
           `What does ${p.name} add?`,
-          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder of matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. And AI matching to your CV: upload it once, and our AI ranks vacancies by how well they fit, with what fits and what&apos;s missing. The AI runs on our own servers, so your CV is never sent to an AI company. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
+          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder of matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. With your agreement it uses Anthropic&apos;s Claude, after we remove your name and contact details; Anthropic doesn&apos;t train on it. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
         ],
       ]
     : [];

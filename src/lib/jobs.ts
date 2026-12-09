@@ -1,3 +1,4 @@
+import type { Reason } from "@/lib/matching/score";
 import { splitKeywords } from "@/lib/keywords";
 import { stripBoardText } from "@/lib/board-text";
 import { cache } from "react";
@@ -858,7 +859,7 @@ export async function closingSoonForAlert(opts: { searches: string[]; subscriber
     limit ${opts.limit}`);
 }
 
-export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: { ok: boolean; text: string }[] };
+export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: Reason[] };
 
 /**
  * Open vacancies ranked against a subscriber's CV (cv_matches, written by src/lib/matching/run.ts),

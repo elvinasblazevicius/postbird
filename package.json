@@ -27,6 +27,7 @@
     "tidy-jobs-dry-run": "tsx --env-file-if-exists=.env.local scripts/tidy-jobs.ts --dry-run",
     "reclassify": "tsx --env-file-if-exists=.env.local scripts/reclassify.ts",
     "ai-fill-trial": "tsx --env-file-if-exists=.env.local scripts/ai-fill-trial.ts",
+    "ai-match-trial": "tsx --env-file-if-exists=.env.local scripts/ai-match-trial.ts",
     "match": "tsx --env-file-if-exists=.env.local scripts/match.ts"
   },
   "dependencies": {

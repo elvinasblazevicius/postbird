@@ -58,7 +58,9 @@ export default async function MatchesPage({ searchParams }: Props) {
         </ol>
       ) : null}
       <p className="mt-8 text-sm text-slate">
-        The ranking compares your CV with each vacancy&apos;s title and text, and checks the degree, years of experience and languages it asks for.
+        {cv?.ai_consent_at
+          ? "AI checks each vacancy's requirements against your CV: a tick for met, a half circle for partly met, a cross for missing, a question mark for what to check yourself."
+          : "The ranking compares your CV with each vacancy's title and text, and checks the degree, years of experience and languages it asks for."}{" "}
         It&apos;s a guide, not a verdict: read each vacancy before you apply.
       </p>
     </div>

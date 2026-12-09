@@ -41,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader width="max-w-3xl" title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
-        <p className="text-sm text-slate">Last updated 6 December 2026</p>
+        <p className="text-sm text-slate">Last updated 11 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -158,9 +158,19 @@ export default function PrivacyPage() {
             <p>
               If you add your CV on your account page, we read its text on our own server and keep only the text, never the file. From it we note your highest
               degree, years of experience and languages, and our scheduled job compares it with each open vacancy, using a language model that runs inside that
-              job. Your CV is never sent to an AI company or any other outside service, never used to train any model, and never shown to employers or anyone
-              else. Our hosting providers below store and process it only for us. You can replace or delete it on your account page at any time; deleting it
-              removes the text and every match at once. If your {siteConfig.premium.name} plan ends, we delete it 30 days later.
+              job. It is never shown to employers or anyone else, and our hosting providers below store and process it only for us.
+            </p>
+            <p>
+              <strong>AI matching</strong>, only if you agree (a tick box when you add your CV, or a button on your account page): our scheduled job also sends
+              your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write the reasons shown
+              with your matches. Before sending, we remove your name, email address, phone numbers, web links, street address, date of birth, ID numbers,
+              marital status and gender; your nationality stays, because some vacancies are open only to nationals. Anthropic processes it only to answer us,
+              under its commercial terms, and doesn&apos;t use it to train its models. We keep what the AI said about each vacancy with your matches. You can turn
+              AI matching off at any time on your account page, which deletes what the AI said; your CV is then matched by our own model only.
+            </p>
+            <p>
+              You can replace or delete your CV on your account page at any time; deleting it removes the text and every match at once. If your{" "}
+              {siteConfig.premium.name} plan ends, we delete it 30 days later.
             </p>
             <p>
               When you open your account page while your {siteConfig.premium.name} plan is on, your browser stores <code>pb_premium</code> in local storage: a date
@@ -216,6 +226,7 @@ export default function PrivacyPage() {
           <li>Resend (United States): sends our emails.</li>
           {mail ? <li>Our email hosting provider: receives and stores the messages you send to {mailLink}.</li> : null}
           <li>GitHub (United States): runs our scheduled jobs, including sending alert emails and matching CVs to vacancies.</li>
+          {BILLING_LIVE ? <li>Anthropic (United States): AI matching of CVs to vacancies, only for subscribers who turn it on, with contact details removed.</li> : null}
           <li>Microsoft (United States): advertising measurement, only as described above.</li>
           {META ? <li>Meta Platforms (Ireland and United States): advertising measurement for our Facebook and Instagram ads, only as described above.</li> : null}
           {BILLING_LIVE ? <li>Paddle (United Kingdom): sells subscriptions as merchant of record and processes payments.</li> : null}
@@ -228,7 +239,7 @@ export default function PrivacyPage() {
         <H2>Legal bases</H2>
         <p>
           Email sign-ups and advertising cookies: your consent, which you can withdraw at any time. Pseudonymous visit counting (including the visited-before mark) and abuse protection: our legitimate interest in
-          running a useful and secure site. Paid alerts and CV matching: performing our contract with you, and keeping records the law requires. One-trial records and
+          running a useful and secure site. Paid alerts and CV matching: performing our contract with you, and keeping records the law requires. AI matching: your consent, which you can withdraw at any time on your account page. One-trial records and
           unfinished-checkout data: our legitimate interest in preventing abuse of the free trial.
         </p>
 

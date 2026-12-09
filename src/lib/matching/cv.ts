@@ -10,7 +10,7 @@ export const CV_MAX_BYTES = 2 * 1024 * 1024;
 /** Enough for a long CV; the rest is cut. */
 const MAX_CHARS = 30_000;
 
-export type SavedCv = { file_name: string | null; facts: CvFacts; chars: number; updated_at: Date; matched_at: Date | null; embedded_at: Date | null };
+export type SavedCv = { file_name: string | null; facts: CvFacts; chars: number; updated_at: Date; matched_at: Date | null; embedded_at: Date | null; ai_consent_at: Date | null };
 
 export class CvError extends Error {}
 
@@ -55,24 +55,41 @@ export async function extractCvText(file: File): Promise<string> {
   return clean;
 }
 
-export async function saveCv(subscriberId: number, text: string, fileName: string | null): Promise<CvFacts> {
+/**
+ * Saves the CV's text. `aiConsent`: true when the person agreed to AI matching with this upload
+ * (ai.ts); undefined keeps what they chose before. A new CV is judged again from the start.
+ */
+export async function saveCv(subscriberId: number, text: string, fileName: string | null, aiConsent?: boolean): Promise<CvFacts> {
   const clean = cleanCvText(text);
   const facts = cvFacts(clean);
+  const consent = aiConsent ? new Date() : null;
   await sql`
-    insert into subscriber_cvs (subscriber_id, cv_text, file_name, facts, updated_at)
-    values (${subscriberId}, ${clean}, ${fileName}, ${sql.json(facts as never)}, now())
-    on conflict (subscriber_id) do update set cv_text = excluded.cv_text, file_name = excluded.file_name, facts = excluded.facts, updated_at = now()`;
+    insert into subscriber_cvs (subscriber_id, cv_text, file_name, facts, updated_at, ai_consent_at)
+    values (${subscriberId}, ${clean}, ${fileName}, ${sql.json(facts as never)}, now(), ${consent})
+    on conflict (subscriber_id) do update set cv_text = excluded.cv_text, file_name = excluded.file_name, facts = excluded.facts, updated_at = now(),
+      ai_consent_at = case when ${aiConsent ?? null}::boolean then coalesce(subscriber_cvs.ai_consent_at, excluded.ai_consent_at) else subscriber_cvs.ai_consent_at end`;
+  await sql`delete from cv_job_reviews where subscriber_id = ${subscriberId}`;
   return facts;
 }
 
+/**
+ * Turns AI matching on or off for the saved CV. Off forgets everything the AI said about it; either
+ * way the CV is matched again within about two hours (matched_at cleared).
+ */
+export async function setAiConsent(subscriberId: number, on: boolean): Promise<void> {
+  await sql`update subscriber_cvs set ai_consent_at = ${on ? new Date() : null}, matched_at = null where subscriber_id = ${subscriberId}`;
+  if (!on) await sql`delete from cv_job_reviews where subscriber_id = ${subscriberId}`;
+}
+
 export async function deleteCv(subscriberId: number): Promise<void> {
+  await sql`delete from cv_job_reviews where subscriber_id = ${subscriberId}`;
   await sql`delete from cv_matches where subscriber_id = ${subscriberId}`;
   await sql`delete from subscriber_cvs where subscriber_id = ${subscriberId}`;
 }
 
 export async function getCv(subscriberId: number): Promise<SavedCv | null> {
   const [row] = await sql<SavedCv[]>`
-    select file_name, facts, length(cv_text)::int as chars, updated_at, matched_at, embedded_at
+    select file_name, facts, length(cv_text)::int as chars, updated_at, matched_at, embedded_at, ai_consent_at
     from subscriber_cvs where subscriber_id = ${subscriberId}`;
   return row ?? null;
 }

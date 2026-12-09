@@ -93,6 +93,48 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     expect(mail.indexOf("Fraud Investigator")).toBeLessThan(mail.indexOf("Water Engineer"));
   });
 
+  it("with AI matching on, screens the closest vacancies, reviews the best and keeps the AI's reasons", async () => {
+    const { setAiConsent, getCv } = await import("@/lib/matching/cv");
+    const { runMatching } = await import("@/lib/matching/run");
+    const { cvMatchedJobs } = await import("@/lib/jobs");
+    await sql`update jobs set page_text = title || '. ' || repeat('Requirements: a degree and years of relevant experience. ', 10)`;
+    await setAiConsent(subId, true);
+    expect((await getCv(subId))?.ai_consent_at).toBeTruthy();
+    const seenCvs: string[] = [];
+    const reviewed: number[] = [];
+    const ai = {
+      usage: { calls: 0, failed: 0, usd: 0 },
+      async screen(cv: string, jobs: { id: number; title: string }[]) {
+        seenCvs.push(cv);
+        return new Map(jobs.map((j) => [j.id, j.title.includes("Fraud") ? 92 : 30] as [number, number]));
+      },
+      async review(_cv: string, job: { id: number; title: string }) {
+        reviewed.push(job.id);
+        return { score: 86, reasons: [
+          { ok: true, level: "met" as const, text: "Asks for 5 years in fraud investigation: you have about 8" },
+          { ok: false, level: "partial" as const, text: "Asks for fluent Arabic: your CV doesn't mention Arabic" },
+        ] };
+      },
+    };
+    const res = await runMatching({ embed: fakeEmbed, ai });
+    expect(res).toMatchObject({ cvsMatched: 1, ai: { reviewed: 1 } });
+    expect(reviewed).toHaveLength(1);
+    const list = await cvMatchedJobs(subId, { limit: 10, minScore: 0 });
+    expect(list.map((j: { title: string }) => j.title)).toEqual(["Fraud Investigator"]);
+    expect(list[0].match_score).toBe(86);
+    expect(list[0].match_reasons[1]).toMatchObject({ level: "partial" });
+    // Nothing is screened or reviewed twice.
+    reviewed.length = 0;
+    expect(await runMatching({ embed: fakeEmbed, ai })).toMatchObject({ cvsMatched: 1 });
+    expect(reviewed).toHaveLength(0);
+    // Turned off: what the AI said is deleted, and our own model ranks again.
+    await setAiConsent(subId, false);
+    expect((await sql`select count(*)::int as n from cv_job_reviews where subscriber_id = ${subId}`)[0].n).toBe(0);
+    await runMatching({ embed: fakeEmbed, ai });
+    const own = await cvMatchedJobs(subId, { limit: 10, minScore: 0 });
+    expect(own[0].match_reasons.some((r: { level?: string }) => r.level)).toBe(false);
+  });
+
   it("deletes the CV and its matches together", async () => {
     const { deleteCv, getCv } = await import("@/lib/matching/cv");
     await deleteCv(subId);

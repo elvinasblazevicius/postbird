@@ -3,7 +3,7 @@
 /** The CV forms on the account page: upload (or paste) and delete. See src/app/cv-actions.ts. */
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/actions";
-import { deleteCvAction, saveCvAction } from "@/app/cv-actions";
+import { deleteCvAction, saveCvAction, setAiMatchingAction } from "@/app/cv-actions";
 
 const initial: FormState = { status: "idle", message: "" };
 const primary = "rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent disabled:opacity-60";
@@ -18,7 +18,12 @@ function Message({ state }: { state: FormState }) {
   );
 }
 
-export function CvUploadForm({ t, replacing }: { t: string; replacing?: boolean }) {
+/** What AI matching does with the CV: the same words wherever someone is asked to agree. */
+export const AI_MATCHING_TERMS =
+  "Anthropic's Claude AI compares your CV with each vacancy's requirements and explains what you meet and what's missing. We remove your name and contact details first, and Anthropic doesn't use your CV to train its models.";
+
+/** `askAi`: offer AI matching (not agreed yet); ticking the box is the consent. */
+export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: boolean; askAi?: boolean }) {
   const [state, action, pending] = useActionState(saveCvAction, initial);
   const [paste, setPaste] = useState(false);
   return (
@@ -36,6 +41,12 @@ export function CvUploadForm({ t, replacing }: { t: string; replacing?: boolean 
             className="mt-1 block w-full rounded-lg border border-rule bg-paper text-[0.95rem] text-ink file:mr-3 file:border-0 file:border-r file:border-rule file:bg-mist file:px-4 file:py-2.5 file:font-semibold file:text-ink" />
         </label>
       )}
+      {askAi ? (
+        <label className="mt-3 flex items-start gap-2.5 rounded-lg bg-mist p-3 text-sm text-ink">
+          <input type="checkbox" name="ai" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" />
+          <span><span className="font-semibold">Use AI matching (recommended).</span> {AI_MATCHING_TERMS} Without it, only our own simpler software ranks vacancies.</span>
+        </label>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-4">
         <button disabled={pending} className={primary}>{pending ? "Reading your CV…" : replacing ? "Replace my CV" : "Match my CV"}</button>
         <button type="button" onClick={() => setPaste(!paste)} className="text-sm text-accent underline underline-offset-2">
@@ -53,6 +64,30 @@ export function CvDeleteButton({ t }: { t: string }) {
     <form action={action}>
       <input type="hidden" name="t" value={t} />
       <button disabled={pending} className={secondary}>{pending ? "Deleting…" : "Delete my CV"}</button>
+      <Message state={state} />
+    </form>
+  );
+}
+
+/** Turning AI matching on for a saved CV (the button is the consent), or off. */
+export function AiMatchingForm({ t, on }: { t: string; on: boolean }) {
+  const [state, action, pending] = useActionState(setAiMatchingAction, initial);
+  return (
+    <form action={action} className={on ? "mt-3" : "mt-4 rounded-lg border border-accent/30 bg-mist p-4"}>
+      <input type="hidden" name="t" value={t} />
+      <input type="hidden" name="ai" value={on ? "off" : "on"} />
+      {on ? (
+        <p className="text-sm text-slate">
+          AI matching is on: Anthropic&apos;s Claude compares your CV, without your name and contact details, with each vacancy.{" "}
+          <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60">{pending ? "Turning off…" : "Turn it off"}</button>
+        </p>
+      ) : (
+        <>
+          <p className="font-semibold text-ink">Get smarter matches with AI</p>
+          <p className="mt-1 text-sm text-ink">{AI_MATCHING_TERMS} You can turn it off at any time.</p>
+          <button disabled={pending} className={`${primary} mt-3`}>{pending ? "Turning on…" : "Turn on AI matching"}</button>
+        </>
+      )}
       <Message state={state} />
     </form>
   );

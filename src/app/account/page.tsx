@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AccountUnsubscribe, AddSearchForm, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
 import { ALL_CATEGORIES } from "@/config/categories";
 import { COUNTRIES } from "@/config/countries";
-import { CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
+import { AiMatchingForm, CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
 import { OrgFields, WhereFields, type FacetData } from "@/components/search-forms";
@@ -206,7 +206,7 @@ export default async function AccountPage({ searchParams }: Props) {
             <p className="mt-1 text-[0.95rem] text-slate">
               Add your CV and we rank every open vacancy against it, with what fits and what&apos;s missing. The best new ones come in your alerts.
             </p>
-            <CvUploadForm t={acct.manage_token} />
+            <CvUploadForm t={acct.manage_token} askAi />
           </>
         ) : (
           <>
@@ -214,6 +214,7 @@ export default async function AccountPage({ searchParams }: Props) {
               {cv.file_name ? <>Your CV, <span className="font-medium">{cv.file_name}</span>, saved {formatDate(cv.updated_at)}.</> : <>Your CV, saved {formatDate(cv.updated_at)}.</>}
               {describeFacts(cv.facts) ? <span className="text-slate"> We read: {describeFacts(cv.facts)}.</span> : null}
             </p>
+            <AiMatchingForm t={acct.manage_token} on={Boolean(cv.ai_consent_at)} />
             {!cv.matched_at || cv.matched_at < cv.updated_at ? (
               <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
             ) : topMatches.length ? (
@@ -233,14 +234,15 @@ export default async function AccountPage({ searchParams }: Props) {
             ) : null}
             <details className="mt-5 [&[open]>summary]:mb-1">
               <summary className="cursor-pointer text-sm text-accent underline underline-offset-2">Replace or delete your CV</summary>
-              <CvUploadForm t={acct.manage_token} replacing />
+              <CvUploadForm t={acct.manage_token} replacing askAi={!cv.ai_consent_at} />
               <div className="mt-4"><CvDeleteButton t={acct.manage_token} /></div>
             </details>
           </>
         )}
         {paying ? (
           <p className="mt-4 text-sm text-slate">
-            Your CV stays with {siteConfig.name}: we keep only its text, read it with our own software, and never send it to an AI company or anyone else. Delete it at any time.
+            We keep only your CV&apos;s text, never the file, and never show it to employers. With AI matching on, Anthropic&apos;s Claude reads it without your name and
+            contact details; with it off, only our own software does. Delete it at any time.
           </p>
         ) : null}
       </section>

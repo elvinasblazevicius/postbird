@@ -303,6 +303,9 @@ export async function purgeStaleSubscribers(): Promise<number> {
     delete from cv_matches m using subscribers s
     where s.id = m.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
   await sql`
+    delete from cv_job_reviews r using subscribers s
+    where s.id = r.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
+  await sql`
     delete from subscriber_cvs c using subscribers s
     where s.id = c.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
   // Emailed checkout links work for 24 hours; trial markers are kept 24 months.

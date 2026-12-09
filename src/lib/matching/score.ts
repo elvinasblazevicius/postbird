@@ -10,7 +10,8 @@
 import { countryByCode } from "@/config/countries";
 import { DEGREE_NAME, DEGREE_RANK, JOB_DEGREE, type CvFacts } from "./facts";
 
-export type Reason = { ok: boolean; text: string };
+/** `level` (AI matching, ai.ts): met, partly met, missing, or for the candidate to check. Without it: `ok` says met or not. */
+export type Reason = { ok: boolean; text: string; level?: "met" | "partial" | "missing" | "check" };
 export type MatchJob = {
   title: string; min_education: string | null; min_experience_years: number | null; languages: string[] | null;
   /** The vacancy's text without markup (the start is enough), for the fields of work it names. */

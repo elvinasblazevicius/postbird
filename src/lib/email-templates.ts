@@ -4,7 +4,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
 import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
-import { matchLabel, matchSteps } from "@/lib/matching/score";
+import { matchLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -182,7 +182,15 @@ function closingPill(deadline: string | null): string {
 const emailJobUrl = (j: Pick<JobListItem, "id">, from: "alert" | "digest" | "closing") => absoluteUrl(`/api/go/${j.id}?from=${from}`);
 
 /** A CV match's score and reasons, when the row comes from cvMatchedJobs (the "Best fits for your CV" section). */
-type Matched = { match_score?: number; match_reasons?: { ok: boolean; text: string }[] };
+type Matched = { match_score?: number; match_reasons?: Reason[] };
+/** Each reason's mark in emails: met, partly met, missing, to check (AI matching), or met / not met. */
+const MARK: Record<string, { glyph: string; color: string; word: string }> = {
+  met: { glyph: "&#10003;", color: "#0a7a55", word: "Meets" },
+  partial: { glyph: "&#9680;", color: "#a15c00", word: "Partly" },
+  missing: { glyph: "&#10007;", color: "#9b1c1c", word: "Missing" },
+  check: { glyph: "?", color: "#566476", word: "Check" },
+};
+const markOf = (r: Reason) => MARK[r.level ?? (r.ok ? "met" : "missing")];
 const MATCH_REASONS_SHOWN = 3;
 
 function matchHtml(j: JobListItem): string {
@@ -190,7 +198,7 @@ function matchHtml(j: JobListItem): string {
   if (typeof m.match_score !== "number") return "";
   const label = matchLabel(m.match_score) ?? "Possible match";
   const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN)
-    .map((r) => `<div style="font-size:13px;line-height:1.45;color:${C.ink};margin:2px 0 0"><span style="color:${r.ok ? "#0a7a55" : "#9b1c1c"};font-weight:700">${r.ok ? "&#10003;" : "&#10007;"}</span>&nbsp; ${esc(r.text)}</div>`)
+    .map((r) => `<div style="font-size:13px;line-height:1.45;color:${C.ink};margin:2px 0 0"><span style="color:${markOf(r).color};font-weight:700">${markOf(r).glyph}</span>&nbsp; ${esc(r.text)}</div>`)
     .join("");
   const n = matchSteps(m.match_score);
   const steps = `<span style="color:#0a7a55;letter-spacing:1px">${"&#9679;".repeat(n)}</span><span style="color:#c9d7e6;letter-spacing:1px">${"&#9679;".repeat(5 - n)}</span>`;
@@ -200,7 +208,7 @@ function matchHtml(j: JobListItem): string {
 function matchText(j: JobListItem): string {
   const m = j as JobListItem & Matched;
   if (typeof m.match_score !== "number") return "";
-  const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN).map((r) => `\n  ${r.ok ? "Fits" : "Check"}: ${r.text}`).join("");
+  const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN).map((r) => `\n  ${r.level ? markOf(r).word : r.ok ? "Fits" : "Check"}: ${r.text}`).join("");
   return `\n${matchLabel(m.match_score) ?? "Possible match"}${reasons}`;
 }
 
