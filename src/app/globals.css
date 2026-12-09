@@ -317,6 +317,11 @@ html:not([data-premium]) [data-premium-only] { display: none; }
 /* A member's "Your alerts" card on the jobs page is alone in its row (no Premium offer beside it). */
 html[data-premium] [data-save-search] { grid-column: 1 / -1; }
 
+/* Phones: the feedback button would cover the filters' sticky "Show jobs" button, so it steps aside while they are open. */
+@media (max-width: 1023.98px) {
+  html:has([data-mobile-filters][open]) [data-feedback-button] { display: none; }
+}
+
 /* A filter form that applies changes by itself (src/components/auto-submit.tsx) needs no "Show jobs" button. */
 form[data-live] [data-show-jobs] { display: none; }
 

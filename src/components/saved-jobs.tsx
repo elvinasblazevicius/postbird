@@ -8,9 +8,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { JobListItem } from "@/lib/jobs";
 import { JobCard } from "./job-card";
-import { STAGES, useSavedJobs, write, type SavedJob, type Stage } from "./job-tools";
+import { savedFailed, STAGES, useSavedJobs, useSignedIn, write, type SavedJob, type Stage } from "./job-tools";
 
-/** "Where are you with this one?": a select under each saved vacancy, kept with the saved list on this device. */
+/** "Where are you with this one?": a select under each saved vacancy, kept with the saved list in the account. */
 function StagePicker({ job, list }: { job: SavedJob; list: SavedJob[] }) {
   const id = `stage-${job.id}`;
   const set = (stage: Stage) =>
@@ -34,7 +34,26 @@ function StagePicker({ job, list }: { job: SavedJob; list: SavedJob[] }) {
 }
 
 /** The /saved page: saved vacancies that are still open, newest saved first. */
+/** Signed out: saving needs an account (and anything saved in this browser before moves into it). */
+function SignInNote({ hasLocal }: { hasLocal: boolean }) {
+  return (
+    <div className="mb-5 rounded-xl border-2 border-accent/40 bg-tint p-5">
+      <p className="font-semibold text-ink">{hasLocal ? "These are saved in this browser only" : "Sign in to see your saved vacancies"}</p>
+      <p className="mt-1 text-[0.95rem] text-ink">
+        {hasLocal
+          ? "Sign in, and they move into your account: then you see them, and your progress, on every device."
+          : "Saved vacancies and your application progress are kept in your account, so they're the same on every device."}
+      </p>
+      <p className="mt-3 flex flex-wrap gap-3">
+        <Link href="/account/login" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
+        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 font-semibold text-ink no-underline hover:border-accent">New here? Get free alerts</Link>
+      </p>
+    </div>
+  );
+}
+
 export function SavedJobs() {
+  const signedIn = useSignedIn();
   const list = useSavedJobs();
   const ids = useMemo(() => (list ?? []).map((j) => j.id), [list]);
   const key = ids.join(",");
@@ -52,6 +71,8 @@ export function SavedJobs() {
   }, [key]);
 
   if (list === null) return <p className="text-slate">Loading your saved jobs…</p>;
+  if (!signedIn && !list.length) return <SignInNote hasLocal={false} />;
+  if (signedIn && savedFailed() && !list.length) return <p role="alert" className="text-ink">We couldn&apos;t load your saved vacancies just now. Please reload the page.</p>;
   if (!list.length) {
     return (
       <div className="rounded-xl border border-dashed border-rule p-6">
@@ -73,6 +94,7 @@ export function SavedJobs() {
   const counts = STAGES.filter((s) => s.value !== "saved").map((s) => ({ ...s, n: list.filter((j) => j.stage === s.value).length })).filter((s) => s.n);
   return (
     <div>
+      {!signedIn ? <SignInNote hasLocal /> : null}
       {counts.length ? (
         <p className="mb-4 text-[0.95rem] text-ink">
           {counts.map((c, i) => <span key={c.value}>{i ? " · " : ""}{c.label}: <strong>{c.n}</strong></span>)}

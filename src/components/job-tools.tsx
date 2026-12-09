@@ -1,14 +1,19 @@
 "use client";
 
 /**
- * Small tools for job seekers: share a vacancy, and a shortlist of saved vacancies kept only in
- * this browser (localStorage, never sent to us except the vacancy numbers /saved asks about).
+ * Small tools for job seekers: share a vacancy, and saved vacancies with the application tracker.
+ * Saving needs an account, so the list is the same on every device: signed in (the readable
+ * sign-in mark, src/lib/account-session.ts), the list lives with the account (/api/saved-jobs);
+ * signed out, the bookmark asks the visitor to sign in. Vacancies saved in this browser before
+ * saving needed an account (localStorage) move into the account at the first signed-in visit.
  * Loaded on every page (the header's saved count), so it stays small: the /saved list, which
  * renders job rows, is in saved-jobs.tsx.
  */
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 
+/** Saved in this browser before saving needed an account: read once, moved into the account, then removed. */
 const KEY = "pb_saved_jobs";
 const CHANGED = "postbird:saved-changed";
 const MAX_SAVED = 100;
@@ -24,7 +29,16 @@ export const STAGES: { value: Stage; label: string }[] = [
 ];
 export type SavedJob = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: Stage; stageAt?: string };
 
-function readRaw(): string {
+/** Signed in on this browser (the readable mark beside the account cookie). */
+export function signedIn(): boolean {
+  try {
+    return /(?:^|; )pb_in=1(?:;|$)/.test(document.cookie);
+  } catch {
+    return false;
+  }
+}
+
+function readLocal(): string {
   try {
     return window.localStorage.getItem(KEY) ?? "[]";
   } catch {
@@ -41,11 +55,74 @@ function parse(raw: string): SavedJob[] {
   }
 }
 
-/** Saves the list; false when the browser doesn't allow storage (private mode, blocked site data). */
-export function write(list: SavedJob[]): boolean {
+/** The account's list once loaded (as JSON, so the snapshot stays the same string until it changes), and whether loading failed. */
+let accountRaw: string | null = null;
+let loading = false;
+let savedError = false;
+/** The account's list couldn't be loaded or changed just now. */
+export const savedFailed = () => savedError;
+const emit = () => window.dispatchEvent(new Event(CHANGED));
+
+async function send(body: { upsert?: SavedJob[]; remove?: number[] }): Promise<SavedJob[] | null> {
+  const res = await fetch("/api/saved-jobs", {
+    method: body.upsert || body.remove ? "POST" : "GET",
+    headers: body.upsert || body.remove ? { "content-type": "application/json" } : undefined,
+    body: body.upsert || body.remove ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return ((await res.json()) as { jobs: SavedJob[] }).jobs;
+}
+
+/** Loads the account's list, moving in anything saved in this browser before. */
+async function loadAccount() {
+  if (loading) return;
+  loading = true;
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_SAVED)));
-    window.dispatchEvent(new Event(CHANGED));
+    let jobs = (await send({}))!;
+    const local = parse(readLocal()).filter((l) => !jobs.some((j) => j.id === l.id));
+    if (local.length) jobs = (await send({ upsert: local }))!;
+    try { window.localStorage.removeItem(KEY); } catch { /* storage blocked: nothing to move next time either */ }
+    accountRaw = JSON.stringify(jobs);
+    savedError = false;
+  } catch {
+    savedError = true;
+    accountRaw = accountRaw ?? "[]";
+  } finally {
+    loading = false;
+    emit();
+  }
+}
+
+/** The list as JSON: the account's when signed in (null while it loads), otherwise this browser's older one. */
+function snapshot(): string | null {
+  if (!signedIn()) return readLocal();
+  if (accountRaw === null) void loadAccount();
+  return accountRaw;
+}
+
+/**
+ * Saves the list. Signed in: the change goes to the account (only what differs is sent), shown at
+ * once. Signed out: only this browser's older list can change (vacancies removed from it). False
+ * when it couldn't be kept.
+ */
+export function write(list: SavedJob[]): boolean {
+  const next = list.slice(0, MAX_SAVED);
+  if (signedIn() && accountRaw !== null) {
+    const before = parse(accountRaw);
+    const old = new Map(before.map((j) => [j.id, JSON.stringify(j)]));
+    const upsert = next.filter((j) => old.get(j.id) !== JSON.stringify(j));
+    const remove = before.filter((j) => !next.some((n) => n.id === j.id)).map((j) => j.id);
+    accountRaw = JSON.stringify(next);
+    emit();
+    send({ upsert, remove })
+      .then((jobs) => { accountRaw = JSON.stringify(jobs); savedError = false; emit(); })
+      .catch(() => { savedError = true; accountRaw = null; emit(); });
+    return true;
+  }
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next));
+    emit();
     return true;
   } catch {
     return false;
@@ -61,10 +138,15 @@ function subscribe(cb: () => void) {
   };
 }
 
-/** The saved vacancies, or null before the browser has been read (server render). */
+/** The saved vacancies, or null before they have been read (server render, or the account's list loading). */
 export function useSavedJobs(): SavedJob[] | null {
-  const raw = useSyncExternalStore(subscribe, readRaw, () => null);
+  const raw = useSyncExternalStore(subscribe, snapshot, () => null);
   return useMemo(() => (raw === null ? null : parse(raw)), [raw]);
+}
+
+/** Signed in, as the browser sees it (false during the server render). */
+export function useSignedIn(): boolean {
+  return useSyncExternalStore(subscribe, signedIn, () => false);
 }
 
 const Bookmark = ({ filled }: { filled: boolean }) => (
@@ -74,8 +156,8 @@ const Bookmark = ({ filled }: { filled: boolean }) => (
 );
 
 /**
- * The header's link to /saved with how many vacancies are saved in this browser. Nothing at all
- * while none are saved, before the browser has been read, or where storage is blocked.
+ * The header's link to /saved with how many vacancies are saved (in the account, or in this
+ * browser from before). Nothing at all while none are saved or before the list has been read.
  */
 export function SavedCount({ className = "px-2" }: { className?: string }) {
   const list = useSavedJobs();
@@ -94,32 +176,60 @@ export function SavedCount({ className = "px-2" }: { className?: string }) {
   );
 }
 
+/** Shown when a signed-out visitor taps Save: saving needs an account, so the list is on every device. */
+function SignInToSave({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return createPortal(
+    <div role="dialog" aria-labelledby="save-signin-h" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border border-rule bg-paper p-5 shadow-[0_12px_40px_rgb(10_37_102/0.22)]">
+      <p id="save-signin-h" className="font-display text-lg font-bold text-ink">Sign in to save vacancies</p>
+      <p className="mt-1 text-[0.95rem] text-ink">Saved vacancies and your application progress are kept in your account, so you see them on every device.</p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Link href="/account/login" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
+        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 font-semibold text-ink no-underline hover:border-accent">New here? Get free alerts</Link>
+        <button type="button" onClick={onClose} className="ml-auto text-sm text-slate underline underline-offset-2">Not now</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /**
  * Save / Saved toggle. `compact`: icon only (job rows), with the job title in its accessible name.
- * Sits above the row's full-size link (relative z-10) so it can be clicked on its own.
+ * Sits above the row's full-size link (relative z-10) so it can be clicked on its own. Signed out,
+ * it asks the visitor to sign in instead (it can still remove a vacancy saved here before).
  */
 export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "savedAt">; compact?: boolean }) {
   const list = useSavedJobs();
   const [blocked, setBlocked] = useState(false);
+  const [ask, setAsk] = useState(false);
   const saved = Boolean(list?.some((j) => j.id === job.id));
   const toggle = () => {
-    const current = parse(readRaw());
-    const next = saved ? current.filter((j) => j.id !== job.id) : [{ ...job, savedAt: new Date().toISOString() }, ...current.filter((j) => j.id !== job.id)];
+    if (!saved && !signedIn()) return setAsk(true);
+    if (list === null) return;
+    const next = saved ? list.filter((j) => j.id !== job.id) : [{ ...job, savedAt: new Date().toISOString() }, ...list.filter((j) => j.id !== job.id)];
     setBlocked(!write(next));
   };
+  const prompt = ask ? <SignInToSave onClose={() => setAsk(false)} /> : null;
   if (compact) {
     return (
-      <button
-        type="button"
-        onClick={toggle}
-        aria-pressed={saved}
-        aria-label={saved ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`}
-        title={blocked ? "This browser doesn't allow saving" : saved ? "Saved" : "Save"}
-        // A 44×44px tap area, without a border: one quiet icon per card.
-        className={`relative z-10 flex h-11 w-11 items-center justify-center rounded-[10px] bg-transparent transition-[color,background-color,border-color,transform] duration-150 hover:bg-tint active:scale-90 ${saved ? "text-accent motion-safe:animate-[save-pop_220ms_ease-out]" : "text-tint-ink hover:text-accent"}`}
-      >
-        <Bookmark filled={saved} />
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={toggle}
+          aria-pressed={saved}
+          aria-label={saved ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`}
+          title={blocked ? "This browser doesn't allow saving" : saved ? "Saved" : "Save"}
+          // A 44×44px tap area, without a border: one quiet icon per card.
+          className={`relative z-10 flex h-11 w-11 items-center justify-center rounded-[10px] bg-transparent transition-[color,background-color,border-color,transform] duration-150 hover:bg-tint active:scale-90 ${saved ? "text-accent motion-safe:animate-[save-pop_220ms_ease-out]" : "text-tint-ink hover:text-accent"}`}
+        >
+          <Bookmark filled={saved} />
+        </button>
+        {prompt}
+      </>
     );
   }
   return (
@@ -134,6 +244,7 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
         {saved ? "Saved" : "Save"}
       </button>
       {blocked ? <span role="status" className="text-xs text-slate">This browser doesn&apos;t allow saving.</span> : null}
+      {prompt}
     </span>
   );
 }

@@ -374,7 +374,7 @@ export async function JobsBrowser({
       <aside>
         <MobileKeyword key={`k:${formKey}`} filters={filters} formId="filters-mobile" />
         {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list. */}
-        <details className="group/panel rounded-xl border-2 border-accent/50 bg-tint lg:hidden open:border-rule open:bg-paper" open={false}>
+        <details data-mobile-filters="" className="group/panel rounded-xl border-2 border-accent/50 bg-tint lg:hidden open:border-rule open:bg-paper" open={false}>
           <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 px-4 py-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
             <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-accent" aria-hidden="true">
               <path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
