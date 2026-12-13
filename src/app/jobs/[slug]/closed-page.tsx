@@ -47,7 +47,7 @@ export async function ClosedJobPage({ job }: { job: JobDetail }) {
   return (
     <>
       <div className="brand-band">
-        <div className="mx-auto max-w-3xl px-4 pb-8 pt-7 sm:px-6">
+        <div className="wrap-text pb-8 pt-7">
           <Breadcrumbs
             back={{ href: "/jobs", label: "Jobs" }}
             items={[
@@ -59,7 +59,7 @@ export async function ClosedJobPage({ job }: { job: JobDetail }) {
           <p className="mt-5">
             <span className="inline-flex rounded-full bg-due-none-bg px-3 py-1 text-sm font-semibold text-ink">Closed</span>
           </p>
-          <h1 lang={lang?.code} className="mt-3 text-[1.6rem] font-semibold leading-tight text-ink sm:text-[2.1rem]">{job.title}</h1>
+          <h1 lang={lang?.code} className="mt-3 text-ink">{job.title}</h1>
           <p className="mt-2 text-lg text-ink">
             {job.org_slug ? <Link href={`/organizations/${job.org_slug}`} className="text-accent hover:underline">{job.org_name}</Link> : job.org_name ?? null}
           </p>
@@ -74,9 +74,9 @@ export async function ClosedJobPage({ job }: { job: JobDetail }) {
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="wrap-text py-8">
         <section aria-labelledby="similar-heading">
-          <h2 id="similar-heading" className="text-[1.3rem] font-semibold leading-tight text-ink">Similar open vacancies</h2>
+          <h2 id="similar-heading" className="text-ink">Similar open vacancies</h2>
           {similar.length ? (
             <div className="mt-4"><JobList jobs={similar} headingLevel={3} /></div>
           ) : (

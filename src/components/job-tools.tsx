@@ -378,7 +378,7 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
         type="button"
         onClick={toggle}
         aria-pressed={saved}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-field bg-paper px-3 py-1.5 text-sm font-medium text-accent transition-[background-color,transform] duration-150 hover:bg-tint active:scale-[0.97]"
+        className="btn btn-quiet px-3 text-accent hover:bg-tint"
       >
         <Bookmark filled={saved} />
         {saved ? "Saved" : "Save"}
@@ -433,7 +433,7 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
   };
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      <button type="button" onClick={share} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-field bg-paper px-3 py-1.5 text-sm font-medium text-accent hover:bg-tint">
+      <button type="button" onClick={share} className="btn btn-quiet px-3 text-accent hover:bg-tint">
         <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true"><path d="M8 10V2.5M5 5.5l3-3 3 3M3.5 8.5v5h9v-5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
         Share
       </button>
