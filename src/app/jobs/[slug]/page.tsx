@@ -5,9 +5,10 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { EpsoBook, isEuInstitution } from "@/components/epso-book";
 import { PartnerCard } from "@/components/partner-card";
 import { deadlineTone, JobList, Tag } from "@/components/job-card";
-import { SaveButton, ShareButton } from "@/components/job-tools";
+import { JobAlertSignup } from "@/components/job-alert-signup";
+import { SaveButton, SaveReminderHint, ShareButton } from "@/components/job-tools";
 import { Breadcrumbs } from "@/components/page-header";
-import { ApplyLink, TrackedLink, TrackOnMount } from "@/components/tracking";
+import { ApplyLink, TrackOnMount } from "@/components/tracking";
 import { categoryBySlug } from "@/config/categories";
 import { countryByCode } from "@/config/countries";
 import { LISTING_SETTINGS } from "@/config/import";
@@ -18,13 +19,18 @@ import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 import { ORG_TYPES, regionOf } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
 import { moreInCategory, organizationPostingMix, POSTING_MIX_DAYS, searchJobs, type JobDetail, type JobListItem } from "@/lib/jobs";
+import { alertSearchFor } from "@/lib/job-page";
+import { jobPostingLd } from "@/lib/job-posting";
+import { jobTypePageFor } from "@/lib/job-type-pages";
 import { usuallyPosts } from "@/lib/org-profile";
 import { orgInText } from "@/lib/org-names";
 import { applyTarget } from "@/lib/recruitment-system";
 import { extraLocation } from "@/lib/place-text";
 import { titleLanguage } from "@/lib/title-language";
-import { absoluteUrl, categoryName, daysUntil, escapeHtml, jsonLd, deadlineLabel, formatDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
-import { isJobOpen as isOpen, loadJob } from "./job-data";
+import { describeSearch } from "@/lib/saved-searches";
+import { absoluteUrl, daysUntil, jsonLd, deadlineLabel, formatDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
+import { ClosedJobPage } from "./closed-page";
+import { isJobIndexable, isJobOpen as isOpen, loadJob, loadNewerCopy } from "./job-data";
 
 export const dynamic = "force-dynamic";
 
@@ -39,63 +45,29 @@ function hasDescription(job: JobDetail) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await loadJob((await params).slug);
   if (!job) return { title: "Vacancy not found" }; // the 404 page adds the noindex tag
-  if (!isOpen(job)) return { title: `Vacancy closed: ${job.title}`, robots: { index: false, follow: true } };
+  // A closed vacancy's page stays for visitors (ClosedJobPage) but is kept out of search indexes; no canonical, which would contradict that.
+  if (!isOpen(job)) {
+    return {
+      title: `Closed: ${job.title}${job.org_name ? ` — ${job.org_name}` : ""}`,
+      description: `This vacancy${job.org_name ? ` at ${job.org_name}` : ""} has closed. See similar vacancies that are open.`,
+      robots: { index: false, follow: true },
+    };
+  }
   const where = locationLabel(job);
   const title = `${job.title}${job.org_name ? ` — ${job.org_name}` : ""}${where !== NOT_SPECIFIED ? `, ${where}` : ""}`;
   const description = job.summary
     ? job.summary.slice(0, 155)
     : `${job.title}${job.org_name ? ` at ${job.org_name}` : ""}${where !== NOT_SPECIFIED ? ` in ${where}` : ""}.${job.deadline ? ` Apply by ${formatDate(job.deadline)}` : ""} on the employer's website.`;
-  const indexable = !job.is_demo && (hasDescription(job) || LISTING_SETTINGS.indexJobsWithoutDescription);
+  // An older copy of a vacancy posted twice (hidden from the lists) points search engines to the newest copy.
+  const newer = await loadNewerCopy(job.id);
+  const canonical = jobPath(newer ?? job);
   return {
     title,
     description,
-    alternates: { canonical: jobPath(job) },
-    robots: indexable ? undefined : { index: false, follow: true },
-    openGraph: { title, description, url: jobPath(job), type: "article" },
+    alternates: { canonical },
+    robots: isJobIndexable(job, LISTING_SETTINGS.indexJobsWithoutDescription) ? undefined : { index: false, follow: true },
+    openGraph: { title, description, url: canonical, type: "article" },
   };
-}
-
-function jobPostingLd(job: JobDetail) {
-  // Only emit structured data for open jobs whose required fields are visible on the page.
-  // JobPosting needs the full description: only listings from a "full" content-policy feed have it.
-  if (job.is_demo || !job.org_name || !job.description_html || job.content_policy !== "full") return null;
-  const country = countryByCode(job.country_code);
-  const hasPlace = Boolean(job.city || country);
-  if (!hasPlace && !(job.is_remote && country)) return null;
-  const employmentType: Record<string, string> = {
-    Internship: "INTERN", Consultancy: "CONTRACTOR", Temporary: "TEMPORARY", Volunteer: "VOLUNTEER", "Part-time": "PART_TIME",
-  };
-  const ld: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "JobPosting",
-    title: job.title,
-    description: job.description_html ?? `<p>${escapeHtml(job.summary ?? "")}</p>`,
-    datePosted: (job.published_at ?? job.first_seen_at).toISOString(),
-    hiringOrganization: { "@type": "Organization", name: job.org_name },
-    url: absoluteUrl(jobPath(job)),
-    directApply: false,
-  };
-  if (job.deadline) ld.validThrough = `${job.deadline}T23:59:59Z`;
-  if (job.job_type && employmentType[job.job_type]) ld.employmentType = employmentType[job.job_type];
-  if (job.reference) ld.identifier = { "@type": "PropertyValue", name: job.org_name, value: job.reference };
-  if (hasPlace) {
-    ld.jobLocation = {
-      "@type": "Place",
-      address: { "@type": "PostalAddress", ...(job.city ? { addressLocality: job.city } : {}), ...(country ? { addressCountry: country.code } : {}) },
-    };
-  }
-  if (job.is_remote) {
-    ld.jobLocationType = "TELECOMMUTE";
-    if (country) ld.applicantLocationRequirements = { "@type": "Country", name: country.name };
-  }
-  return ld;
-}
-
-/** "Get new data and analytics vacancies by email" (keeps short acronyms such as IT). */
-function categoryPhrase(slug: string): string {
-  if (slug === "other") return "";
-  const name = categoryName(slug);
-  return /^[A-Z]{2,4}$/.test(name) ? `${name} ` : `${name.charAt(0).toLowerCase()}${name.slice(1)} `;
 }
 
 /** One known detail in the compact strip (a dt/dd pair in its own div, which <dl> allows). */
@@ -166,24 +138,30 @@ export default async function JobPage({ params }: Props) {
   if (!job) notFound();
   const canonical = jobPath(job);
   if (`/jobs/${slug}` !== canonical) permanentRedirect(canonical);
-  // Closed vacancies are a 404 that says so and lists similar open ones (see layout.tsx).
-  if (!isOpen(job)) notFound();
+  // A closed vacancy: a short page saying so, with similar open vacancies and an email sign-up (noindex, no job markup).
+  if (!isOpen(job)) return <ClosedJobPage job={job} />;
 
   const description = hasDescription(job);
   const empty = { items: [] as JobListItem[], total: 0 };
-  const [more, orgJobs, mix] = await Promise.all([
+  const [more, orgJobs, mix, newer, likeThis] = await Promise.all([
     moreInCategory(job).catch(() => []),
     // The organization's newest open vacancies (this one included) and how many it has, for "4 other open vacancies at IOM"
     // and, on a page without a description, the cards of up to 3 others.
     job.org_slug ? searchJobs({ org: [job.org_slug] }, 4).catch(() => empty) : Promise.resolve(empty),
     // What the organization usually posts, for pages without a description (src/lib/org-profile.ts).
     !description && job.org_slug ? organizationPostingMix(job.org_slug).catch(() => null) : Promise.resolve(null),
+    // The newest listed copy when this is an older copy of a vacancy posted twice (its canonical; no job markup here then).
+    loadNewerCopy(job.id),
+    // The search "Get vacancies like this by email" follows.
+    alertSearchFor(job).catch(() => ""),
   ]);
+  const likeThisLabel = likeThis ? await describeSearch(likeThis).catch(() => null) : null;
   const orgOpen = orgJobs.total;
   const orgOthers = orgJobs.items.filter((j) => j.id !== job.id).slice(0, 3);
   // A page without a description and nothing more in its category: other vacancies in the same country, else the same region.
   const nearby = !description && !more.length ? await nearbyJobs(job, orgOthers).catch(() => null) : null;
-  const ld = jobPostingLd(job);
+  // Google's job markup, only for a listed vacancy with the employer's full text (src/lib/job-posting.ts).
+  const ld = jobPostingLd(job, { url: absoluteUrl(canonical), open: true, listed: !newer });
   const dl = deadlineLabel(job.deadline);
   // "Closes in 75 days" (the date itself is on the line under it).
   const left = daysUntil(job.deadline);
@@ -222,21 +200,22 @@ export default async function JobPage({ params }: Props) {
   const homepage = applyLinkKind(job.apply_url, job.title) === "homepage";
   const target = applyTarget({ url: job.apply_url, host: job.apply_host, orgName: job.org_name, orgShort: job.org_short, homepage });
   const otherAtOrg = Math.max(0, orgOpen - 1);
-  // The free weekly email when it is on; otherwise the paid alerts' trial page.
-  const alertSearch = job.category && job.category !== "other" ? `?search=${encodeURIComponent(`category=${job.category}`)}` : "";
-  const alertHref = siteConfig.freeWeeklyEmail ? `/alerts${alertSearch}#alert-signup` : `/pricing/trial${alertSearch}`;
-
-  const applyButton = (
-    <ApplyLink
-      href={job.apply_url}
-      jobId={job.id}
-      className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3.5 text-base font-semibold text-white hover:bg-accent"
-    >
+  // One Apply link for the whole page (the panel, the phone bar and the copy beside Save and Share):
+  // the same address, the same click event, the same wording; only the size differs.
+  const applyLink = (className: string) => (
+    <ApplyLink href={job.apply_url} jobId={job.id} className={className}>
       {homepage ? <><span className="sm:hidden">Careers site</span><span className="max-sm:hidden">Find it on the careers site</span></> : "Apply"}
       <span className="sr-only"> (opens the employer&apos;s site in a new tab)</span>
-      <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+      <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
     </ApplyLink>
   );
+  const applyButton = applyLink("flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3.5 text-base font-semibold text-white hover:bg-accent");
+  /**
+   * The copy beside Save and Share, at the widths where the page has no Apply bar at the bottom of
+   * the screen (`from`): there the main button starts well below the title.
+   */
+  const applyTop = (from: "max-sm:hidden" | "max-lg:hidden") =>
+    applyLink(`inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white hover:bg-accent ${from}`);
 
   /** The closing date in the card colours (red, amber, blue by how soon), the calendar link and the time-zone caveat. */
   const deadlineBlock = job.deadline && left !== null && left >= 0 ? (
@@ -296,10 +275,12 @@ export default async function JobPage({ params }: Props) {
     </Link>
   ) : null;
 
+  const typeListing = jobTypePageFor(job.job_type);
   // The known details, in one order for every layout. The closing date is not among them: it has its own box.
   const details = ([
     grade ? { label: "Grade", node: <>{grade} <span className="text-slate">({gradeHint(grade).replace(/^[^:]+:\s*/, "")})</span> <Link href="/grades" className="text-sm text-accent underline">What grades mean</Link></> } : null,
-    job.job_type ? { label: "Contract type", node: job.job_type } : null,
+    // Linked to the page of that kind of post (/internships, /consultancies…) where there is one.
+    job.job_type ? { label: "Contract type", node: typeListing ? <Link href={typeListing.path} className="text-accent underline">{job.job_type}</Link> : job.job_type } : null,
     experience ? { label: "Experience", node: experience } : null,
     job.languages?.length || job.desirable_languages?.length ? { label: "Languages besides English", node: <Languages job={job} /> } : null,
     whoCanApply && !description ? { label: "Who can apply", node: whoCanApply } : null,
@@ -329,11 +310,17 @@ export default async function JobPage({ params }: Props) {
       {job.is_remote ? <Tag tone="remote">Remote / home-based</Tag> : null}
     </div>
   ) : null;
-  const tools = (
-    <div className="mt-4 flex flex-wrap items-center gap-2">
-      <SaveButton job={{ id: job.id, path: canonical, title: job.title, org: job.org_name }} />
-      <ShareButton url={absoluteUrl(canonical)} title={job.title} />
-    </div>
+  // Save and Share, with a copy of Apply first where `apply` says so; under them, for a saved vacancy with a
+  // closing date ahead, Premium's reminder (non-members only).
+  const tools = (apply: React.ReactNode = null) => (
+    <>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {apply}
+        <SaveButton job={{ id: job.id, path: canonical, title: job.title, org: job.org_name }} />
+        <ShareButton url={absoluteUrl(canonical)} title={job.title} />
+      </div>
+      {left !== null && left >= 0 ? <SaveReminderHint jobId={job.id} /> : null}
+    </>
   );
   const place = where !== NOT_SPECIFIED ? (
     <>
@@ -343,20 +330,8 @@ export default async function JobPage({ params }: Props) {
       {publishedPlace ? <span className="text-sm"> ({publishedPlace})</span> : null}
     </>
   ) : null;
-  const alertLink = (
-    <p className="flex items-start gap-2 text-sm">
-      <svg viewBox="0 0 16 16" className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true"><path d="M8 2a4 4 0 0 0-4 4v2.5L2.5 11h11L12 8.5V6a4 4 0 0 0-4-4zM6.5 13a1.5 1.5 0 0 0 3 0" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
-      {siteConfig.freeWeeklyEmail ? (
-        <Link href={alertHref} className="font-medium text-accent underline-offset-2 hover:underline">
-          Get new {categoryPhrase(job.category)}vacancies in a free weekly email
-        </Link>
-      ) : (
-        <TrackedLink href={alertHref} event="premium_cta_click" source="job-similar" className="font-medium text-accent underline-offset-2 hover:underline">
-          Get new {categoryPhrase(job.category)}vacancies by email
-        </TrackedLink>
-      )}
-    </p>
-  );
+  // "Get vacancies like this by email": the free weekly email's sign-up, following a search made from this vacancy.
+  const alertSignup = (className: string) => <JobAlertSignup search={likeThis} label={likeThisLabel} source="job-like-this" className={className} />;
   const updated = <>Listing last updated from our source {formatDate(job.last_seen_at)}.</>;
   // `hideFrom`: the breakpoint from which the page shows Apply in view without it.
   const stickyBar = (hideFrom: "sm:hidden" | "lg:hidden") => (
@@ -404,7 +379,8 @@ export default async function JobPage({ params }: Props) {
                   </dl>
                 ) : null}
                 {tags}
-                {tools}
+                {/* A thin page's Apply card is right under this header, so it needs no copy of the button. */}
+                {tools(thin ? null : applyTop("max-sm:hidden"))}
               </div>
             </div>
           </div>
@@ -435,6 +411,8 @@ export default async function JobPage({ params }: Props) {
             </p>
             <p className="mt-3 border-t border-rule pt-3 text-xs leading-relaxed text-slate">{updated}</p>
           </section>
+
+          {alertSignup("mt-4")}
 
           {usually ? (
             <section aria-labelledby="employer-heading" className="mt-8">
@@ -478,7 +456,6 @@ export default async function JobPage({ params }: Props) {
             </section>
           ) : null}
 
-          <div className="mt-8">{alertLink}</div>
           {/* With the Key facts table above it, the Apply card starts below the first screen on phones:
               the closing date and Apply stay at the bottom of the screen there. A thin page has no table,
               so its Apply card is right under the header. */}
@@ -504,13 +481,15 @@ export default async function JobPage({ params }: Props) {
               </p>
               {place ? <p className="mt-1 text-slate">{place}</p> : null}
               {tags}
-              {tools}
+              {tools(applyTop("max-lg:hidden"))}
             </div>
           </div>
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-[78rem] gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1fr_21rem] lg:gap-12">
+      {/* Three blocks: the vacancy, the Apply panel with the email sign-up, then the related vacancies. On
+          phones they follow each other in that order; from lg the panel is the right-hand column beside both. */}
+      <div className="mx-auto grid max-w-[78rem] gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1fr_21rem] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-10">
         <div className="min-w-0">
           <section aria-labelledby="facts-heading">
             <h2 id="facts-heading" className="sr-only">Vacancy details</h2>
@@ -546,7 +525,23 @@ export default async function JobPage({ params }: Props) {
           </div>
 
           {stickyApply}
+        </div>
 
+        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {/* The panel stays in view while the description is read; on a short screen it scrolls within itself. */}
+          <div className="space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+            <div className="hidden rounded-xl border border-rule bg-paper p-5 lg:block">
+              <h2 className="sr-only">Closing date and how to apply</h2>
+              {deadlineBlock}
+              <div className="mt-4">{applyButton}</div>
+              {applyNotes}
+              <p className="mt-3 border-t border-rule pt-3 text-xs leading-relaxed text-slate">{updated}</p>
+            </div>
+            {alertSignup("")}
+          </div>
+        </aside>
+
+        <div className="min-w-0 lg:col-start-1 [&>*:first-child]:mt-0">
           {/* One offer per page: the book on EU institution vacancies, otherwise a partner offer that fits (if any). */}
           {isEuInstitution(job.org_type) ? <EpsoBook className="mt-10" source="job-page" /> : <PartnerCard job={job} source="job-page" className="mt-10" />}
 
@@ -560,16 +555,6 @@ export default async function JobPage({ params }: Props) {
           {orgLink ? <p className={`${more.length ? "mt-4" : "mt-10"} text-[0.95rem]`}>{orgLink}</p> : null}
         </div>
 
-        <aside className="space-y-4">
-          <div className="z-10 hidden rounded-xl border border-rule bg-paper p-5 lg:sticky lg:top-24 lg:block">
-            <h2 className="sr-only">Closing date and how to apply</h2>
-            {deadlineBlock}
-            <div className="mt-4">{applyButton}</div>
-            {applyNotes}
-            <p className="mt-3 border-t border-rule pt-3 text-xs leading-relaxed text-slate">{updated}</p>
-          </div>
-          <div className="px-1">{alertLink}</div>
-        </aside>
       </div>
     </>
   );

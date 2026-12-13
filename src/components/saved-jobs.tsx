@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { JobListItem } from "@/lib/jobs";
 import { JobCard } from "./job-card";
-import { savedFailed, STAGES, useSavedJobs, useSignedIn, write, type SavedJob, type Stage } from "./job-tools";
+import { savedFailed, savedSignedOut, STAGES, useSavedJobs, useSignedIn, write, type SavedJob, type Stage } from "./job-tools";
 
 /** "Where are you with this one?": a select under each saved vacancy, kept with the saved list in the account. */
 function StagePicker({ job, list }: { job: SavedJob; list: SavedJob[] }) {
@@ -71,6 +71,18 @@ export function SavedJobs() {
   }, [key]);
 
   if (list === null) return <p className="text-slate">Loading your saved jobs…</p>;
+  // The account no longer accepted this browser's sign-in (401): reloading wouldn't help, signing in again does.
+  if (!signedIn && savedSignedOut() && !list.length) {
+    return (
+      <div role="alert" className="rounded-xl border-2 border-accent/40 bg-tint p-5">
+        <p className="font-semibold text-ink">You&apos;ve been signed out.</p>
+        <p className="mt-1 text-[0.95rem] text-ink">Your saved vacancies are safe in your account.</p>
+        <p className="mt-3">
+          <Link href="/account/login?next=%2Fsaved" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in again</Link>
+        </p>
+      </div>
+    );
+  }
   if (!signedIn && !list.length) return <SignInNote hasLocal={false} />;
   if (signedIn && savedFailed() && !list.length) return <p role="alert" className="text-ink">We couldn&apos;t load your saved vacancies just now. Please reload the page.</p>;
   if (!list.length) {
