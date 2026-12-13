@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { countryByCode, countryBySlug } from "@/config/countries";
 import { LISTING_SETTINGS } from "@/config/import";
 import { regionBySlug } from "@/config/regions";
-import { cityIntro, cityPageBySlug, cityWithCountry, type CityPage } from "@/lib/city-pages";
+import { cityIndexMin, cityIntro, cityPageBySlug, cityWithCountry, type CityPage } from "@/lib/city-pages";
 import { joinNames, listName } from "@/lib/coverage";
 import { jobsUrl, parseFilters, type JobFilters } from "@/lib/jobs";
 import { cityCount, cityCounts, cityJobs, cityOrganizations, countFor, landingMetadata } from "@/lib/landing";
@@ -44,7 +44,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       path: `/locations/${slug}`,
       count,
       filters: parseFilters(await searchParams),
-      noindex: count === 0,
+      // A city without a checked intro needs more vacancies to be worth indexing (cityIndexMin).
+      noindex: count < cityIndexMin(city),
     });
   }
   const count = await countFor(place.fixed, false);
@@ -66,9 +67,8 @@ async function CityListing({ city, page }: { city: CityPage; page: number }) {
   // Pages past the end (old links, guessed addresses) are a 404 rather than an empty page.
   if (page > result.pages) notFound();
   const country = countryByCode(city.code);
-  const min = LISTING_SETTINGS.minJobsForIndexedLandingPage;
-  // Other cities worth a visit: those in the same country first, then the ones with the most vacancies.
-  const otherCities = counts.filter((c) => c.city.slug !== city.slug && c.count >= min);
+  // Other cities worth a visit (indexable pages only): those in the same country first, then the ones with the most vacancies.
+  const otherCities = counts.filter((c) => c.city.slug !== city.slug && c.count >= cityIndexMin(c.city));
   const nearby = [...otherCities.filter((c) => c.city.code === city.code), ...otherCities.filter((c) => c.city.code !== city.code)].slice(0, 8);
   const from = (page - 1) * LISTING_SETTINGS.pageSize + 1;
   const alertHref = siteConfig.freeWeeklyEmail && country ? `/alerts?search=${encodeURIComponent(`country=${country.slug}`)}#alert-signup` : null;

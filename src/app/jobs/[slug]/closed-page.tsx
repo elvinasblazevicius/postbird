@@ -5,8 +5,7 @@ import { JobList } from "@/components/job-card";
 import { Breadcrumbs } from "@/components/page-header";
 import { countryByCode } from "@/config/countries";
 import { searchJobs, similarJobs, type JobDetail, type JobListItem } from "@/lib/jobs";
-import { alertSearchFor } from "@/lib/job-page";
-import { describeSearch } from "@/lib/saved-searches";
+import { alertSearchFor, alertSearchLabel } from "@/lib/job-page";
 import { categoryName, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 import { titleLanguage } from "@/lib/title-language";
 
@@ -22,7 +21,8 @@ export async function similarOpenJobs(job: JobDetail): Promise<JobListItem[]> {
   const similar = await similarJobs(job, CLOSED_PAGE_SIMILAR).catch(() => [] as JobListItem[]);
   const country = countryByCode(job.country_code);
   if (similar.length >= CLOSED_PAGE_SIMILAR || !country) return similar;
-  const inCountry = await searchJobs({ country: [country.slug] }, CLOSED_PAGE_SIMILAR * 2).then((r) => r.items).catch(() => [] as JobListItem[]);
+  // Demo listings only beside a demo vacancy (as in similarJobs).
+  const inCountry = await searchJobs({ country: [country.slug], excludeDemo: !job.is_demo || undefined }, CLOSED_PAGE_SIMILAR * 2).then((r) => r.items).catch(() => [] as JobListItem[]);
   const seen = new Set([job.id, ...similar.map((j) => j.id)]);
   return [...similar, ...inCountry.filter((j) => !seen.has(j.id))].slice(0, CLOSED_PAGE_SIMILAR);
 }
@@ -40,7 +40,7 @@ export function closedLine(job: { deadline: string | null }, today = new Date().
  */
 export async function ClosedJobPage({ job }: { job: JobDetail }) {
   const [similar, search] = await Promise.all([similarOpenJobs(job), alertSearchFor(job)]);
-  const label = search ? await describeSearch(search).catch(() => null) : null;
+  const label = alertSearchLabel(search, job);
   const category = job.category !== "other" ? categoryName(job.category) : null;
   const where = locationLabel(job);
   const lang = titleLanguage(job.title);

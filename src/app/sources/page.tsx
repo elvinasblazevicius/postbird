@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { ORG_TYPES } from "@/config/regions";
 import { COVERAGE_CAVEAT } from "@/lib/coverage";
-import { coverageNumbers, type CoverageNumbers } from "@/lib/landing";
+import { coverageNumbers, importIntervalPhrase, sourcesStatement, type CoverageNumbers } from "@/lib/landing";
 import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
 import { siteConfig } from "@/lib/site";
 
@@ -28,7 +28,7 @@ const DATE_TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "lon
 const n = (x: number) => x.toLocaleString("en-US");
 
 function Numbers({ c }: { c: CoverageNumbers }) {
-  const figures: { label: string; value: string; note?: string }[] = [
+  const figures: { label: string; value: string }[] = [
     { label: "Open vacancies listed", value: n(c.vacancies) },
     { label: "Organizations with open vacancies", value: n(c.organizations.length) },
     { label: "Countries with open vacancies", value: n(c.countries) },
@@ -51,7 +51,7 @@ function Numbers({ c }: { c: CoverageNumbers }) {
             {c.checksPastWeek > 1 ? ` We checked them ${n(c.checksPastWeek)} times in the past 7 days.` : ""}
           </>
         ) : (
-          "Sources are checked several times a day."
+          "Sources are checked every few hours."
         )}
       </p>
       <p className="mt-1 text-sm text-slate">These figures are counted from our database and refreshed every hour.</p>
@@ -85,9 +85,10 @@ export default async function SourcesPage() {
         <section aria-labelledby="how-heading">
           <h2 id="how-heading" className="text-2xl font-semibold leading-tight">Where the vacancies come from</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
-            <li>We read employers&apos; own career pages and the job feeds they publish, several times a day.</li>
+            {/* The same statement as on /about (sourcesStatement), with the interval the import history shows. */}
+            <li>{sourcesStatement(importIntervalPhrase(c?.checksPastWeek ?? 0))}</li>
             <li>Every listing links to the employer&apos;s own website. You apply there, never on {siteConfig.name}, and applying is always free.</li>
-            <li>A vacancy is removed when its closing date has passed or when the employer takes it down.</li>
+            <li>A vacancy is removed when its published closing date has passed, when the employer&apos;s page says it has closed, or when it has left our sources.</li>
             <li>Details a posting doesn&apos;t give (a grade, a closing date) are left out, never guessed.</li>
           </ul>
           <p className="mt-3">{COVERAGE_CAVEAT}</p>

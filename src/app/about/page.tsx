@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { ORG_TYPES } from "@/config/regions";
 import { COVERAGE_CAVEAT } from "@/lib/coverage";
 import { organizationFacets } from "@/lib/jobs";
+import { importHistory, importIntervalPhrase, sourcesStatement } from "@/lib/landing";
 import { siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,8 @@ async function coveredOrganizations() {
 }
 
 export default async function AboutPage() {
-  const covered = await coveredOrganizations();
+  // How often the sources are read, from the import history (the same statement as on /sources).
+  const [covered, runs] = await Promise.all([coveredOrganizations(), importHistory().then((h) => h.week).catch(() => 0)]);
   return (
     <>
       <PageHeader width="max-w-3xl" title="How it works" crumbs={[{ href: "/", label: "Home" }, { href: "/about", label: "How it works" }]} />
@@ -43,10 +45,13 @@ export default async function AboutPage() {
         <section>
           <h2 className="text-2xl font-semibold leading-tight">Where the vacancies come from</h2>
           <p className="mt-3">
-            {siteConfig.name} collects vacancies from public job feeds every 2 hours. New openings are added automatically, each one is linked to the
+            {sourcesStatement(importIntervalPhrase(runs))} New openings are added automatically, each one is linked to the
             employer&apos;s own website, and vacancies are hidden once their published closing date has passed.
           </p>
           <p className="mt-3">{COVERAGE_CAVEAT}</p>
+          <p className="mt-3">
+            <Link href="/sources" className="font-medium text-accent underline underline-offset-2">Sources and coverage</Link>: how many vacancies and organizations are listed now, and when the sources were last checked.
+          </p>
         </section>
         <section>
           <h2 className="text-2xl font-semibold leading-tight">What we show</h2>

@@ -1240,11 +1240,12 @@ export async function openJobsByIds(ids: number[]): Promise<JobListItem[]> {
     where ${isOpen()} and j.id = any(${list})`;
 }
 
-/** Open listings at the same organization or in the same category, the organization's first (the closed-vacancy page). */
+/** Open listings at the same organization or in the same category, the organization's first (the closed-vacancy page). Demo listings only for a demo vacancy. */
 export async function similarJobs(job: JobDetail, limit = 4) {
   return sql<JobListItem[]>`
     select ${listColumns()} from jobs j left join organizations o on o.id = j.organization_id
     where ${isListed()} and j.id <> ${job.id} and (j.category = ${job.category} or o.slug = ${job.org_slug ?? "--"})
+      and (not j.is_demo or ${job.is_demo})
     order by (o.slug = ${job.org_slug ?? "--"}) desc nulls last, coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;
 }
 

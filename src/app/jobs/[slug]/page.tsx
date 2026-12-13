@@ -19,7 +19,9 @@ import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 import { ORG_TYPES, regionOf } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
 import { moreInCategory, organizationPostingMix, POSTING_MIX_DAYS, searchJobs, type JobDetail, type JobListItem } from "@/lib/jobs";
-import { alertSearchFor } from "@/lib/job-page";
+import { indexableCitySlugs } from "@/lib/landing";
+import { cityPageFor } from "@/lib/city-pages";
+import { alertSearchFor, alertSearchLabel, reminderCanCome } from "@/lib/job-page";
 import { jobPostingLd } from "@/lib/job-posting";
 import { jobTypePageFor } from "@/lib/job-type-pages";
 import { usuallyPosts } from "@/lib/org-profile";
@@ -27,7 +29,6 @@ import { orgInText } from "@/lib/org-names";
 import { applyTarget } from "@/lib/recruitment-system";
 import { extraLocation } from "@/lib/place-text";
 import { titleLanguage } from "@/lib/title-language";
-import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl, daysUntil, jsonLd, deadlineLabel, formatDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
 import { ClosedJobPage } from "./closed-page";
 import { isJobIndexable, isJobOpen as isOpen, loadJob, loadNewerCopy } from "./job-data";
@@ -58,16 +59,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = job.summary
     ? job.summary.slice(0, 155)
     : `${job.title}${job.org_name ? ` at ${job.org_name}` : ""}${where !== NOT_SPECIFIED ? ` in ${where}` : ""}.${job.deadline ? ` Apply by ${formatDate(job.deadline)}` : ""} on the employer's website.`;
-  // An older copy of a vacancy posted twice (hidden from the lists) points search engines to the newest copy.
+  // A page kept out of search indexes has no canonical at all: "noindex" beside a canonical (above all one to
+  // another address) gives search engines two contradicting signals.
+  if (!isJobIndexable(job, LISTING_SETTINGS.indexJobsWithoutDescription)) {
+    return { title, description, robots: { index: false, follow: true }, openGraph: { title, description, url: jobPath(job), type: "article" } };
+  }
+  // An older copy of a vacancy posted twice (hidden from the lists) points search engines to the newer copy,
+  // but only to one that is itself indexable; otherwise this page stays the one to index.
   const newer = await loadNewerCopy(job.id);
   const canonical = jobPath(newer ?? job);
-  return {
-    title,
-    description,
-    alternates: { canonical },
-    robots: isJobIndexable(job, LISTING_SETTINGS.indexJobsWithoutDescription) ? undefined : { index: false, follow: true },
-    openGraph: { title, description, url: canonical, type: "article" },
-  };
+  return { title, description, alternates: { canonical }, openGraph: { title, description, url: canonical, type: "article" } };
 }
 
 /** One known detail in the compact strip (a dt/dd pair in its own div, which <dl> allows). */
@@ -143,19 +144,25 @@ export default async function JobPage({ params }: Props) {
 
   const description = hasDescription(job);
   const empty = { items: [] as JobListItem[], total: 0 };
-  const [more, orgJobs, mix, newer, likeThis] = await Promise.all([
+  const [more, orgJobs, mix, newer, likeThis, cityPages] = await Promise.all([
     moreInCategory(job).catch(() => []),
     // The organization's newest open vacancies (this one included) and how many it has, for "4 other open vacancies at IOM"
     // and, on a page without a description, the cards of up to 3 others.
     job.org_slug ? searchJobs({ org: [job.org_slug] }, 4).catch(() => empty) : Promise.resolve(empty),
     // What the organization usually posts, for pages without a description (src/lib/org-profile.ts).
     !description && job.org_slug ? organizationPostingMix(job.org_slug).catch(() => null) : Promise.resolve(null),
-    // The newest listed copy when this is an older copy of a vacancy posted twice (its canonical; no job markup here then).
+    // The newer, indexable copy when this is an older copy of a vacancy posted twice (its canonical; no job markup here then).
     loadNewerCopy(job.id),
     // The search "Get vacancies like this by email" follows.
     alertSearchFor(job).catch(() => ""),
+    // The city pages search engines may index (kept per server for a few minutes: no query on most views).
+    indexableCitySlugs(),
   ]);
-  const likeThisLabel = likeThis ? await describeSearch(likeThis).catch(() => null) : null;
+  // In words, from what the page already has (no query for the organization's name).
+  const likeThisLabel = alertSearchLabel(likeThis, job);
+  // The duty station's own page (/locations/geneva), linked only when that page is indexable.
+  const cityPage = cityPageFor(job.city, job.country_code);
+  const cityLink = cityPage && cityPages.has(cityPage.slug) ? cityPage : null;
   const orgOpen = orgJobs.total;
   const orgOthers = orgJobs.items.filter((j) => j.id !== job.id).slice(0, 3);
   // A page without a description and nothing more in its category: other vacancies in the same country, else the same region.
@@ -319,7 +326,8 @@ export default async function JobPage({ params }: Props) {
         <SaveButton job={{ id: job.id, path: canonical, title: job.title, org: job.org_name }} />
         <ShareButton url={absoluteUrl(canonical)} title={job.title} />
       </div>
-      {left !== null && left >= 0 ? <SaveReminderHint jobId={job.id} /> : null}
+      {/* Only while "3 days before it closes" can still happen: a closing date at least 4 days ahead. */}
+      {reminderCanCome(left) ? <SaveReminderHint jobId={job.id} /> : null}
     </>
   );
   const place = where !== NOT_SPECIFIED ? (
@@ -328,6 +336,12 @@ export default async function JobPage({ params }: Props) {
       <Flag code={job.country_code} className="mr-1.5 align-[-0.1em] shadow-[0_0_0_1px_rgba(14,31,61,0.15)]" />
       {where}
       {publishedPlace ? <span className="text-sm"> ({publishedPlace})</span> : null}
+      {cityLink ? (
+        <>
+          <span aria-hidden="true">{" · "}</span>
+          <Link href={`/locations/${cityLink.slug}`} className="whitespace-nowrap text-sm text-accent underline underline-offset-2">All jobs in {cityLink.name}</Link>
+        </>
+      ) : null}
     </>
   ) : null;
   // "Get vacancies like this by email": the free weekly email's sign-up, following a search made from this vacancy.
@@ -527,20 +541,17 @@ export default async function JobPage({ params }: Props) {
           {stickyApply}
         </div>
 
-        {/* The panel stays in view while the description is read. On a screen too short to hold it under the
-            header (under 900px high) it follows the bottom of the screen instead of the top, so Apply and the
-            email sign-up stay in view and only the closing-date box scrolls away. */}
-        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:[@media(max-height:899px)]:justify-end">
-          <div className="space-y-4 lg:sticky lg:top-24 lg:[@media(max-height:899px)]:top-auto lg:[@media(max-height:899px)]:bottom-4">
-            <div className="hidden rounded-xl border border-rule bg-paper p-5 lg:block">
-              <h2 className="sr-only">Closing date and how to apply</h2>
-              {deadlineBlock}
-              <div className="mt-4">{applyButton}</div>
-              {applyNotes}
-              <p className="mt-3 border-t border-rule pt-3 text-xs leading-relaxed text-slate">{updated}</p>
-            </div>
-            {alertSignup("")}
+        {/* Only the Apply card stays in view while the description is read (under the header, on any screen
+            height); the email sign-up under it scrolls away with the page. */}
+        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="z-10 hidden rounded-xl border border-rule bg-paper p-5 lg:sticky lg:top-24 lg:block">
+            <h2 className="sr-only">Closing date and how to apply</h2>
+            {deadlineBlock}
+            <div className="mt-4">{applyButton}</div>
+            {applyNotes}
+            <p className="mt-3 border-t border-rule pt-3 text-xs leading-relaxed text-slate">{updated}</p>
           </div>
+          {alertSignup("lg:mt-4")}
         </aside>
 
         <div className="min-w-0 lg:col-start-1 [&>*:first-child]:mt-0">

@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { getJob, type JobDetail } from "@/lib/jobs";
-import { newerListedCopy } from "@/lib/job-page";
+import { newerIndexableCopy } from "@/lib/job-page";
 import { parseJobParam } from "@/lib/site";
 
 /** The job behind a /jobs/<slug> URL (shared by the page and its metadata within one request). */
@@ -19,10 +19,11 @@ export function isJobOpen(job: JobDetail) {
 }
 
 /**
- * For an older copy of a vacancy posted twice: the newest listed copy (lists show only that one, see
- * isListed in src/lib/jobs.ts). Null for the listed copy itself. Shared by the page and its metadata.
+ * For an older copy of a vacancy posted twice (lists show only the newest, see isListed in
+ * src/lib/jobs.ts): the newer copy search engines should index instead, when that copy's own page is
+ * indexable. Null otherwise: this page is then the one to index. Shared by the page and its metadata.
  */
-export const loadNewerCopy = cache(async (id: number) => newerListedCopy(id).catch(() => null));
+export const loadNewerCopy = cache(async (id: number) => newerIndexableCopy(id).catch(() => null));
 
 /**
  * Whether search engines may index an open vacancy's page: never demo data, never a vacancy still

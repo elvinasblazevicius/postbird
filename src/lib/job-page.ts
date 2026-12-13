@@ -1,33 +1,63 @@
 /**
- * What a vacancy's own page needs beyond the vacancy itself: the newest listed copy when it is an
- * older copy of a vacancy posted twice, and the search an "email me vacancies like this" sign-up
- * follows. Server only.
+ * What a vacancy's own page needs beyond the vacancy itself: the copy search engines should index
+ * when it is an older copy of a vacancy posted twice, the vacancy pages in the sitemap, and the
+ * search an "email me vacancies like this" sign-up follows. Server only.
  */
-import { countryByCode } from "@/config/countries";
+import { categoryBySlug } from "@/config/categories";
+import { countryByCode, countryBySlug } from "@/config/countries";
+import { LISTING_SETTINGS } from "@/config/import";
 import { sql } from "@/lib/db";
-import { isListed, jobsUrl, type JobFilters } from "@/lib/jobs";
+import { SAVED_REMINDER_DAYS } from "@/lib/email-templates";
+import { filtersFromQuery, isListed, jobsUrl, type JobFilters } from "@/lib/jobs";
 
 /**
- * The newest listed copy of a vacancy posted more than once, or null when this vacancy is itself the
- * one that is listed (or has no other copy). Same rule as isListed in src/lib/jobs.ts: same title,
- * organization, place and closing date, the newer one wins; a copy still held doesn't count. The
- * older copy's page points its canonical here and carries no job markup.
+ * `d` is a newer open copy of the vacancy `j` (aliases of `jobs`): the same rule as isListed in
+ * src/lib/jobs.ts (same title, organization, place and closing date; a copy still held doesn't
+ * count), written once here for the vacancy page's canonical and the sitemap.
  */
-export async function newerListedCopy(id: number): Promise<{ id: number; slug: string } | null> {
+const newerOpenCopy = () => sql`
+  d.id <> j.id and d.status = 'active' and not d.held
+  and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
+  and lower(btrim(d.title)) = lower(btrim(j.title))
+  and d.organization_id is not distinct from j.organization_id
+  and d.country_code is not distinct from j.country_code
+  and lower(coalesce(d.city, d.location_text, '')) = lower(coalesce(j.city, j.location_text, ''))
+  and d.deadline is not distinct from j.deadline
+  and d.is_demo = j.is_demo
+  and (coalesce(d.published_at, d.first_seen_at), d.id) > (coalesce(j.published_at, j.first_seen_at), j.id)`;
+
+/** A page with a text of its own (or any page, on a site that indexes pages without one): what search engines may index. */
+const hasOwnText = (alias: "d" | "j", indexWithoutText: boolean) =>
+  alias === "d" ? sql`(${indexWithoutText} or d.summary is not null or d.description_html is not null)` : sql`(${indexWithoutText} or j.summary is not null or j.description_html is not null)`;
+
+/**
+ * For an older copy of a vacancy posted more than once: the newest newer copy whose own page search
+ * engines may index, or null (this is the copy to index, or there is no other copy). The older
+ * copy's page points its canonical there and carries no job markup. A newer copy without a text is
+ * noindex, so it is never a canonical target: pointing at it would drop the vacancy from search.
+ */
+export async function newerIndexableCopy(id: number, indexWithoutText: boolean = LISTING_SETTINGS.indexJobsWithoutDescription): Promise<{ id: number; slug: string } | null> {
   const rows = await sql<{ id: number; slug: string }[]>`
     select d.id::int as id, d.slug
-    from jobs j join jobs d on d.id <> j.id
-      and lower(btrim(d.title)) = lower(btrim(j.title))
-      and d.organization_id is not distinct from j.organization_id
-      and d.country_code is not distinct from j.country_code
-      and lower(coalesce(d.city, d.location_text, '')) = lower(coalesce(j.city, j.location_text, ''))
-      and d.deadline is not distinct from j.deadline
-      and d.is_demo = j.is_demo
-      and (coalesce(d.published_at, d.first_seen_at), d.id) > (coalesce(j.published_at, j.first_seen_at), j.id)
-    where j.id = ${id} and d.status = 'active' and not d.held
-      and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
+    from jobs j join jobs d on ${newerOpenCopy()}
+    where j.id = ${id} and ${hasOwnText("d", indexWithoutText)}
     order by coalesce(d.published_at, d.first_seen_at) desc, d.id desc limit 1`;
   return rows[0] ?? null;
+}
+
+/**
+ * The vacancy pages offered to search engines (the sitemap): open, not held, not demo data, with a
+ * text of their own, and not an older copy of a vacancy whose newer copy is itself indexable (that
+ * older page's canonical points to the newer one; see newerIndexableCopy).
+ */
+export async function sitemapJobs(limit = 45_000, indexWithoutText: boolean = LISTING_SETTINGS.indexJobsWithoutDescription): Promise<{ id: number; slug: string; updated_at: Date }[]> {
+  return sql<{ id: number; slug: string; updated_at: Date }[]>`
+    select j.id::int as id, j.slug, j.updated_at from jobs j
+    where j.status = 'active' and not j.held and not j.is_demo
+      and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)
+      and ${hasOwnText("j", indexWithoutText)}
+      and not exists (select 1 from jobs d where ${newerOpenCopy()} and ${hasOwnText("d", indexWithoutText)})
+    order by coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;
 }
 
 /** A search followed by a weekly email should have at least this many open vacancies today, or it would rarely bring anything. */
@@ -78,4 +108,28 @@ export async function alertSearchFor(job: { id: number; category: string; org_sl
     .then((r) => r[0] ?? zero)
     .catch(() => zero);
   return chooseAlertSearch(job, counts);
+}
+
+/**
+ * The search chosen by chooseAlertSearch in words, as describeSearch (src/lib/saved-searches.ts)
+ * would put it ("Health jobs, at UNICEF, in Kenya"), from what the page already has: the
+ * organization's name comes from the vacancy, so no query is needed. Null for "every new vacancy".
+ */
+export function alertSearchLabel(search: string, job: { org_name: string | null; org_slug: string | null }): string | null {
+  const f = filtersFromQuery(search);
+  const parts = [
+    ...(f.category ?? []).map((c) => `${categoryBySlug(c)?.name ?? c} jobs`),
+    ...(f.org ?? []).map((o) => `at ${o === job.org_slug && job.org_name ? job.org_name : o}`),
+    ...(f.country ?? []).map((c) => `in ${countryBySlug(c)?.name ?? c}`),
+  ];
+  return parts.length ? parts.join(", ") : null;
+}
+
+/**
+ * Whether "Premium reminds you 3 days before it closes" can still come true for a vacancy closing
+ * in `daysLeft` days: only with a closing date, and with at least a day to go before the reminder
+ * day (SAVED_REMINDER_DAYS). A vacancy closing sooner can't be reminded of 3 days ahead any more.
+ */
+export function reminderCanCome(daysLeft: number | null): boolean {
+  return daysLeft !== null && daysLeft >= SAVED_REMINDER_DAYS + 1;
 }

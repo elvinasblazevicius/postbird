@@ -274,7 +274,8 @@ export function PendingSaveNote({ className = "" }: { className?: string }) {
   if (!title) return null;
   return (
     <p role="status" className={`rounded-xl border border-sky-rule bg-sky-wash px-4 py-3 text-[0.95rem] text-ink ${className}`}>
-      A free account lets you save <strong>{title}</strong>. Sign up for the free weekly email below and confirm your address; then{" "}
+      A free account lets you save <strong>{title}</strong>. Sign up for the{" "}
+      <a href="#alert-signup" className="font-medium text-accent underline underline-offset-2">free weekly email below</a> and confirm your address; then{" "}
       <Link href="/account/login" className="font-medium text-accent underline underline-offset-2">sign in</Link> within the hour and it will be in your saved jobs.
     </p>
   );

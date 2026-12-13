@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
-import { LISTING_SETTINGS } from "@/config/import";
+import { cityIndexMin } from "@/lib/city-pages";
 import { countryFacets, regionFacets } from "@/lib/jobs";
 import { cityCounts } from "@/lib/landing";
 
@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 
 export default async function LocationsPage() {
   const [countries, regions, allCities] = await Promise.all([countryFacets(), regionFacets(), cityCounts(true).catch(() => [])]);
-  // Only cities with enough vacancies for a page of their own (the same threshold as the sitemap).
-  const cities = allCities.filter((c) => c.count >= LISTING_SETTINGS.minJobsForIndexedLandingPage).slice(0, 48);
+  // Only cities with enough vacancies for an indexed page of their own (the same rule as the sitemap).
+  const cities = allCities.filter((c) => c.count >= cityIndexMin(c.city)).slice(0, 48);
   const byLetter = new Map<string, typeof countries>();
   for (const c of [...countries].sort((a, b) => a.name.localeCompare(b.name))) {
     const letter = c.name.normalize("NFD")[0].toUpperCase();

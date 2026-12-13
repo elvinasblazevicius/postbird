@@ -3,11 +3,18 @@ import Link from "next/link";
 import { JobsBrowser } from "@/components/jobs-browser";
 import { PageHeader } from "@/components/page-header";
 import { filteredFacets, parseFilters } from "@/lib/jobs";
-import { JOB_TYPE_PAGES, jobTypePage } from "@/lib/job-type-pages";
+import { JOB_TYPE_PAGES, jobTypePage, withoutEmptyingFilter } from "@/lib/job-type-pages";
 import { countFor, landingMetadata } from "@/lib/landing";
 import { postingProfile } from "@/lib/org-profile";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
+
+/** Hides the filter panel's checkbox of that name (written out in full so the stylesheet includes each rule). */
+const HIDE_OPTION = {
+  hideintern: "[&_label:has(input[name=hideintern])]:hidden",
+  hideconsult: "[&_label:has(input[name=hideconsult])]:hidden",
+  hidevol: "[&_label:has(input[name=hidevol])]:hidden",
+} as const;
 
 /** Metadata for a kind-of-post page (/internships…); kept out of search indexes while it has too few (or no) vacancies. */
 export async function jobTypeMetadata(path: string, searchParams: SP): Promise<Metadata> {
@@ -18,15 +25,15 @@ export async function jobTypeMetadata(path: string, searchParams: SP): Promise<M
     description: `${count === 1 ? `1 open ${page.noun[0]}` : `${count} open ${page.noun[1]}`} at UN agencies and other international organizations, with locations, closing dates and links to each employer's own website.`,
     path: page.path,
     count,
-    filters: parseFilters(await searchParams),
+    filters: withoutEmptyingFilter(page, parseFilters(await searchParams)),
     noindex: count === 0,
   });
 }
 
 export async function JobTypeListing({ path, searchParams }: { path: string; searchParams: SP }) {
   const page = jobTypePage(path);
-  const filters = parseFilters(await searchParams);
-  delete filters.type;
+  // Without the contract type (the page's own) and the "Hide …" filter that would empty the page.
+  const filters = withoutEmptyingFilter(page, parseFilters(await searchParams));
   // The largest fields among these vacancies right now, from the open listings (nothing when the counts can't be read).
   const [fields, open] = await Promise.all([
     filteredFacets({ type: page.types }).then((f) => postingProfile({ categories: f.categories, types: [], grades: [] })).catch(() => null),
@@ -44,7 +51,8 @@ export async function JobTypeListing({ path, searchParams }: { path: string; sea
         // On phones the vacancies come first: the intro is under them there (below).
         compact
       />
-      <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
+      {/* The filter panel's "Hide internships" (or consultancies, volunteer posts) would empty this page: not offered here. */}
+      <div className={`mx-auto max-w-[78rem] px-4 py-8 sm:px-6 ${page.emptiedBy ? HIDE_OPTION[page.emptiedBy] : ""}`}>
         <JobsBrowser
           filters={filters}
           fixed={{ type: page.types }}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { LISTING_SETTINGS } from "@/config/import";
-import { cityPattern, CITY_PAGES, type CityPage } from "@/lib/city-pages";
+import { cityIndexMin, cityPattern, CITY_PAGES, type CityPage } from "@/lib/city-pages";
 import { sql } from "@/lib/db";
 import { countJobs, countryFacets, isListed, jobsUrl, listColumns, organizationFacets, type JobFilters, type JobListItem } from "@/lib/jobs";
 
@@ -96,19 +96,57 @@ export async function cityCounts(includeDemo = false): Promise<{ city: CityPage;
     .sort((a, b) => b.count - a.count || a.city.name.localeCompare(b.city.name));
 }
 
-// ── Vacancy pages in the sitemap ──────────────────────────────
+/** How long the set of indexable city pages is kept per server (the vacancy page asks on every view). */
+export const INDEXABLE_CITIES_TTL_MS = 10 * 60_000;
+let indexableCities: { at: number; slugs: Set<string> } | null = null;
 
 /**
- * The vacancy pages offered to search engines: listed (open, not held, and not an older copy of a
- * vacancy posted twice: that copy's page points to the newest one), not demo data, and with a text
- * of their own unless LISTING_SETTINGS.indexJobsWithoutDescription.
+ * The city pages search engines may index right now (enough open vacancies: cityIndexMin), for the
+ * link from a vacancy's duty station: a vacancy page links only to a city page that is indexable.
+ * One query (cityCounts) at most every INDEXABLE_CITIES_TTL_MS per server; empty when it fails.
  */
-export async function sitemapJobs(limit = 45_000): Promise<{ id: number; slug: string; updated_at: Date }[]> {
-  return sql<{ id: number; slug: string; updated_at: Date }[]>`
-    select j.id::int as id, j.slug, j.updated_at from jobs j
-    where ${isListed()} and not j.is_demo
-      and (${LISTING_SETTINGS.indexJobsWithoutDescription} or j.summary is not null or j.description_html is not null)
-    order by coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;
+export async function indexableCitySlugs(now = Date.now()): Promise<Set<string>> {
+  if (indexableCities && now - indexableCities.at < INDEXABLE_CITIES_TTL_MS) return indexableCities.slugs;
+  try {
+    const slugs = new Set((await cityCounts(false)).filter((c) => c.count >= cityIndexMin(c.city)).map((c) => c.city.slug));
+    indexableCities = { at: now, slugs };
+    return slugs;
+  } catch {
+    return indexableCities?.slugs ?? new Set();
+  }
+}
+
+/** Forgets the kept set (tests). */
+export function resetIndexableCities(): void {
+  indexableCities = null;
+}
+
+// ── Where the vacancies come from (/about and /sources say the same) ──
+
+/**
+ * "every 2 hours": how often the sources were read, from how many imports finished in the past 7
+ * days. The scheduled import is set to run about hourly, but scheduled runs are often dropped, so
+ * the pages state what the import history shows. Without history: "every few hours". Pure, so tested.
+ */
+export function importIntervalPhrase(runsPastWeek: number): string {
+  if (!Number.isFinite(runsPastWeek) || runsPastWeek < 1) return "every few hours";
+  const hours = 168 / runsPastWeek;
+  if (hours < 1.5) return "every hour";
+  if (hours >= 20) return "about once a day";
+  return `every ${Math.round(hours)} hours`;
+}
+
+/** The one statement of where the vacancies come from, on /about and /sources alike. It names no job board. */
+export function sourcesStatement(interval: string): string {
+  return `We collect vacancies from public job feeds ${interval}, then read each employer's own vacancy page for details the feed leaves out.`;
+}
+
+/** Imports that finished reading the sources: the last one, and how many in the past 7 days. */
+export async function importHistory(): Promise<{ last: Date | null; week: number }> {
+  const [r] = await sql<{ last: Date | null; week: number }[]>`
+    select max(finished_at) as last, count(*) filter (where finished_at >= now() - interval '7 days')::int as week
+    from sync_runs where status in ('success', 'partial') and finished_at is not null`;
+  return { last: r?.last ?? null, week: r?.week ?? 0 };
 }
 
 // ── Sources and coverage (/sources) ───────────────────────────
@@ -126,19 +164,12 @@ export type CoverageNumbers = {
 
 /** The real numbers behind the "Sources and coverage" page: counted from the listings and the import history, nothing estimated. */
 export async function coverageNumbers(): Promise<CoverageNumbers> {
-  const [vacancies, orgs, countries, [checks]] = await Promise.all([
-    countFor({}, false),
-    organizationFacets(2000, false),
-    countryFacets(false),
-    sql<{ last: Date | null; week: number }[]>`
-      select max(finished_at) as last, count(*) filter (where finished_at >= now() - interval '7 days')::int as week
-      from sync_runs where status in ('success', 'partial') and finished_at is not null`,
-  ]);
+  const [vacancies, orgs, countries, checks] = await Promise.all([countFor({}, false), organizationFacets(2000, false), countryFacets(false), importHistory()]);
   return {
     vacancies,
     organizations: orgs.map((o) => ({ slug: o.slug, name: o.name, org_type: o.org_type, count: o.count })),
     countries: countries.length,
-    lastChecked: checks?.last ?? null,
-    checksPastWeek: checks?.week ?? 0,
+    lastChecked: checks.last,
+    checksPastWeek: checks.week,
   };
 }

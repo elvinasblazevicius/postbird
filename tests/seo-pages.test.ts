@@ -9,11 +9,14 @@ import { DUTY_STATIONS } from "@/config/cities";
 import { countryBySlug } from "@/config/countries";
 import { LISTING_SETTINGS } from "@/config/import";
 import { regionBySlug } from "@/config/regions";
-import { CITY_PAGES, cityIntro, cityPageBySlug, cityPageFor, cityPattern } from "@/lib/city-pages";
-import { ALERT_MIN_OPEN, chooseAlertSearch } from "@/lib/job-page";
-import { JOB_TYPE_PAGES, jobTypePageFor } from "@/lib/job-type-pages";
+import { CITY_FACTS, CITY_MIN_JOBS_WITHOUT_INTRO, CITY_PAGES, cityIndexMin, cityIntro, cityPageBySlug, cityPageFor, cityPattern } from "@/lib/city-pages";
+import { ALERT_MIN_OPEN, chooseAlertSearch, reminderCanCome } from "@/lib/job-page";
+import { JOB_TYPE_PAGES, jobTypePage, jobTypePageFor, withoutEmptyingFilter } from "@/lib/job-type-pages";
 import { JOB_TYPES } from "@/lib/jobs";
-import { landingMetadata } from "@/lib/landing";
+import { importIntervalPhrase, landingMetadata, sourcesStatement } from "@/lib/landing";
+
+/** Job boards and feed readers the site never names. */
+const NEVER_NAMED = /reliefweb|impactpool|unjobs|devex|inoreader|linkedin|indeed/i;
 
 const read = (p: string) => readFileSync(path.join(__dirname, "..", p), "utf8");
 
@@ -80,7 +83,43 @@ describe("city pages", () => {
     const abouts = CITY_PAGES.flatMap((c) => c.about ?? []);
     expect(abouts.length).toBeGreaterThan(20);
     expect(new Set(abouts).size).toBe(abouts.length);
-    for (const a of abouts) expect(a).not.toMatch(/reliefweb|impactpool|unjobs|devex|inoreader|linkedin|indeed/i);
+    for (const a of abouts) expect(a).not.toMatch(NEVER_NAMED);
+  });
+
+  it("every sentence about a city records where it was checked (the organizations' own websites) and when", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const [city, fact] of Object.entries(CITY_FACTS)) {
+      expect(fact.text, city).toMatch(/^[A-Z].*\.$/);
+      expect(fact.source.length, city).toBeGreaterThan(0);
+      for (const url of fact.source) {
+        expect(url, city).toMatch(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\//);
+        // Never an encyclopedia, a news site or a job board: the organization's own pages.
+        expect(url, city).not.toMatch(/wikipedia|\bnews\b|reliefweb|linkedin|unjobs|devex|impactpool/i);
+      }
+      expect(fact.checked, city).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(fact.checked <= today, city).toBe(true);
+      // Nothing about size or staff numbers, which change as organizations move posts.
+      expect(fact.text, city).not.toMatch(/\d|largest|biggest|thousands|hundreds|staff members|employees/i);
+      // The sentence belongs to a city page, which shows exactly this text.
+      expect(CITY_PAGES.find((c) => c.name === city)?.about, city).toBe(fact.text);
+    }
+    // And no city page has a sentence from anywhere else.
+    for (const c of CITY_PAGES) if (c.about) expect(Object.values(CITY_FACTS).some((f) => f.text === c.about), c.name).toBe(true);
+  });
+
+  it("a city without a checked sentence needs more vacancies to be indexed", () => {
+    const min = LISTING_SETTINGS.minJobsForIndexedLandingPage;
+    expect(cityIndexMin(cityPageBySlug("geneva")!)).toBe(min);
+    expect(cityPageBySlug("kisumu")!.about).toBeUndefined();
+    expect(cityIndexMin(cityPageBySlug("kisumu")!)).toBe(CITY_MIN_JOBS_WITHOUT_INTRO);
+    expect(CITY_MIN_JOBS_WITHOUT_INTRO).toBe(8);
+    expect(CITY_MIN_JOBS_WITHOUT_INTRO).toBeGreaterThan(min);
+  });
+
+  it("the vacancy page links its duty station to the city page only when that page is indexable", () => {
+    const page = read("src/app/jobs/[slug]/page.tsx");
+    expect(page).toContain("cityPageFor(job.city, job.country_code)");
+    expect(page).toContain("cityPages.has(cityPage.slug)");
   });
 });
 
@@ -94,9 +133,43 @@ describe("kind-of-post pages", () => {
       expect(read(`src/app${p.path}/page.tsx`)).toContain(`const PATH = "${p.path}";`);
     }
     expect(new Set(JOB_TYPE_PAGES.map((p) => p.intro)).size).toBe(JOB_TYPE_PAGES.length);
+    // Listed like the category and country pages: rendered from the database on request and cached by the CDN,
+    // so nothing in them may read the visitor's cookies or headers.
+    for (const f of [...JOB_TYPE_PAGES.map((p) => `src/app${p.path}/page.tsx`), "src/components/job-type-page.tsx"]) {
+      expect(read(f)).not.toMatch(/next\/headers|cookies\(|headers\(/);
+    }
+    expect(read("src/app/internships/page.tsx")).toContain(read("src/app/categories/[slug]/page.tsx").match(/export const dynamic = [^;]+;/)![0]);
     expect(jobTypePageFor("Fellowship")?.path).toBe("/traineeships-and-fellowships");
     expect(jobTypePageFor("Fixed-term")).toBeUndefined();
     expect(jobTypePageFor(null)).toBeUndefined();
+  });
+
+  it("records the source and date of every fact in the intros; an intro without sources states none", () => {
+    for (const p of JOB_TYPE_PAGES) {
+      expect(p.intro, p.path).not.toMatch(NEVER_NAMED);
+      for (const url of p.sources) expect(url, p.path).toMatch(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\//);
+      if (p.sources.length) expect(p.checked, p.path).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      else expect(p.checked, p.path).toBeUndefined();
+    }
+    expect(jobTypePage("/volunteer-roles").intro).toContain("UN Volunteers on assignment receive allowances for living costs and apply through UNV's Unified Volunteering Platform.");
+    expect(jobTypePage("/volunteer-roles").sources).toEqual(["https://www.unv.org/become-volunteer/volunteer-abroad", "https://www.unv.org/become-volunteer"]);
+    // Only the consultancies intro has no sources: it says what the page lists and how to apply, nothing about pay or terms.
+    expect(JOB_TYPE_PAGES.filter((p) => !p.sources.length).map((p) => p.path)).toEqual(["/consultancies"]);
+    expect(jobTypePage("/consultancies").intro).toBe("Consultancies and individual contracts at UN agencies and other international organizations. Each posting says where the work is done, how long it lasts and how to apply.");
+  });
+
+  it("doesn't offer, and ignores, the Hide filter that would leave the page empty", () => {
+    const interns = jobTypePage("/internships");
+    expect(withoutEmptyingFilter(interns, { hideintern: true, hideconsult: true, q: "data", type: ["Consultancy"] })).toEqual({ hideconsult: true, q: "data" });
+    expect(withoutEmptyingFilter(jobTypePage("/consultancies"), { hideconsult: true, hideintern: true })).toEqual({ hideintern: true });
+    expect(withoutEmptyingFilter(jobTypePage("/volunteer-roles"), { hidevol: true })).toEqual({});
+    // Traineeships are hidden by "Hide internships and traineeships" too.
+    expect(withoutEmptyingFilter(jobTypePage("/traineeships-and-fellowships"), { hideintern: true })).toEqual({});
+    const listing = read("src/components/job-type-page.tsx");
+    for (const name of ["hideintern", "hideconsult", "hidevol"]) expect(listing).toContain(`[&_label:has(input[name=${name}])]:hidden`);
+    // The filter panel still names its checkboxes that way.
+    const form = read("src/components/search-forms.tsx");
+    for (const name of ["hideintern", "hideconsult", "hidevol"]) expect(form).toMatch(new RegExp(`<label[^>]*>\\s*<input type="checkbox" name="${name}"`));
   });
 
   it("the internships guide links to the internships page, not to a filtered search that isn't indexed", () => {
@@ -128,6 +201,51 @@ describe("landing pages and search engines", () => {
     const trial = read("src/app/pricing/trial/page.tsx");
     expect(trial).toContain("robots: { index: false, follow: true }");
     expect(trial).not.toMatch(/alternates\s*:/);
+  });
+});
+
+describe("where the vacancies come from", () => {
+  it("/about and /sources say the same thing, and it is what the importer does", () => {
+    expect(sourcesStatement("every 2 hours")).toBe("We collect vacancies from public job feeds every 2 hours, then read each employer's own vacancy page for details the feed leaves out.");
+    for (const f of ["src/app/about/page.tsx", "src/app/sources/page.tsx"]) {
+      const page = read(f);
+      expect(page).toContain("sourcesStatement(importIntervalPhrase(");
+      expect(page).not.toMatch(/career pages and the job feeds they publish/);
+      expect(page).not.toMatch(/public job feeds every \d/);
+      expect(page).not.toMatch(NEVER_NAMED);
+    }
+    // /sources is reachable: /about links to it.
+    expect(read("src/app/about/page.tsx")).toContain('href="/sources"');
+  });
+
+  it("states how often the sources were read from the import history, never a guess", () => {
+    expect(importIntervalPhrase(84)).toBe("every 2 hours");
+    expect(importIntervalPhrase(168)).toBe("every hour");
+    expect(importIntervalPhrase(150)).toBe("every hour");
+    expect(importIntervalPhrase(40)).toBe("every 4 hours");
+    expect(importIntervalPhrase(7)).toBe("about once a day");
+    expect(importIntervalPhrase(0)).toBe("every few hours");
+    expect(importIntervalPhrase(Number.NaN)).toBe("every few hours");
+  });
+});
+
+describe("the Premium reminder line after saving", () => {
+  it("shows only while \"3 days before it closes\" can still happen", () => {
+    expect(reminderCanCome(null)).toBe(false); // no closing date
+    for (const left of [-1, 0, 1, 2, 3]) expect(reminderCanCome(left)).toBe(false);
+    expect(reminderCanCome(4)).toBe(true);
+    expect(reminderCanCome(30)).toBe(true);
+    expect(read("src/app/jobs/[slug]/page.tsx")).toContain("{reminderCanCome(left) ? <SaveReminderHint jobId={job.id} /> : null}");
+  });
+});
+
+describe("the vacancy page's Apply card", () => {
+  it("is the only sticky part of the side column, right under the header, on any screen height", () => {
+    const page = read("src/app/jobs/[slug]/page.tsx");
+    expect(page).toContain('<div className="z-10 hidden rounded-xl border border-rule bg-paper p-5 lg:sticky lg:top-24 lg:block">');
+    // No rule that pins the column to the bottom of short screens (it pushed Apply under the header), and no scrolling inside it.
+    expect(page).not.toMatch(/max-height:|bottom-4|overflow-y-auto/);
+    expect(page.match(/lg:sticky/g)).toHaveLength(1);
   });
 });
 
@@ -246,7 +364,9 @@ describe("the saved list when the account has signed this browser out", () => {
     expect(tools).toContain("heading.current?.focus()");
     expect(tools).toContain("opener.focus()");
     expect(tools).toMatch(/onClick=\{onClose\} className="[^"]*min-h-11[^"]*">Not now/);
-    // The sign-up page says what the free account is for.
+    // The sign-up page says what the free account is for, and its link goes to the free sign-up form (not the paid card above it on phones).
     expect(read("src/app/alerts/page.tsx")).toContain("<PendingSaveNote");
+    expect(tools).toContain('<a href="#alert-signup"');
+    expect(read("src/components/alerts-choice.tsx")).toMatch(/id=\{weeklyForm \? "alert-signup" : undefined\} className=\{`[^`]*scroll-mt-24/);
   });
 });

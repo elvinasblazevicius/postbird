@@ -46,7 +46,7 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
 
     const [unicef] = await sql`insert into organizations (slug, name, short_name, org_type) values ('unicef', 'UNICEF', 'UNICEF', 'UN system') returning id`;
     const [who] = await sql`insert into organizations (slug, name, short_name, org_type) values ('who', 'World Health Organization', 'WHO', 'UN system') returning id`;
-    type Row = { key: string; title: string; org: number; cc: string | null; city: string | null; loc: string | null; cat?: string; type?: string | null; deadline?: string | null; status?: string; held?: boolean; demo?: boolean; daysAgo?: number; full?: boolean };
+    type Row = { key: string; title: string; org: number; cc: string | null; city: string | null; loc: string | null; cat?: string; type?: string | null; deadline?: string | null; status?: string; held?: boolean; demo?: boolean; daysAgo?: number; full?: boolean; bare?: boolean };
     const rows: Row[] = [
       // One vacancy posted three times: an older copy, the newest listed copy, and a still newer one that is held.
       { key: "older", title: "Health Officer", org: unicef.id, cc: "KE", city: "Nairobi", loc: "Nairobi, Kenya", daysAgo: 5, full: true },
@@ -66,6 +66,11 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
       // Internships in Rome (three: enough for a page), and a single consultancy.
       ...[1, 2, 3].map((n): Row => ({ key: `intern${n}`, title: `Communications Intern ${n}`, org: unicef.id, cc: "IT", city: "Rome", loc: "Rome, Italy", cat: "communications", type: "Internship" })),
       { key: "consult", title: "Evaluation Consultant", org: unicef.id, cc: null, city: null, loc: "Home-based", cat: "monitoring-evaluation", type: "Consultancy" },
+      // Kisumu has no checked intro sentence: four vacancies are not enough for an indexed city page.
+      ...[1, 2, 3, 4].map((n): Row => ({ key: `kis${n}`, title: `Field Assistant ${n}`, org: who.id, cc: "KE", city: "Kisumu", loc: "Kisumu, Kenya", cat: "administration" })),
+      // Posted twice, and the newer copy has no text at all (its page is noindex): the older copy is the one to index.
+      { key: "textOlder", title: "Water Engineer", org: who.id, cc: "TH", city: "Bangkok", loc: "Bangkok, Thailand", cat: "wash", daysAgo: 4, full: true },
+      { key: "bareNewer", title: "Water Engineer", org: who.id, cc: "TH", city: "Bangkok", loc: "Bangkok, Thailand", cat: "wash", daysAgo: 1, bare: true },
     ];
     for (const [i, r] of rows.entries()) {
       const posted = new Date(Date.now() - (r.daysAgo ?? 2) * 86_400_000);
@@ -74,7 +79,7 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
                           published_at, first_seen_at, summary, description_html, content_policy)
         values (${r.key}, ${r.title}, ${r.org}, ${r.cc}, ${r.city}, ${r.loc}, ${r.cat ?? "health"}, ${r.type ?? null}, ${`https://example.org/${i}`}, 'example.org', ${`seo-${i}`},
                 ${r.deadline === undefined ? future : r.deadline}, ${r.status ?? "active"}, ${r.held ?? false}, ${r.demo ?? false},
-                ${posted}, ${posted}, ${"A short summary of the vacancy."}, ${r.full ? FULL : null}, ${r.full ? "full" : "excerpt"})
+                ${posted}, ${posted}, ${r.bare ? null : "A short summary of the vacancy."}, ${r.full ? FULL : null}, ${r.full ? "full" : r.bare ? "none" : "excerpt"})
         returning id::int as id`;
       id[r.key] = row.id;
     }
@@ -86,10 +91,10 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
   });
 
   describe("a vacancy posted twice", () => {
-    it("knows the newest listed copy of an older copy; a held copy doesn't count", async () => {
-      expect(await jobPage.newerListedCopy(id.older)).toEqual({ id: id.newest, slug: "newest" });
-      expect(await jobPage.newerListedCopy(id.newest)).toBeNull();
-      expect(await jobPage.newerListedCopy(id.nbo1)).toBeNull();
+    it("knows the newer copy to index instead of an older copy; a held copy doesn't count", async () => {
+      expect(await jobPage.newerIndexableCopy(id.older)).toEqual({ id: id.newest, slug: "newest" });
+      expect(await jobPage.newerIndexableCopy(id.newest)).toBeNull();
+      expect(await jobPage.newerIndexableCopy(id.nbo1)).toBeNull();
       // The same rule as the lists: exactly the copy the search shows.
       const listed = (await jobs.searchJobs({ org: ["unicef"], country: ["kenya"] }, 50)).items.map((j) => j.id);
       expect(listed).toEqual([id.newest]);
@@ -108,7 +113,7 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
       const { jobPostingLd } = await import("@/lib/job-posting");
       const ld = async (key: string) => {
         const job = (await jobs.getJob(id[key]))!;
-        return jobPostingLd(job, { url: `https://x.test/jobs/${slugOf(key)}`, open: true, listed: !(await jobPage.newerListedCopy(job.id)) });
+        return jobPostingLd(job, { url: `https://x.test/jobs/${slugOf(key)}`, open: true, listed: !(await jobPage.newerIndexableCopy(job.id)) });
       };
       expect((await ld("newest"))?.["@type"]).toBe("JobPosting");
       expect(await ld("older")).toBeNull();
@@ -118,9 +123,38 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
     });
 
     it("lists only the listed copy in the sitemap, and no held, closed or demo vacancy", async () => {
-      const ids = (await landing.sitemapJobs()).map((j) => j.id);
+      const ids = (await jobPage.sitemapJobs()).map((j) => j.id);
       expect(ids).toContain(id.newest);
       for (const key of ["older", "held", "expired", "gone", "demo"]) expect(ids).not.toContain(id[key]);
+    });
+
+    it("never points a canonical at a newer copy that is itself noindex: the older copy stays the page to index", async () => {
+      // The lists show the newer copy (the listed rule), but its page has no text and is kept out of the index.
+      expect((await jobs.searchJobs({ category: ["wash"] }, 50)).items.map((j) => j.id)).toEqual([id.bareNewer]);
+      expect(await jobPage.newerIndexableCopy(id.textOlder)).toBeNull();
+      const older = await page.generateMetadata(params("textOlder"));
+      expect(older.alternates).toEqual({ canonical: `/jobs/${slugOf("textOlder")}` });
+      expect(older.robots).toBeUndefined();
+      // It keeps its job markup and its place in the sitemap; the bare newer copy has neither.
+      const { jobPostingLd } = await import("@/lib/job-posting");
+      const job = (await jobs.getJob(id.textOlder))!;
+      expect(jobPostingLd(job, { url: "https://x.test/j", open: true, listed: !(await jobPage.newerIndexableCopy(job.id)) })?.["@type"]).toBe("JobPosting");
+      const ids = (await jobPage.sitemapJobs()).map((j) => j.id);
+      expect(ids).toContain(id.textOlder);
+      expect(ids).not.toContain(id.bareNewer);
+      // On a site that indexes pages without a text, the newer copy is indexable and is the canonical again.
+      expect(await jobPage.newerIndexableCopy(id.textOlder, true)).toEqual({ id: id.bareNewer, slug: "bareNewer" });
+      const all = (await jobPage.sitemapJobs(45_000, true)).map((j) => j.id);
+      expect(all).toContain(id.bareNewer);
+      expect(all).not.toContain(id.textOlder);
+    });
+
+    it("gives a noindex page no canonical at all", async () => {
+      for (const key of ["bareNewer", "held"]) {
+        const meta = await page.generateMetadata(params(key));
+        expect(meta.robots).toEqual({ index: false, follow: true });
+        expect(meta.alternates).toBeUndefined();
+      }
     });
   });
 
@@ -167,6 +201,19 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
       expect(ids[0]).toBe(id.newest);
     });
 
+    it("never shows demo listings beside a real vacancy", async () => {
+      const job = (await jobs.getJob(id.expired))!;
+      // The demo listing is in the same category, so it would qualify.
+      const everything = (await jobs.similarJobs(job, 50)).map((j) => j.id);
+      expect(everything).toContain(id.nbo1);
+      expect(everything).not.toContain(id.demo);
+      // A closed vacancy with nothing similar is topped up from its country: no demo listing there either.
+      const lone = { ...job, category: "legal", org_slug: null };
+      expect((await closed.similarOpenJobs(lone)).map((j) => j.id)).not.toContain(id.demo);
+      // Beside a demo vacancy (local development) demo listings are fine.
+      expect((await jobs.similarJobs({ ...job, is_demo: true }, 50)).map((j) => j.id)).toContain(id.demo);
+    });
+
     it("renders the title, the closed line, similar vacancies and the email sign-up, and no job markup", async () => {
       const job = (await jobs.getJob(id.expired))!;
       const html = renderToStaticMarkup(await closed.ClosedJobPage({ job }));
@@ -191,6 +238,16 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
     expect(await jobPage.alertSearchFor(job)).toBe("country=kenya&category=health");
     const intern = (await jobs.getJob(id.intern1))!;
     expect(await jobPage.alertSearchFor(intern)).toBe("category=communications");
+  });
+
+  it("words that search from what the page has, exactly as the alert pages describe it (no query for the name)", async () => {
+    const { describeSearch } = await import("@/lib/saved-searches");
+    const job = (await jobs.getJob(id.newest))!;
+    for (const search of ["org=unicef&country=kenya&category=health", "country=kenya&category=health", "category=health", "org=unicef&country=kenya", "org=unicef"]) {
+      expect(jobPage.alertSearchLabel(search, job)).toBe(await describeSearch(search));
+    }
+    expect(jobPage.alertSearchLabel("org=unicef&country=kenya&category=health", job)).toBe("Health jobs, at UNICEF, in Kenya");
+    expect(jobPage.alertSearchLabel("", job)).toBeNull();
   });
 
   describe("city pages", () => {
@@ -223,7 +280,25 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
       expect(counts.get("nairobi")).toBe(6);
       expect(counts.get("geneva")).toBe(2);
       expect(counts.get("rome")).toBe(3);
+      expect(counts.get("kisumu")).toBe(4);
       expect(counts.has("vienna")).toBe(false);
+    });
+
+    it("needs more vacancies for a city without a checked intro; the vacancy page links only to indexable city pages", async () => {
+      const { cityIndexMin, CITY_MIN_JOBS_WITHOUT_INTRO } = await import("@/lib/city-pages");
+      const kisumu = cityPageBySlug("kisumu")!;
+      expect(kisumu.about).toBeUndefined();
+      expect(cityIndexMin(kisumu)).toBe(CITY_MIN_JOBS_WITHOUT_INTRO);
+      expect(cityIndexMin(cityPageBySlug("rome")!)).toBe(min);
+      const locations = await import("@/app/locations/[slug]/page");
+      const meta = (slug: string) => locations.generateMetadata({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({}) });
+      // Four vacancies: above the usual threshold, below the one for a city with nothing but numbers to say.
+      expect((await meta("kisumu")).robots).toEqual({ index: false, follow: true });
+      // Rome has three and a checked sentence: indexed.
+      expect((await meta("rome")).robots).toBeUndefined();
+      landing.resetIndexableCities();
+      const slugs = await landing.indexableCitySlugs();
+      expect([...slugs].sort()).toEqual(["nairobi", "rome"]);
     });
 
     it("keeps a city below the threshold out of the index and the sitemap", async () => {
@@ -252,6 +327,9 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
     expect(urls).toContain("/locations/nairobi");
     expect(urls).toContain("/locations/rome");
     expect(urls).not.toContain("/locations/geneva");
+    expect(urls).not.toContain("/locations/kisumu");
+    expect(urls).toContain(`/jobs/${slugOf("textOlder")}`);
+    expect(urls).not.toContain(`/jobs/${slugOf("bareNewer")}`);
     expect(urls).toContain("/internships");
     expect(urls).not.toContain("/consultancies");
     expect(urls).not.toContain("/volunteer-roles");
@@ -268,14 +346,19 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
     expect(internships.description).toContain("3 open internships");
     expect((await jobTypeMetadata("/consultancies", none)).robots).toEqual({ index: false, follow: true });
     expect((await jobTypeMetadata("/internships", Promise.resolve({ q: "data" }))).robots).toEqual({ index: false, follow: true });
+    // The filter that would empty the page is ignored: the address is the page itself.
+    const hidden = await jobTypeMetadata("/internships", Promise.resolve({ hideintern: "1" }));
+    expect(hidden.robots).toBeUndefined();
+    expect(hidden.alternates).toEqual({ canonical: "/internships" });
   });
 
   it("the sources page's numbers are counted from the listings and the import history", async () => {
     const c = await landing.coverageNumbers();
-    // Listed and not demo: the Health Officer once, five in Nairobi, three in Geneva (two countries), three internships, one consultancy.
-    expect(c.vacancies).toBe(13);
-    expect(c.organizations.map((o) => [o.slug, o.count]).sort()).toEqual([["unicef", 5], ["who", 8]]);
-    expect(c.countries).toBe(4);
+    // Listed and not demo: the Health Officer once, five in Nairobi, three in Geneva (two countries), three internships,
+    // one consultancy, four in Kisumu and the Water Engineer once.
+    expect(c.vacancies).toBe(18);
+    expect(c.organizations.map((o) => [o.slug, o.count]).sort()).toEqual([["unicef", 5], ["who", 13]]);
+    expect(c.countries).toBe(5);
     // The last import that finished reading the sources: a failed run doesn't count.
     expect(Date.now() - c.lastChecked!.getTime()).toBeGreaterThan(110 * 60_000);
     expect(Date.now() - c.lastChecked!.getTime()).toBeLessThan(130 * 60_000);
