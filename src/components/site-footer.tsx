@@ -22,7 +22,7 @@ export async function SiteFooter() {
           {/* All 12 flags are one image (public/flag-band.svg, scripts/build-flag-band.py): one request, each showing its part. */}
           <span
             className="absolute left-[2px] top-[2px] block h-[20px] w-[28px] overflow-hidden rounded-[1px] bg-no-repeat shadow-[0_1px_2px_rgba(11,31,58,0.18)] sm:h-[24px] sm:w-[34px]"
-            style={{ backgroundImage: "url(/flag-band.svg)", backgroundSize: `${BAND.length * 100}% 100%`, backgroundPosition: `${(i / (BAND.length - 1)) * 100}% 0` }}
+            style={{ backgroundImage: "url(/flag-band.svg?v=2)", backgroundSize: `${BAND.length * 100}% 100%`, backgroundPosition: `${(i / (BAND.length - 1)) * 100}% 0` }}
           >
             {/* A soft fold of light and shade, so the flag reads as cloth rather than a sticker. */}
             <span className="absolute inset-0 bg-[linear-gradient(100deg,rgba(255,255,255,0.22)_0%,transparent_28%,rgba(11,31,58,0.10)_55%,transparent_78%,rgba(255,255,255,0.12)_100%)]" />
