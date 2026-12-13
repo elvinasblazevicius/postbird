@@ -31,6 +31,7 @@ export function FeedbackButton() {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(feedbackAction, initial);
   const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
     let last = window.scrollY;
@@ -56,7 +57,8 @@ export function FeedbackButton() {
   useEffect(() => {
     if (!open) return;
     box.current?.querySelector("textarea")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    // Escape closes it and gives the keyboard's focus back to the button.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
@@ -99,6 +101,7 @@ export function FeedbackButton() {
         </div>
       ) : null}
       <button
+        ref={toggle}
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
