@@ -17,6 +17,19 @@ export function FeedbackButton() {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(feedbackAction, initial);
   const box = useRef<HTMLDivElement>(null);
+  // Phones: out of the way while scrolling down (it covered the start of job titles), back when scrolling up.
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 12) return;
+      setTucked(y > last && y > 120);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -31,7 +44,7 @@ export function FeedbackButton() {
 
   return (
     // A vacancy's page has a sticky Apply bar at the bottom on smaller screens: sit above it there.
-    <div data-feedback-button="" className={`fixed bottom-4 left-4 z-40 print:hidden ${/^\/jobs\/[^/]+$/.test(path) ? "max-lg:bottom-20" : ""}`}>
+    <div data-feedback-button="" className={`fixed bottom-4 left-4 z-40 transition-[transform,opacity] duration-200 print:hidden ${/^\/jobs\/[^/]+$/.test(path) ? "max-lg:bottom-20" : ""} ${tucked && !open ? "max-sm:pointer-events-none max-sm:translate-y-16 max-sm:opacity-0" : ""}`}>
       {open ? (
         <div ref={box} role="dialog" aria-label="Send feedback" className="mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-rule bg-paper p-4 shadow-xl">
           <div className="flex items-start justify-between gap-3">

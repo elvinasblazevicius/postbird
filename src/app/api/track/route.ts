@@ -66,6 +66,8 @@ export async function POST(req: Request) {
       );
     }
     if ((type === "premium_cta_click" || type === "book_click" || type === "partner_click") && typeof body.props.source === "string") props = { source: body.props.source.slice(0, 40) };
+    // Apply clicks straight from a list card (the job page's own Apply sends none).
+    if (type === "apply_click" && body.props.source === "card") props = { source: "card" };
     if (type === "pageview") {
       const campaign = cleanCampaign(body.props.campaign as Record<string, unknown> | undefined);
       // Whether the browser visited before today (src/components/tracking.tsx visitedBefore).

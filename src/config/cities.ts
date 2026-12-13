@@ -41,4 +41,7 @@ export const DUTY_STATIONS: Record<string, string> = {
   "San José": "CR", "Port-au-Prince": "HT", "Santo Domingo": "DO", "Havana": "CU",
   "Caracas": "VE", "Bridgetown": "BB", "Port of Spain": "TT", "Paramaribo": "SR",
   "Montreal": "CA", "Ottawa": "CA", "Toronto": "CA",
+  // Other spellings and smaller duty stations seen in feeds without a country.
+  "Genève": "CH", "Geneve": "CH", "Genf": "CH", "Ginevra": "CH",
+  "Naqoura": "LB", "Dili": "TL", "Wau": "SS", "Malakal": "SS", "Bentiu": "SS",
 };

@@ -14,6 +14,7 @@ import { LISTING_SETTINGS } from "@/config/import";
 import { applyLinkKind } from "@/lib/apply-link";
 import { guidesFor } from "@/lib/guide-links";
 import { displayGrade, isLocalOnly, payScaleFor, whoCanApplyLine } from "@/lib/grades";
+import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 import { ORG_TYPES, regionOf } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
 import { moreInCategory, organizationPostingMix, POSTING_MIX_DAYS, searchJobs, type JobDetail, type JobListItem } from "@/lib/jobs";
@@ -277,8 +278,12 @@ export default async function JobPage({ params }: Props) {
     </>
   );
 
-  /** "Pay": no figures (they depend on grade, step and place), only where the official scales are. */
+  /** "Pay": the same estimate the vacancy's card shows, when there is one, then where the official scales are. */
+  const estimate = payEstimate(job);
   const payLink = pay ? (
+    pay.family === "UN" && estimate ? (
+      <><span title={estimate.basis}>{payEstimateLabel(estimate)}</span>. {estimate.basis.replace(/^Estimate: /, "Worked out from ")}; see the <a href={pay.href} className="text-accent underline" rel="noopener">ICSC scales</a></>
+    ) :
     pay.family === "UN" ? (
       <>UN salaries depend on grade and duty station — see the <a href={pay.href} className="text-accent underline" rel="noopener">ICSC scales</a></>
     ) : (

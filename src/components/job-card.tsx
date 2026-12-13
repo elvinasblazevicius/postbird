@@ -3,7 +3,7 @@ import { EpsoBook, isEuInstitution } from "./epso-book";
 import Link from "next/link";
 import type { JobListItem } from "@/lib/jobs";
 import { countryByCode } from "@/config/countries";
-import { displayGrade, localOnlyLabel } from "@/lib/grades";
+import { displayGrade, gradeHint, localOnlyLabel } from "@/lib/grades";
 import { titleLanguage } from "@/lib/title-language";
 import { Flag } from "./flag";
 import { SaveButton } from "./job-tools";
@@ -94,6 +94,10 @@ export function foldSameVacancies<T extends Parameters<typeof sameVacancyKey>[0]
 
 /** Employer types that grade their posts: a card says "Grade not stated" only for these. */
 const GRADED_TYPES = new Set(["UN system", "EU institution"]);
+/** Contracts that are not staff posts: no grade to state, and a quieter pill of their own. */
+const NON_STAFF = new Set(["Consultancy", "Internship", "Traineeship", "Fellowship", "Volunteer"]);
+/** A place that is itself remote ("Home Based", "Remote"). */
+const REMOTE_PLACE = /\b(?:remote|home[- ]?based|telecommut\w*)\b/i;
 
 /** Long official country names shortened for a pill ("Democratic Republic of the Congo" → "DR Congo"). */
 const SHORT_COUNTRIES: [RegExp, string][] = [
@@ -114,12 +118,20 @@ const LanguageIcon = () => (
 const PayIcon = () => (
   <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><rect x="1.8" y="4" width="12.4" height="8" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="8" cy="8" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
 );
+const HomeIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
+);
 const PinIcon = () => (
   <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M8 14.5s4.8-4.6 4.8-8.1A4.8 4.8 0 0 0 3.2 6.4c0 3.5 4.8 8.1 4.8 8.1z" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="8" cy="6.4" r="1.6" fill="currentColor" /></svg>
 );
 
 /** "Data Analyst (P-3)" when the grade is shown beside it: "Data Analyst". */
-function titleWithoutGrade(title: string, grade: string | null): string {
+function titleWithoutGrade(title: string, grade: string | null, local = false): string {
+  // "(Local Post for Nationals of Armenia)" when the card already says so in a pill; a doubled ")" goes too.
+  if (local) {
+    const t = title.replace(/\s*\((?:local post[^()]*|open to nationals[^()]*|nationals of [^()]*only)\)+\s*$/i, "").replace(/\)\)+\s*$/, ")");
+    if (t.length >= 3) title = t;
+  }
   if (!grade) return title;
   const t = title.replace(/\s*\((?:P|D|G|GS|NO|NOA|NOB|NOC|NOD|FS|NPSA|IPSA|SB|ICS|LICA|IICA)(?:-?[0-9A-E]{1,2})?\)\s*$/i, "");
   return t.length >= 3 ? t : title;
@@ -134,7 +146,7 @@ function titleWithoutGrade(title: string, grade: string | null): string {
  * (straight to the employer's vacancy) sit above it. Chosen by a three-user panel over three other
  * layouts (calmer, quicker to scan for eligibility).
  */
-export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem; headingLevel?: 2 | 3; posts?: number }) {
+export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { job: JobListItem; headingLevel?: 2 | 3; posts?: number; /** Off when the list is sorted newest first, where every first card would say it. */ showNew?: boolean }) {
   const H = `h${headingLevel}` as "h2" | "h3";
   const href = jobPath(job);
   const lang = titleLanguage(job.title);
@@ -143,7 +155,11 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
   // "Nationals of Kenya only" for National Officer posts, "Local post · Kenya" for other local posts (localOnlyLabel).
   const localLabel = localOnlyLabel(job, countryByCode(job.country_code)?.name);
   const posted = postedMarker(job);
-  const title = titleWithoutGrade(job.title, grade);
+  const title = titleWithoutGrade(job.title, grade, Boolean(localLabel));
+  // Remote shown one way everywhere: its own green pill first, whether the feed flagged it or the place says so.
+  const remote = Boolean(job.is_remote) || REMOTE_PLACE.test(where);
+  const place = where !== NOT_SPECIFIED && !REMOTE_PLACE.test(where) ? where : null;
+  const isNew = Boolean(posted?.fresh) && showNew;
   // One kind of pill, white with a firm outline, for every fact that can decide whether to apply (place, grade, pay,
   // who may apply, languages, contract, experience); background (posts, posting date) is plain grey text after them.
   // Facts the listing doesn't give get a dashed outline, so each card shows the same row in the same order.
@@ -153,15 +169,12 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
   const pay = payEstimate(job);
   // Required languages besides English (two at most): their own kind of pill, easy to spot.
   const languages = (job.languages ?? []).slice(0, 2);
-  // Facts that can also decide whether to apply, as white pills after the others: contract, remote, education, experience.
-  const details = [
-    job.job_type,
-    job.is_remote && where !== NOT_SPECIFIED && !/remote|home[- ]?based/i.test(where) ? "Remote" : null,
-    educationLabel(job.min_education),
-    job.min_experience_years ? `${job.min_experience_years}+ years experience` : null,
-  ].filter((x): x is string => Boolean(x));
-  // Background only, as small grey text at the end of the row: number of posts, when it was posted.
-  const notes = [posts > 1 ? `${posts} posts` : null, posted ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
+  // Experience after the others; education too, on wider screens (phones keep the card short).
+  const education = educationLabel(job.min_education);
+  const experience = job.min_experience_years ? `${job.min_experience_years}+ years experience` : null;
+  // Background only, as small grey text at the end of the row: number of posts, when it was posted ("New" says it already).
+  const notes = [posts > 1 ? `${posts} posts` : null, posted && !(posted.fresh && isNew) ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
+  const contractTone = job.job_type && NON_STAFF.has(job.job_type) ? `${pill} border-[#c9d6ea] bg-lilac font-medium text-lilac-ink` : primary;
   return (
     <article className="group relative rounded-xl border border-[#d3e0ee] bg-paper px-4 py-3 shadow-[0_1px_3px_rgba(11,31,58,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-sky-rule hover:shadow-[0_4px_14px_rgba(11,99,206,0.10)]">
       <span className="absolute right-2.5 top-2.5">
@@ -171,8 +184,13 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
         <p className="flex min-h-[1.5rem] items-center gap-x-2 text-sm leading-snug [&>*:not(:first-child)]:shrink-0">
           {/* No employer name when the source gives none (the listing on the employer's site has it): nothing guessed here. */}
           {/* In full with the abbreviation ("United Nations Environment Programme (UNEP)"), on two lines at most. */}
-          {job.org_name ? <span className="min-w-0 line-clamp-2 font-semibold text-slate">{orgDisplayName(job.org_name, job.org_short)}</span> : null}
-          {posted?.fresh ? <span className="rounded-full bg-remote-bg px-2.5 py-0.5 text-xs font-bold leading-5 text-remote">New</span> : null}
+          {/* Phones: the short name when there is one ("UNESCO"), so the line fits; the full name from small tablets up. */}
+          {job.org_name ? (
+            <span className="min-w-0 line-clamp-2 font-semibold text-slate">
+              {job.org_short && job.org_short !== job.org_name ? <><span className="sm:hidden" title={job.org_name}>{job.org_short}</span><span className="max-sm:hidden">{orgDisplayName(job.org_name, job.org_short)}</span></> : orgDisplayName(job.org_name, job.org_short)}
+            </span>
+          ) : null}
+          {isNew ? <span className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-bold leading-5 text-accent">New</span> : null}
           {job.is_demo ? <Tag tone="demo">Demo data</Tag> : null}
         </p>
         <H className="font-sans text-[1.1rem] font-bold leading-snug tracking-normal text-ink">
@@ -183,13 +201,16 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
         </H>
       </div>
       <ul className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
-        {/* Always in this order: place, grade, pay, who may apply, languages. */}
-        {where !== NOT_SPECIFIED ? <li className={primary}><Flag code={job.country_code} /><span>{shortCountries(where)}</span></li>
-          : job.is_remote ? <li className={primary}>Remote</li> : <li className={missing}>Duty station not stated</li>}
+        {/* Always in this order: remote, place, grade with contract, pay, who may apply, languages. */}
+        {remote ? <li className={`${pill} border-transparent bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
+        {place ? <li className={primary}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>
+          : remote ? null : <li className={missing}>Duty station not stated</li>}
         {/* The grade is the first thing most applicants check, so it stands out from the other details. Employers
             without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
-        {grade ? <li className={`${primary} font-semibold`}>{grade}</li>
-          : GRADED_TYPES.has(job.org_type ?? "") && job.job_type !== "Consultancy" ? <li className={missing}>Grade not stated</li> : null}
+        {grade ? <li className={`${primary} font-semibold`} title={gradeHint(grade)}>{grade}</li>
+          : GRADED_TYPES.has(job.org_type ?? "") && !NON_STAFF.has(job.job_type ?? "") ? <li className={missing}>Grade not stated</li> : null}
+        {/* The contract right beside the grade ("P-4 · Fixed-term"); consultancies, internships and volunteer posts in a quieter tone. */}
+        {job.job_type ? <li className={contractTone}>{job.job_type}</li> : null}
         {/* What the grade pays here, worked out from the UN scales (src/lib/pay-estimate.ts); the tooltip says how. */}
         {pay ? <li className={primary} title={pay.basis}><PayIcon /><span>{payEstimateLabel(pay)}</span></li> : null}
         {/* Who may apply: local posts (usually nationals only) or internationally recruited grades (Professional,
@@ -198,8 +219,10 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
           : job.grade && /^(P|D|FS)-/.test(job.grade) ? <li className={primary}><GlobeIcon />International post</li> : null}
         {/* Languages: a posting in another language, then the languages it requires besides English. */}
         {lang && !languages.includes(lang.name) ? <li className={primary}><LanguageIcon /><span>Ad in {lang.name}</span></li> : null}
-        {languages.map((l) => <li key={l} className={primary}><LanguageIcon /><span>{l} required</span></li>)}
-        {details.map((d) => <li key={d} className={primary}>{d}</li>)}
+        {/* Named in the posting: often "any two UN languages", so not called "required" here. */}
+        {languages.map((l) => <li key={l} className={primary} title={`The posting asks for ${l}`}><LanguageIcon /><span>{l}</span></li>)}
+        {education ? <li className={`${primary} max-sm:hidden`}>{education}</li> : null}
+        {experience ? <li className={primary}>{experience}</li> : null}
         {notes ? <li className="px-1 text-xs leading-5 text-slate">{notes}</li> : null}
       </ul>
       {/* Date and Apply share one row on every width: the date's day moves under "Closes in…" when space is short. */}
@@ -210,6 +233,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
           <ApplyLink
             href={job.apply_url}
             jobId={job.id}
+            source="card"
             className="group/apply relative z-10 ml-auto inline-flex min-h-10 shrink-0 sm:min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-4 text-[0.95rem] font-bold text-white hover:bg-accent active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {applyLinkKind(job.apply_url, job.title) === "homepage" ? "Careers site" : "Apply"}
@@ -229,7 +253,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1 }: { job: JobListItem
  * at the top. A search's results whose titles hold the words come first (searchJobs); the first one
  * that only mentions them in its description gets a line above it.
  */
-export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource, promo }: { jobs: JobListItem[]; headingLevel?: 2 | 3; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once, right after the first EU institution's vacancy (where it is relevant). */ bookSource?: string; /** One card after this many vacancies (the Premium card), never right next to the book. */ promo?: { after: number; node: React.ReactNode } }) {
+export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource, promo, showNew = true }: { jobs: JobListItem[]; headingLevel?: 2 | 3; /** Off when sorted newest first. */ showNew?: boolean; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once, right after the first EU institution's vacancy (where it is relevant). */ bookSource?: string; /** One card after this many vacancies (the Premium card), never right next to the book. */ promo?: { after: number; node: React.ReactNode } }) {
   const folded = foldSameVacancies(jobs);
   const bookAfter = bookSource ? folded.findIndex(({ job }) => isEuInstitution(job.org_type)) : -1;
   let promoAfter = promo && folded.length > promo.after ? promo.after - 1 : -1;
@@ -249,7 +273,7 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
           ) : null}
           {i === extraAt ? <li className="sm:hidden">{phoneExtra!.node}</li> : null}
           <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}>
-            <JobCard job={j} headingLevel={headingLevel} posts={posts} />
+            <JobCard job={j} headingLevel={headingLevel} posts={posts} showNew={showNew} />
           </li>
           {i === promoAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}>{promo!.node}</li> : null}
           {i === bookAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}><EpsoBook compact source={bookSource!} /></li> : null}

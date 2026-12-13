@@ -261,6 +261,28 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
     });
   });
 
+  describe("plans past their end whose cancel event never arrived", () => {
+    it("are ended once Paddle says canceled or no longer knows the subscription; a free plan is left alone", async () => {
+      const add = (email: string, sub: string | null, gift = false) => sql`
+        insert into subscribers (email, status, confirmed_at, billing_status, plan, plan_interval, plan_gift, paddle_subscription_id, cancel_at, trial_ends_at, unsubscribe_token)
+        values (${email}, 'confirmed', now() - interval '30 days', 'trialing', 'premium', 'quarter', ${gift}, ${sub}, now() - interval '20 days', now() - interval '20 days', ${tok(email)})`;
+      canceledInPaddle.add("sub_01hv8x29kz0t586xy6zn1a7o01");
+      await add("ended-trial@example.org", "sub_01hv8x29kz0t586xy6zn1a7o01");
+      await add("old-test-sub@example.org", "sub_01hv8x29kz0t586xy6zn1a7o02");
+      await add("given-plan@example.org", null, true);
+      const res = await billing.runBillingSafety() as { overdue: unknown };
+      expect(res.overdue).toEqual({ ended: 2, running: 0, unchecked: 0 });
+      const rows = await sql`select email, billing_status, canceled_at is not null as ended from subscribers where email in ('ended-trial@example.org', 'old-test-sub@example.org', 'given-plan@example.org') order by email`;
+      expect(rows.map((r) => `${r.email} ${r.billing_status}`)).toEqual(["ended-trial@example.org canceled", "given-plan@example.org trialing", "old-test-sub@example.org canceled"]);
+      // Paddle down: nothing is changed, and it is tried again the next day.
+      await add("paddle-down@example.org", "sub_01hv8x29kz0t586xy6zn1a7o03");
+      paddleDown = true;
+      try { expect((await billing.runBillingSafety() as { overdue: unknown }).overdue).toMatchObject({ ended: 0, unchecked: 1 }); } finally { paddleDown = false; }
+      expect((await sql`select billing_status from subscribers where email = 'paddle-down@example.org'`)[0].billing_status).toBe("trialing");
+      await sql`delete from subscribers where email in ('ended-trial@example.org', 'old-test-sub@example.org', 'given-plan@example.org', 'paddle-down@example.org')`;
+    });
+  });
+
   describe("trials at addresses nobody confirmed", () => {
     /** A trialing subscriber; `confirmed` sets status and confirmed_at, otherwise it waits for confirmation. */
     async function trial(email: string, o: { endsInDays: number; confirmed?: boolean; sub: string; confirmSentDaysAgo?: number }) {
@@ -281,7 +303,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       await trial("still-time@example.org", { endsInDays: 5, sub: "sub_01hv8x29kz0t586xy6zn1a7u03" });
 
       const res = await billing.runBillingSafety();
-      expect(res).toEqual({ unconfirmed: { canceled: 1, failed: 0 }, cancelRetries: { canceled: 0, failed: 0 }, customers: { verified: 0, mismatch: 0, unverified: 0 } });
+      expect(res).toEqual({ unconfirmed: { canceled: 1, failed: 0 }, cancelRetries: { canceled: 0, failed: 0 }, customers: { verified: 0, mismatch: 0, unverified: 0 }, overdue: { ended: 0, running: 0, unchecked: 0 } });
       expect(paddleCalls).toEqual(["POST /subscriptions/sub_01hv8x29kz0t586xy6zn1a7u01/cancel"]);
       const [f] = await sql`select kind, subscriber_id::int as subscriber_id, detail, cancel_done_at, resolved_at from billing_flags where subscription_id = 'sub_01hv8x29kz0t586xy6zn1a7u01'`;
       expect(f).toMatchObject({ kind: "trial_unconfirmed", subscriber_id: ending.id, resolved_at: null });
@@ -641,7 +663,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
         const { GET } = await import("@/app/api/cron/digest/route");
         const res = await GET(new Request("http://localhost/api/cron/digest", { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }));
         expect(res.status).toBe(200);
-        expect((await res.json()).billing).toEqual({ unconfirmed: { canceled: 0, failed: 0 }, cancelRetries: { canceled: 0, failed: 0 }, customers: { verified: 0, mismatch: 0, unverified: 0 } });
+        expect((await res.json()).billing).toEqual({ unconfirmed: { canceled: 0, failed: 0 }, cancelRetries: { canceled: 0, failed: 0 }, customers: { verified: 0, mismatch: 0, unverified: 0 }, overdue: { ended: 0, running: 0, unchecked: 0 } });
       } finally {
         delete process.env.CRON_SECRET;
       }

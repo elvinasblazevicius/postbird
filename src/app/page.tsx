@@ -190,7 +190,7 @@ export default async function HomePage() {
           {latest.length ? (
             <>
               {/* One column, like /jobs: titles keep the row's width and the date chips line up. */}
-              <JobList jobs={latest} mobileLimit={5} />
+              <JobList jobs={latest} mobileLimit={5} showNew={false} />
               <Link href="/jobs" className="mt-4 block rounded-lg border border-rule bg-paper px-4 py-3 text-center font-medium text-accent hover:bg-mist sm:hidden">
                 {showTotal ? `See all ${stats.active.toLocaleString("en-US")} jobs` : "See all jobs"}
               </Link>

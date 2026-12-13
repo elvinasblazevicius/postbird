@@ -17,7 +17,7 @@ import { recordOpsEvent } from "@/lib/ops-events";
 import { ALERT_STATUSES, BILLING_FLAG_KINDS, LIVE_STATUSES, type BillingFlagKind, type BillingStatus } from "@/lib/billing/statuses";
 import { PADDLE_PRICE_MONTHLY, PADDLE_PRICE_QUARTERLY } from "@/lib/billing/live";
 import {
-  cancelSubscriptionNow, getCustomer, getSubscription, isPaddleApiConfigured, isPaddleCustomerId, WEBHOOK_PADDLE_TIMEOUT_MS,
+  cancelSubscriptionNow, getCustomer, getSubscription, isPaddleApiConfigured, isPaddleCustomerId, PaddleApiError, WEBHOOK_PADDLE_TIMEOUT_MS,
   type PaddleCallOptions, type PaddleSubscription,
 } from "@/lib/billing/paddle";
 import { renewalTermsVersion } from "@/lib/billing/renewal-consent";
@@ -859,6 +859,8 @@ export type BillingSafetyResult =
       cancelRetries: { canceled: number; failed: number };
       /** Paddle customers that couldn't be checked against the address when their event came in. */
       customers: { verified: number; mismatch: number; unverified: number };
+      /** Plans past their scheduled end whose "canceled" event never arrived: ended here once Paddle confirms. */
+      overdue?: { ended: number; running: number; unchecked: number };
     }
   | { skipped: string };
 
@@ -938,7 +940,32 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
       customers.unverified++;
     }
   }
-  return { unconfirmed, cancelRetries, customers };
+  // 4. Plans past the end they were canceled for (a trial canceled during the trial, a plan set not to
+  // renew) that still show as running here: Paddle's "canceled" event never arrived. Paddle is asked,
+  // and a subscription it no longer runs (or no longer knows, such as an old test one) is ended here.
+  const overdue = { ended: 0, running: 0, unchecked: 0 };
+  const past = await sql<{ id: number; sub: string | null; cancel_at: Date }[]>`
+    select id::int as id, paddle_subscription_id as sub, cancel_at from subscribers
+    where billing_status = any(${LIVE_STATUSES}) and not plan_gift
+      and cancel_at is not null and cancel_at < now() - interval '1 day'
+    order by cancel_at limit ${limit}`;
+  for (const p of past) {
+    let ended = !p.sub;
+    if (p.sub) {
+      try {
+        ended = (await getSubscription(p.sub)).status === "canceled";
+      } catch (e) {
+        if (e instanceof PaddleApiError && e.status === 404) ended = true;
+        else { overdue.unchecked++; continue; }
+      }
+    }
+    if (!ended) { overdue.running++; continue; }
+    await sql`
+      update subscribers set billing_status = 'canceled', canceled_at = coalesce(canceled_at, ${p.cancel_at})
+      where id = ${p.id} and billing_status = any(${LIVE_STATUSES}) and cancel_at is not null and cancel_at < now()`;
+    overdue.ended++;
+  }
+  return { unconfirmed, cancelRetries, customers, overdue };
 }
 
 // ── Opening billing (customer portal) ────────────────────────

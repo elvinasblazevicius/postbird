@@ -150,14 +150,15 @@ export function TrackOnMount({ event }: { event: EventPayload }) {
 }
 
 /** The official application link; records the click, then opens the employer's page. */
-export function ApplyLink({ href, jobId, className, children }: { href: string; jobId: number; className?: string; children: React.ReactNode }) {
+/** `source`: where the click came from ("card" in a list), so Apply clicks that skip the job page can be counted. */
+export function ApplyLink({ href, jobId, className, source, children }: { href: string; jobId: number; className?: string; source?: string; children: React.ReactNode }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="nofollow noopener noreferrer"
       className={className}
-      onClick={() => track({ type: "apply_click", jobId })}
+      onClick={() => track({ type: "apply_click", jobId, props: source ? { source } : undefined })}
     >
       {children}
     </a>

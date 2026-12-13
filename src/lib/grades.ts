@@ -244,3 +244,21 @@ export function isGradeGroup(value: string | undefined): boolean {
 export function gradeLabel(value: string): string {
   return GRADE_GROUPS.find((g) => g.value === value)?.name ?? gradeText(value);
 }
+
+/**
+ * A grade in plain words, for the card's tooltip ("P-4: Professional, internationally recruited; usually 7+ years").
+ * Typical UN minimums for the Professional and Director grades; employers' own rules can differ.
+ */
+export function gradeHint(grade: string): string {
+  const g = grade.toUpperCase().replace(/\s+/g, "");
+  const years: Record<string, string> = { "P-1": "entry level", "P-2": "usually 2+ years", "P-3": "usually 5+ years", "P-4": "usually 7+ years", "P-5": "usually 10+ years", "D-1": "usually 15+ years", "D-2": "usually 15+ years" };
+  if (/^P-\d/.test(g)) return `${grade}: Professional, internationally recruited; ${years[g] ?? "mid-career"}`;
+  if (/^D-\d/.test(g)) return `${grade}: Director, internationally recruited; ${years[g] ?? "senior"}`;
+  if (/^(?:NO|NO-?[A-E])/.test(g)) return `${grade}: National Officer, usually open to nationals of the country only`;
+  if (/^(?:G|GS)-?\d/.test(g)) return `${grade}: General Service (support staff), usually recruited locally`;
+  if (/^FS-?\d/.test(g)) return `${grade}: Field Service, internationally recruited for missions`;
+  if (/^(?:AD|AST|SC|FG)/.test(g)) return `${grade}: EU staff grade`;
+  if (/^(?:NPSA|LICA|SB)/.test(g)) return `${grade}: personnel contract, usually recruited locally`;
+  if (/^(?:IPSA|ICS|IICA)/.test(g)) return `${grade}: personnel contract, internationally recruited`;
+  return `${grade}: the employer's own grade`;
+}

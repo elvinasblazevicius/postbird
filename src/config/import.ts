@@ -109,6 +109,7 @@ export const IMPORT_SETTINGS = {
     /^\s*(?:rfp|rfq|rfi|itb|ifb)\b/i,
     /\brequest for (?:proposals?|quotations?|quotes?|offers?|bids?|information)\b/i,
     /\b(?:invitation|call) (?:to|for) (?:bids?|tenders?|proposals?|offers?|quotations?)\b/i,
+    /\binvitation to submit (?:an? )?(?:offers?|bids?|proposals?|tenders?|quotations?)\b/i,
     /^\s*tender\b|\btender (?:notice|no\.?|ref\.?|for)\b/i,
     /\b(?:preferred )?supplier (?:list|roster|database)\b/i,
   ] as RegExp[],

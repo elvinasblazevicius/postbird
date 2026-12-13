@@ -476,6 +476,8 @@ export async function JobsBrowser({
         {result.items.length ? (
           <JobList
             jobs={result.items}
+            // Newest first, every first card would say "New": the posting date on each card says it instead.
+            showNew={result.sort !== "newest"}
             firstPage={result.page === 1}
             bookSource="search-results"
             // Once, on the first page of a search with exact matches: the same search, daily, with Premium.
