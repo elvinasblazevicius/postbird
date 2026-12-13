@@ -81,7 +81,7 @@ export const inputCls = "w-full rounded-md border border-rule bg-paper px-3 py-2
 export function fmtDateTime(d: Date | string | null): string {
   if (!d) return "—";
   const date = typeof d === "string" ? new Date(d) : d;
-  // Vietnam time (the operator's), e.g. "13 Dec, 10:39"; the year only when it isn't this year.
+  // The admin's time zone (as the overview's days), e.g. "13 Dec, 10:39"; the year only when it isn't this year.
   const tz = "Asia/Ho_Chi_Minh";
   const thisYear = new Date().toLocaleDateString("en-GB", { timeZone: tz, year: "numeric" });
   const year = date.toLocaleDateString("en-GB", { timeZone: tz, year: "numeric" });

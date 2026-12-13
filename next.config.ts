@@ -119,6 +119,8 @@ const CDN_CACHED_PAGES = [
   // A vacancy's share image: rendered from the database like the page (force-dynamic), and fetched
   // by every chat app and social network a link is pasted into.
   "/jobs/:slug/opengraph-image",
+  // The site's own share image (the logo), fetched by crawlers and chat apps.
+  "/opengraph-image",
 ];
 const cdnCacheHeaders = [
   { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
@@ -156,6 +158,8 @@ const nextConfig: NextConfig = {
       ...CDN_CACHED_PAGES.map((source) => ({ source, headers: cdnCacheHeaders })),
       // Country flags never change: browsers keep them a month instead of asking again on every page.
       { source: "/flags/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, immutable" }] },
+      // The footer's flags, all in one image: kept a week (rebuilt only when the list changes).
+      { source: "/flag-band.svg", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
       { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/account", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/account/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },

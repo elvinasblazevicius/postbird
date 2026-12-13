@@ -86,7 +86,7 @@ export default function HelpPage() {
       ],
     },
     {
-      title: "Saved vacancies",
+      title: "Saved jobs",
       items: [
         {
           q: "Why do I need to sign in to save a vacancy?",
@@ -124,7 +124,7 @@ export default function HelpPage() {
           q: "How do I cancel?",
           a: (
             <>
-              On your account page, choose &quot;Cancel plan&quot;. You keep {p.name} until the end of the period you&apos;ve paid for and aren&apos;t charged again. You can also cancel
+              On your account page, open &quot;Cancel your plan&quot;, then choose &quot;Cancel plan&quot;. You keep {p.name} until the end of the period you&apos;ve paid for and aren&apos;t charged again. You can also cancel
               from Paddle&apos;s receipt email; Paddle is our reseller and handles payments.
             </>
           ),
