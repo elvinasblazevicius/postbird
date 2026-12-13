@@ -378,9 +378,9 @@ describe("webhook → subscriber", () => {
     });
 
     it("next day: daily subscribers get only what is new since the last email; weekly ones wait", async () => {
-      // Move the clock 21 hours on: everything in the past moves back by 21 hours.
-      await sql`update saved_searches set last_sent_at = last_sent_at - interval '21 hours'`;
-      await sql`update jobs set first_seen_at = first_seen_at - interval '21 hours', published_at = published_at - interval '21 hours'`;
+      // Move the clock a day on: everything in the past moves back by 25 hours (so it is yesterday at any time of day).
+      await sql`update saved_searches set last_sent_at = last_sent_at - interval '25 hours'`;
+      await sql`update jobs set first_seen_at = first_seen_at - interval '25 hours', published_at = published_at - interval '25 hours'`;
       const res = await digest.runAlerts();
       expect(res).toMatchObject({ due: 1, sent: 1 });
       expect(sent.map((m) => m.to)).toEqual(["daily@example.org"]);
@@ -396,6 +396,26 @@ describe("webhook → subscriber", () => {
       expect(sent).toHaveLength(0);
       const [row] = await sql`select max(last_sent_at) < now() - interval '6 days' as still_due from saved_searches where subscriber_id = ${weeklyId}`;
       expect(row.still_due).toBe(true);
+    });
+
+    it("a daily subscriber is due once per calendar day (UTC), however late each day's run starts", async () => {
+      const before = await sql`select id, last_sent_at from saved_searches where subscriber_id = ${dailyId}`;
+      const dueAt = async (last: string, now: string) => {
+        await sql`update saved_searches set last_sent_at = ${last}::timestamptz where subscriber_id = ${dailyId}`;
+        return (await digest.runAlerts({ now: new Date(now) })).due;
+      };
+      try {
+        // Yesterday's run was 17 hours late, today's less so: 8 hours apart, but a new day (the old 20-hour rule skipped today).
+        expect(await dueAt("2026-05-01T23:43:00Z", "2026-05-02T08:00:00Z")).toBe(1);
+        // A second run later the same day finds nobody due.
+        expect(await dueAt("2026-05-02T08:00:00Z", "2026-05-02T19:54:00Z")).toBe(0);
+        // A run that slipped past midnight, 2.5 hours after the last email: not twice in a row.
+        expect(await dueAt("2026-05-01T22:00:00Z", "2026-05-02T00:30:00Z")).toBe(0);
+        // The usual case: about a day apart.
+        expect(await dueAt("2026-05-01T06:40:00Z", "2026-05-02T06:31:00Z")).toBe(1);
+      } finally {
+        for (const r of before) await sql`update saved_searches set last_sent_at = ${r.last_sent_at} where id = ${r.id}`;
+      }
     });
 
     it("the weekly digest never goes to paying subscribers", async () => {

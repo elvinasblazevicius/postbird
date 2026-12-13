@@ -26,13 +26,19 @@ on:
     # import schedule in the odd hours, at a quiet minute, so the import still runs every few hours.
     # Runs never overlap (concurrency below); a run with nothing new finishes in a few minutes.
     - cron: "47 1-23/2 * * *"
-    # Emails, daily 06:23 UTC: paid alerts (each subscriber's daily or weekly
+    # Emails, daily from 06:23 UTC: paid alerts (each subscriber's daily or weekly
     # choice is enforced in the code, so weekly subscribers get one email a
     # week) and the free weekly email, which starts on Mondays (UTC), or on
     # Tuesday or Wednesday if no run started it on Monday, and goes to each
     # free subscriber at most once per ISO week; later runs only retry a week
     # that started and failed.
+    # Three times, because GitHub starts scheduled runs hours late or drops them: the first run of
+    # the day sends (a daily subscriber is due once per calendar day, src/lib/digest.ts), and the
+    # later ones find nobody due and only retry what failed. Every email schedule is at minute 23:
+    # the steps below tell an email run from an import run by that.
     - cron: "23 6 * * *"
+    - cron: "23 9 * * *"
+    - cron: "23 12 * * *"
   workflow_dispatch:
     inputs:
       task:
@@ -82,7 +88,7 @@ jobs:
       # The import reads vacancy pages built with JavaScript with a headless browser (src/lib/feeds/rendered-page.ts).
       # Not a dependency of the website; if this step fails the import runs without it.
       - name: Browser for vacancy pages built with JavaScript
-        if: ${{ github.event.schedule != '23 6 * * *' && (inputs.task || 'sync') == 'sync' }}
+        if: ${{ !startsWith(github.event.schedule, '23 ') && (inputs.task || 'sync') == 'sync' }}
         continue-on-error: true
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
@@ -92,7 +98,7 @@ jobs:
       # Before the daily emails, so the new vacancies that fit each CV are in them. (The "match" task
       # itself runs below, after any migration.)
       - name: Match CVs before the emails
-        if: ${{ github.event.schedule == '23 6 * * *' || inputs.task == 'digest' }}
+        if: ${{ startsWith(github.event.schedule, '23 ') || inputs.task == 'digest' }}
         continue-on-error: true
         timeout-minutes: 20
         env:
@@ -104,7 +110,7 @@ jobs:
           npm run match
       - name: Run task
         env:
-          TASK: ${{ github.event.schedule == '23 6 * * *' && 'digest' || inputs.task || 'sync' }}
+          TASK: ${{ startsWith(github.event.schedule, '23 ') && 'digest' || inputs.task || 'sync' }}
           MIGRATE: ${{ steps.ci.outputs.migrate }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # Only for the "copy-database" task (moving the database, README): the new database's address.
@@ -141,7 +147,7 @@ jobs:
           npm run "$TASK"
       # After each import, so new vacancies are matched within hours (the browser above is no longer needed).
       - name: Match CVs to the new vacancies
-        if: ${{ github.event.schedule != '23 6 * * *' && (inputs.task || 'sync') == 'sync' }}
+        if: ${{ !startsWith(github.event.schedule, '23 ') && (inputs.task || 'sync') == 'sync' }}
         continue-on-error: true
         timeout-minutes: 20
         env:
