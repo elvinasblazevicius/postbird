@@ -23,7 +23,7 @@ export const AI_MATCHING_TERMS =
   "Anthropic's Claude AI compares your CV with each vacancy's requirements and explains what you meet and what's missing. We remove your name and contact details first, and Anthropic doesn't use your CV to train its models.";
 
 /** `askAi`: not agreed to AI matching yet, so the box to agree is shown (and needed: matching is done by AI). */
-export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: boolean; askAi?: boolean }) {
+export function CvUploadForm({ t, replacing, askAi, label }: { t: string; replacing?: boolean; askAi?: boolean; label?: string }) {
   const [state, action, pending] = useActionState(saveCvAction, initial);
   const [paste, setPaste] = useState(false);
   return (
@@ -51,7 +51,7 @@ export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: b
         </label>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-4">
-        <button disabled={pending} className={primary}>{pending ? "Reading your CV…" : replacing ? "Replace my CV" : "Match my CV"}</button>
+        <button disabled={pending} className={primary}>{pending ? "Reading your CV…" : replacing ? "Replace my CV" : label ?? "Match my CV"}</button>
         <button type="button" onClick={() => setPaste(!paste)} className="text-sm text-accent underline underline-offset-2">
           {paste ? "Upload a file instead" : "Paste the text instead"}
         </button>

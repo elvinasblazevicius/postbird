@@ -107,6 +107,10 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # The month's AI budget in US dollars (a repository variable; 20 when not set): matching stops when it is reached.
           AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
+          # For the "Your CV check is ready" email of a free CV check (src/lib/matching/free-check-email.ts).
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.SITE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
         run: |
           if [ "$(npm run -s match -- --count)" = "0" ]; then echo "No CVs to match."; exit 0; fi
           npm run match
@@ -159,6 +163,10 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # The month's AI budget in US dollars (a repository variable; 20 when not set): matching stops when it is reached.
           AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
+          # For the "Your CV check is ready" email of a free CV check (src/lib/matching/free-check-email.ts).
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.SITE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
         run: |
           if [ "$(npm run -s match -- --count)" = "0" ]; then echo "No CVs to match."; exit 0; fi
           npm run match

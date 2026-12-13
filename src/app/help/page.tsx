@@ -113,7 +113,7 @@ export default function HelpPage() {
           q: "How does CV matching work?",
           a: (
             <>
-              It&apos;s part of {p.name}. Upload your CV on your account page and agree to AI matching. Your name and contact details are removed first; then Anthropic&apos;s Claude compares
+              It&apos;s part of {p.name}, and without a plan you can try it once, free: the check compares your CV with the open vacancies for your search and shows the few that fit best. Upload your CV on your account page and agree to AI matching. Your name and contact details are removed first; then Anthropic&apos;s Claude compares
               your CV with each vacancy&apos;s requirements and explains the fit. Turn it off any time, and what it found is deleted. Details are in the{" "}
               <Link href="/privacy" className={link}>privacy policy</Link>.
             </>

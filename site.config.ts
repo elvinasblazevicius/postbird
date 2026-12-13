@@ -117,7 +117,7 @@ const siteConfig = {
     features: [
       "New matches every day, so you can apply up to 6 days sooner than with the weekly email",
       "A reminder 3 days before a vacancy you saved closes, unless you've marked it applied",
-      "Jobs suggested for you: AI checks every vacancy's requirements against your CV and shows what you meet and what's missing",
+      "See which vacancies you qualify for: AI checks every vacancy's requirements against your CV and shows what you meet and what's missing",
     ],
   },
 

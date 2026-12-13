@@ -12,7 +12,9 @@ import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
 import { cvMatchedJobs } from "@/lib/jobs";
+import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
+import { FREE_CHECK, freeCheckState } from "@/lib/matching/free-check";
 import { describeFacts } from "@/lib/matching/facts";
 import { GOOD, matchLabel } from "@/lib/matching/score";
 import { listSavedJobs } from "@/lib/saved-jobs";
@@ -82,8 +84,12 @@ export default async function AccountPage() {
   // The free weekly email goes only to confirmed addresses without a plan.
   const weekly = siteConfig.freeWeeklyEmail && !paying && acct.weekly_email && acct.status === "confirmed";
   // The CV and its best matches (Premium).
-  const cv = paying ? await getCv(acct.id).catch(() => null) : null;
-  const topMatches = cv?.matched_at ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => []) : [];
+  // Without a plan: the one free CV check (src/lib/matching/free-check.ts), for a confirmed address, once the plan can be bought.
+  const freeCheck = !paying && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  const cv = paying || freeCheck?.usedAt ? await getCv(acct.id).catch(() => null) : null;
+  const topMatches = !cv?.matched_at ? []
+    : paying ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => [])
+    : freeCheck?.doneAt ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }).catch(() => []) : [];
   const matchesUrl = "/account/matches";
   const card = "rounded-xl border border-rule bg-paper p-6";
 
@@ -107,7 +113,8 @@ export default async function AccountPage() {
     ? alertsOn ? { value: `${how} email`, detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}` : "No search yet" } : { value: "On hold", detail: "See Plan and billing" }
     : weekly ? { value: "Weekly email", detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
     : { value: "Off", detail: "Add a search on the jobs page" };
-  const cvTile = !paying ? { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` }
+  const cvTile = freeCheck ? (freeCheck.doneAt ? { value: "Free check done", detail: "See the result below" } : freeCheck.usedAt && cv ? { value: "Free check running", detail: "Ready within two hours" } : { value: "One free check", detail: "Add your CV below" })
+    : !paying ? { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` }
     : !cv ? { value: "No CV yet", detail: "Add it below" }
     : !aiOn ? { value: "AI matching off", detail: "Turn it on below" }
     : { value: "AI matching on", detail: matchesReady ? `${topMatches.length ? "Good matches found" : "No strong match yet"}` : "Matching in progress" };
@@ -205,7 +212,9 @@ export default async function AccountPage() {
       {/* 2. The CV (Premium). */}
       <section id="cv" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="cv-h">
         <h2 id="cv-h" className="h2-sub text-ink">CV matching</h2>
-        {!paying ? (
+        {freeCheck ? (
+          <FreeCvCheck t={acct.manage_token} state={freeCheck} cv={cv} matches={topMatches} planHref="#plan" />
+        ) : !paying ? (
           <p className={intro}>
             With {siteConfig.premium.name}, add your CV and AI checks each vacancy&apos;s requirements against it, showing what fits and what&apos;s missing.
             {BILLING_LIVE ? <> <a href="#plan" className={link}>See Plan and billing</a>.</> : null}

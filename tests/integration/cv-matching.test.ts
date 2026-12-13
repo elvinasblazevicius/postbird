@@ -203,4 +203,104 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     expect(await getCv(subId)).toBeNull();
     expect((await sql`select count(*)::int as n from cv_matches where subscriber_id = ${subId}`)[0].n).toBe(0);
   });
+
+  describe("the free CV check (one per subscriber without a plan)", () => {
+    const CV = `Sam Roe\nFraud investigator with an MSc in Criminology, sam@example.org. 8 years of experience in fraud investigation.\n${"Detail. ".repeat(40)}`;
+    /** The stand-in AI, here with a price per call, so the free checks' share of the budget can be seen. */
+    function pricedAi() {
+      const f = fakeAi();
+      const screen = f.ai.screen;
+      f.ai.screen = async (cv, jobs) => { f.ai.usage.calls++; f.ai.usage.usd += 0.02; return screen(cv, jobs); };
+      return f;
+    }
+    async function freeSub(email: string, search = "q=fraud"): Promise<number> {
+      const [s] = await sql`
+        insert into subscribers (email, status, confirmed_at, weekly_email, billing_status, unsubscribe_token)
+        values (${email}, 'confirmed', now(), true, 'none', ${`unsub-${email}`.padEnd(24, "x")}) returning id::int as id`;
+      await sql`insert into saved_searches (subscriber_id, search, label) values (${s.id}, ${search}, 'Fraud')`;
+      return s.id;
+    }
+
+    it("compares the CV with the vacancies for the saved search only, reviews the best few, emails when ready, and runs once", async () => {
+      const free = await import("@/lib/matching/free-check");
+      const { saveCv } = await import("@/lib/matching/cv");
+      const { runMatching, liveCvCount } = await import("@/lib/matching/run");
+      const { sendFreeCheckEmail } = await import("@/lib/matching/free-check-email");
+      const { cvMatchedJobs } = await import("@/lib/jobs");
+      // Small numbers, so the limits show with ten test vacancies.
+      Object.assign(free.FREE_CHECK, { enabled: true, screenMax: 4, fillTo: 3, reviews: 2 });
+      await sql`delete from ai_spend`;
+      const id = await freeSub("free-check@example.org");
+      expect(await free.claimFreeCheck(id)).toBe("claimed");
+      await saveCv(id, CV, "cv.pdf", true);
+      expect(await liveCvCount()).toBe(1);
+      // The one vacancy the search finds, filled up to three with the newest.
+      const ids = await free.freeCheckJobIds(id);
+      expect(ids).toHaveLength(3);
+      const [fraud] = await sql`select id::int as id from jobs where slug = 'fraud-investigator'`;
+      expect(ids[0]).toBe(fraud.id);
+
+      const done: number[] = [];
+      sent.length = 0;
+      const { ai, seen } = pricedAi();
+      const res = await runMatching({ ai, onFreeCheckDone: async (sub) => { done.push(sub); await sendFreeCheckEmail(sub); } });
+      expect(res).toMatchObject({ freeChecks: 1 });
+      expect(seen.screened.sort()).toEqual([...ids].sort());
+      expect(seen.reviewed).toHaveLength(2); // the best two, however well they fit
+      expect(seen.reviewed).toContain(fraud.id);
+      expect(seen.cvs.every((c) => !c.includes("Sam") && !c.includes("sam@"))).toBe(true);
+      expect(done).toEqual([id]);
+      expect(await free.freeCheckState(id)).toMatchObject({ count: 3 });
+      expect((await free.freeCheckState(id)).doneAt).toBeTruthy();
+      expect(await cvMatchedJobs(id, { limit: 5, minScore: 0 })).toHaveLength(2);
+      const mail = sent.find((m) => m.to === "free-check@example.org")!;
+      expect(mail.text).toContain("Your CV check is ready");
+      expect(mail.text).toContain("We compared your CV with 3 open vacancies for your search. These 2 fit best.");
+      expect(mail.text).toContain("Fraud Investigator");
+      expect(mail.text).toContain("http://localhost:3000/account/matches");
+      expect(mail.text).not.toMatch(/account\?t=|signin\?k=/);
+      // Its cost counts in the month's total and, on its own row, in the free checks' share.
+      const spend = await sql<{ provider: string; usd: string }[]>`select provider, usd::text as usd from ai_spend order by provider`;
+      expect(spend.map((r: { provider: string; usd: string }) => [r.provider, Number(r.usd)])).toEqual([["claude", 0.02], ["claude_free", 0.02]]);
+
+      // Once: the next run does nothing more for it, keeps its result, and a second claim is refused.
+      const again = pricedAi();
+      expect(await runMatching({ ai: again.ai })).toMatchObject({ freeChecks: 0 });
+      expect(again.seen.screened).toHaveLength(0);
+      expect(await cvMatchedJobs(id, { limit: 5, minScore: 0 })).toHaveLength(2);
+      expect(await free.claimFreeCheck(id)).toBe("used");
+    });
+
+    it("free checks stop at their share of the month's budget and at the day's limit, and never take a member's place", async () => {
+      const free = await import("@/lib/matching/free-check");
+      const { saveCv } = await import("@/lib/matching/cv");
+      const { runMatching } = await import("@/lib/matching/run");
+      const waiting = await freeSub("free-waiting@example.org");
+      expect(await free.claimFreeCheck(waiting)).toBe("claimed");
+      await saveCv(waiting, CV, "cv.pdf", true);
+      // The free checks' share (a quarter of $20) is used up: this one waits, and no new one is taken.
+      await sql`update ai_spend set usd = 5 where provider = 'claude_free'`;
+      const { ai, seen } = pricedAi();
+      expect(await runMatching({ ai })).toMatchObject({ freeChecks: 0 });
+      expect(seen.screened).toHaveLength(0);
+      const late = await freeSub("free-late@example.org");
+      expect(await free.claimFreeCheck(late)).toBe("full");
+      expect((await free.freeCheckState(late)).usedAt).toBeNull();
+      // With room in the budget again, the day's limit still holds.
+      await sql`update ai_spend set usd = 0.02 where provider = 'claude_free'`;
+      Object.assign(free.FREE_CHECK, { perDay: 2 });
+      expect(await free.claimFreeCheck(late)).toBe("full");
+      Object.assign(free.FREE_CHECK, { perDay: 20 });
+      expect(await free.claimFreeCheck(late)).toBe("claimed");
+      // Someone with a plan is matched as a member, never as a free check.
+      const [paid] = await sql`
+        insert into subscribers (email, status, confirmed_at, billing_status, unsubscribe_token)
+        values ('free-paid@example.org', 'confirmed', now(), 'active', ${"unsub-free-paid".padEnd(24, "x")}) returning id::int as id`;
+      expect(await free.claimFreeCheck(paid.id)).toBe("full");
+      // The one waiting runs now.
+      const next = pricedAi();
+      expect(await runMatching({ ai: next.ai })).toMatchObject({ freeChecks: 1 });
+      expect((await free.freeCheckState(waiting)).doneAt).toBeTruthy();
+    });
+  });
 });

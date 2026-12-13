@@ -1,12 +1,16 @@
 "use server";
 
-/** The CV on the account page (Premium): upload or paste, and delete. See src/lib/matching. */
+/**
+ * The CV on the account page: upload or paste, and delete. Matching it is part of Premium; a confirmed
+ * subscriber without a plan gets one free check (src/lib/matching/free-check.ts). See src/lib/matching.
+ */
 import { refresh } from "next/cache";
 import type { FormState } from "@/app/actions";
 import { findByManageToken } from "@/lib/account";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { CvError, deleteCv, extractCvText, getCv, saveCv, setAiConsent } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
+import { claimFreeCheck, FREE_CHECK, freeCheckState } from "@/lib/matching/free-check";
 import { safeRateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 
@@ -17,7 +21,12 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
   try {
     const acct = await findByManageToken(String(form.get("t") ?? ""));
     if (!acct) return INVALID_LINK;
-    if (!LIVE_STATUSES.includes(acct.billing_status)) return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
+    const live = LIVE_STATUSES.includes(acct.billing_status);
+    // Without a plan: the one free check, for a confirmed address, while it hasn't run yet.
+    if (!live) {
+      if (!FREE_CHECK.enabled || acct.status !== "confirmed") return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
+      if ((await freeCheckState(acct.id)).doneAt) return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with every new vacancy.` };
+    }
     if ((await safeRateLimit(`cv:${acct.id}`, 10, 3600)) === "limited") return { status: "error", message: "You've changed your CV many times this hour. Try again later." };
     const file = form.get("file");
     const pasted = String(form.get("text") ?? "").trim();
@@ -33,10 +42,19 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
     // The AI box ticked: consent to AI matching, which matching needs (a replacement keeps the earlier consent).
     const agreed = form.get("ai") === "on";
     if (!agreed && !(await getCv(acct.id))?.ai_consent_at) return { status: "error", message: "Tick the box to agree to AI matching: it's how your CV is matched." };
+    if (!live) {
+      // Taken only now, with a CV that could be read: "full" takes nothing (today's or this month's free checks are used up).
+      const claim = await claimFreeCheck(acct.id);
+      if (claim === "used") return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with every new vacancy.` };
+      if (claim === "full") return { status: "error", message: "The free CV checks for now are used up. Please try again tomorrow." };
+    }
     const facts = await saveCv(acct.id, text, name, agreed ? true : undefined);
     refresh();
     const read = describeFacts(facts);
-    return { status: "success", message: `CV saved.${read ? ` We read: ${read}.` : ""} Your matches are ready within about two hours.` };
+    return {
+      status: "success",
+      message: `CV saved.${read ? ` We read: ${read}.` : ""} ${live ? "Your matches are ready within about two hours." : "Your free check is ready within about two hours: we'll email you."}`,
+    };
   } catch (e) {
     if (e instanceof CvError) return { status: "error", message: e.message };
     console.error("save cv failed", (e as Error).message);
@@ -63,7 +81,11 @@ export async function setAiMatchingAction(_prev: FormState, form: FormData): Pro
     const acct = await findByManageToken(String(form.get("t") ?? ""));
     if (!acct) return INVALID_LINK;
     const on = form.get("ai") === "on";
-    if (on && !LIVE_STATUSES.includes(acct.billing_status)) return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
+    if (on && !LIVE_STATUSES.includes(acct.billing_status)) {
+      // Without a plan, only while the free check is still to run.
+      const free = await freeCheckState(acct.id);
+      if (!free.usedAt || free.doneAt) return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
+    }
     await setAiConsent(acct.id, on);
     refresh();
     return { status: "success", message: on ? "AI matching is on. Your matches are ready within about two hours." : "AI matching is off: your CV isn't matched any more, and what the AI said about it is deleted." };

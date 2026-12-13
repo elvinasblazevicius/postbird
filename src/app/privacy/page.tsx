@@ -161,7 +161,7 @@ export default function PrivacyPage() {
 
         {BILLING_LIVE ? (
           <>
-            <H2 id="cv">Your CV ({siteConfig.premium.name})</H2>
+            <H2 id="cv">Your CV ({siteConfig.premium.name}, and the free CV check)</H2>
             <p>
               If you add your CV on your account page, we read its text on our own server and keep only the text, never the file. From it we note your highest
               degree, years of experience and languages, shown on your account page. It is never shown to employers or anyone else, and our hosting providers
@@ -179,6 +179,12 @@ export default function PrivacyPage() {
             <p>
               You can replace or delete your CV on your account page at any time; deleting it removes the text and every match at once. If your{" "}
               {siteConfig.premium.name} plan ends, we delete it 30 days later.
+            </p>
+            <p>
+              <strong>The free CV check.</strong> Without a plan you can have your CV checked once, on your account page, in the same way and only if you
+              agree in the same way: it is compared with the open vacancies for your saved search, and you see the few that fit best. We note that you
+              used your check and how many vacancies were compared, email you when the result is ready, and delete your CV and the result 30 days after
+              you added it, unless you start {siteConfig.premium.name} or delete it sooner.
             </p>
             <p>
               When you open your account page while your {siteConfig.premium.name} plan is on, your browser stores <code>pb_premium</code> in local storage: a date

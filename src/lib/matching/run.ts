@@ -180,7 +180,7 @@ async function runFreeChecks(
   stop: () => boolean,
   ctx: { budget: number; noteSpend: () => Promise<void>; log: (s: string) => void; onDone?: (subscriberId: number) => Promise<void> },
 ): Promise<number> {
-  if (!FREE_CHECK.enabled) return 0;
+  // (Whether a check is offered is the site's question, FREE_CHECK.enabled; one that was asked for is always run.)
   // Someone who started a plan meanwhile is matched as a member: their free check is over.
   await sql`
     update subscribers set free_cv_check_done_at = now()
