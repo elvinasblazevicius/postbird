@@ -81,7 +81,8 @@ export default function PrivacyPage() {
           signed in, we keep it with your account (its number, title, employer and link, and the progress you set), so your{" "}
           <a className="text-accent underline" href="/saved">Saved jobs</a> are the same on every device; you can remove any of them there at any time. With {siteConfig.premium.name}, we use them to email you 3 days before one closes, unless you&apos;ve marked it applied.
           Vacancies saved in your browser before saving needed an account move into your account the next time you sign in, and are then removed from the browser.
-          When you open your account link, we set <code>pb_acct</code> (your account link, so this browser stays signed in) and <code>pb_in</code> (a mark that you are signed in), for up to 180 days or until you sign out.
+          Sign-in links we email work for 24 hours; we keep only a scrambled copy of each, deleted a day after it expires.
+          When you sign in, we set <code>pb_acct</code> (your account link, so this browser stays signed in) and <code>pb_in</code> (a mark that you are signed in), for up to 180 days or until you sign out.
           When you ask for a sign-in link from another page, <code>pb_return</code> remembers that page for up to an hour so you go back to it; if you tapped Save while signed out,
           the vacancy waits in local storage (<code>pb_save_after_signin</code>) and is saved to your account once you sign in.
         </p>

@@ -151,7 +151,7 @@ export function AccountLinkForm({ intent = "manage" }: { intent?: "manage" | "ca
       <label htmlFor={id} className="block text-sm font-medium text-ink">Email address</label>
       <input id={id} name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} />
       <button disabled={pending} className={intent === "cancel" ? secondary.replace("px-4 py-2 text-sm", "px-5 py-2.5 text-[0.95rem]") : primary}>
-        {pending ? "Sending…" : intent === "cancel" ? "Email me a link to cancel" : "Email me my account link"}
+        {pending ? "Sending…" : intent === "cancel" ? "Email me a link to cancel" : "Email me a sign-in link"}
       </button>
       <Message state={state} />
     </form>

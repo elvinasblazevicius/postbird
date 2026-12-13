@@ -508,7 +508,7 @@ export function NoCheckoutHere() {
       <p>There&apos;s no payment to open from this link. Payment links come from Paddle&apos;s emails and work for a limited time.</p>
       <p>
         To start daily alerts, go to the <Link href="/pricing/trial" className="font-semibold text-accent underline">free trial page</Link>. To update your card or
-        see your plan, open your account (<Link href="/account/login" className="font-semibold text-accent underline">get your account link</Link>).
+        see your plan, open your account (<Link href="/account/login" className="font-semibold text-accent underline">get a sign-in link</Link>).
       </p>
     </div>
   );

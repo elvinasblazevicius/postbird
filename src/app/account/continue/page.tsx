@@ -38,7 +38,7 @@ export default async function ContinuePage({ searchParams }: Props) {
       ) : link.state === "live" ? (
         <p className="mt-3 text-lg text-slate">
           <strong className="text-ink">{link.email}</strong> already has daily alerts, so there&apos;s nothing to buy. Open your account from the link in any of our
-          emails, or <Link href="/account/login" className="font-semibold text-accent underline">get your account link</Link>.
+          emails, or <Link href="/account/login" className="font-semibold text-accent underline">get a sign-in link</Link>.
         </p>
       ) : (
         <>

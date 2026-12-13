@@ -377,9 +377,9 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
           button: "Open my account",
         }
       : {
-          subject: `Your ${siteConfig.name} account link`,
-          lead: `Here is the link to your ${siteConfig.name} account, where you can add or change your saved searches, choose daily or weekly alerts and see your plan.`,
-          button: "Open my account",
+          subject: `Your ${siteConfig.name} sign-in link`,
+          lead: `Here is your link to sign in to your ${siteConfig.name} account, with your saved jobs, searches, CV matches and plan.`,
+          button: "Sign in",
         };
   // A sign-in link (sendAccountLink): it works for 24 hours, on as many devices as needed; each stays signed in.
   const later = "After that, ask for a new one on the Sign in page.";

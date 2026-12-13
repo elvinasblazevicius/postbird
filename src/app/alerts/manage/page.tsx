@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FrequencyForm } from "@/components/account-forms";
 import { StripUrlToken } from "@/components/strip-url-token";
-import { SignInLinkForm, StopSearchForm } from "@/components/token-forms";
+import { CancelPlanForm, SignInLinkForm, StopSearchForm } from "@/components/token-forms";
+import { planRenewal } from "@/lib/billing/notices";
 import { LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { sql } from "@/lib/db";
 import { describeSearch, listSavedSearches } from "@/lib/saved-searches";
@@ -82,7 +83,10 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
         <p className="mt-2 text-slate">
           Saved vacancies, CV matching and your {siteConfig.premium.name} plan are in your account. Links in alert emails don&apos;t sign in, so they&apos;re safe to forward: we&apos;ll email you a sign-in link.
         </p>
-        <div className="mt-4"><SignInLinkForm token={token} /></div>
+        <div className="mt-4 flex flex-wrap items-start gap-3">
+          <SignInLinkForm token={token} />
+          {planRenewal(sub)?.canCancel ? <CancelPlanForm token={token} /> : null}
+        </div>
       </section>
 
       <p className="mt-6 text-sm text-slate">

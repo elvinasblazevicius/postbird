@@ -34,7 +34,7 @@ export default function AccountLoginPage() {
         switch between daily and weekly emails, or unsubscribe. Once you open the link, this browser stays signed in.
       </p>
 
-      <section aria-label="Email me my account link" className="mt-6 rounded-xl border border-rule p-5 sm:p-6">
+      <section aria-label="Email me a sign-in link" className="mt-6 rounded-xl border border-rule p-5 sm:p-6">
         <AccountLinkForm />
         {privacy}
       </section>

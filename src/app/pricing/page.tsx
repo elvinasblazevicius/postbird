@@ -46,7 +46,7 @@ export default async function PricingPage() {
         ],
         [
           "How do I cancel?",
-          <>Every alert email links to your account, where &quot;Cancel plan&quot; opens Paddle&apos;s page to cancel. Lost the email? <Link href="/account/login" className="text-accent underline">Get your account link</Link>. You keep alerts until the end of the period you paid for.</>,
+          <>Sign in to your account, where &quot;Cancel plan&quot; opens Paddle&apos;s page to cancel: <Link href="/account/login" className="text-accent underline">get a sign-in link</Link>, or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Cancel my plan&quot;. You keep alerts until the end of the period you paid for.</>,
         ],
         [
           "Who handles the payment?",
