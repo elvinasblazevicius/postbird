@@ -10,8 +10,11 @@
  * renders job rows, is in saved-jobs.tsx.
  */
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { forgetAccountAction } from "@/app/account-session-actions";
+import { SIGNED_IN_MARK } from "@/lib/account-session";
+import { TrackedLink } from "./tracking";
 
 /** Saved in this browser before saving needed an account: read once, moved into the account, then removed. */
 const KEY = "pb_saved_jobs";
@@ -31,8 +34,16 @@ export const STAGES: { value: Stage; label: string }[] = [
 ];
 export type SavedJob = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: Stage; stageAt?: string };
 
-/** Signed in on this browser (the readable mark beside the account cookie). */
+/** The account answered "not signed in" (401) while this browser still had its signed-in mark. */
+let signedOut = false;
+
+/**
+ * Signed in on this browser (the readable mark beside the account cookie). Never once the account
+ * has answered "not signed in" on this page, even if the mark couldn't be removed: otherwise the
+ * list would be asked for, and refused, over and over.
+ */
 export function signedIn(): boolean {
+  if (signedOut) return false;
   try {
     return /(?:^|; )pb_in=1(?:;|$)/.test(document.cookie);
   } catch {
@@ -63,7 +74,33 @@ let loading = false;
 let savedError = false;
 /** The account's list couldn't be loaded or changed just now. */
 export const savedFailed = () => savedError;
+/**
+ * This browser was signed out without knowing it: it had the signed-in mark, but the account link
+ * behind it no longer works ("Sign out on all devices", or the link was replaced). The mark has been
+ * cleared; /saved says so and offers to sign in again.
+ */
+export const savedSignedOut = () => signedOut;
 const emit = () => window.dispatchEvent(new Event(CHANGED));
+
+/** The server's answer when the saved list is asked for without a working sign-in. */
+class NotSignedIn extends Error {}
+
+/**
+ * Clears the signed-in mark after a 401: the header shows "Sign in" again and the saved list stops
+ * asking the account (which would only fail again). The account cookie itself, which the browser
+ * can't read, is cleared by the server action.
+ */
+function forgetSignIn() {
+  signedOut = true;
+  savedError = false;
+  accountRaw = null;
+  try {
+    document.cookie = `${SIGNED_IN_MARK}=; Max-Age=0; path=/`;
+    document.documentElement.removeAttribute("data-signed-in");
+    document.documentElement.removeAttribute("data-premium");
+  } catch { /* no document cookie: nothing to clear */ }
+  forgetAccountAction().catch(() => {});
+}
 
 async function send(body: { upsert?: SavedJob[]; remove?: number[] }): Promise<SavedJob[] | null> {
   const res = await fetch("/api/saved-jobs", {
@@ -72,12 +109,13 @@ async function send(body: { upsert?: SavedJob[]; remove?: number[] }): Promise<S
     body: body.upsert || body.remove ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
+  if (res.status === 401) throw new NotSignedIn();
   if (!res.ok) throw new Error(String(res.status));
   return ((await res.json()) as { jobs: SavedJob[] }).jobs;
 }
 
-/** Loads the account's list, moving in anything saved in this browser before. */
-async function loadAccount() {
+/** Loads the account's list, moving in anything saved in this browser before. Exported for its tests. */
+export async function loadAccount() {
   if (loading) return;
   loading = true;
   try {
@@ -93,9 +131,13 @@ async function loadAccount() {
     if (wanted.some((w) => !jobs.some((j) => j.id === w.id))) savedError = true;
     else savedError = false;
     accountRaw = JSON.stringify(jobs);
-  } catch {
-    savedError = true;
-    accountRaw = accountRaw ?? "[]";
+  } catch (e) {
+    // Not signed in after all: no "couldn't load" message that a reload would never fix.
+    if (e instanceof NotSignedIn) forgetSignIn();
+    else {
+      savedError = true;
+      accountRaw = accountRaw ?? "[]";
+    }
   } finally {
     loading = false;
     emit();
@@ -125,7 +167,11 @@ export function write(list: SavedJob[]): boolean {
     emit();
     send({ upsert, remove })
       .then((jobs) => { accountRaw = JSON.stringify(jobs); savedError = false; emit(); })
-      .catch(() => { savedError = true; accountRaw = null; emit(); });
+      .catch((e) => {
+        if (e instanceof NotSignedIn) forgetSignIn();
+        else { savedError = true; accountRaw = null; }
+        emit();
+      });
     return true;
   }
   try {
@@ -206,21 +252,81 @@ function rememberPending(job: Omit<SavedJob, "savedAt">) {
   } catch { /* storage blocked: they save it again after signing in */ }
 }
 
-/** Shown when a signed-out visitor taps Save: saving needs an account, so the list is on every device. */
-function SignInToSave({ job, onClose }: { job: Omit<SavedJob, "savedAt">; onClose: () => void }) {
+/** Where "Sign up" in the save prompt goes: the free sign-up, which says there (PendingSaveNote) that an account lets them save the vacancy. */
+export const SAVE_SIGNUP_HREF = "/alerts";
+
+/** The vacancy waiting to be saved after signing in or up (rememberPending), while it still counts (an hour). */
+export function pendingSave(): SavedJob | null {
+  try {
+    return parse(window.localStorage.getItem(PENDING) ?? "[]").find((p) => Date.now() - Date.parse(p.savedAt) < 3_600_000) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * On the sign-up page, for a visitor sent there by the save prompt's "Sign up": says that a free
+ * account lets them save the vacancy they chose, and how (sign up, confirm, sign in). Nothing for
+ * anyone else, or once they are signed in.
+ */
+export function PendingSaveNote({ className = "" }: { className?: string }) {
+  const title = useSyncExternalStore(subscribe, () => (signedIn() ? null : pendingSave()?.title ?? null), () => null);
+  if (!title) return null;
+  return (
+    <p role="status" className={`rounded-xl border border-sky-rule bg-sky-wash px-4 py-3 text-[0.95rem] text-ink ${className}`}>
+      A free account lets you save <strong>{title}</strong>. Sign up for the{" "}
+      <a href="#alert-signup" className="font-medium text-accent underline underline-offset-2">free weekly email below</a> and confirm your address; then{" "}
+      <Link href="/account/login" className="font-medium text-accent underline underline-offset-2">sign in</Link> within the hour and it will be in your saved jobs.
+    </p>
+  );
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Shown when a signed-out visitor taps Save: saving needs an account, so the list is on every device.
+ * A dialog: focus moves into it when it opens (its heading, so a screen reader reads the prompt
+ * first), Tab stays inside it, Escape or "Not now" closes it, and focus then returns to the Save
+ * button that opened it (`returnTo`).
+ */
+function SignInToSave({ job, onClose, returnTo }: { job: Omit<SavedJob, "savedAt">; onClose: () => void; returnTo: React.RefObject<HTMLButtonElement | null> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+    const opener = returnTo.current;
+    heading.current?.focus();
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        return onClose();
+      }
+      if (e.key !== "Tab" || !box.current) return;
+      const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      // Tab from the last control goes to the first, Shift+Tab from the first (or the heading) to the last; focus outside comes back in.
+      if (e.shiftKey ? at === first || at === heading.current || !box.current.contains(at) : at === last || !box.current.contains(at)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      // Closed (Escape, "Not now"): back to the Save button, unless a link took the visitor to another page.
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [onClose, returnTo]);
   return createPortal(
-    <div role="dialog" aria-labelledby="save-signin-h" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border border-rule bg-paper p-5 shadow-[0_12px_40px_rgb(10_37_102/0.22)]">
-      <p id="save-signin-h" className="font-display text-lg font-bold text-ink">Sign in to save vacancies</p>
-      <p className="mt-1 text-[0.95rem] text-ink">Saved vacancies and your application progress are kept in your account, so you see them on every device.</p>
+    <div ref={box} role="dialog" aria-modal="true" aria-labelledby="save-signin-h" aria-describedby="save-signin-d" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border border-rule bg-paper p-5 shadow-[0_12px_40px_rgb(10_37_102/0.22)]">
+      <p ref={heading} tabIndex={-1} id="save-signin-h" className="font-display text-lg font-bold text-ink outline-none">Sign in to save vacancies</p>
+      <p id="save-signin-d" className="mt-1 text-[0.95rem] text-ink">Saved vacancies and your application progress are kept in your account, so you see them on every device. An account is free.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href={signInHref()} onClick={() => rememberPending(job)} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
-        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 font-semibold text-ink no-underline hover:border-accent">Sign up</Link>
-        <button type="button" onClick={onClose} className="ml-auto text-sm text-slate underline underline-offset-2">Not now</button>
+        <Link href={SAVE_SIGNUP_HREF} onClick={() => rememberPending(job)} className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 font-semibold text-ink no-underline hover:border-accent">Sign up</Link>
+        <button type="button" onClick={onClose} className="ml-auto inline-flex min-h-11 items-center px-2 text-sm text-slate underline underline-offset-2">Not now</button>
       </div>
     </div>,
     document.body,
@@ -236,6 +342,8 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
   const list = useSavedJobs();
   const [blocked, setBlocked] = useState(false);
   const [ask, setAsk] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setAsk(false), []);
   const saved = Boolean(list?.some((j) => j.id === job.id));
   const toggle = () => {
     if (!saved && !signedIn()) return setAsk(true);
@@ -243,11 +351,12 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
     const next = saved ? list.filter((j) => j.id !== job.id) : [{ ...job, savedAt: new Date().toISOString() }, ...list.filter((j) => j.id !== job.id)];
     setBlocked(!write(next));
   };
-  const prompt = ask ? <SignInToSave job={job} onClose={() => setAsk(false)} /> : null;
+  const prompt = ask ? <SignInToSave job={job} onClose={close} returnTo={button} /> : null;
   if (compact) {
     return (
       <>
         <button
+          ref={button}
           type="button"
           onClick={toggle}
           aria-pressed={saved}
@@ -265,6 +374,7 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
   return (
     <span className="inline-flex items-center gap-2">
       <button
+        ref={button}
         type="button"
         onClick={toggle}
         aria-pressed={saved}
@@ -276,6 +386,24 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
       {blocked ? <span role="status" className="text-xs text-slate">This browser doesn&apos;t allow saving.</span> : null}
       {prompt}
     </span>
+  );
+}
+
+/**
+ * Under Save on a vacancy's page, once the vacancy is saved: "Premium reminds you 3 days before it
+ * closes", linking to the trial page for that vacancy. For non-members only: a member's browser
+ * hides it (data-premium-promo), since members get the reminder already. The page renders it only
+ * for a vacancy with a closing date ahead.
+ */
+export function SaveReminderHint({ jobId }: { jobId: number }) {
+  const list = useSavedJobs();
+  if (!list?.some((j) => j.id === jobId)) return null;
+  return (
+    <p data-premium-promo="" className="mt-2 text-sm text-slate">
+      <TrackedLink href={`/pricing/trial?remind=${jobId}`} event="premium_cta_click" source="job-save-reminder" className="inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-2 sm:min-h-0">
+        Premium reminds you 3 days before it closes
+      </TrackedLink>
+    </p>
   );
 }
 

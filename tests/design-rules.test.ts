@@ -110,13 +110,26 @@ describe("what an organization usually posts", () => {
     expect(usuallyPosts({
       types: [{ k: "Fixed-term", n: 8 }, { k: "Consultancy", n: 4 }, { k: "Internship", n: 1 }],
       grades: [{ k: "P-3", n: 3 }, { k: "P-4", n: 2 }, { k: "P", n: 1 }, { k: "G-5", n: 3 }, { k: "NO-B", n: 1 }],
-    })).toBe("fixed-term and consultancy contracts; Professional and General Service grades");
-    expect(usuallyPosts({ types: [{ k: "Consultancy", n: 5 }], grades: [{ k: "NPSA-8", n: 3 }, { k: "SB-4", n: 2 }] })).toBe("consultancy contracts; service contracts");
+    })).toBe("fixed-term and consultancy contracts at Professional and General Service grades");
+    expect(usuallyPosts({ types: [{ k: "Consultancy", n: 5 }], grades: [{ k: "NPSA-8", n: 3 }, { k: "SB-4", n: 2 }] })).toBe("consultancy and service contracts");
+  });
+
+  it("says nothing about a detail that too few of all the listings state", async () => {
+    const { usuallyPosts, USUAL_MIN_STATED_SHARE } = await import("@/lib/org-profile");
+    // 6 of 341 listings name a contract type, all internships: not "usually posts internship contracts".
+    expect(usuallyPosts({ total: 341, types: [{ k: "Internship", n: 6 }], grades: [] })).toBeNull();
+    // The grades are stated often enough, the contract types are not: only the grades are described.
+    expect(usuallyPosts({ total: 341, types: [{ k: "Internship", n: 6 }], grades: [{ k: "P-3", n: 150 }, { k: "G-5", n: 20 }] })).toBe("vacancies at Professional grades");
+    // At the threshold it counts; the total is never taken as smaller than the listings that state the detail.
+    const stated = Math.ceil(100 * USUAL_MIN_STATED_SHARE);
+    expect(usuallyPosts({ total: 100, types: [{ k: "Fixed-term", n: stated }], grades: [] })).toBe("fixed-term contracts");
+    expect(usuallyPosts({ total: 100, types: [{ k: "Fixed-term", n: stated - 1 }], grades: [] })).toBeNull();
+    expect(usuallyPosts({ total: 2, types: [{ k: "Fixed-term", n: 5 }], grades: [] })).toBe("fixed-term contracts");
   });
 
   it("says nothing from too few listings", async () => {
     const { usuallyPosts } = await import("@/lib/org-profile");
     expect(usuallyPosts({ types: [{ k: "Fixed-term", n: 2 }], grades: [] })).toBeNull();
-    expect(usuallyPosts({ types: [], grades: [{ k: "P-3", n: 2 }, { k: "P-4", n: 1 }] })).toBe("Professional grades");
+    expect(usuallyPosts({ types: [], grades: [{ k: "P-3", n: 2 }, { k: "P-4", n: 1 }] })).toBe("vacancies at Professional grades");
   });
 });

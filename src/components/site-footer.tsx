@@ -52,8 +52,12 @@ export async function SiteFooter() {
                 <li key={e.href}><Link href={e.href} className="hover:text-ink">{e.label}</Link></li>
               ))}
               <li><Link href="/remote-jobs" className="hover:text-ink">Remote and home-based jobs</Link></li>
+              <li><Link href="/internships" className="hover:text-ink">Internships</Link></li>
+              <li><Link href="/consultancies" className="hover:text-ink">Consultancies</Link></li>
+              <li><Link href="/volunteer-roles" className="hover:text-ink">Volunteer roles</Link></li>
+              <li><Link href="/traineeships-and-fellowships" className="hover:text-ink">Traineeships and fellowships</Link></li>
               <li><Link href="/organizations" className="hover:text-ink">Organizations</Link></li>
-              <li><Link href="/locations" className="hover:text-ink">Countries</Link></li>
+              <li><Link href="/locations" className="hover:text-ink">Countries and cities</Link></li>
               <li><Link href="/categories" className="hover:text-ink">Categories</Link></li>
             </ul>
           </nav>
@@ -84,6 +88,7 @@ export async function SiteFooter() {
             <h2>About and legal</h2>
             <ul>
               <li><Link href="/about" className="hover:text-ink">How it works</Link></li>
+              <li><Link href="/sources" className="hover:text-ink">Sources and coverage</Link></li>
               <li><Link href="/help" className="hover:text-ink">Help</Link></li>
               <li><Link href="/contact" className="hover:text-ink">Contact</Link></li>
               <li><Link href="/feedback" className="hover:text-ink">Suggest a feature</Link></li>

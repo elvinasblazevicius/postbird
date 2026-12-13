@@ -17,7 +17,10 @@ export async function employerTypeMetadata(orgtype: EmployerTypePage["orgtype"],
   const count = await countFor({ orgtype: [orgtype] }, false);
   return landingMetadata({
     title: page.metaTitle,
-    description: count > 0 ? `${count} open ${count === 1 ? "vacancy" : "vacancies"}. ${page.intro}` : page.intro,
+    // One sentence, not the count and then the intro ("1466 open vacancies. Vacancies at…"): the intro's own words after the number.
+    description: count > 0
+      ? `${count} open ${count === 1 ? "vacancy" : "vacancies"} ${page.intro.replace(/^Vacancies /, "").replace(/\.$/, "")}, each with its closing date and a link to the employer's own website.`
+      : page.intro,
     path: page.path,
     count,
     filters: parseFilters(await searchParams),

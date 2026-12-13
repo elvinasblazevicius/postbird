@@ -117,8 +117,8 @@ export default function UnInternshipsGuide() {
         },
       ]}
       vacancies={[
-        { label: "Open internships", href: "/jobs?type=Internship" },
-        { label: "Traineeships (EU and others)", href: "/jobs?type=Traineeship" },
+        { label: "Open internships", href: "/internships" },
+        { label: "Traineeships and fellowships", href: "/traineeships-and-fellowships" },
       ]}
       sources={PAY.map((p) => ({ label: `${p.org}: internship terms`, href: p.href }))}
     />

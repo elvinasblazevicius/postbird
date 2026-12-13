@@ -48,9 +48,8 @@ export default async function OrganizationPage({ params, searchParams }: Props) 
   return (
     <>
       <PageHeader
-        // One pattern for every organization, always with the full name: "World Food Programme (WFP)".
-        title={org.short_name && org.short_name !== org.name ? `${org.name} (${org.short_name})` : org.name}
-        subline="Open vacancies"
+        // One pattern for every organization, always with the full name and what the page lists: "World Food Programme (WFP) jobs".
+        title={`${org.short_name && org.short_name !== org.name ? `${org.name} (${org.short_name})` : org.name} jobs`}
         crumbs={[{ href: "/", label: "Home" }, { href: "/organizations", label: "Organizations" }, { href: `/organizations/${slug}`, label: org.short_name ?? org.name }]}
         intro={
           <>

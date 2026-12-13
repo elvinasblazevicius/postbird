@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { AlertExample } from "@/components/alert-example";
 import { AlertsChoice } from "@/components/alerts-choice";
 import { WatchFields } from "@/components/alert-watch-step";
+import { PendingSaveNote } from "@/components/job-tools";
 import { PageHeader } from "@/components/page-header";
 import { FreeWeeklyForm, PremiumInterestForm } from "@/components/token-forms";
 import { BILLING_LIVE } from "@/lib/billing/live";
@@ -75,6 +76,8 @@ export default async function AlertsPage({ searchParams }: Props) {
           // Ad visitors on phones: the form on the first screen; the same notice is in every page's footer.
           note={fromMeta ? <span className="max-sm:hidden">{INDEPENDENCE_NOTE}</span> : INDEPENDENCE_NOTE}
         />
+        {/* Sent here by "Sign up" in the save prompt: a free account lets them save that vacancy (nothing for anyone else). */}
+        <div className="mx-auto max-w-[78rem] px-4 sm:px-6"><PendingSaveNote className="mt-6" /></div>
         {fromMeta ? (
           // Visitors from Meta ads: only the free weekly email (see above), in the same card as on the plain page.
           <div className="mx-auto grid max-w-[78rem] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1fr] lg:gap-12">

@@ -1,10 +1,12 @@
 import type { MetadataRoute } from "next";
 import { LISTING_SETTINGS } from "@/config/import";
-import { sql } from "@/lib/db";
 import { categoryFacets, countryFacets, organizationFacets, regionFacets } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
-import { countFor } from "@/lib/landing";
+import { JOB_TYPE_PAGES } from "@/lib/job-type-pages";
+import { cityIndexMin } from "@/lib/city-pages";
+import { sitemapJobs } from "@/lib/job-page";
+import { cityCounts, countFor } from "@/lib/landing";
 import { absoluteUrl, jobPath, siteConfig } from "@/lib/site";
 import { LOCAL_PAY_PATH, LOCAL_PAY_STATIONS } from "@/lib/local-pay";
 
@@ -18,19 +20,17 @@ export const dynamic = "force-dynamic";
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const min = LISTING_SETTINGS.minJobsForIndexedLandingPage;
-  const [jobs, orgs, cats, countries, remote, regions, typeCounts] = await Promise.all([
-    sql<{ id: number; slug: string; updated_at: Date }[]>`
-      select id, slug, updated_at from jobs
-      where status = 'active' and not is_demo and not held
-        and (deadline is null or deadline >= (now() at time zone 'utc')::date)
-        and (${LISTING_SETTINGS.indexJobsWithoutDescription} or summary is not null or description_html is not null)
-      order by coalesce(published_at, first_seen_at) desc, id desc limit 45000`,
+  const [jobs, orgs, cats, countries, remote, regions, typeCounts, cities, jobTypeCounts] = await Promise.all([
+    // An older copy of a vacancy posted twice isn't listed here when its newer copy is indexable (its canonical points there).
+    sitemapJobs(),
     organizationFacets(500, false),
     categoryFacets(false),
     countryFacets(false),
     countFor({ remote: true }, false),
     regionFacets(false),
     Promise.all(EMPLOYER_TYPE_PAGES.map((t) => countFor({ orgtype: [t.orgtype] }, false))),
+    cityCounts(false),
+    Promise.all(JOB_TYPE_PAGES.map((t) => countFor({ type: t.types }, false))),
   ]);
   const newest = jobs.reduce<Date | undefined>((max, j) => (!max || j.updated_at > max ? j.updated_at : max), undefined);
 
@@ -57,11 +57,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...LOCAL_PAY_STATIONS.map((st) => ({ url: absoluteUrl(`${LOCAL_PAY_PATH}/${st.slug}`), changeFrequency: "monthly" as const, priority: 0.4 })),
     { url: absoluteUrl("/pricing"), changeFrequency: "monthly", priority: 0.3 },
     { url: absoluteUrl("/about"), changeFrequency: "monthly", priority: 0.3 },
+    { url: absoluteUrl("/sources"), changeFrequency: "daily", priority: 0.3 },
     { url: absoluteUrl("/help"), changeFrequency: "monthly", priority: 0.3 },
   ];
   if (remote >= min) staticPages.push({ url: absoluteUrl("/remote-jobs"), changeFrequency: "daily", priority: 0.8 });
   EMPLOYER_TYPE_PAGES.forEach((t, i) => {
     if (typeCounts[i] >= min) staticPages.push({ url: absoluteUrl(t.path), changeFrequency: "daily", priority: 0.8 });
+  });
+  // Pages by kind of post (/internships, /consultancies…), with the same threshold.
+  JOB_TYPE_PAGES.forEach((t, i) => {
+    if (jobTypeCounts[i] >= min) staticPages.push({ url: absoluteUrl(t.path), changeFrequency: "daily", priority: 0.8 });
   });
 
   return [
@@ -71,6 +76,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...cats.filter((c) => c.count >= min && c.slug !== "other").map((c) => ({ url: absoluteUrl(`/categories/${c.slug}`), changeFrequency: "daily" as const, priority: 0.7 })),
     ...regions.filter((r) => r.count >= min).map((r) => ({ url: absoluteUrl(`/locations/${r.slug}`), changeFrequency: "daily" as const, priority: 0.6 })),
     ...countries.filter((c) => c.count >= min).map((c) => ({ url: absoluteUrl(`/locations/${c.slug}`), changeFrequency: "daily" as const, priority: 0.6 })),
+    // City pages (src/lib/city-pages.ts), only those with enough vacancies (more for a city without a checked intro).
+    ...cities.filter((c) => c.count >= cityIndexMin(c.city)).map((c) => ({ url: absoluteUrl(`/locations/${c.city.slug}`), changeFrequency: "daily" as const, priority: 0.6 })),
     ...jobs.map((j) => ({ url: absoluteUrl(jobPath(j)), lastModified: j.updated_at, changeFrequency: "weekly" as const, priority: 0.5 })),
   ];
 }

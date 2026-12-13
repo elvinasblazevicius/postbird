@@ -62,6 +62,8 @@ export type JobDetail = JobListItem & {
   org_type: string | null;
   updated_at: Date;
   last_seen_at: Date;
+  /** Not shown anywhere yet: a new vacancy whose missing details are still being looked for (see isOpen). */
+  held: boolean;
   sources: { source_title: string | null; feed_name: string; item_url: string | null }[];
 };
 
@@ -285,7 +287,7 @@ type Frag = ReturnType<typeof isOpen>;
  * the cards on the pages always agree. An older copy keeps its own page (links and saved jobs work).
  * A newer copy still held for its details doesn't hide the older one, or the vacancy would vanish meanwhile.
  */
-const isListed = () => sql`${isOpen()} and not exists (
+export const isListed = () => sql`${isOpen()} and not exists (
   select 1 from jobs d
   where d.id <> j.id and d.status = 'active' and not d.held and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
     and lower(btrim(d.title)) = lower(btrim(j.title))
@@ -329,7 +331,8 @@ export function withSearchIntent(f: JobFilters): JobFilters {
   };
 }
 
-const listColumns = () => sql`
+/** The columns of a list card (JobListItem), for `jobs j left join organizations o`. Exported for the city pages' list (src/lib/landing.ts). */
+export const listColumns = () => sql`
   j.id::int as id, j.slug, j.title, o.name as org_name, o.slug as org_slug, o.short_name as org_short,
   case when o.logo is not null and not ${logoProtectedSql("o")} then o.slug end as org_logo,
   j.country_code, j.city, j.location_text, j.is_remote, j.category, j.job_type, j.grade,
@@ -1253,7 +1256,7 @@ export async function closingSoonJobs(limit = 6) {
 export async function getJob(id: number): Promise<JobDetail | null> {
   const rows = await sql<JobDetail[]>`
     select ${listColumns()}, j.desirable_languages, j.summary, j.description_html, j.content_policy, j.apply_host, j.reference,
-           j.updated_at, j.last_seen_at
+           j.updated_at, j.last_seen_at, j.held
     from jobs j left join organizations o on o.id = j.organization_id
     where j.id = ${id}`;
   const job = rows[0];
@@ -1276,11 +1279,12 @@ export async function openJobsByIds(ids: number[]): Promise<JobListItem[]> {
     where ${isOpen()} and j.id = any(${list})`;
 }
 
-/** Open listings at the same organization or in the same category, the organization's first (the closed-vacancy page). */
+/** Open listings at the same organization or in the same category, the organization's first (the closed-vacancy page). Demo listings only for a demo vacancy. */
 export async function similarJobs(job: JobDetail, limit = 4) {
   return sql<JobListItem[]>`
     select ${listColumns()} from jobs j left join organizations o on o.id = j.organization_id
     where ${isListed()} and j.id <> ${job.id} and (j.category = ${job.category} or o.slug = ${job.org_slug ?? "--"})
+      and (not j.is_demo or ${job.is_demo})
     order by (o.slug = ${job.org_slug ?? "--"}) desc nulls last, coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;
 }
 
