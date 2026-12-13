@@ -14,9 +14,9 @@ import { planDescription } from "@/lib/early-access-copy";
 import { cvMatchedJobs } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
-import { FREE_CHECK, freeCheckState } from "@/lib/matching/free-check";
+import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/free-check";
 import { describeFacts } from "@/lib/matching/facts";
-import { GOOD, matchLabel } from "@/lib/matching/score";
+import { fitLabel, GOOD } from "@/lib/matching/score";
 import { listSavedJobs } from "@/lib/saved-jobs";
 import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
@@ -86,10 +86,11 @@ export default async function AccountPage() {
   // The CV and its best matches (Premium).
   // Without a plan: the one free CV check (src/lib/matching/free-check.ts), for a confirmed address, once the plan can be bought.
   const freeCheck = !paying && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  const freeCheckOpen = freeCheck && !freeCheck.usedAt ? await freeCheckBudgetOpen().catch(() => false) : true;
   const cv = paying || freeCheck?.usedAt ? await getCv(acct.id).catch(() => null) : null;
   const topMatches = !cv?.matched_at ? []
     : paying ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => [])
-    : freeCheck?.doneAt ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }).catch(() => []) : [];
+    : freeCheck?.doneAt && acct.billing_status === "none" ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }).catch(() => []) : [];
   const matchesUrl = "/account/matches";
   const card = "rounded-xl border border-rule bg-paper p-6";
 
@@ -113,7 +114,7 @@ export default async function AccountPage() {
     ? alertsOn ? { value: `${how} email`, detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}` : "No search yet" } : { value: "On hold", detail: "See Plan and billing" }
     : weekly ? { value: "Weekly email", detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
     : { value: "Off", detail: "Add a search on the jobs page" };
-  const cvTile = freeCheck ? (freeCheck.doneAt ? { value: "Free check done", detail: "See the result below" } : freeCheck.usedAt && cv ? { value: "Free check running", detail: "Ready within two hours" } : { value: "One free check", detail: "Add your CV below" })
+  const cvTile = freeCheck ? (freeCheck.doneAt ? (cv ? { value: "Free CV check done", detail: "See the result below" } : { value: "Free CV check used", detail: "CV deleted" }) : freeCheck.usedAt && cv ? { value: "Free CV check running", detail: "Ready within two hours" } : freeCheckOpen ? { value: "One free CV check", detail: "Add your CV below" } : { value: "Free CV checks", detail: "Used up this month" })
     : !paying ? { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` }
     : !cv ? { value: "No CV yet", detail: "Add it below" }
     : !aiOn ? { value: "AI matching off", detail: "Turn it on below" }
@@ -213,7 +214,8 @@ export default async function AccountPage() {
       <section id="cv" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="cv-h">
         <h2 id="cv-h" className="h2-sub text-ink">CV matching</h2>
         {freeCheck ? (
-          <FreeCvCheck t={acct.manage_token} state={freeCheck} cv={cv} matches={topMatches} planHref="#plan" />
+          <FreeCvCheck t={acct.manage_token} state={freeCheck} cv={cv} matches={topMatches} planHref="#plan" hasSearch={searches.some((s) => s.search)}
+            open={freeCheckOpen} hadPlan={acct.billing_status !== "none"} />
         ) : !paying ? (
           <p className={intro}>
             With {siteConfig.premium.name}, add your CV and AI checks each vacancy&apos;s requirements against it, showing what fits and what&apos;s missing.
@@ -238,7 +240,7 @@ export default async function AccountPage() {
                 {topMatches.map((j) => (
                   <li key={j.id} className="py-2.5">
                     <Link href={jobPath(j)} className="font-medium text-ink hover:text-accent">{j.title}</Link>
-                    <p className="text-sm text-slate">{j.org_name ?? ""}{j.org_name ? " · " : ""}{matchLabel(j.match_score)}</p>
+                    <p className="text-sm text-slate">{j.org_name ?? ""}{j.org_name ? " · " : ""}{fitLabel(j.match_score)}</p>
                   </li>
                 ))}
               </ul>

@@ -10,7 +10,7 @@ import { findByManageToken } from "@/lib/account";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { CvError, deleteCv, extractCvText, getCv, saveCv, setAiConsent } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
-import { claimFreeCheck, FREE_CHECK, freeCheckState } from "@/lib/matching/free-check";
+import { claimFreeCheck, FREE_CHECK, freeCheckReopens, freeCheckState } from "@/lib/matching/free-check";
 import { safeRateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 
@@ -46,14 +46,15 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
       // Taken only now, with a CV that could be read: "full" takes nothing (today's or this month's free checks are used up).
       const claim = await claimFreeCheck(acct.id);
       if (claim === "used") return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with every new vacancy.` };
-      if (claim === "full") return { status: "error", message: "The free CV checks for now are used up. Please try again tomorrow." };
+      if (claim === "full-day") return { status: "error", message: "Today's free CV checks are used up, so your CV wasn't saved. Please try again tomorrow." };
+      if (claim === "full-month") return { status: "error", message: `This month's free CV checks are used up, so your CV wasn't saved. Please try again from ${freeCheckReopens()}.` };
     }
     const facts = await saveCv(acct.id, text, name, agreed ? true : undefined);
     refresh();
     const read = describeFacts(facts);
     return {
       status: "success",
-      message: `CV saved.${read ? ` We read: ${read}.` : ""} ${live ? "Your matches are ready within about two hours." : "Your free check is ready within about two hours: we'll email you."}`,
+      message: `CV saved.${read ? ` We read: ${read}.` : ""} ${live ? "Your matches are ready within about two hours." : "Your free CV check is ready within about two hours, and we'll email you."}`,
     };
   } catch (e) {
     if (e instanceof CvError) return { status: "error", message: e.message };

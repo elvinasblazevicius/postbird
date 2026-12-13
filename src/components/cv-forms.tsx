@@ -20,7 +20,9 @@ function Message({ state }: { state: FormState }) {
 
 /** What AI matching does with the CV: the same words wherever someone is asked to agree. */
 export const AI_MATCHING_TERMS =
-  "Anthropic's Claude AI compares your CV with each vacancy's requirements and explains what you meet and what's missing. We remove your name and contact details first, and Anthropic doesn't use your CV to train its models.";
+  "Anthropic's Claude AI (United States) compares your CV with each vacancy's requirements and explains what you meet and what's missing. We remove your name and contact details from the top of your CV first, and Anthropic doesn't use your CV to train its models. Other details written in your CV, such as referees' names, can stay. Only add your own CV.";
+
+const LEAVE_OUT = "Please leave out health details, religion, political views, union membership and photos: matching doesn't need them.";
 
 /** `askAi`: not agreed to AI matching yet, so the box to agree is shown (and needed: matching is done by AI). */
 export function CvUploadForm({ t, replacing, askAi, label }: { t: string; replacing?: boolean; askAi?: boolean; label?: string }) {
@@ -46,10 +48,13 @@ export function CvUploadForm({ t, replacing, askAi, label }: { t: string; replac
           <input type="checkbox" name="ai" required className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" />
           <span>
             <span className="font-semibold">I agree to AI matching.</span> {AI_MATCHING_TERMS}
-            <span className="mt-1 block text-slate">Please leave out health details, religion, political views, union membership and photos: matching doesn&apos;t need them.</span>
+            <span className="mt-1 block text-slate">{LEAVE_OUT}</span>
           </span>
         </label>
-      ) : null}
+      ) : (
+        // A replacement keeps the consent given before; the reminder of what to leave out is shown every time.
+        <p className="mt-3 text-sm text-slate">{LEAVE_OUT}</p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-4">
         <button disabled={pending} className={primary}>{pending ? "Reading your CV…" : replacing ? "Replace my CV" : label ?? "Match my CV"}</button>
         <button type="button" onClick={() => setPaste(!paste)} className="text-sm text-accent underline underline-offset-2">

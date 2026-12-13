@@ -9,14 +9,19 @@ import { CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
 import type { CvMatchedJob } from "@/lib/jobs";
 import type { SavedCv } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
-import { FREE_CHECK, type FreeCheckState } from "@/lib/matching/free-check";
-import { matchLabel } from "@/lib/matching/score";
+import { FREE_CHECK, freeCheckReopens, type FreeCheckState } from "@/lib/matching/free-check";
+import { freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
+import { fitLabel } from "@/lib/matching/score";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
 
 const intro = "mt-1 text-[0.95rem] text-slate";
 const link = "font-semibold text-accent underline underline-offset-2";
 
-export function FreeCvCheck({ t, state, cv, matches, planHref }: { t: string; state: FreeCheckState; cv: SavedCv | null; matches: CvMatchedJob[]; planHref: string }) {
+/**
+ * `open`: this month's free checks aren't used up (freeCheckBudgetOpen). `hadPlan`: the person has had Premium since,
+ * so the free check's result is gone (their CV was matched as a member's).
+ */
+export function FreeCvCheck({ t, state, cv, matches, planHref, hasSearch, open, hadPlan }: { t: string; state: FreeCheckState; cv: SavedCv | null; matches: CvMatchedJob[]; planHref: string; hasSearch: boolean; open: boolean; hadPlan: boolean }) {
   const name = siteConfig.premium.name;
   const kept = (
     <p className="mt-4 text-sm text-slate">
@@ -28,18 +33,17 @@ export function FreeCvCheck({ t, state, cv, matches, planHref }: { t: string; st
   if (state.doneAt) {
     return (
       <>
-        {cv ? (
+        {cv && !hadPlan ? (
           <>
             <p className={intro}>
-              Your free CV check compared your CV with {state.count ?? "the"} open {state.count === 1 ? "vacancy" : "vacancies"} for your search.
-              {matches.length ? " These fit best:" : " None is a close fit right now."}
+              Your free CV check compared your CV with {freeCheckScope(state.count ?? 0, hasSearch)}. {freeCheckVerdict(matches.map((j) => j.match_score))}
             </p>
             {matches.length ? (
               <ul className="mt-4 divide-y divide-rule border-y border-rule">
                 {matches.map((j) => (
                   <li key={j.id} className="py-2.5">
                     <Link href={jobPath(j)} className="font-medium text-ink hover:text-accent">{j.title}</Link>
-                    <p className="text-sm text-slate">{j.org_name ?? ""}{j.org_name ? " · " : ""}{matchLabel(j.match_score) ?? "Possible match"}</p>
+                    <p className="text-sm text-slate">{j.org_name ?? ""}{j.org_name ? " · " : ""}{fitLabel(j.match_score)}</p>
                   </li>
                 ))}
               </ul>
@@ -47,7 +51,7 @@ export function FreeCvCheck({ t, state, cv, matches, planHref }: { t: string; st
             {matches.length ? <p className="mt-4"><Link href="/account/matches" className="btn btn-primary">See what fits and what&apos;s missing</Link></p> : null}
           </>
         ) : (
-          <p className={intro}>You&apos;ve used your free CV check, and your CV has been deleted.</p>
+          <p className={intro}>{cv ? "You've used your free CV check." : "You've used your free CV check, and your CV has been deleted."}</p>
         )}
         <p className="mt-4 text-[0.95rem] text-ink">
           {name} compares your CV with every new vacancy, every day, and emails you the ones that fit. <a href={planHref} className={link}>See Plan and billing</a>.
@@ -66,7 +70,9 @@ export function FreeCvCheck({ t, state, cv, matches, planHref }: { t: string; st
         </p>
         {describeFacts(cv.facts) ? <p className="text-sm text-slate">We read: {describeFacts(cv.facts)}.</p> : null}
         <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">
-          Your free CV check is running: your CV is being compared with the open vacancies for your search. It&apos;s ready within about two hours, and we&apos;ll email you.
+          {state.slow
+            ? "Your free CV check is taking longer than usual. We'll email you as soon as it's ready."
+            : `Your free CV check is running: your CV is being compared with open vacancies, ${hasSearch ? "those for your search first" : "the newest first"}. It's ready within about two hours, and we'll email you.`}
         </p>
         <details className="mt-5 [&[open]>summary]:mb-1">
           <summary className="cursor-pointer text-sm text-accent underline underline-offset-2">Replace or delete your CV</summary>
@@ -77,12 +83,22 @@ export function FreeCvCheck({ t, state, cv, matches, planHref }: { t: string; st
       </>
     );
   }
+  // Not used yet (or the CV was deleted, or AI matching turned off, before it ran), but this month's are used up.
+  if (!open) {
+    return (
+      <p className={intro}>
+        This month&apos;s free CV checks are used up. They open again on {freeCheckReopens()}. {name} compares your CV with every new vacancy, every day.{" "}
+        <a href={planHref} className={link}>See Plan and billing</a>.
+      </p>
+    );
+  }
   // Not used yet (or the CV was deleted, or AI matching turned off, before it ran).
   return (
     <>
       <p className={intro}>
-        Check your CV once, free: AI compares it with up to {FREE_CHECK.screenMax} open vacancies for your search and shows the {FREE_CHECK.reviews} that fit best,
-        with the requirements you meet and what&apos;s missing. {name} does this for every new vacancy, every day.
+        Check your CV once, free: AI compares it with up to {FREE_CHECK.screenMax} open vacancies, {hasSearch ? "those for your search first" : "the newest first"}, and shows the{" "}
+        {FREE_CHECK.reviews} that fit best, with the requirements you meet and what&apos;s missing. We&apos;ll email you when it&apos;s ready. {name} does this for every new
+        vacancy, every day.
       </p>
       <CvUploadForm t={t} askAi label="Check my CV" />
       {kept}

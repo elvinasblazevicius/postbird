@@ -1,16 +1,22 @@
 /**
  * The CV as the AI sees it (ai.ts): contact and identity details removed on our server first. Gone:
  * the name (the CV's first line, and wherever else it appears), email addresses, phone numbers, web
- * links, street addresses, date of birth, ID or passport numbers, marital status, gender and photo
- * captions. Kept: nationality, which decides who may apply to "nationals only" posts. Pure, so it
- * is unit-tested.
+ * links, lines labelled with an address, date of birth, ID or passport number, marital status, gender,
+ * health or other personal details, a "Name:" line, a date of birth inside a line, and photo captions.
+ * Other details written in the text (a referee's name, an unlabelled address) can stay: the site says so.
+ * Kept on purpose: nationality, which decides who may apply to "nationals only" posts. Pure, so it is
+ * unit-tested.
  */
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const URL_RE = /\b(?:https?:\/\/|www\.)\S+|\b(?:linkedin|github|twitter|x|facebook|instagram)\.com\/\S*/gi;
 // Seven digits or more, with the usual separators: phone numbers (years and date ranges are shorter).
 const PHONE = /(?:\+|00)?\d(?:[\s().-]*\d){6,}/g;
 /** Lines that hold personal details, whole: "Address: …", "Date of birth: 3 May 1990", "Passport No …". */
-const PERSONAL_LINE = /^\s*(?:(?:home |postal |permanent |street )?address|date of birth|d\.?o\.?b\.?|born|birth ?date|place of birth|age|passport(?: no\.?| number)?|id (?:no\.?|number)|national id|social security|marital status|civil status|gender|sex|photo|picture|religion|driving licen[cs]e no)\b.*$/gim;
+const PERSONAL_LINE = /^\s*(?:(?:home |postal |permanent |street )?address|date of birth|d\.?o\.?b\.?|born|birth ?date|place of birth|age|passport(?: no\.?| number)?|id (?:no\.?|number)|national id|social security|marital status|civil status|gender|sex|photo|picture|religion|driving licen[cs]e no|skype|whatsapp|telegram)\b.*$|^\s*(?:health(?: status)?|medical(?: conditions?| history)?|disabilit(?:y|ies)|personal(?: details| information| data)?)\s*:.*$/gim;
+/** A "Name: …" line anywhere ("Name: Li Wei"), not only the first line. */
+const NAME_LINE = /^\s*(?:full )?name\s*:.*$/gim;
+/** A date of birth inside a line ("…, born on 3 May 1990, …"). */
+const BIRTH_INLINE = /\b(?:date of birth|d\.o\.b\.?|born on|born:)\s*:?\s*[\p{L}\d ,./-]{4,30}/giu;
 const HEADING = /\b(curriculum|vitae|resume|résumé|cv|profile|summary|contact|experience|education|skills|objective|personal)\b/i;
 
 /** Words of job titles and CV headings: a first line holding one is not a name ("Senior Fraud Analyst"). */
@@ -39,6 +45,8 @@ export function redactCv(text: string): string {
   }
   return out
     .replace(PERSONAL_LINE, "[personal details removed]")
+    .replace(NAME_LINE, "[name]")
+    .replace(BIRTH_INLINE, "[date of birth removed]")
     // A number with an international prefix, or eight digits or more that aren't a range of years ("2015 - 2020").
     .replace(PHONE, (m) => (/^(?:\+|00)/.test(m) || (m.replace(/\D/g, "").length >= 8 && !/(?:^|\D)(?:19|20)\d{2}(?:\D|$)/.test(m)) ? "[phone]" : m))
     .replace(/\n{3,}/g, "\n\n")

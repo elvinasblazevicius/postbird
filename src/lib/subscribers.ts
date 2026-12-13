@@ -316,6 +316,7 @@ export async function purgeStaleSubscribers(): Promise<number> {
     await sql`delete from cv_matches where subscriber_id = any(${gone})`;
     await sql`delete from cv_job_reviews where subscriber_id = any(${gone})`;
     await sql`delete from subscriber_cvs where subscriber_id = any(${gone})`;
+    await sql`update subscribers set free_cv_check_count = null where id = any(${gone})`.catch(() => {});
   }
   // Emailed checkout links work for 24 hours; trial markers are kept 24 months.
   await sql`delete from checkout_links where expires_at < now()`;

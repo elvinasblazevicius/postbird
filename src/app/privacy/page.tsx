@@ -170,10 +170,12 @@ export default function PrivacyPage() {
             <p>
               <strong>AI matching.</strong> Your CV is matched by AI, only if you agree (a tick box when you add your CV, or a button on your account page): our
               scheduled job sends your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write
-              the reasons shown with your matches. Before sending, we remove your name, email address, phone numbers, web links, street address, date of birth,
-              ID numbers, marital status and gender; your nationality stays, because some vacancies are open only to nationals. Anthropic processes it only to
+              the reasons shown with your matches. Before sending, we remove your name, email addresses, phone numbers and web links, and lines labelled
+              address, date of birth, ID or passport number, marital status, gender, health or personal details; your nationality stays, because some
+              vacancies are open only to nationals. Other details written in your CV, such as a referee&apos;s name, can stay. Anthropic processes it only to
               answer us, under its commercial terms, and doesn&apos;t use it to train its models. We keep what the AI said about each vacancy with your matches.
-              You can turn AI matching off at any time on your account page: your CV is then no longer matched, and what the AI said is deleted. Please
+              You can delete your CV at any time on your account page; {siteConfig.premium.name} members can also turn AI matching off there. Either way your CV
+              is no longer matched, and what the AI said is deleted. Please
               leave out of your CV anything matching doesn&apos;t need, such as health details, religion, political views, union membership and photos.
             </p>
             <p>
@@ -182,9 +184,10 @@ export default function PrivacyPage() {
             </p>
             <p>
               <strong>The free CV check.</strong> Without a plan you can have your CV checked once, on your account page, in the same way and only if you
-              agree in the same way: it is compared with the open vacancies for your saved search, and you see the few that fit best. We note that you
-              used your check and how many vacancies were compared, email you when the result is ready, and delete your CV and the result 30 days after
-              you added it, unless you start {siteConfig.premium.name} or delete it sooner.
+              agree in the same way: it is compared with open vacancies (those for your saved searches first, then the newest), and you see the three that
+              fit best. We email you when the result is ready, and delete your CV and the result 30 days after you added it, unless you start{" "}
+              {siteConfig.premium.name} or delete it sooner. We keep the note that you used your check (its date) with your address, so it is offered once;
+              it goes when your address is deleted.
             </p>
             <p>
               When you open your account page while your {siteConfig.premium.name} plan is on, your browser stores <code>pb_premium</code> in local storage: a date
@@ -272,7 +275,7 @@ export default function PrivacyPage() {
               {siteConfig.freeWeeklyEmail ? ", unless you have also signed up for the free weekly email and are still subscribed to it (then we keep your address and searches for that email)" : ""}.
             </li>
           ) : null}
-          {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends.</li> : null}
+          {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends, or, after a free CV check, 30 days after you added it.</li> : null}
           {BILLING_LIVE ? (
             <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or until your address is deleted.</li>
           ) : null}

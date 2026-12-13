@@ -19,6 +19,20 @@ describe("CV redaction", () => {
     for (const kept of ["Nationality: Lithuanian", "Fraud Analyst, Revolut, 2019 – 2023", "01/2015 - 06/2018 Investigator", "12 investigations in 2021"]) expect(r).toContain(kept);
   });
 
+  it("removes labelled health and personal lines, a 'Name:' line anywhere and a date of birth inside a line; keeps work lines", () => {
+    const r = redactCv(`Programme officer with 8 years in health programmes
+Personal: female, 39 years old, married
+Health: type 1 diabetes
+Name: Li Wei
+Skype: li.wei.88
+Medical officer, WHO, 2018 – 2022
+She was born on 3 May 1987 in Harbin and studied economics.`);
+    for (const gone of ["female", "diabetes", "Li Wei", "li.wei.88", "3 May 1987"]) expect(r).not.toContain(gone);
+    // A job title that starts with "Medical", or "health" inside a sentence, is kept.
+    expect(r).toContain("Programme officer with 8 years in health programmes");
+    expect(r).toContain("Medical officer, WHO, 2018 – 2022");
+  });
+
   it("takes the first line for a name only when it looks like one", () => {
     expect(nameLine("Name: Ahmed El-Sayed\nmore")).toBe("Ahmed El-Sayed");
     expect(nameLine("CURRICULUM VITAE\nJane Doe")).toBe("Jane Doe");

@@ -16,6 +16,14 @@ export function matchLabel(score: number): "Strong match" | "Good match" | null 
   return score >= STRONG ? "Strong match" : score >= GOOD ? "Good match" : null;
 }
 
+/**
+ * The label shown beside a CV match's five steps. Below KEEP a vacancy is never stored for a member, but a
+ * free CV check shows its best few whatever their score: a weak one must read as weak.
+ */
+export function fitLabel(score: number): "Strong match" | "Good match" | "Possible match" | "Not a close fit" {
+  return matchLabel(score) ?? (score >= KEEP ? "Possible match" : "Not a close fit");
+}
+
 /** The score as 1 to 5 filled steps, shown beside the label instead of a percentage (which would read as a chance of being hired). */
 export function matchSteps(score: number): number {
   return score >= 90 ? 5 : score >= STRONG ? 4 : score >= GOOD ? 3 : score >= KEEP ? 2 : 1;
