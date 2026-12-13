@@ -742,7 +742,7 @@ function dailyJobSummary(d: DailyJobStatus): string {
   const b = d.billing;
   if (!b) return when;
   if ("skipped" in b) return `${when} Billing safety checks skipped: ${b.skipped}`;
-  return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.${b.overdue ? ` Plans past their end without Paddle's cancel event: ${b.overdue.ended} ended here, ${b.overdue.running} still running in Paddle, ${b.overdue.unchecked} not checked.` : ""}`;
+  return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.${b.overdue ? ` Plans past their end without Paddle's cancel event: ${b.overdue.ended} ended here, ${b.overdue.running} still running in Paddle (their cancel date was updated), ${b.overdue.unchecked} not checked.` : ""}`;
 }
 
 

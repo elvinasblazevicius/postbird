@@ -941,29 +941,33 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
     }
   }
   // 4. Plans past the end they were canceled for (a trial canceled during the trial, a plan set not to
-  // renew) that still show as running here: Paddle's "canceled" event never arrived. Paddle is asked,
-  // and a subscription it no longer runs (or no longer knows, such as an old test one) is ended here.
+  // renew) that still show as running here: Paddle's "canceled" event never arrived. Paddle is asked and
+  // its current state is applied exactly as a webhook would be (plan, analytics, the owner's notice; a
+  // plan the customer resumed gets its cancel date cleared). A subscription Paddle doesn't know (an old
+  // test one, or the wrong key) is never ended here: the owner is told instead.
   const overdue = { ended: 0, running: 0, unchecked: 0 };
-  const past = await sql<{ id: number; sub: string | null; cancel_at: Date }[]>`
-    select id::int as id, paddle_subscription_id as sub, cancel_at from subscribers
+  const past = await sql<{ id: number; sub: string | null }[]>`
+    select id::int as id, paddle_subscription_id as sub from subscribers
     where billing_status = any(${LIVE_STATUSES}) and not plan_gift
       and cancel_at is not null and cancel_at < now() - interval '1 day'
     order by cancel_at limit ${limit}`;
+  const day = new Date().toISOString().slice(0, 10);
   for (const p of past) {
-    let ended = !p.sub;
-    if (p.sub) {
-      try {
-        ended = (await getSubscription(p.sub)).status === "canceled";
-      } catch (e) {
-        if (e instanceof PaddleApiError && e.status === 404) ended = true;
-        else { overdue.unchecked++; continue; }
+    if (!p.sub || !SUB_ID_RE.test(p.sub)) { overdue.unchecked++; continue; }
+    let snapshot: PaddleSubscription;
+    try {
+      snapshot = await getSubscription(p.sub);
+    } catch (e) {
+      overdue.unchecked++;
+      if (e instanceof PaddleApiError && e.status === 404) {
+        await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) is past its scheduled end but Paddle doesn't know it (an old test subscription, or the wrong Paddle key in this job). Check it in Paddle and end the plan by hand if it no longer runs.`);
       }
+      continue;
     }
-    if (!ended) { overdue.running++; continue; }
-    await sql`
-      update subscribers set billing_status = 'canceled', canceled_at = coalesce(canceled_at, ${p.cancel_at})
-      where id = ${p.id} and billing_status = any(${LIVE_STATUSES}) and cancel_at is not null and cancel_at < now()`;
-    overdue.ended++;
+    // Applied like a "subscription.updated" event, once a day at most; Paddle's own events still win when newer.
+    const r = await handlePaddleEvent({ event_id: `reconcile-${p.sub}-${day}`, event_type: "subscription.updated", occurred_at: new Date().toISOString(), data: snapshot as unknown as Record<string, unknown> });
+    if (snapshot.status === "canceled" && r.outcome === "applied") overdue.ended++;
+    else overdue.running++;
   }
   return { unconfirmed, cancelRetries, customers, overdue };
 }
