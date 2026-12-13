@@ -95,10 +95,10 @@ export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => v
     }
     const result: MatchRunResult = { cvsMatched, matches, ms: Date.now() - started, ai: { ...stats, failed: ai.usage.failed, usd: Math.round(ai.usage.usd * 10000) / 10000 } };
     log(`AI: ${stats.screened} vacancies screened, ${stats.reviewed} reviewed, ${ai.usage.failed} failed calls, about $${ai.usage.usd.toFixed(4)}`);
-    // This month's Claude spend, for the admin page's budget warning (src/lib/ai-credit.ts).
-    await addAiSpend("claude", ai.usage.usd, ai.usage.calls);
     return result;
   } finally {
+    // This month's Claude spend, for the admin page's budget warning (src/lib/ai-credit.ts), also when a run stops part-way.
+    await addAiSpend("claude", ai.usage.usd, ai.usage.calls);
     await releaseLock("matching", holder);
   }
 }

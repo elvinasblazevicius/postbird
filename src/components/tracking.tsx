@@ -83,6 +83,8 @@ function noteOwner() {
   try {
     // Once a day per browser is enough: the connection's code changes daily (src/lib/analytics.ts).
     const today = new Date().toISOString().slice(0, 10);
+    // An older, unsigned marker ("1") is ignored by the server, so nothing is sent until the admin page renews it.
+    if (!/(?:^|;\s*)pb_owner=1\./.test(document.cookie)) return;
     try {
       if (localStorage.getItem(OWNER_NOTED_KEY) === today) return;
       localStorage.setItem(OWNER_NOTED_KEY, today);

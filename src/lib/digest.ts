@@ -532,7 +532,18 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
           const keptCv = cv ? keep(cv) : null;
           const cvKept = keptCv && keptCv.jobs.length ? keptCv : null;
           // Nothing new beyond the reminders: no alert (runSavedReminders then sends the reminder on its own).
-          if (!kept.length && !cvKept) { empty++; continue; }
+          // The reminded vacancies count as listed, so tomorrow's alert doesn't offer them as new.
+          if (!kept.length && !cvKept) {
+            const reminded = [...new Set([...groups, ...(cv ? [cv] : [])].flatMap((g) => g.jobs.map((j) => j.id)).filter((id) => skip.has(id)))];
+            if (reminded.length) {
+              await sql`
+                insert into alert_jobs_sent (subscriber_id, job_id)
+                select ${sub.id}, j from unnest(${reminded}::bigint[]) as t(j) where exists (select 1 from jobs where id = t.j)
+                on conflict do nothing`;
+            }
+            empty++;
+            continue;
+          }
           outbox.push({ sub, groups: kept, cv: cvKept, reminders: remind, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
         } catch (e) {
           // Not sent with only some of its searches: that would move every search's window on.

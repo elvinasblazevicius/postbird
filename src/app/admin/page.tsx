@@ -291,9 +291,11 @@ export default async function AdminHome({ searchParams }: Props) {
   } else if (ai.claudeMonthUsd >= ai.budget * 0.8) {
     warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, {Math.round((ai.claudeMonthUsd / ai.budget) * 100)}% of the {usd(ai.budget)} budget. Check your credit and spend limit in the Claude Console.</>);
   }
-  if (ai.deepseek && (!ai.deepseek.available || ai.deepseek.amount < DEEPSEEK_EMPTY)) {
+  // Thresholds in US dollars; a balance held in another currency is only shown.
+  const dsUsd = ai.deepseek?.currency === "USD";
+  if (ai.deepseek && (!ai.deepseek.available || (dsUsd && ai.deepseek.amount < DEEPSEEK_EMPTY))) {
     warnings.push(<>DeepSeek: the balance is {usd(ai.deepseek.amount)}{ai.deepseek.available ? ", nearly empty" : " and calls are refused"}. Vacancy details stop being filled in when it runs out: top up at platform.deepseek.com.</>);
-  } else if (ai.deepseek && ai.deepseek.amount < DEEPSEEK_LOW) {
+  } else if (ai.deepseek && dsUsd && ai.deepseek.amount < DEEPSEEK_LOW) {
     warnings.push(<>DeepSeek: the balance is down to {usd(ai.deepseek.amount)}. Top up at platform.deepseek.com soon.</>);
   }
   if (feeds.active === 0) warnings.push(<>No active feeds. <Link href="/admin/feeds" className="underline">Add your Inoreader feed</Link>.</>);
@@ -352,7 +354,7 @@ export default async function AdminHome({ searchParams }: Props) {
             <span className="block text-xs text-slate">Your remaining credit shows only in the Claude Console. Set AI_MONTHLY_BUDGET_USD on Netlify to your spend limit.</span>
           </p>
           <p className="text-ink">
-            <span className="font-semibold">DeepSeek</span> (vacancy details): {ai.deepseek ? <>{usd(ai.deepseek.amount)} left</> : "balance not read yet"}
+            <span className="font-semibold">DeepSeek</span> (vacancy details): {ai.deepseek ? <>{ai.deepseek.currency === "USD" ? usd(ai.deepseek.amount) : `${ai.deepseek.amount.toFixed(2)} ${ai.deepseek.currency}`} left</> : "balance not read yet"}
             {ai.deepseek ? <span className="block text-xs text-slate">Checked {fmtDateTime(new Date(ai.deepseek.at))}, at each scheduled import.</span> : <span className="block text-xs text-slate">Read at each scheduled import from the next deploy.</span>}
           </p>
         </div>

@@ -30,7 +30,7 @@ describe.skipIf(!TEST_DB)("deadline reminders for saved vacancies (database)", (
     sql = (await import("@/lib/db")).getSql();
     const dir = path.join(__dirname, "..", "..", "db", "migrations");
     for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await sql.unsafe(readFileSync(path.join(dir, f), "utf8"));
-    await sql.unsafe(`truncate subscribers, saved_searches, saved_jobs, jobs, job_sources, organizations, digests restart identity cascade`);
+    await sql.unsafe(`truncate subscribers, saved_searches, saved_jobs, jobs, job_sources, organizations, digests, alert_jobs_sent restart identity cascade`);
     await sql`update locks set locked_until = null, holder = null`;
     await sql`insert into organizations (slug, name, logo_checked_at) values ('rem-org', 'Reminder Agency', now())`;
     const jobs: [string, string | null, string][] = [
@@ -74,6 +74,9 @@ describe.skipIf(!TEST_DB)("deadline reminders for saved vacancies (database)", (
     expect(alert.text.indexOf("Closes Soon Officer")).toBeLessThan(alert.text.indexOf("Brand New Water Officer"));
 
     expect(sent.find((m) => m.to === "onlyreminder@example.org")).toBeUndefined();
+    // …and the reminded vacancy counts as listed, so tomorrow's alert doesn't offer it as new.
+    const listed = await sql`select 1 from alert_jobs_sent a join subscribers s on s.id = a.subscriber_id where s.email = 'onlyreminder@example.org' and a.job_id = ${ids["Fresh Closing Officer"]}`;
+    expect(listed).toHaveLength(1);
     expect(await digest.runSavedReminders()).toMatchObject({ sent: 2, failed: 0 });
     expect(sent.find((m) => m.to === "onlyreminder@example.org")?.subject).toBe("Fresh Closing Officer closes in 2 days");
     const own = sent.find((m) => m.to === "premium@example.org")!;
