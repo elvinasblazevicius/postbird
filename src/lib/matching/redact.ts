@@ -12,7 +12,7 @@ const URL_RE = /\b(?:https?:\/\/|www\.)\S+|\b(?:linkedin|github|twitter|x|facebo
 // Seven digits or more, with the usual separators: phone numbers (years and date ranges are shorter).
 const PHONE = /(?:\+|00)?\d(?:[\s().-]*\d){6,}/g;
 /** Lines that hold personal details, whole: "Address: …", "Date of birth: 3 May 1990", "Passport No …". */
-const PERSONAL_LINE = /^\s*(?:(?:home |postal |permanent |street )?address|date of birth|d\.?o\.?b\.?|born|birth ?date|place of birth|age|passport(?: no\.?| number)?|id (?:no\.?|number)|national id|social security|marital status|civil status|gender|sex|photo|picture|religion|driving licen[cs]e no|skype|whatsapp|telegram)\b.*$|^\s*(?:health(?: status)?|medical(?: conditions?| history)?|disabilit(?:y|ies)|personal(?: details| information| data)?)\s*:.*$/gim;
+const PERSONAL_LINE = /^\s*(?:(?:home |postal |permanent |street )?address|date of birth|d\.?o\.?b\.?|born|birth ?date|place of birth|age|passport(?: no\.?| number)?|id (?:no\.?|number)|national id|social security|marital status|civil status|gender|sex|photo|picture|religion|driving licen[cs]e no|skype|whatsapp|telegram|phone|telephone|tel|mobile|cell(?:phone)?|fax)\b.*$|^\s*(?:health(?: status)?|medical(?: conditions?| history)?|disabilit(?:y|ies)|personal(?: details| information| data)?)\s*:.*$/gim;
 /** A "Name: …" line anywhere ("Name: Li Wei"), not only the first line. */
 const NAME_LINE = /^\s*(?:full )?name\s*:.*$/gim;
 /** A date of birth inside a line ("…, born on 3 May 1990, …"). */

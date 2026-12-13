@@ -25,9 +25,11 @@ Personal: female, 39 years old, married
 Health: type 1 diabetes
 Name: Li Wei
 Skype: li.wei.88
+Mobile: 555 1234
+Tel 0612 2019 45
 Medical officer, WHO, 2018 – 2022
 She was born on 3 May 1987 in Harbin and studied economics.`);
-    for (const gone of ["female", "diabetes", "Li Wei", "li.wei.88", "3 May 1987"]) expect(r).not.toContain(gone);
+    for (const gone of ["female", "diabetes", "Li Wei", "li.wei.88", "3 May 1987", "555 1234", "2019 45"]) expect(r).not.toContain(gone);
     // A job title that starts with "Medical", or "health" inside a sentence, is kept.
     expect(r).toContain("Programme officer with 8 years in health programmes");
     expect(r).toContain("Medical officer, WHO, 2018 – 2022");

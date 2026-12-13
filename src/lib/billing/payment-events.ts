@@ -20,14 +20,17 @@ import { sql } from "@/lib/db";
 import { sharedSecret } from "@/lib/server-secret";
 import type { BillingStatus } from "@/lib/billing/statuses";
 
-export function subscriptionKey(subscriptionId: string): string {
-  return createHash("sha256").update(`sub|${subscriptionId}|${sharedSecret() ?? "gch"}`).digest("hex").slice(0, 20);
+/** null without a server secret (a code made with a constant would be the same as no key): the events then go without it. */
+export function subscriptionKey(subscriptionId: string): string | null {
+  const secret = sharedSecret();
+  return secret ? createHash("sha256").update(`sub|${subscriptionId}|${secret}`).digest("hex").slice(0, 20) : null;
 }
 
 /** The subscription's first payment went through. */
 export async function recordFirstPayment(subscriptionId: string, plan: string | null): Promise<void> {
   try {
-    await recordEvent({ type: "first_payment", props: { plan, sub: subscriptionKey(subscriptionId) } });
+    const sub = subscriptionKey(subscriptionId);
+    await recordEvent({ type: "first_payment", props: { plan, ...(sub ? { sub } : {}) } });
   } catch (e) {
     console.warn("payment event not recorded", (e as Error).message);
   }
@@ -41,7 +44,9 @@ export async function recordFirstPayment(subscriptionId: string, plan: string | 
  */
 export async function wasPaid(subscriptionId: string, prevStatus: BillingStatus): Promise<boolean> {
   if (prevStatus === "active" || prevStatus === "paused") return true;
-  const rows = await sql`select 1 from events where type = 'first_payment' and props->>'sub' = ${subscriptionKey(subscriptionId)} limit 1`;
+  const key = subscriptionKey(subscriptionId);
+  if (!key) return false;
+  const rows = await sql`select 1 from events where type = 'first_payment' and props->>'sub' = ${key} limit 1`;
   return rows.length > 0;
 }
 

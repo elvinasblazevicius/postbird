@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         <p>
           To learn which listings and pages are useful, we count page views, vacancy views, searches, clicks on Apply links, clicks on the email-alert {BILLING_LIVE ? "(free trial)" : "(free trial or early access)"}{" "}
           buttons and clicks on the book link described below, as well as sign-ups{BILLING_LIVE ? "" : <> and the answer to the optional &quot;which plan would you choose?&quot; question</>}. We don&apos;t set cookies for this. Our own visit counts never store your IP address (our host, Netlify, processes it to serve the site and keeps it briefly in its logs). Each visit is counted with a pseudonymous code made from your IP address and
-          browser type, and a second one from your IP address alone, each combined with the date and a secret key, so visits on different days can&apos;t be linked together. The second lets us leave out visits from an internet connection we used ourselves that day, and is deleted after 2 days. Search terms, the page address (without
+          browser type, and a second one from your IP address alone, each combined with the date and a secret key, so visits on different days can&apos;t be linked together. The second lets us leave out visits from an internet connection we used ourselves that day, and is deleted after 2 days. Search terms and filters, the page address (without
           personal links), the campaign tags of the link you arrived from and the name of the website that linked to us (only its domain, never the full address)
           are recorded with the count. If you sign up, that day&apos;s pseudonymous code is kept with the sign-up count for up to 13
           months, and linked to your subscription for up to 30 days, only to measure which pages lead to sign-ups. For abuse protection (for example limiting repeated sign-ups) we keep a one-way
@@ -84,7 +84,7 @@ export default function PrivacyPage() {
           Sign-in links we email work for 24 hours (7 days in emails about your plan, such as the welcome email and the trial reminder), and only sign a browser in after you press Continue; we keep only a scrambled copy of each, deleted within two days of expiring (like any address visited, the link also appears in our host&apos;s request logs for their usual retention).
           When you sign in, we set <code>pb_acct</code> (a private key to your account, so this browser stays signed in) and <code>pb_in</code> (a mark that you are signed in), for up to 180 days or until you sign out.
           When you ask for a sign-in link from another page, <code>pb_return</code> remembers that page for up to an hour so you go back to it; if you tapped Save while signed out,
-          the vacancy waits in local storage (<code>pb_save_after_signin</code>) and is saved to your account once you sign in.
+          the vacancy waits in local storage (<code>pb_save_after_signin</code>) and is saved to your account if you sign in within the hour; it is removed at your next sign-in.
         </p>
 
         <H2 id="cookies">Advertising measurement and cookies</H2>
@@ -122,7 +122,7 @@ export default function PrivacyPage() {
           ) : null}
         </ul>
         <p>
-          {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), nothing except the <code>gch_geo</code> session flag (and your choice, once you make it) is stored on your device, and
+          {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), nothing except <code>pb_seen</code>, the <code>gch_geo</code> session cookie and your choice, once you make it, is stored on your device for measurement or advertising, and
           {META ? " neither Microsoft's nor Meta's tag is loaded," : " Microsoft's tag isn't loaded,"} unless you click &quot;Allow&quot;. If you click &quot;No thanks&quot; later, we delete the {META ? "Microsoft and Meta" : "Microsoft"} cookies and storage entries
           listed above that were set on this site, and the remembered campaign tags{META ? ", and tell Meta's pixel to stop sending anything" : ""}. In the United States it runs unless you opt out; we treat a Global Privacy Control signal from your browser as an opt-out. You can change your choice at any time with &quot;Cookie settings / Your privacy choices&quot; at
           the bottom of every page. You can also opt out of personalized Microsoft ads at{" "}
@@ -146,7 +146,7 @@ export default function PrivacyPage() {
         <H2>{siteConfig.freeWeeklyEmail ? `Weekly email${BILLING_LIVE ? " and daily alerts" : ", daily alerts and early access"}` : BILLING_LIVE ? "Email alerts" : "Email alerts and early access"}</H2>
         <p>
           If you sign up, we store your email address, what you signed up for, the search or vacancy you were looking at,{BILLING_LIVE ? "" : <> any note you type in the optional &quot;Anything else&quot; box,</>} the campaign tags of the ad or link that brought you here (the click id only if allowed, see above), and when you confirmed. We use this only to send the emails you asked
-          for and to measure interest in daily alerts. Every email has a one-click unsubscribe link. We never sell your address, and share it only with the providers listed below to run the service.
+          for and to measure interest in daily alerts. Every alert and weekly email has a one-click unsubscribe link; emails about a running plan have none, because they go while the plan runs. We never sell your address, and share it only with the providers listed below to run the service.
           {mail ? <> If you reply to one of our emails, your reply goes to {mailLink}.</> : null}
         </p>
         {siteConfig.freeWeeklyEmail ? (
@@ -155,7 +155,8 @@ export default function PrivacyPage() {
             filters, or none), a private link to change it, when you confirmed and when we last emailed you. Nothing is sent until you confirm your address with
             the link we email you. We email you once when you confirm (the past week&apos;s open vacancies for your search, if there are any), then only on Mondays
             (or, if a Monday send fails, later that week), and only when there are new vacancies for your search. If an email to you can&apos;t be
-            delivered for good, or is reported as spam, our email provider tells us, we stop emailing that address and we note the reason and the date.
+            delivered for good, or is reported as spam, our email provider tells us; we then stop sending alerts and weekly emails to that address and note
+            the reason and the date. Emails about a plan that is still running, such as the trial reminder, and links you ask for are still sent.
           </p>
         ) : null}
 
@@ -286,8 +287,10 @@ export default function PrivacyPage() {
           </li>
           {BILLING_LIVE ? (
             <li>
-              Subscription records: we keep none beyond the 30 days above; Paddle keeps payment and tax records as merchant of record. (We keep the ids of
-              Paddle&apos;s notifications, with no personal data, for a year, only to ignore repeats.)
+              Subscription records: we keep none beyond the 30 days above, except counts of plans that start, are first paid for or end: the plan, whether it
+              was paid and a one-way code made from Paddle&apos;s subscription number with a secret key (never your address), kept 13 months with the visit
+              counts. Paddle keeps payment and tax records as merchant of record. (We keep the ids of Paddle&apos;s notifications, with no personal data, for a
+              year, only to ignore repeats.)
             </li>
           ) : null}
           {BILLING_LIVE ? (

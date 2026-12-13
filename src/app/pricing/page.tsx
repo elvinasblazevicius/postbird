@@ -61,7 +61,7 @@ export default async function PricingPage() {
           <>You get one email offering the {p.trialDays}-day free trial. Nothing is charged until you choose a plan ({p.priceSummary}).</>,
         ],
         ["What if you don't launch?", <>We&apos;ll tell you, and delete your address within 30 days.</>],
-        ["Can I unsubscribe?", <>Yes, at any time: every email has a one-click unsubscribe link.</>],
+        ["Can I unsubscribe?", <>Yes, at any time: every alert email has a one-click unsubscribe link.</>],
       ];
   const quarterly = p.plans.find((x) => "perMonth" in x && x.perMonth);
   const trialLine = `Card required. $0 today. After the ${p.trialDays}-day free trial, ${quarterly?.price ?? ""} every 3 months or ${p.plans[0]?.price ?? ""} a month (the plan you choose), renewing automatically until you cancel. Cancel any time before the trial ends and you pay nothing.`;
@@ -70,7 +70,7 @@ export default async function PricingPage() {
         [
           "What's in the free weekly email?",
           <>
-            Every Monday, the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save as many searches as
+            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save as many searches as
             you like: on the jobs page, choose your filters and press &ldquo;Get alerts for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
             card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
