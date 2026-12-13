@@ -3,6 +3,8 @@
  * labelled as a closing date, and only when the date is unambiguous.
  */
 
+import { IMPORT_SETTINGS } from "@/config/import";
+
 const MONTHS: Record<string, number> = {
   // English
   january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8,
@@ -25,11 +27,15 @@ function iso(y: number, m: number, d: number): string | null {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
+/** How a source writes dates in numbers alone: day first ("10/01/2027" is 10 January) or month first. */
+export type NumericOrder = "dmy" | "mdy";
+
 /**
  * Find the first unambiguous calendar date in a short piece of text.
- * Returns YYYY-MM-DD or null.
+ * Returns YYYY-MM-DD or null. `order` is given only for a source known to write its dates one way
+ * (IMPORT_SETTINGS.dayFirstDateHosts): without it, "05/06/2026" is never guessed.
  */
-export function findDate(text: string): string | null {
+export function findDate(text: string, order?: NumericOrder): string | null {
   const s = text.normalize("NFC").toLowerCase();
   let m: RegExpMatchArray | null;
 
@@ -53,6 +59,8 @@ export function findDate(text: string): string | null {
     if (a > 12 && b <= 12) return iso(y, b, a);
     if (b > 12 && a <= 12) return iso(y, a, b);
     if (a === b) return iso(y, a, b);
+    if (order === "dmy") return iso(y, b, a);
+    if (order === "mdy") return iso(y, a, b);
     return null; // ambiguous (e.g. 05/06/2026) — never guess
   }
   return null;
@@ -61,22 +69,45 @@ export function findDate(text: string): string | null {
 const DEADLINE_LABEL =
   /(closing\s+date(?:\s+for\s+(?:external\s+|internal\s+)?applications?)?|closing\s+at|application\s+deadline|apply\s+before|applications?\s+(?:are\s+)?due(?:\s+by)?|deadline\s+for\s+(?:applications?|submission)|deadline(?![-\w])|apply\s+by|applications?\s+close[sd]?(?:\s+on)?|closes\s+on|closing\s+on|vacancy\s+end\s+date|posting\s+end\s+date|date\s+limite(?:\s+de\s+candidature)?|fecha\s+l[ií]mite|fecha\s+de\s+cierre)/gi;
 
-/** Extract a deadline from text where it is explicitly labelled. */
-export function extractDeadline(text: string): string | null {
+/** The order a website writes numeric dates in, when it is known (IMPORT_SETTINGS.dayFirstDateHosts). */
+export function numericOrderFor(host: string | null | undefined): NumericOrder | undefined {
+  const h = (host ?? "").toLowerCase().replace(/^www\./, "");
+  return h && IMPORT_SETTINGS.dayFirstDateHosts.some((d) => h === d || h.endsWith(`.${d}`)) ? "dmy" : undefined;
+}
+
+/** A line that is only a date, or starts with one ("December 14, 2026", "Monday, 21-Dec-2026 (23:59 GMT)"). */
+const STARTS_WITH_DATE = new RegExp(`^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?,?\\s+)?(?:\\d{1,4}\\b|(?:${MONTH_RE})\\b)`, "i");
+
+/**
+ * Extract a deadline from text where it is explicitly labelled: the date in the rest of the label's
+ * sentence, or, when the label stands alone on its line ("Deadline for Applications" with "December
+ * 14, 2026" on the next line, as recruitment systems lay out their fields), a next line that starts
+ * with the date.
+ */
+export function extractDeadline(text: string, order?: NumericOrder): string | null {
   if (!text) return null;
   DEADLINE_LABEL.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = DEADLINE_LABEL.exec(text))) {
+    const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 160);
+    const alone = rest.match(/^[ \t]*(?:\([^)\n]{0,40}\))?[ \t]*[:：]?[ \t]*\n\s*([^\n]*)/);
+    if (alone) {
+      if (STARTS_WITH_DATE.test(alone[1])) {
+        const d = findDate(alone[1].slice(0, 40), order);
+        if (d) return d;
+      }
+      continue;
+    }
     // Look only at the rest of the same sentence, so a later unrelated date is never picked up.
-    let after = text.slice(m.index + m[0].length, m.index + m[0].length + 120).split(/\.\s+(?=[A-Z])|\n|;/)[0];
+    let after = rest.slice(0, 120).split(/\.\s+(?=[A-Z])|\n|;/)[0];
     after = after.replace(/^\s*(?:\([^)]{0,40}\))?\s*(?::|：|\s[-–—]\s|is|on|:)?\s*/i, "");
     // "extended from 10 November to 30 November 2026": the new date is the one after "to"
     const extended = after.match(/extended\b.*?\bto\b(.*)$/i);
     if (extended) {
-      const d = findDate(extended[1].slice(0, 50));
+      const d = findDate(extended[1].slice(0, 50), order);
       if (d) return d;
     }
-    const d = findDate(after.slice(0, 60));
+    const d = findDate(after.slice(0, 60), order);
     if (d) return d;
   }
   return null;

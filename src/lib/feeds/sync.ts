@@ -5,7 +5,7 @@
 import { IMPORT_SETTINGS } from "@/config/import";
 import { sql } from "@/lib/db";
 import { removeDuplicateListings } from "./dedupe";
-import { tidyListings } from "./tidy";
+import { REMOVED, tidyListings } from "./tidy";
 import type { RawItem } from "./parse";
 import { normalizeItem, ItemSkipped, type ContentPolicy, type NormalizedJob } from "./extract";
 import { parseFeed, FeedParseError } from "./parse";
@@ -593,6 +593,13 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
                    where status = 'active' and not is_demo
                      and (deadline is null or (country_code is null and coalesce(location_text, '') = ''))
                      and page_checked_at < '2026-11-16T03:00:00Z'`;
+        // Once: open listings still without a closing date or a place are read again with the readers of
+        // 13 Dec 2026 (Workday's shared address, CERN's "Before …", a value on the line after its label,
+        // places labelled further down the page). The AI is not asked again (ai_checked_at stays).
+        await sql`update jobs set page_checked_at = null, page_attempts = 0
+                   where status = 'active' and not is_demo
+                     and (deadline is null or (country_code is null and coalesce(location_text, '') = ''))
+                     and page_checked_at < '2026-12-13T16:00:00Z'`;
         const e = await enrichFromVacancyPages();
         if (e.checked) {
           const f = e.filled;
@@ -628,8 +635,12 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     // places from the description), so a rule added later reaches what is already listed (src/lib/feeds/tidy.ts).
     try {
       const t = await tidyListings();
-      const parts = [t.titles && `${t.titles} titles`, t.employers && `${t.employers} employers`, t.descriptions && `${t.descriptions} descriptions`, t.grades && `${t.grades} grades`, t.places && `${t.places} places`, t.links && `${t.links} application links`, t.deadlines && `${t.deadlines} closing dates`].filter(Boolean);
+      const parts = [t.titles && `${t.titles} titles`, t.employers && `${t.employers} employers`, t.descriptions && `${t.descriptions} descriptions`, t.grades && `${t.grades} grades`, t.places && `${t.places} places`, t.links && `${t.links} application links`, t.deadlines && `${t.deadlines} closing dates`, t.languages && `${t.languages} languages moved from required to desirable`].filter(Boolean);
       if (parts.length) notes.push(`Tidied open listings: ${parts.join(", ")}.`);
+      if (t.removed || t.relisted) {
+        const why = Object.values(REMOVED).map((reason) => ({ reason, n: t.lines.filter((l) => l.includes(`taken down (${reason})`)).length })).filter((x) => x.n);
+        notes.push(`${t.removed} listings taken down as not a vacancy or without a link to one (${why.map((x) => `${x.n} × ${x.reason}`).join("; ")})${t.relisted ? `; ${t.relisted} listed again` : ""}.`);
+      }
     } catch (e) {
       notes.push(`Listings were not tidied: ${(e as Error).message}`);
     }

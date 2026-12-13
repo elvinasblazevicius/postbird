@@ -58,6 +58,14 @@ export const IMPORT_SETTINGS = {
   excludedSourceHosts: ["cvbankas.lt"],
 
   /**
+   * Employers outside the site's scope (UN, EU, development banks, international organizations and
+   * NGOs working internationally): a listing that applies on one of these websites (subdomains too)
+   * is not imported, and one already listed is taken down. The American Heart Association (a US
+   * charity) came in through a job board's "nonprofit" listings.
+   */
+  excludedEmployerHosts: ["heart.org", "heart.jobs"],
+
+  /**
    * Reading the employer's own vacancy page once per job (scheduled import only, never the website's
    * "Sync now"), to fill in facts the feed left out: closing date, place, contract type, grade,
    * experience, languages. Facts only; the employer's text is never stored. robots.txt is obeyed,
@@ -81,6 +89,13 @@ export const IMPORT_SETTINGS = {
     /** Pages read at the same time (each from a different website). */
     concurrency: 4,
     perHostDelayMs: 1_500,
+    /**
+     * Workday vacancies ("employer.wd3.myworkdayjobs.com/…"): read the job's public data from Workday's
+     * shared address ("wd3.myworkdaysite.com", the address WFP's own links use) instead of the employer's
+     * own Workday address, which answers the import with "429 Too Many Requests". Same data, same pacing,
+     * same named user agent. Set false to ask the employer's own address again.
+     */
+    workdaySharedAddress: true,
     timeoutMs: 15_000,
     maxBytes: 2_000_000,
     /** A page that gave nothing is read again after this many days, at most `maxAttempts` times in all. */
@@ -113,6 +128,30 @@ export const IMPORT_SETTINGS = {
     /^\s*tender\b|\btender (?:notice|no\.?|ref\.?|for)\b/i,
     /\b(?:preferred )?supplier (?:list|roster|database)\b/i,
   ] as RegExp[],
+
+  /**
+   * Employers' sites that write dates in numbers with the day first ("Posting End Date 05/01/2027" is
+   * 5 January). A closing date written this way is read only on these sites (subdomains too); anywhere
+   * else "05/01/2027" could be 1 May and is left out. Add a site only after seeing a date on it whose
+   * first number is above 12.
+   */
+  dayFirstDateHosts: ["careers.cern", "jobs.ebrd.com", "eeas.europa.eu"],
+
+  /**
+   * Titles of standing rosters and talent pools ("Global Roster – Nutrition Expert", "Consultant Pool",
+   * "Roster-Cabin Safety Expert"): a list people may join at any time, not one vacancy. Such a listing
+   * is taken down when it has no closing date, or one more than `standingPoolMaxDays` away. A roster
+   * call with a nearer closing date (a real application round) stays listed.
+   */
+  standingPoolTitlePatterns: [
+    /\brosters?\b/i,
+    /\b(?:talent|candidate|consultant|expert|experts'?|reserve) pools?\b/i,
+    /\bpool of (?:experts|consultants|candidates)\b/i,
+    /\btalent (?:community|pipeline|network|bank)\b/i,
+    /\bcall for cvs\b/i,
+    /\b(?:spontaneous|unsolicited|speculative|general|open) applications?\b/i,
+  ] as RegExp[],
+  standingPoolMaxDays: 120,
 
   /** Detailed per-item import logs are kept this many days. */
   keepImportLogsDays: 30,

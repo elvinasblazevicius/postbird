@@ -33,8 +33,12 @@ describe("recruitment systems", () => {
   it("builds the public job-data addresses", () => {
     expect(oracleApiUrl("https://fa-evlj-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/24002/?keyword=data")).toContain("finder=ById;Id=%2224002%22,siteNumber=CX_1001");
     expect(smartRecruitersApiUrl("https://jobs.smartrecruiters.com/OECD/744000159633919-auditeur-interne")).toBe("https://api.smartrecruiters.com/v1/companies/OECD/postings/744000159633919");
-    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970")).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
-    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1")).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/A/B_1");
+    // An employer's own Workday address is read from Workday's shared address (IMPORT_SETTINGS.vacancyPages.workdaySharedAddress)…
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970")).toBe("https://wd1.myworkdaysite.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1")).toBe("https://wd1.myworkdaysite.com/wday/cxs/theirc/External_Careers/job/A/B_1");
+    // …or, with the setting off, from the employer's own address as before.
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970", false)).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1", false)).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/A/B_1");
     // Workday's other address (WFP).
     expect(workdayApiUrl("https://wd3.myworkdaysite.com/recruiting/wfp/job_openings/job/Cairo-Egypt-Republic-of/Consultant-Programme-Policy--Desk-Officer-_JR128865"))
       .toBe("https://wd3.myworkdaysite.com/wday/cxs/wfp/job_openings/job/Cairo-Egypt-Republic-of/Consultant-Programme-Policy--Desk-Officer-_JR128865");
@@ -58,7 +62,7 @@ describe("recruitment systems", () => {
     vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
     onTestFinished(() => { vi.useRealTimers(); });
     expect(factsFromSystem("smartrecruiters", { location: { city: "Paris", country: "fr", fullLocation: "Paris, Île-de-France Region, France" } })).toMatchObject({ countryCode: "FR", city: "Paris" });
-    expect(factsFromSystem("workday", { jobPostingInfo: { location: "Louisville, KY USA", country: { descriptor: "United States of America" }, timeType: "Full time" } })).toMatchObject({ countryCode: "US", locationText: "Louisville, KY USA" });
+    expect(factsFromSystem("workday", { jobPostingInfo: { location: "Louisville, KY USA", country: { descriptor: "United States of America" }, timeType: "Full time" } })).toMatchObject({ countryCode: "US", city: "Louisville", locationText: "Louisville, United States" });
     // The closing date the vacancy states wins over Workday's takedown date a day later (WFP); a stated date far from it doesn't.
     const wfp = (endDate: string) => factsFromSystem("workday", { jobPostingInfo: { title: "Consultant", location: "Cairo, Egypt, Republic of", country: { descriptor: "Egypt" }, endDate,
       jobDescription: "<p><b>DEADLINE FOR APPLICATIONS</b></p>6 December 2026-23:59-GMT+02:00 Eastern European Standard Time (Cairo)<br/><p>About the role</p>" } });

@@ -44,4 +44,17 @@ export const DUTY_STATIONS: Record<string, string> = {
   // Other spellings and smaller duty stations seen in feeds without a country.
   "Genève": "CH", "Geneve": "CH", "Genf": "CH", "Ginevra": "CH",
   "Naqoura": "LB", "Dili": "TL", "Wau": "SS", "Malakal": "SS", "Bentiu": "SS",
+  // Duty stations the December 2026 audit found listed without a country.
+  "Trieste": "IT", "Nuwakot": "NP", "Karshi": "UZ", "Qarshi": "UZ",
+  "Jenin": "PS", "Tulkarem": "PS", "Nablus": "PS", "Rio de Janeiro": "BR", "Ashkhabad": "TM", "Entebbe": "UG",
+  "Jalalabad": "AF", "Gonaives": "HT", "Gonaïves": "HT", "Mosul": "IQ", "Benghazi": "LY", "Pohnpei": "FM", "Maastricht": "NL",
 };
+
+/**
+ * Posts an employer's own vacancy address places at its headquarters, for a listing that names no place
+ * and whose page gave none: the EEAS writes "…-eeas-headquarters-…" (also spelt "headquaters") into the
+ * address of its Brussels posts. Never a default for a whole organization: only what the address says.
+ */
+export const HEADQUARTERS_LINKS: { host: string; path: RegExp; city: string; country: string }[] = [
+  { host: "eeas.europa.eu", path: /(?:^|[-/])eeas-headqu?ar?ters(?:[-/]|$)/i, city: "Brussels", country: "BE" },
+];

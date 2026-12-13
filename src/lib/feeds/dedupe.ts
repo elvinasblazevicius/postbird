@@ -46,15 +46,23 @@ const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u
   // A duration whose number a copy lost ("…, LACRO/3 años" and "…, LACRO", "8 months" and "months").
   .replace(/\b(?:anos|meses|mois|jours|dias|semanas|days?|weeks?|months?|years?)\b/g, " ")
   .replace(/\s+/g, " ").trim();
-/** An application link without scheme, "www.", fragment, tracking parameters or trailing slash (its query kept: "?job=123" tells vacancies apart). */
-const linkKey = (u: string | null, title?: string) => {
+/**
+ * An application link as one vacancy's address: no scheme ("http" and "https" are one page), no "www.",
+ * no fragment, no trailing slash, no tracking, language or time-zone parameters ("lang", "tz", "tzname",
+ * as Taleo adds them), and its other parameters in one order ("?lang=en&job=1" and "?job=1&tz=…" agree).
+ * The query is kept: "?job=123" tells vacancies apart.
+ */
+export const linkKey = (u: string | null, title?: string) => {
   if (!u) return null;
   try {
     const x = new URL(u);
     // A site's home or general careers page names no vacancy: two copies sharing it are not the same post.
     if (x.pathname.replace(/\/+$/, "") === "" || isGeneralCareersPage(u, title) || isGuideLink(u)) return null;
-    for (const k of [...x.searchParams.keys()]) if (/^(utm_|gclid|fbclid|source|src|promotion|lang$|pk_)/i.test(k)) x.searchParams.delete(k);
-    return `${x.hostname.replace(/^www\./, "")}${x.pathname.replace(/\/+$/, "")}${x.search}`.toLowerCase();
+    const params = [...x.searchParams.entries()]
+      .filter(([k]) => !/^(utm_|gclid|fbclid|msclkid|source$|src$|promotion|lang$|language$|locale$|tz$|tzname$|pk_)/i.test(k))
+      .sort(([a, av], [b, bv]) => (a === b ? av.localeCompare(bv) : a.localeCompare(b)));
+    const query = params.length ? `?${params.map(([k, v]) => `${k}=${v}`).join("&")}` : "";
+    return `${x.hostname.replace(/^www\./, "")}${x.pathname.replace(/\/+$/, "")}${query}`.toLowerCase();
   } catch {
     return u.toLowerCase();
   }
@@ -116,7 +124,10 @@ const refsOf = (r: DedupeRow): string[] => {
   try {
     const x = new URL(u);
     add(x.pathname.match(/(?:^|\D)(\d{5,})(?=\D*$)/)?.[1]);
-    for (const k of ["job", "jobid", "jobId", "id", "req", "vacancy"]) add(x.searchParams.get(k)?.match(/^(?=.*\d)[A-Za-z0-9-]{6,40}$/)?.[0]);
+    // The job a link passes ("?job=2604422"; IAEA's "?job=2026/0453 (010322)", compared by its letters and digits).
+    for (const k of ["job", "jobid", "jobId", "id", "req", "vacancy"]) add(x.searchParams.get(k)?.replace(/[\s/()._]+/g, "-").replace(/^-+|-+$/g, "").match(/^(?=.*\d)[A-Za-z0-9-]{6,40}$/)?.[0]);
+    // A vacancy notice as a PDF named by its number ("…/pdf/261891 Staff Officer (…).pdf", NATO).
+    add(decodeURIComponent(x.pathname).match(/\/(\d{5,8})[ _-][^/]*\.pdf$/i)?.[1]);
     // An opaque posting id at the end of a recruitment-system link ("jobvite.com/…/job/oP86Afwn").
     add(x.pathname.match(/\/jobs?\/([A-Za-z0-9]{8,12})\/?$/)?.[1]?.match(/^(?=.*\d)(?=.*[A-Za-z])/) ? x.pathname.match(/\/jobs?\/([A-Za-z0-9]{8,12})\/?$/)![1] : null);
   } catch { /* not a link */ }

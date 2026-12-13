@@ -73,6 +73,15 @@ async function get(url: string, accept: string): Promise<Response> {
   }
 }
 
+/**
+ * The website a job's facts are asked from: its recruitment system's data address when it has one
+ * (several employers' Workday links are read from one shared Workday address), else the link's own.
+ * Jobs are queued by it, so no website sees two requests at once.
+ */
+export function contactedHost(applyUrl: string, applyHost: string): string {
+  try { return new URL(systemApiUrl(applyUrl)?.api ?? applyUrl).host; } catch { return applyHost; }
+}
+
 /** Why a host's robots.txt couldn't be read this run (for the run summary). */
 const robotsWhy = new Map<string, string>();
 
@@ -292,7 +301,7 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
   // One queue per website; each worker takes a whole website, so no site sees two requests at once.
   const byHost = new Map<string, DueJob[]>();
   for (const j of due) {
-    const host = (() => { try { return new URL(j.apply_url).host; } catch { return j.apply_host; } })();
+    const host = contactedHost(j.apply_url, j.apply_host);
     byHost.set(host, [...(byHost.get(host) ?? []), j]);
   }
   const hosts = [...byHost.keys()];
@@ -425,8 +434,9 @@ type UndatedJob = { id: number; apply_url: string; apply_host: string; dated: bo
 
 /**
  * "closed", "open", or "unknown" (blocked, unreachable, server error: the listing is left alone).
- * For a job with a closing date only hard signals count (the page is gone, or the recruitment
- * system marks it inactive): wording on the page that sounds closed is not enough to hide it early.
+ * For a job with a closing date ahead: the page is gone, the recruitment system marks it inactive,
+ * or the page says so plainly ("this position has been filled", "no longer accepting applications";
+ * pageSaysClosed's strict form). Wording that only sounds closed is not enough to hide it early.
  */
 async function liveness(job: UndatedJob, cache: Map<string, RobotsRules>): Promise<"open" | "closed" | "unknown"> {
   const system = systemApiUrl(job.apply_url);
@@ -446,13 +456,13 @@ async function liveness(job: UndatedJob, cache: Map<string, RobotsRules>): Promi
   if (res.status === 404 || res.status === 410) { await res.body?.cancel().catch(() => {}); return "closed"; }
   if (!res.ok || !/html|xml/i.test(res.headers.get("content-type") ?? "")) { await res.body?.cancel().catch(() => {}); return "unknown"; }
   const html = await readCapped(res, S.maxBytes);
-  return !job.dated && pageSaysClosed(html) ? "closed" : "open";
+  return pageSaysClosed(html, job.dated) ? "closed" : "open";
 }
 
 /**
  * Open jobs not checked in the last `recheckDays`: is the employer's page still there? Jobs
- * without a closing date, and jobs whose closing date is more than a few days off (an employer
- * can take a vacancy down early). Closed ones are hidden at once (status 'archived', as for
+ * without a closing date, and jobs whose closing date is more than a day off (an employer
+ * can take a vacancy down early, or fill it). Closed ones are hidden at once (status 'archived', as for
  * undated jobs the feed stopped carrying); anything uncertain is left as it is.
  */
 export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: number } = {}): Promise<RecheckResult> {
@@ -463,7 +473,7 @@ export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: numb
   const due = await sql<UndatedJob[]>`
     select id::int as id, apply_url, apply_host, deadline is not null as dated from jobs
      where status = 'active' and not is_demo
-       and (deadline is null or deadline > now() + interval '3 days')
+       and (deadline is null or deadline > now() + interval '1 day')
        and first_seen_at < now() - interval '2 days'
        and (live_checked_at is null or live_checked_at < now() - make_interval(days => ${S.recheckDays}))
      order by live_checked_at nulls first, first_seen_at
@@ -471,7 +481,7 @@ export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: numb
   const byHost = new Map<string, UndatedJob[]>();
   for (const j of due) {
     if (isListingSite(j.apply_host) || /\.pdf(?:$|[?#])/i.test(j.apply_url)) continue;
-    const host = (() => { try { return new URL(j.apply_url).host; } catch { return j.apply_host; } })();
+    const host = contactedHost(j.apply_url, j.apply_host);
     byHost.set(host, [...(byHost.get(host) ?? []), j]);
   }
   const hosts = [...byHost.keys()];
@@ -483,18 +493,36 @@ export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: numb
         r.checked++;
         let state: "open" | "closed" | "unknown" = "unknown";
         try { state = await liveness(job, robots); } catch { state = "unknown"; }
-        r[state]++;
-        await sql`
-          update jobs set live_checked_at = now(), live_result = ${state},
-            status = case when ${state} = 'closed' and status = 'active' then 'archived' else status end,
-            updated_at = case when ${state} = 'closed' then now() else updated_at end
-          where id = ${job.id}`;
+        // Workday answers "not found" for a job that is gone, but also for an employer's site it doesn't
+        // serve at this address: "gone" counts only once another job of the same employer's site answered.
+        const account = workdayAccount(job.apply_url);
+        if (account && state === "open") answered.add(account);
+        if (account && state === "closed" && !answered.has(account)) { waiting.push({ job, account }); await new Promise((res) => setTimeout(res, S.perHostDelayMs)); continue; }
+        await record(job, state);
         await new Promise((res) => setTimeout(res, S.perHostDelayMs));
       }
     }
   }
+  const answered = new Set<string>();
+  const waiting: { job: UndatedJob; account: string }[] = [];
+  async function record(job: UndatedJob, state: "open" | "closed" | "unknown") {
+    r[state]++;
+    await sql`
+      update jobs set live_checked_at = now(), live_result = ${state},
+        status = case when ${state} = 'closed' and status = 'active' then 'archived' else status end,
+        updated_at = case when ${state} = 'closed' then now() else updated_at end
+      where id = ${job.id}`;
+  }
   await Promise.all(Array.from({ length: S.concurrency }, worker));
+  for (const w of waiting) await record(w.job, answered.has(w.account) ? "closed" : "unknown");
   return r;
+}
+
+/** A Workday link's employer account and site ("theirc/External_Careers"), or null for other links. */
+export function workdayAccount(url: string): string | null {
+  const m = url.match(/^https:\/\/([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/job\//i)
+    ?? url.match(/^https:\/\/wd\d+\.myworkdaysite\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/?#]+)\/([^/?#]+)\/job\//i);
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
 }
 
 // ── Posts open only to nationals ─────────────

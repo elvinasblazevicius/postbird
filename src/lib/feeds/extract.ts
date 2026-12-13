@@ -12,7 +12,7 @@ import { LANGUAGE_ALIASES, LANGUAGES } from "@/config/regions";
 import { IMPORT_SETTINGS } from "@/config/import";
 import { stripBoardText } from "@/lib/board-text";
 import { escapeRegExp, excerpt, htmlToText, normalizeForCompare, oneLine, sanitizeDescriptionMax, slugify } from "@/lib/text";
-import { extractDeadline, parseFeedDate } from "./dates";
+import { extractDeadline, numericOrderFor, parseFeedDate } from "./dates";
 import type { RawItem } from "./parse";
 import { cleanTitle, stripOrgFromTitle, titleForSlug } from "./title";
 import { canonicalizeUrl, hostOf, isListingSite, pickApplyUrl, sha256 } from "./url";
@@ -177,9 +177,40 @@ export function knownOrgByAtsPath(url: string): KnownOrg | undefined {
 const NOT_A_TOWN = /\d|remote|cluster|region|national|nacional|country|multiple|office|oficina|bureau|zone|field|various|home|hub|headquarters|\bhq\b/i;
 
 /**
+ * Words of the formal country names Workday writes after the short one, often cut short by the
+ * address's length: "Congo-The-Democratic-Republic-Of-The", "Haiti-The-Republic-Of",
+ * "Nigeria-The-Federal-RepO", "Congo-The-Dem-RepOf", "Sudan-Republic-of-South".
+ */
+const FORMAL_NAME_WORD = /^(?:the|of|democratic|dem|federal|united|islamic|arab|bolivarian|federated|plurinational|people'?s|republic|rep|repo|repof|state|states|south)$/i;
+
+/**
+ * "Kinshasa Congo" + "The Democratic Republic Of The": the town and the country from Workday's long
+ * form. The tail tells the two Congos, the two Sudans and the two Koreas apart; null when the words
+ * before it don't end with exactly one country's name.
+ */
+function workdayLongCountry(words: string[]): { code: string; rest: string[] } | null {
+  let k = words.length;
+  while (k > 0 && FORMAL_NAME_WORD.test(words[k - 1])) k--;
+  if (k === words.length || k === 0) return null;
+  const tail = words.slice(k).join(" ").toLowerCase();
+  if (!/\b(?:republic|rep|repo|repof|state|states)\b/.test(tail) && !/\bthe (?:democratic|federal|united|islamic)$/.test(tail)) return null;
+  const head = words.slice(0, k);
+  for (let n = Math.min(4, head.length); n >= 1; n--) {
+    const name = head.slice(head.length - n).join(" ");
+    let code = COUNTRY_NAMES.get(normalizeForCompare(name));
+    if (!code) continue;
+    if (/^congo$/i.test(name)) code = /\bdem/.test(tail) ? "CD" : "CG";
+    else if (/^sudan$/i.test(name)) code = /\bsouth\b/.test(tail) ? "SS" : "SD";
+    else if (/^korea$/i.test(name)) code = /\bdem|people/.test(tail) ? "KP" : "KR";
+    return countryByCode(code) ? { code, rest: head.slice(0, head.length - n) } : null;
+  }
+  return null;
+}
+
+/**
  * The place Workday writes in a job's address (…/job/Bukavu-Democratic-Republic-of-the-Congo/Title_JR123,
- * …/job/USA-Washington-DC/…, …/job/Denver-CO-USA/…), for listings whose feed gives none.
- * Only when it names exactly one country. Pure, so it is unit-tested.
+ * …/job/USA-Washington-DC/…, …/job/Denver-CO-USA/…, …/job/Kinshasa-Congo-The-Democratic-Republic-Of-The/…),
+ * for listings whose feed gives none. Only when it names exactly one country. Pure, so it is unit-tested.
  */
 export function placeFromWorkdayUrl(url: string): { countryCode: string; city: string | null; locationText: string } | null {
   const seg = url.match(/myworkday(?:jobs|site)\.com\/.*?\/job\/([^/?#]+)\/[^/?#]+/i)?.[1];
@@ -187,25 +218,33 @@ export function placeFromWorkdayUrl(url: string): { countryCode: string; city: s
   let raw: string;
   try { raw = decodeURIComponent(seg); } catch { return null; }
   const words = raw.replace(/[-_+]+/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
-  const all = findCountries(words.join(" "));
-  if (all.length !== 1) return null;
-  const code = all[0];
-  const country = countryByCode(code)?.name ?? code;
-  // The country is at one end, written in full ("Democratic Republic of the Congo", "USA"; Workday's
-  // "Egypt Republic of" without its tail): what is left is the place within it.
-  const ws = words.length > 2 && /^republic$/i.test(words[words.length - 2]) && /^of$/i.test(words[words.length - 1]) ? words.slice(0, -2) : words;
-  const isCountry = (part: string[]) => part.length > 0 && COUNTRY_NAMES.get(normalizeForCompare(part.join(" "))) === code;
+  let code: string;
   let rest: string[] | null = null;
-  for (let n = ws.length; n >= 1 && !rest; n--) {
-    if (isCountry(ws.slice(ws.length - n))) rest = ws.slice(0, ws.length - n);
-    else if (isCountry(ws.slice(0, n))) rest = ws.slice(n);
+  const long = workdayLongCountry(words);
+  if (long) { code = long.code; rest = long.rest; }
+  else {
+    const all = findCountries(words.join(" "));
+    if (all.length !== 1) return null;
+    code = all[0];
+    // The country is at one end, written in full ("Democratic Republic of the Congo", "USA"; Workday's
+    // "Egypt Republic of" without its tail): what is left is the place within it.
+    const ws = words.length > 2 && /^republic$/i.test(words[words.length - 2]) && /^of$/i.test(words[words.length - 1]) ? words.slice(0, -2) : words;
+    const isCountry = (part: string[]) => part.length > 0 && COUNTRY_NAMES.get(normalizeForCompare(part.join(" "))) === code;
+    for (let n = ws.length; n >= 1 && !rest; n--) {
+      if (isCountry(ws.slice(ws.length - n))) rest = ws.slice(0, ws.length - n);
+      else if (isCountry(ws.slice(0, n))) rest = ws.slice(n);
+    }
+    if (!rest) return null;
   }
-  if (!rest) return null;
+  const country = countryByCode(code)?.name ?? code;
   // "Denver CO": a US state or province code after the town.
   const state = rest.length > 1 && /^[A-Z]{2}$/.test(rest[rest.length - 1]) ? rest.pop()! : null;
   const place = rest.join(" ").trim();
-  const city = state === "DC" && /^washington$/i.test(place) ? "Washington DC" : place && place.length <= 30 && !NOT_A_TOWN.test(place) && !findCountries(place).length ? place : null;
-  return { countryCode: code, city, locationText: [place, state, country].filter(Boolean).join(", ") };
+  // A duty station we know is written our way ("Port au Prince" → "Port-au-Prince").
+  const known = place ? findCity(place) : null;
+  const town = known && normalizeForCompare(known) === normalizeForCompare(place) ? known : place;
+  const city = state === "DC" && /^washington$/i.test(place) ? "Washington DC" : town && town.length <= 30 && !NOT_A_TOWN.test(town) && !findCountries(town).length ? town : null;
+  return { countryCode: code, city, locationText: [town, state, country].filter(Boolean).join(", ") };
 }
 
 export function toOrgRef(name: string): OrgRef {
@@ -248,11 +287,24 @@ function labelled(text: string, labels: string[], maxLen = 120, allowSemicolon =
   return v && v.length <= maxLen ? v : null;
 }
 
+/**
+ * The value on the line after a label that stands alone on its line, the way recruitment systems lay
+ * out their fields without a colon ("Staff Member / Affiliate Type" then "UNOPS LICA6", UNHCR on Workday).
+ */
+function nextLineValue(text: string, labels: string[], maxLen = 60): string | null {
+  const m = text.match(new RegExp(`(?:^|\\n)[ \\t]*(?:${labels.join("|")})[ \\t]*(?:\\([^)\\n]{0,40}\\))?[ \\t]*[:：]?[ \\t]*\\n+[ \\t]*([^\\n]{1,${maxLen}})[ \\t]*(?=\\n|$)`, "i"));
+  return m ? m[1].trim() : null;
+}
+
 const LOCATION_LABELS = ["primary location", "duty stations?", "duty station\\(s\\)", "duty locations?", "place of work", "post location", "location\\(s\\)", "locations?", "job location", "work location", "place of assignment", "place of performance", "lieu d['’]affectation", "lugar de destino", "country of assignment"];
+/** Place labels whose value may stand on the next line (UNOPS: "Duty Station(s)" then "Wau"; Council of Europe: "Duty station" then "Strasbourg"). */
+const LOCATION_LINE_LABELS = ["duty stations?", "duty station\\(s\\)", "duty locations?", "primary location", "location", "place of work", "place of assignment"];
 const COUNTRY_LABELS = ["duty station country", "countr(?:y|ies)", "pays", "pa[ií]s"];
 const CITY_LABELS = ["duty station city", "city", "ville", "ciudad"];
 const ORG_LABELS = ["organi[sz]ation", "hiring organi[sz]ation", "agency", "employer", "entity", "organisme", "organismo"];
-const GRADE_LABELS = ["grade", "grade level", "level", "post level", "category and level"];
+const GRADE_LABELS = ["grade", "grade level", "position grade", "level", "post level", "category and level"];
+/** Labels whose value is on the next line (UNHCR's Workday fields): the staff grade, or the affiliate contract ("UNOPS LICA6"). */
+const GRADE_LINE_LABELS = ["grade", "position grade", "staff member ?/ ?affiliate type"];
 const TYPE_LABELS = ["contract type", "type of contract", "contract", "appointment type", "type of appointment", "employment type", "vacancy type", "job type", "position type", "contract modality"];
 const REF_LABELS = ["job id", "job opening id", "job opening number", "vacancy (?:number|no\\.?|notice(?: number)?)", "requisition(?: id| number)?", "reference(?: number| no\\.?)?", "ref\\.?", "va(?: no\\.?| number)", "post number", "position number"];
 
@@ -265,8 +317,16 @@ const EU_GRADE_SOURCE = "AST ?[/-] ?SC ?-? ?[1-6]|AST ?-? ?(?:1[01]|[1-9])|AD ?-
  * Grades: UN common system (P, D, NO, G/GS, FS, ASG/USG), UN service contracts (SB, LICA, NPSA,
  * IPSA, ICS), EU staff (EU_GRADE_SOURCE) and the World Bank Group and IFC (GA to GK).
  */
-const UN_EU_GRADE_SOURCE = `USG|ASG|${EU_GRADE_SOURCE}|D-?[12]|P-?[1-7]|NO-?[A-E]|G-?[1-7]|GS-?[1-7]|FS-?[1-7]|SB-?[1-5]|LICA-?\\d{1,2}|NPSA-?\\d{1,2}|IPSA-?\\d{1,2}|ICS-?\\d{1,2}`;
-const GRADE_RE = new RegExp(`\\b(${UN_EU_GRADE_SOURCE}|G[A-K])\\b`);
+const UN_EU_GRADE_SOURCE = `USG|ASG|${EU_GRADE_SOURCE}|D-?[12]|P-?[1-7]|NO-?[A-E]|G-?[1-7]|GS-?[1-7]|FS-?[1-7]|SB-?[1-5]|SC-?(?:1[01]|[1-9])|LICA-?\\d{1,2}|IICA-?[1-4]|NPSA-?\\d{1,2}|IPSA-?\\d{1,2}|ICS-?\\d{1,2}`;
+/**
+ * A grade as the last word of a title part, after the role ("IT Operations Assistant G5, Dushanbe",
+ * "Investigations Officer P4", "Communications Officer SC-8 | East Jerusalem", "Aviation Officer NOA",
+ * as WFP writes its titles). Only the forms that are grades and nothing else: not "G7" or "P5"
+ * (groups of countries), and never the first word.
+ */
+const TITLE_END_GRADE_RE = /^.*\p{L}[)\]]?\s+(P-?[1-4]|D-?[12]|G-?[2-6]|GS-?[2-7]|NO-?[A-D]|SC-?(?:1[01]|[1-9])|FS-?[3-7])$/u;
+/** On a "Grade:" line only: also the World Bank Group's GA to GK and the African Development Bank's PL1 to PL8. */
+const GRADE_RE = new RegExp(`\\b(${UN_EU_GRADE_SOURCE}|G[A-K]|PL-?[1-8])\\b`);
 /**
  * A title segment that is only a grade. World Bank Group grades are read from a "Grade:" line only:
  * in a title, "GA" is more often a place ("Atlanta, GA") than a grade.
@@ -286,7 +346,9 @@ export function normalizeGrade(g: string): string {
   const eu = u.match(/^(AD|AST|FG) ?-? ?(\d{1,2}|IV|I{1,3})$/);
   if (eu) return `${eu[1]}-${eu[2]}`;
   if (/^G[A-K]$/.test(u)) return u;
-  const m = u.match(/^(USG|ASG|NO|GS|FS|SB|LICA|NPSA|IPSA|ICS|D|P|G)[- ]?(\w+)$/);
+  // The African Development Bank's professional levels, as it writes them ("PL5").
+  if (/^PL[- ]?[1-8]$/.test(u)) return `PL${u.slice(-1)}`;
+  const m = u.match(/^(USG|ASG|NO|GS|FS|SB|SC|LICA|IICA|NPSA|IPSA|ICS|D|P|G)[- ]?(\w+)$/);
   if (!m) return u;
   if (m[1] === "USG" || m[1] === "ASG") return m[1];
   return `${m[1]}-${m[2]}`;
@@ -294,11 +356,12 @@ export function normalizeGrade(g: string): string {
 
 /** The grade from a "Grade:" line, a title segment that is only a grade ("(P-3)", "- AD 6"), or an EU grade anywhere in the title. */
 export function detectGrade(title: string, gradeLabel: string | null): string | null {
-  const titleGrade = [...title.matchAll(/\(([^)]{1,20})\)/g)].map((m) => m[1])
-    .concat(title.split(/\s[-–—|]\s|,|\//))
-    .map((x) => x.trim())
-    .find((x) => TITLE_SEGMENT_GRADE_RE.test(x));
-  const m = (gradeLabel && gradeLabel.match(GRADE_RE)) || (titleGrade ? titleGrade.match(TITLE_SEGMENT_GRADE_RE) : null) || title.match(EU_TITLE_GRADE_RE);
+  const segments = [...title.matchAll(/\(([^)]{1,20})\)/g)].map((m) => m[1])
+    .concat(title.split(/\s[-–—|]\s|,|\/|\s\|\s/))
+    .map((x) => x.trim());
+  const titleGrade = segments.find((x) => TITLE_SEGMENT_GRADE_RE.test(x));
+  const endGrade = titleGrade ? null : segments.map((x) => x.match(TITLE_END_GRADE_RE)?.[1]).find(Boolean) ?? null;
+  const m = (gradeLabel && gradeLabel.match(GRADE_RE)) || (titleGrade ? titleGrade.match(TITLE_SEGMENT_GRADE_RE) : null) || title.match(EU_TITLE_GRADE_RE) || (endGrade ? [endGrade, endGrade] : null);
   return m ? normalizeGrade(m[1]) : null;
 }
 
@@ -353,9 +416,13 @@ const ALL_LANGUAGE_NAMES = LANGUAGE_NAMES.flatMap((l) => l.names);
 const NOT_A_LANGUAGE_AFTER = "(?! Polynesia| Guiana| Southern| Republic| Refugee| Red Cross| Red Crescent| Church| Government| Ministry| Embassy| Agency| Council| Institute| International| Development| Relief| Humanitarian| Aid\\b| Cooperation| Presidency| authorities| nationals?\\b| citizens?\\b| nationality| National\\b| Region| regional| State\\b| communit| population| people| Cypriot| lira| Gulf| encephalitis| Army| Armed| Forces| Police|-language|[- ]speaking (?:countr|region|area|world|communit|populat|context|environment|africa|west|east|central|north|south|nation|state|people))";
 /** Languages named as alternatives: "one of the following: French, Spanish", "either French or Spanish". */
 const ANY_OF_MARK = /\b(?:(?:one|any) of the following|(?:one|any) of|either)\b/gi;
-const LANG_CONTEXT = /\b(maitrise\w*|connaissances?|courant|exigences? linguistiques|competences? linguistiques|dominio|fluid[eo]z?\w*|conocimientos?|requisitos? (?:de )?idiomas?|fluencia|conhecimentos?|parl[ée]e?|bilingue|langues?\s*[:：]|idiomas?\s*[:：]|linguas?\s*[:：]|fluen\w*|proficien\w*|knowledge of|command of|written and (?:oral|spoken)|spoken and written|oral and written|bilingual|mother tongue|native speaker|language (?:skills?|requirements?|proficiency)|required|essential|mandatory|obligatory|must\s+(?:be\s+able\s+to\s+)?(?:speak|read|write|understand|communicate|be fluent|be proficient|have)|speak|speaks|speaking|spoken|desirable|an asset|advantage|preferred)\b|\blanguages?\s*[:：]/i;
+const LANG_CONTEXT = /\b(maitrise\w*|connaissances?|courant|exigences? linguistiques|competences? linguistiques|dominio|fluid[eo]z?\w*|conocimientos?|requisitos? (?:de )?idiomas?|fluencia|conhecimentos?|parl[ée]e?|bilingue|langues?\s*[:：]|idiomas?\s*[:：]|linguas?\s*[:：]|fluen\w*|proficien\w*|knowledge of|command of|written and (?:oral|spoken)|spoken and written|oral and written|bilingual|mother tongue|native speaker|language (?:skills?|requirements?|proficiency)|required|essential|mandatory|obligatory|must\s+(?:be\s+able\s+to\s+)?(?:speak|read|write|understand|communicate|be fluent|be proficient|have)|speak|speaks|speaking|spoken|desirable|an asset|advantage|preferred|to learn|learning)\b|\blanguages?\s*[:：]/i;
 /** Words that make a language a plus rather than a requirement ("… is an advantage", "Desirable: French"). */
-const DESIRABLE_MARK = /\b(?:atouts?|souhait\w*|apprecie\w*|un plus|deseabl\w*|valorar\w*|valorad\w*|se valora|desejave\w*|diferencial|valorizad\w*|advantage\w*|advantageous|desirable|desired|assets?|preferred|preferabl[ey]|a plus|added value|nice to have|beneficial)\b/gi;
+const DESIRABLE_MARK = /\b(?:atouts?|souhait\w*|apprecie\w*|un plus|deseabl\w*|valorar\w*|valorad\w*|se valora|desejave\w*|diferencial|valorizad\w*|advantage\w*|advantageous|desirable|desired|assets?|preferred|preferabl[ey]|a plus|added value|nice to have|beneficial|(?:commitment|willing(?:ness)?|readiness|ready|prepared|motivat\w+|interest(?:ed)?|opportunity|eager(?:ness)?|keen(?:ness)?) to (?:learn|acquire|study)|commitment to learning)\b/gi;
+/** "…, with a commitment to learn French": a language to be learnt is not one the post requires, whatever else its sentence says. */
+const TO_BE_LEARNT_BEFORE = /\b(?:to (?:learn|acquire|study)|learning|acquiring)\s+(?:(?:the|some|basic)\s+)?$/i;
+/** A line that ends a list by saying what its items are: "will be considered as strong assets.", "would be an advantage". */
+const LIST_VERDICT = /^\s*(?:(?:these|those|all of these)\s+)?(?:will|would|shall|are|is|may)\b[^:：]{0,100}\b(?:assets?|advantages?|advantageous|a plus|desirable|preferred|beneficial|required|essential|mandatory)\W*$/i;
 /** Words that make it a requirement ("… is required", "Essential: French"). */
 const REQUIRED_MARK = /\b(?:requis[e]?|exige\w*|obligatoire|indispensable|essentiel\w*|requerid\w*|obligatori\w*|imprescindible|necesari\w*|obrigatori\w*|exigid\w*|essencia\w*|required|requirements?|essential|mandatory|must|necessary|indispensable)\b/gi;
 /**
@@ -401,7 +468,35 @@ export function detectLanguageRequirements(text: string): LanguageRequirements {
   // "e.g." and "i.e." don't end a sentence ("another UN language (e.g. Arabic, Chinese) is desirable").
   // Accents folded so French, Spanish and Portuguese wording matches ("maîtrise du français", "árabe").
   const plain = text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\be\.g\./gi, "eg").replace(/\bi\.e\./gi, "ie");
-  for (const raw of plain.split(/(?<=[.;!?])\s+|\n/)) {
+  const lines = plain.split("\n");
+  /**
+   * What a list's own frame says of its items, when an item says nothing itself (EEAS: "Furthermore:"
+   * … "knowledge of Spanish." and then, after the list, "will be considered as strong assets."): the
+   * line after the list's last item, or the heading the list stands under ("Desirable:", "Assets").
+   */
+  const frameOf = (lineIndex: number): boolean | null => {
+    const verdictOf = (l: string) => {
+      const d = l.search(DESIRABLE_MARK), r = l.search(REQUIRED_MARK);
+      DESIRABLE_MARK.lastIndex = 0; REQUIRED_MARK.lastIndex = 0;
+      return d >= 0 && r < 0 ? true : r >= 0 && d < 0 ? false : null;
+    };
+    for (let i = lineIndex + 1; i < Math.min(lines.length, lineIndex + 8); i++) {
+      const l = lines[i].trim();
+      if (!l) continue;
+      // The first line after the list that is not an item: a verdict on the list, or the end of the frame.
+      if (LIST_VERDICT.test(l)) return verdictOf(l);
+      if (/[:：]$/.test(l) || l.length > 400) break;
+    }
+    for (let i = lineIndex - 1; i >= Math.max(0, lineIndex - 12); i--) {
+      const l = lines[i].trim();
+      // The heading the list stands under: a short line ending with a colon, or one that is only a few words.
+      if (l && l.length <= 80 && (/[:：]$/.test(l) || (l.split(/\s+/).length <= 4 && !/[.;,]$/.test(l)))) return verdictOf(l);
+    }
+    return null;
+  };
+  let lineIndex = -1;
+  for (const [raw, li] of lines.flatMap((line, i) => line.split(/(?<=[.;!?])\s+/).map((x) => [x, i] as [string, number]))) {
+    lineIndex = li;
     if (raw.length > 600 || !LANG_CONTEXT.test(raw)) continue;
     if (/\b(working|official) languages?\b/i.test(raw)) continue; // describes the organization, not the job
     const sentence = raw.replace(OTHER_UN_LANGUAGE, (m) => " ".repeat(m.length)).replace(UN_LANGUAGE_LIST, (m) => " ".repeat(m.length));
@@ -418,7 +513,10 @@ export function detectLanguageRequirements(text: string): LanguageRequirements {
       for (const m of sentence.matchAll(new RegExp(`\\b(?:${names.join("|")})\\b${NOT_A_LANGUAGE_AFTER}`, "gi"))) {
         const at = m.index ?? 0;
         const mark = marks.find((k) => k.at > at) ?? [...marks].reverse().find((k) => k.at < at);
-        (mark?.desirable || isAlternative(at) ? desirable : required).add(lang);
+        const toBeLearnt = TO_BE_LEARNT_BEFORE.test(sentence.slice(0, at));
+        // No word of its own on whether it is needed: what the list it stands in says of its items.
+        const framed = !mark && !toBeLearnt ? frameOf(lineIndex) : null;
+        (toBeLearnt || mark?.desirable || framed === true || isAlternative(at) ? desirable : required).add(lang);
       }
     }
   }
@@ -461,6 +559,32 @@ const REMOTE_RE = /\b(remote|home[- ]?based|work from home|working from home|tel
 /** Names that are also common words, US states or personal names: trusted only in labelled fields. */
 const AMBIGUOUS_PLACES = new Set(["georgia", "jordan", "chad", "guinea", "niger", "mali", "turkey", "panama", "lebanon"]);
 const PLACEHOLDER_RE = /\b(unavailable|not available|tbd|tba|to be (?:determined|confirmed)|n\/?a|various|multiple|several|any|office|country office|headquarters|hq|field|global|worldwide|anywhere)\b/i;
+
+/**
+ * What a source writes where the place should be when there is no single one: "Off Site" (PAHO),
+ * "Multiple Duty Station" (INTERPOL), "Organisation-wide" (Council of Europe), "As indicated in
+ * Annex 1" (EEAS). Never a town, and no country is read from it.
+ */
+const NO_PLACE_RE = /^\s*(?:off[- ]?site|multiple (?:duty )?(?:stations?|locations?)|various(?: (?:duty )?(?:stations?|locations?))?|organi[sz]ation[- ]wide|worldwide|global|as indicated\b.*|see (?:annex|below|vacancy)\b.*|to be (?:determined|confirmed)|tbd|tbc|n\/?a|not applicable|unavailable)\s*$/i;
+/** A unit of the employer, not a place ("Business Analysis Team, SGIS", "General Legal Section, OLA"). */
+const UNIT_WORD_RE = /\b(?:team|section|division|unit|department|branch|directorate|bureau|secretariat|service|sector|cluster|programme|program|group)\b/i;
+
+/** Only placeholders: every part of "Multiple Duty Station, Multiple Duty Station", "Off Site", "Various Locations". */
+export function isPlaceholderPlace(value: string | null | undefined): boolean {
+  const parts = (value ?? "").trim().split(/\s*[,;/|]\s*/).filter(Boolean);
+  return parts.length > 0 && (parts.every((p) => NO_PLACE_RE.test(p) || /^multiple duty stations?/i.test(p)) || NO_PLACE_RE.test((value ?? "").trim()));
+}
+
+/**
+ * Is a labelled "location" really a place? False for the placeholders of NO_PLACE_RE and for a
+ * unit's name that names no country or known duty station.
+ */
+export function isPlaceText(value: string | null | undefined): boolean {
+  const v = (value ?? "").trim();
+  if (!v || isPlaceholderPlace(v)) return false;
+  if (UNIT_WORD_RE.test(v) && !findCountries(v).length && !findCity(v)) return false;
+  return true;
+}
 
 /**
  * A title segment counts as a place only if it consists of place names and
@@ -612,6 +736,51 @@ export function countryFromStoredPlace(title: string, locationText: string | nul
   return null;
 }
 
+/** Inoreader's item for a watched web page that changed ("Inoreader has detected a change in the selected text."): never a vacancy. */
+export function isPageChangeNotice(text: string | null | undefined): boolean {
+  return /^\s*Inoreader has detected a change\b/i.test((text ?? "").slice(0, 300));
+}
+
+/** Lines a source's template left empty ("Staffing Exercise : undefined", "Grade : null"), dropped from the text. */
+const EMPTY_FIELD_LINE = /^[ \t]*[\p{L}][\p{L} /()&'’-]{1,40}?[ \t]*[:：][ \t]*(?:undefined|null|NaN)[ \t]*$/gimu;
+export function withoutEmptyFields(text: string): string {
+  return text.replace(EMPTY_FIELD_LINE, "").replace(/\n{3,}/g, "\n\n");
+}
+/** The same in a stored description: a paragraph, list item or line that is only "Label : undefined". */
+export function stripEmptyFields(html: string): string {
+  const empty = "[\\p{L}][\\p{L} /()&'’-]{1,40}?\\s*(?:</(?:strong|b|em|span)>\\s*)?[:：]\\s*(?:</(?:strong|b|em|span)>\\s*)?(?:undefined|null|NaN)";
+  return html
+    .replace(new RegExp(`<(p|li|div|tr)\\b[^>]*>\\s*(?:<(?:strong|b|em|span|td|th)\\b[^>]*>\\s*)*${empty}\\s*(?:</(?:strong|b|em|span|td|th)>\\s*)*</\\1>`, "giu"), "")
+    .replace(new RegExp(`(^|<br\\s*/?>|\\n)\\s*${empty}\\s*(?=<br\\s*/?>|\\n|</p>|$)`, "giu"), "$1");
+}
+
+/**
+ * A staff appointment said in words the contract-type list doesn't know: UNESCO's "Type of contract :
+ * Project Appointment" and the IMF's "shall be filled by a 3-year Term appointment" / "… Contractual
+ * appointment" are time-limited staff posts, listed as fixed-term like the others. Only from the
+ * contract-type line or that sentence, never from a title.
+ */
+export function staffAppointment(typeLabel: string | null, text: string): string | null {
+  if (typeLabel && /^\s*(?:project appointment|contractual(?: appointment)?|term appointment)\b/i.test(typeLabel)) return "Fixed-term";
+  if (/\b(?:shall|will|to) be filled (?:by|through|on) an? (?:[\w-]+ ){0,3}?(?:term|contractual) appointment\b/i.test(text.slice(0, 20_000))) return "Fixed-term";
+  return null;
+}
+
+/**
+ * What a UNICEF vacancy address says: jobs.unicef.org/jobs/{title}-{vacancy number}-{posting office}.
+ * `remote` when the title part says remote or home-based; `conflict` when the title part names a
+ * country and the posting office is in another (the office that posted it is not where the work is).
+ */
+export function unicefLinkPlace(url: string | null | undefined): { remote: boolean; conflict: boolean; officeCountries: string[] } | null {
+  const m = (url ?? "").match(/^https?:\/\/jobs\.unicef\.org\/(?:[a-z]{2}-[a-z]{2}\/)?jobs\/([a-z0-9-]+?)-(\d{6})-([a-z-]+)\/?(?:[?#]|$)/i);
+  if (!m) return null;
+  const words = (x: string) => x.replace(/-/g, " ");
+  const remote = /\b(?:remote|home based|homebased|work from home)\b/i.test(words(m[1]));
+  const titleCountries = findCountries(words(m[1]));
+  const officeCountries = findCountries(words(m[3]));
+  return { remote, conflict: titleCountries.length > 0 && officeCountries.length > 0 && !titleCountries.some((c) => officeCountries.includes(c)), officeCountries };
+}
+
 // ── Main ─────────────────────────────────────────────────────
 
 export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
@@ -635,7 +804,10 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   }
   if (endsWithHost(hostOf(applyUrl), PROCUREMENT_HOSTS)) throw new ItemSkipped("Links to a procurement notice (tender), not a job");
   const applyHost = hostOf(applyUrl);
-  const text = htmlToText(bodyHtml);
+  if (IMPORT_SETTINGS.excludedEmployerHosts.some((h) => endsWithHost(applyHost, [h]))) throw new ItemSkipped("Employer outside this site's scope (Import settings: excludedEmployerHosts)");
+  const text = withoutEmptyFields(htmlToText(bodyHtml));
+  // Inoreader's notice that a watched web page changed: the page's text, not a vacancy.
+  if (isPageChangeNotice(text)) throw new ItemSkipped("A notice that a web page changed, not a vacancy");
   const head = text.slice(0, 4000); // labelled facts sit near the top
 
   // Organization
@@ -667,7 +839,12 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   }
 
   // Location
-  const locLabel = labelled(head, LOCATION_LABELS, 160, true);
+  // A labelled place counts only when it is one ("Off Site", "Multiple Duty Station" and a unit's name are not).
+  // With the value on the line after its label, only a place we can tell: a country or a known duty station.
+  const sameLine = labelled(head, LOCATION_LABELS, 160, true);
+  const nextLine = sameLine ? null : nextLineValue(head, LOCATION_LINE_LABELS, 80);
+  const locLabel = sameLine && isPlaceText(sameLine) ? sameLine
+    : nextLine && isPlaceText(nextLine) && (findCountries(nextLine).length === 1 || findCity(nextLine)) ? nextLine : null;
   const countryLabel = labelled(head, COUNTRY_LABELS, 120, true);
   const cityLabel = labelled(head, CITY_LABELS, 60);
   let countryCode: string | null = null;
@@ -740,12 +917,19 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
 
   // Remote
   const remoteSource = [title, locLabel, labelled(head, TYPE_LABELS, 80), ...raw.categories].filter(Boolean).join(" | ");
-  const isRemote = REMOTE_RE.test(remoteSource) ? true : null;
+  let isRemote = REMOTE_RE.test(remoteSource) ? true : null;
+  // UNICEF's address says more than a shortened title: "…-addis-ababa-ethiopia-2-months-remote-597524-united-states-new-york"
+  // is remote work for Addis Ababa, posted by an office in New York.
+  const unicef = unicefLinkPlace(applyUrl);
+  if (unicef?.remote) {
+    isRemote = true;
+    if (unicef.conflict && countryCode && unicef.officeCountries.includes(countryCode)) { countryCode = null; city = null; locationText = null; }
+  }
 
   // Type, grade, reference
   const typeLabel = labelled(head, TYPE_LABELS, 80);
-  const jobType = detectJobType([title, typeLabel ?? ""].join(" | "));
-  const grade = detectGrade(title, labelled(head, GRADE_LABELS, 30));
+  const jobType = detectJobType([title, typeLabel ?? ""].join(" | ")) ?? staffAppointment(typeLabel, text);
+  const grade = detectGrade(title, labelled(head, GRADE_LABELS, 30) ?? nextLineValue(head, GRADE_LINE_LABELS, 30));
   const refLabel = labelled(head, REF_LABELS, 40);
   const refMatch = refLabel?.match(/[A-Za-z0-9][A-Za-z0-9\-/_.]{2,39}/);
   const reference = refMatch && /\d/.test(refMatch[0]) ? refMatch[0] : null;
@@ -757,7 +941,8 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // Dates
   let publishedAt = parseFeedDate(raw.published) ?? parseFeedDate(raw.updated);
   if (publishedAt && publishedAt.getTime() > Date.now() + 36 * 3600_000) publishedAt = null; // future dates are not trusted
-  let deadline = extractDeadline(head) ?? extractDeadline(title);
+  const dateOrder = numericOrderFor(applyHost);
+  let deadline = extractDeadline(head, dateOrder) ?? extractDeadline(title, dateOrder);
   if (deadline) {
     const ref = publishedAt ?? new Date();
     const d = new Date(`${deadline}T00:00:00Z`).getTime();
@@ -769,13 +954,13 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   let summary: string | null = null;
   let descriptionHtml: string | null = null;
   if (policy === "excerpt" || policy === "full") {
-    const plain = htmlToText(raw.summaryHtml || raw.contentHtml || "");
+    const plain = withoutEmptyFields(htmlToText(raw.summaryHtml || raw.contentHtml || ""));
     summary = plain ? excerpt(plain, IMPORT_SETTINGS.excerptLength) : null;
   }
   if (policy === "full" && bodyHtml) {
     // Capped without breaking the markup (a plain slice could cut a tag in half or leave tags open).
     // Without what a job board added to the employer's text (src/lib/board-text.ts).
-    const cleaned = stripBoardText(sanitizeDescriptionMax(bodyHtml, 60_000));
+    const cleaned = stripEmptyFields(stripBoardText(sanitizeDescriptionMax(bodyHtml, 60_000)));
     descriptionHtml = cleaned.length > 20 ? cleaned : null;
   }
 

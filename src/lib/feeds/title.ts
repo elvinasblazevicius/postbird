@@ -53,6 +53,8 @@ function tidyCapsRuns(t: string): string {
 export function cleanTitle(raw: string): string {
   // Zero-width characters some sites put in titles; spaces just inside brackets ("( Displacement …").
   let t = raw.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+  // A separator left at the start when what stood before it was empty (": EUAM RCA – CfC 2-2026 – Call for Contributions").
+  t = t.replace(/^[\s:;,|–—-]+(?=[\p{L}\p{N}(\[])/u, "");
   // A PDF's file name used as the title: "[pdf] LQ011, Technical Officer.pdf".
   t = t.replace(/^\s*\[pdf\]\s*/i, "").replace(/\.pdf\s*$/i, "");
   // Post or vacancy codes at either end: "LQ011, Technical Officer", "Security Officer (MMF), AX034",
@@ -110,8 +112,9 @@ export function cleanTitle(raw: string): string {
     .replace(/^Women\s+(?=UN Women\b)/, "")
     // A city written twice ("Seoul, Seoul").
     .replace(/\b(\p{Lu}[\p{L}-]{2,20}),\s*\1\b/gu, "$1")
-    // A name written twice ("PAHO PAHO Consultant").
+    // A name written twice ("PAHO PAHO Consultant"), or the role ("Staff Officer Staff Officer (Operations Assessment Analyst)").
     .replace(/^(\p{L}{2,12})\s+\1\b/iu, "$1")
+    .replace(/^(\p{L}{2,20}(?:\s+\p{L}{2,20}){1,3})\s+\1(?=$|[\s(,:–—-])/iu, "$1")
     .replace(/\s*,(?:\s*,)+/g, ",")
     .replace(/[\s,]+$/, "");
   // "Field Documentation Officer || موثق/ـة ميداني/ـة": keep the Latin-script part.

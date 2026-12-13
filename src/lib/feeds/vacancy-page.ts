@@ -8,10 +8,13 @@
  *     same rules as feed items (normalizeItem).
  * Facts only: no wording from the page is stored. The caller fetches (robots.txt, pacing).
  */
-import { extractDeadline } from "./dates";
+import { extractDeadline, numericOrderFor, type NumericOrder } from "./dates";
+import { hostOf } from "./url";
 import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
-import { detectExperienceYears, detectJobType, detectLanguageRequirements, findCity, findCountries, normalizeItem } from "./extract";
+import { detectExperienceYears, detectJobType, detectLanguageRequirements, findCity, findCountries, isPlaceText, normalizeItem, staffAppointment } from "./extract";
+import { DUTY_STATIONS } from "@/config/cities";
+import { IMPORT_SETTINGS } from "@/config/import";
 
 export type PageFacts = {
   deadline: string | null;
@@ -51,10 +54,14 @@ export function smartRecruitersApiUrl(url: string): string | null {
 /**
  * Workday: tenant.wd3.myworkdayjobs.com/[en-US/]Site/job/Place/Title_R123, or Workday's other address
  * wd3.myworkdaysite.com/[en-US/]recruiting/tenant/Site/job/Place/Title_R123 (WFP uses it) → its public job API.
+ * Both addresses serve the same job data; with IMPORT_SETTINGS.vacancyPages.workdaySharedAddress the
+ * shared address is asked for either form of link.
  */
-export function workdayApiUrl(url: string): string | null {
-  const m = url.match(/^https:\/\/(([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/job\/([^?#]+)/i);
-  if (m) return `https://${m[1]}/wday/cxs/${m[2]}/${m[3]}/job/${m[4]}`;
+export function workdayApiUrl(url: string, sharedAddress: boolean = IMPORT_SETTINGS.vacancyPages.workdaySharedAddress): string | null {
+  const m = url.match(/^https:\/\/(([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/job\/([^?#]+)/i);
+  // The same public job data on Workday's shared address (wd3.myworkdaysite.com), which answers the
+  // import where an employer's own Workday address turns it away with "429 Too Many Requests".
+  if (m) return sharedAddress ? `https://${m[3].toLowerCase()}.myworkdaysite.com/wday/cxs/${m[2]}/${m[4]}/job/${m[5]}` : `https://${m[1]}/wday/cxs/${m[2]}/${m[4]}/job/${m[5]}`;
   const site = url.match(/^https:\/\/(wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/?#]+)\/([^/?#]+)\/job\/([^?#]+)/i);
   return site ? `https://${site[1]}/wday/cxs/${site[2]}/${site[3]}/job/${site[4]}` : null;
 }
@@ -169,26 +176,42 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
   }
   const info = (d.jobPostingInfo ?? null) as Record<string, unknown> | null;
   if (!info) return null;
-  const place = typeof info.location === "string" ? info.location : null;
+  // "Off Site" (PAHO) and the like are not a place, and the country Workday files such a post under is not where the work is.
+  const rawPlace = typeof info.location === "string" ? info.location : null;
+  const place = rawPlace && isPlaceText(rawPlace) ? rawPlace : null;
   // Workday's endDate is when the posting comes down, often the day after the closing date the vacancy
   // states ("6 December 2026, 23:59 Cairo" with endDate 7 December, at WFP). The stated date wins when it
   // is up to two days before endDate; otherwise endDate, or the stated date when there is no endDate.
   const end = dateOnly(info.endDate);
   const description = typeof info.jobDescription === "string" ? info.jobDescription : "";
-  const stated = description ? factsFromText(String(info.title ?? ""), "https://www.myworkdayjobs.com/", `<main>${description}</main>`)?.deadline ?? null : null;
+  // The description's own labelled fields (UNHCR: "Deadline for Applications", "Staff Member / Affiliate Type").
+  const inText = description ? factsFromText(String(info.title ?? ""), "https://www.myworkdayjobs.com/", `<main>${description}</main>`) : null;
+  const stated = inText?.deadline ?? null;
   const gapDays = stated && end ? (Date.parse(end) - Date.parse(stated)) / 86_400_000 : null;
   const deadline = stated && end ? (gapDays !== null && gapDays >= 0 && gapDays <= 2 ? stated : end) : end ?? stated;
+  // The country: Workday's two-letter code for the post's own location, else its name, else the place's.
+  const reqCountry = (info.jobRequisitionLocation as { country?: { alpha2Code?: string } } | undefined)?.country?.alpha2Code;
+  const countryCode = rawPlace && !place ? null
+    : countryOf(reqCountry) ?? countryOf((info.country as { descriptor?: string } | undefined)?.descriptor) ?? (place ? countryOf(place) : null);
+  // The town: a duty station we know, else the first part of "Kalemie, Congo, The Democratic Republic Of The"
+  // when it is a plain name (no office, region or "home working").
+  const first = place ? place.split(",")[0].trim() : "";
+  const town = place ? findCity(place) ?? (countryCode && place.includes(",") && /^\p{Lu}[\p{L}'’ -]{1,29}$/u.test(first) && !WORKDAY_NOT_A_TOWN.test(first) && !findCountries(first).length ? first : null) : null;
   return {
     ...EMPTY_FACTS,
     deadline,
-    countryCode: countryOf((info.country as { descriptor?: string } | undefined)?.descriptor) ?? (place ? countryOf(place) : null),
-    city: place ? findCity(place) : null,
-    locationText: place,
-    jobType: detectJobType(String(info.timeType ?? "")),
+    countryCode,
+    city: town,
+    locationText: place ? (town && countryCode ? `${town}, ${countryByCode(countryCode)?.name ?? countryCode}` : place) : null,
+    jobType: detectJobType(String(info.timeType ?? "")) ?? staffAppointment(null, htmlToText(description)),
+    grade: inText?.grade ?? null,
     ...textFacts(typeof info.jobDescription === "string" ? info.jobDescription : null),
     via,
   };
 }
+
+/** Words that make the first part of a Workday location an office or an area, not a town. */
+const WORKDAY_NOT_A_TOWN = /\d|remote|cluster|region|national|nacional|country|multiple|office|oficina|bureau|zone|field|various|home|hub|headquarters|\bhq\b|project|district|province|state\b/i;
 
 // ── schema.org JobPosting ────────────────────────────────────
 
@@ -259,8 +282,11 @@ export function factsFromText(title: string, url: string, html: string): PageFac
       { guid: null, title, links: [url], summaryHtml: null, contentHtml: main, published: null, updated: null, author: null, categories: [], sourceTitle: null, sourceUrl: null },
       { id: 0, name: "vacancy page", defaultOrganization: null, contentPolicy: "none" },
     );
+    // No place among the facts at the top: a place the page labels further down ("Location: TAJ - OSCE
+    // Programme Office in Dushanbe, Dushanbe" under "Additional Information"; EEAS's "Location" / "Brussels").
+    const place = j.countryCode || j.locationText ? j : explicitPlace(htmlToText(main)) ?? j;
     return {
-      deadline: j.deadline ?? labelledDeadlineAnywhere(main, html), countryCode: j.countryCode, city: j.city, locationText: j.locationText,
+      deadline: siteDeadline(url, html) ?? j.deadline ?? labelledDeadlineAnywhere(main, html, numericOrderFor(hostOf(url))), countryCode: place.countryCode, city: place.city, locationText: place.locationText,
       jobType: j.jobType, grade: j.grade, experienceYears: j.minExperienceYears, languages: j.languages?.length ? j.languages : null,
       via: "text",
     };
@@ -269,14 +295,60 @@ export function factsFromText(title: string, url: string, html: string): PageFac
   }
 }
 
+const PLACE_LINE = /(?:^|\n)[ \t]*(?:duty stations?|duty station\(s\)|duty locations?|primary location|location(?:\(s\))?|place of work|place of assignment|place (?:and date )?of employment)[ \t]*(?:\([^)\n]{0,30}\))?[ \t]*(?:[:：][ \t]*\n{0,2}|\n{1,2})[ \t\u200e\u200f]*([^\n]{2,120})/gi;
+
+/**
+ * A place the page states under a place label anywhere in its text, on the label's line or the next.
+ * Kept only when it is certain: the value names exactly one country, or a duty station we know
+ * (src/config/cities.ts). "Organisation-wide", "Multiple Duty Station" and a unit's name are not places.
+ */
+export function explicitPlace(text: string): { countryCode: string | null; city: string | null; locationText: string | null } | null {
+  PLACE_LINE.lastIndex = 0;
+  for (let m = PLACE_LINE.exec(text); m; m = PLACE_LINE.exec(text)) {
+    const value = m[1].trim().replace(/[.;]+$/, "");
+    if (!isPlaceText(value)) continue;
+    const countries = findCountries(value);
+    const city = findCity(value);
+    const code = countries.length === 1 ? countries[0] : countries.length === 0 && city ? DUTY_STATIONS[city] ?? null : null;
+    if (!code) continue;
+    // A known duty station in another country than the one named ("Paris, Texas, United States") settles nothing.
+    if (city && DUTY_STATIONS[city] && DUTY_STATIONS[city] !== code) continue;
+    const name = countryByCode(code)?.name ?? code;
+    return { countryCode: code, city, locationText: city ? `${city}, ${name}` : value.length <= 60 ? value : name };
+  }
+  return null;
+}
+
 /**
  * A labelled closing date further down the page than the import looks in a feed item, or in a
  * part of the page outside its main content (a side panel with "Application deadline", a header
  * with "Closing at"). Still only a date that follows a closing-date label.
  */
-function labelledDeadlineAnywhere(main: string, html: string): string | null {
-  const text = (h: string) => h.replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
-  return plausibleDeadline(extractDeadline(text(main))) ?? plausibleDeadline(extractDeadline(text(html.slice(0, 600_000))));
+function labelledDeadlineAnywhere(main: string, html: string, order?: NumericOrder): string | null {
+  return plausibleDeadline(extractDeadline(flatText(main), order)) ?? plausibleDeadline(extractDeadline(flatText(html.slice(0, 600_000)), order));
+}
+
+/** A page's text on one line, scripts and styles left out. */
+const flatText = (h: string) => h.replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+/**
+ * Closing dates an employer's site writes in its own way, read only on that site.
+ * CERN (careers.cern): under "Apply now", <div class="before">Before 10/01/2027 at 23:59 (Geneva Time)</div>,
+ * day first, the calendar day in Geneva.
+ */
+const SITE_DEADLINES: { host: RegExp; read: (text: string) => string | null }[] = [
+  {
+    host: /(^|\.)careers\.cern$/i,
+    read: (text) => {
+      const m = text.match(/\bBefore (\d{1,2})\/(\d{1,2})\/(20\d{2}) at \d{1,2}:\d{2} \(Geneva Time\)/);
+      return m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+    },
+  },
+];
+
+function siteDeadline(url: string, html: string): string | null {
+  const rule = SITE_DEADLINES.find((r) => r.host.test(hostOf(url)));
+  return rule ? plausibleDeadline(rule.read(flatText(html.slice(0, 600_000)))) : null;
 }
 
 /** How far ahead a JobPosting record's "valid through" date is believed: beyond this it is usually the recruitment system's own expiry, not the closing date. */
@@ -336,7 +408,10 @@ export function taleoText(html: string): string | null {
   const closing = dates.length >= 2 ? dates[dates.length - 1] : dates.length === 1 && dates[0] >= today ? dates[0] : null;
   const grade = parts.find((p) => /^(?:P|D|G|GS|NO[A-D]?|FS|NPSA|IPSA|ICS|SB|LICA|IICA|A|B|C)-?\d{1,2}$/.test(p) && /\d/.test(p))
     ?? parts.map((p) => p.match(/^NATO Grade ([A-Z]\d{1,2})$/)?.[1]).find(Boolean);
-  const place = parts.find((p) => /^[A-Z][\p{L} .'(),]{2,40}-[A-Z][\p{L} .'-]{1,40}$/u.test(p));
+  // "Italy-Rome": the part before the dash names a country, or the part after it a duty station we know. A
+  // unit written the same way ("SGIS-Business Analysis Team", IAEA) is not a place.
+  const place = parts.find((p) => /^[A-Z][\p{L} .'(),]{2,40}-[A-Z][\p{L} .'-]{1,40}$/u.test(p)
+    && (findCountries(p.slice(0, p.indexOf("-"))).length === 1 || Boolean(DUTY_STATIONS[p.slice(p.indexOf("-") + 1).trim()])));
   // No "Country-City" ("Various Locations"): the office the post belongs to names the country ("FAO Representation in Georgia").
   const office = place ? null : parts.map((p) => p.match(/(?:Representation|Country Office|Office) (?:in|for) (?:the )?([A-Z][\p{L} .'-]{2,40})$/u)?.[1]).find(Boolean);
   const description = parts.filter((p) => p.length > 200 && /<[a-z]/i.test(p)).sort((a, b) => b.length - a.length)[0] ?? "";
@@ -469,10 +544,39 @@ export function plausibleDeadline(d: string | null, today = new Date()): string 
  * "closed vacancies" menu link or footer doesn't count.
  */
 const CLOSED_RE =
-  /\b(?:no longer (?:accepting|available|open|active|exists?)|(?:position|vacancy|job|posting|post|role|opening) (?:has been|is|was) (?:filled|closed|withdrawn|cancell?ed|removed|expired)|(?:this|the) (?:job|position|vacancy|posting|offer|role) (?:is|has) (?:expired|closed|ended)|applications? (?:are|is) (?:now )?closed|(?:job|vacancy|posting) (?:has )?expired|deadline (?:for applications )?has passed|job (?:not found|could not be found)|the (?:job|page) you (?:are|were) looking for (?:is|was|could) (?:no longer|not))/i;
+  /\b(?:no longer (?:accepting|available|open|active|exists?)|(?:position|vacancy|job|posting|post|role|opening) (?:has been|is|was) (?:filled|closed|withdrawn|cancell?ed|removed|expired)|(?:this|the) (?:job|position|vacancy|posting|offer|role) (?:is|has) (?:expired|closed|ended)|applications? (?:are|is) (?:now )?closed|(?:job|vacancy|posting) (?:has )?expired|deadline (?:for applications )?has passed|job (?:not found|could not be found)|the (?:job|page) you (?:are|were) looking for (?:is|was|could) (?:no longer|not))/gi;
 
-export function pageSaysClosed(html: string): boolean {
-  return CLOSED_RE.test(htmlToText(mainContentHtml(html)).slice(0, 6000));
+/**
+ * The plain statements only, for a vacancy that still has a closing date ahead ("Sorry, this position
+ * has been filled.", "This vacancy has been withdrawn", "We are no longer accepting applications"):
+ * said of this one vacancy, in the past or present, never "is filled" (a rule: "the post is filled
+ * at the P-3 level").
+ */
+const FILLED_RE =
+  /\b(?:(?:this|the) (?:position|vacancy|job(?: posting| opening| offer)?|posting|post|role|opening|requisition|offer) (?:has (?:now |already )?been|is (?:now|already)|was) (?:filled|withdrawn|cancell?ed|closed|removed)|(?:this|the) (?:position|vacancy|job(?: posting| opening| offer)?|posting|post|role|opening) is no longer (?:available|open|active|accepting applications)|(?:we are|is|are) no longer accepting applications|applications? (?:for this (?:position|vacancy|job|role|post) )?(?:are|is) (?:now )?closed|this (?:job(?: posting| opening| offer)?|position|vacancy|posting) has expired)/gi;
+
+/** Words before the phrase, in its sentence, that make it a condition or a plan ("until the position is filled", "may be closed early"). */
+const NOT_YET_BEFORE = /\b(?:if|once|until|till|unless|when|whenever|whether|where|after|before|as soon as|in case|may|might|should|shall|will|would|can|could|to be|expected|likely|not)\b/i;
+/** What follows makes it a rule about how posts are filled or who may apply ("filled on a rolling basis", "closed to external candidates"). */
+const NOT_A_STATEMENT_AFTER = /^\s+(?:on|at|by|through|via|from|in|with|as|under|locally|internally|externally|early|earlier|once|when|if|before|after)\b|^\s+(?:for|to)\s+(?!(?:this|the|new|further|applications?)\b)/i;
+
+/**
+ * Does the page say this vacancy is closed? `strict` (a vacancy whose closing date is still ahead):
+ * only the plain statements of FILLED_RE. Either way a phrase counts only as a statement about this
+ * vacancy now: not after "if", "until", "once", "may" in its sentence, and not followed by how or to
+ * whom ("positions are filled on a rolling basis", "until the position is filled", "the vacancy is
+ * closed to external candidates" don't close anything).
+ */
+export function pageSaysClosed(html: string, strict = false): boolean {
+  const text = htmlToText(mainContentHtml(html)).slice(0, 6000);
+  const re = strict ? FILLED_RE : CLOSED_RE;
+  re.lastIndex = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const before = text.slice(Math.max(0, m.index - 160), m.index).split(/[.!?\n]/).pop() ?? "";
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);
+    if (!NOT_YET_BEFORE.test(before) && !NOT_A_STATEMENT_AFTER.test(after)) return true;
+  }
+  return false;
 }
 
 /** A recruitment system's answer for one job: "closed" only when the system says so plainly. */
