@@ -28,8 +28,10 @@ describe("remembered account link", () => {
       expect(res.headers.get("location")).toBe(`https://x.test${path}?t=${T}`);
     }
   });
-  it("without a remembered link the page opens as before", () => {
-    expect(proxy(new NextRequest("https://x.test/account")).headers.get("x-middleware-next")).toBe("1");
+  it("without a link or a remembered one, opens the sign-in page (not \"this link isn't valid\")", () => {
+    const res = proxy(new NextRequest("https://x.test/account"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://x.test/account/login");
   });
   it("signing out forgets it", () => {
     const res = signOut(new NextRequest("https://x.test/account/signout", { method: "POST" }));

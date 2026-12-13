@@ -96,8 +96,8 @@ const siteConfig = {
 
   premium: {
     /**
-     * The paid plan's name: one paid plan, "193 Flags searches for you" (daily alerts and AI
-     * matching to your CV). Search and every filter stay free.
+     * The paid plan's name: one paid plan, "193 Flags searches for you" (daily alerts, deadline
+     * reminders for saved vacancies and AI matching to your CV). Search and every filter stay free.
      */
     name: "Premium",
     trialDays: 14,
@@ -111,10 +111,12 @@ const siteConfig = {
     priceSummary: "$9.99/month or $19.99 for 3 months",
     /**
      * What the paid plan adds, and only that: search, every filter, unlimited saved searches and
-     * the free weekly email are free. The second line is AI matching to the CV (src/lib/matching).
+     * the free weekly email are free. The second line is the deadline reminder for saved vacancies
+     * (runSavedReminders in src/lib/digest.ts); the third is AI matching to the CV (src/lib/matching).
      */
     features: [
       "New matches every day, so you can apply up to 6 days sooner than with the weekly email",
+      "A reminder 3 days before a vacancy you saved closes, unless you've marked it applied",
       "Jobs suggested for you: AI checks every vacancy's requirements against your CV and shows what you meet and what's missing",
     ],
   },

@@ -10,9 +10,10 @@ import { TrackedLink } from "./tracking";
  */
 export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus"; text: React.ReactNode; note?: string };
 
-export function premiumItems(opts: { every?: React.ReactNode; cv?: string } = {}): PremiumItem[] {
+export function premiumItems(opts: { every?: React.ReactNode; reminder?: string; cv?: string } = {}): PremiumItem[] {
   return [
     { icon: "bell", text: opts.every ?? "New matches every day, so you can apply early" },
+    { icon: "clock", text: opts.reminder ?? "A reminder 3 days before a vacancy you saved closes" },
     { icon: "cv", text: opts.cv ?? "Jobs suggested for you: AI checks every vacancy's requirements against your CV and shows what you meet and what's missing" },
   ];
 }
@@ -119,7 +120,7 @@ export function PremiumResultsCard({ search }: { search: string }) {
       <div className="relative min-w-0 flex-[999_1_18rem]">
         <p className="font-display text-[1.05rem] font-bold">Get these vacancies every morning</p>
         <p className="mt-0.5 text-sm text-[#c9d7f5]">
-          {p.name}: new matches for this search every day, and AI matching to your CV.
+          {p.name}: new matches for this search every day, deadline reminders for the vacancies you save, and AI matching to your CV.
         </p>
       </div>
       <TrackedLink

@@ -71,7 +71,7 @@ export default async function AlertsPage({ searchParams }: Props) {
           crumbs={[{ href: "/", label: "Home" }, { href: "/alerts", label: fromMeta ? "Weekly email" : "Job alerts" }]}
           intro={fromMeta
             ? "Every Monday, the week's new UN and NGO vacancies: all of them, or only those with your keywords. Free, no card, no account."
-            : "New vacancies at UN agencies, NGOs and other international organizations that match your search, by email: daily with AI matching to your CV, or every Monday for free."}
+            : "New vacancies at UN agencies, NGOs and other international organizations that match your search, by email: daily with deadline reminders and AI matching to your CV, or every Monday for free."}
           // Ad visitors on phones: the form on the first screen; the same notice is in every page's footer.
           note={fromMeta ? <span className="max-sm:hidden">{INDEPENDENCE_NOTE}</span> : INDEPENDENCE_NOTE}
         />

@@ -50,6 +50,13 @@ export function proxy(request: NextRequest) {
       url.searchParams.set("t", saved);
       return NextResponse.redirect(url);
     }
+    // Not signed in on this browser (no link, none remembered): the sign-in page, not "this link isn't valid".
+    if (!t) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/account/login";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
     return NextResponse.next();
   }
   if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return NextResponse.next();

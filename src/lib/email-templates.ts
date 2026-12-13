@@ -263,7 +263,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
   }).join("");
   const p = siteConfig.premium;
   const upsell = BILLING_LIVE
-    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day and uses AI to check each vacancy's requirements against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
+    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before vacancies you saved close and uses AI to check each vacancy's requirements against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
     : { lead: "Daily alerts and AI matching to your CV are coming.", link: "Join early access" };
   const intro = all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
   const html = layout(
@@ -330,13 +330,13 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
   const html = layout(
     subject,
     `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">Welcome to ${esc(siteConfig.premium.name)}</h1>
-     <p style="font-size:16px;line-height:1.6;margin:0 0 12px">We'll email you once a day with new vacancies that match your saved searches, each with its closing date. Add your CV on your account page for AI matching. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.</p>
+     <p style="font-size:16px;line-height:1.6;margin:0 0 12px">We'll email you once a day with new vacancies that match your saved searches, each with its closing date, and remind you 3 days before a vacancy you saved closes. Add your CV on your account page for AI matching. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.</p>
      <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#566476">${esc(billing)} ${refundHtml}</p>
      <p style="margin:0 0 20px">${button(opts.accountUrl, "Open my account")}</p>
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">On your account page you can add as many saved searches as you like, add your CV for matching, choose daily or weekly emails, and manage billing. Keep this email: the button is your private link.</p>`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
   );
-  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\nWe'll email you once a day with new vacancies that match your saved searches, each with its closing date. Add your CV on your account page for AI matching. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.\n\n${billing} Refund policy: ${refundsUrl}\n\nYour account (keep this link private): ${opts.accountUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\nWe'll email you once a day with new vacancies that match your saved searches, each with its closing date, and remind you 3 days before a vacancy you saved closes. Add your CV on your account page for AI matching. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.\n\n${billing} Refund policy: ${refundsUrl}\n\nYour account (keep this link private): ${opts.accountUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };
 }
 
@@ -352,7 +352,7 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
     ? {
         // A free plan given by the site owner (Admin → Subscribers): never charged.
         subject: `You've been given free ${plan} on ${siteConfig.name}`,
-        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, and AI matching to your CV. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
+        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, a reminder before vacancies you saved close, and AI matching to your CV. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
         button: "Set up my searches",
       }
     : purpose === "cancel"
@@ -430,6 +430,47 @@ export function duplicatePlanEmail() {
   return { subject, html, text };
 }
 
+/** Premium's deadline reminder: a saved vacancy (not marked applied) closing within this many days, once (src/lib/digest.ts). */
+export const SAVED_REMINDER_DAYS = 3;
+
+/** "Closes in 2 days" / "Closes tomorrow" / "Closes today", for a reminder's subject. */
+function closesIn(deadline: string | null): string {
+  const n = deadline ? daysUntil(deadline) : null;
+  return n === 0 ? "closes today" : n === 1 ? "closes tomorrow" : n !== null ? `closes in ${n} days` : "closes soon";
+}
+
+const REMINDER_NOTE = "You saved these and haven't marked them as applied. Already applied? Mark it on your Saved jobs page.";
+
+/** The reminder section: at the top of a Premium alert, or the whole of a reminder email. */
+function reminderHtml(jobs: JobListItem[], savedUrl: string): string {
+  if (!jobs.length) return "";
+  return `${sectionHead(jobs.length === 1 ? "A vacancy you saved closes soon" : "Vacancies you saved close soon", String(jobs.length), REMINDER_NOTE)}${jobRowsHtml(jobs, "closing")}
+<p style="margin:12px 0 0;font-size:14px"><a href="${esc(savedUrl)}" style="color:${C.accent};font-weight:600">Open your saved jobs</a></p>`;
+}
+const reminderText = (jobs: JobListItem[], savedUrl: string) =>
+  jobs.length ? `${jobs.length === 1 ? "A vacancy you saved closes soon" : "Vacancies you saved close soon"}\n${REMINDER_NOTE}\n\n${jobRowsText(jobs, "closing")}\n\nYour saved jobs: ${savedUrl}` : "";
+
+/**
+ * Premium's deadline reminder on a day without an alert: the saved vacancies (not marked applied)
+ * that close within SAVED_REMINDER_DAYS, each reminded of once.
+ */
+export function savedReminderEmail(opts: { jobs: JobListItem[]; accountUrl: string; unsubscribeUrl: string }) {
+  const savedUrl = absoluteUrl("/saved");
+  const one = opts.jobs.length === 1 ? opts.jobs[0] : null;
+  const subject = one ? `${one.title} ${closesIn(one.deadline)}` : `${opts.jobs.length} vacancies you saved close soon`;
+  const html = layout(
+    subject,
+    `${h1(one ? "A vacancy you saved closes soon" : "Vacancies you saved close soon")}
+     <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(REMINDER_NOTE)}</p>
+     ${jobRowsHtml(opts.jobs, "closing")}
+     <p style="margin:20px 0 0">${button(savedUrl, "Open your saved jobs")}</p>`,
+    accountFooter(opts.accountUrl, opts.unsubscribeUrl),
+    REMINDER_NOTE,
+  );
+  const text = `${subject}\n\n${REMINDER_NOTE}\n\n${jobRowsText(opts.jobs, "closing")}\n\nYour saved jobs: ${savedUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  return { subject, html, text };
+}
+
 /** At most this many CV matches are listed in a Premium alert (they count towards MAX_JOBS_PER_EMAIL). */
 export const CV_MATCHES_LISTED = 10;
 
@@ -466,10 +507,13 @@ const pickMatch = (j: JobListItem) => {
 /**
  * One paid-alert email per subscriber, in two plain sections: "New for your searches" (every saved
  * search's new vacancies in one list, see alertListing) and "Best fits for your CV" (Premium with
- * a matched CV). Each vacancy's closing date is a coloured label on its row: red for today or
+ * a matched CV); above them, on the days there are any, the saved vacancies closing soon
+ * (`reminders`, Premium's deadline reminder). Each vacancy's closing date is a coloured label on its row: red for today or
  * tomorrow, amber within a week. Either section may be empty, not both.
  */
-export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null; frequency: "daily" | "weekly"; accountUrl: string; unsubscribeUrl: string }) {
+export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null; reminders?: JobListItem[]; frequency: "daily" | "weekly"; accountUrl: string; unsubscribeUrl: string }) {
+  const reminders = opts.reminders ?? [];
+  const savedUrl = absoluteUrl("/saved");
   const { search, cv, tags } = alertListing(opts.groups, opts.cv ?? null);
   const searchTotal = Math.max(search.length, newVacancyCount(opts.groups));
   const total = searchTotal + cv.length;
@@ -508,13 +552,14 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
     subject,
     `${h1(h)}
      <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(lead)}</p>
-     ${searchHtml}${cvHtml}${manage}`,
+     ${reminderHtml(reminders, savedUrl)}${searchHtml}${cvHtml}${manage}`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
-    lead,
+    reminders.length ? `${reminders.length === 1 ? "A vacancy you saved closes" : `${reminders.length} vacancies you saved close`} soon. ${lead}` : lead,
   );
   const text =
     `${h} on ${siteConfig.name}\n${lead}\n\n` +
     [
+      ...(reminders.length ? [reminderText(reminders, savedUrl)] : []),
       ...(search.length ? [`${searchHead} (${searchTotal} new)${searchNote ? `\n${searchNote}` : ""}\n\n` +
         jobRowsText(search, "alert", tags) +
         more.map((g) => `\n\nSee all ${g.total} new for ${g.label}: ${g.url}`).join("") +

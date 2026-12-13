@@ -26,7 +26,7 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
     return (
       <aside aria-label="EPSO test preparation" className={`flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={EPSO_BOOK.cover} alt="" width={48} height={77} className="h-[77px] w-12 shrink-0 rounded shadow-[0_2px_8px_rgba(11,31,58,0.18)]" loading="lazy" />
+        <img src={EPSO_BOOK.cover} alt="" width={64} height={102} className="h-[90px] w-14 shrink-0 rounded sm:h-[102px] sm:w-16 shadow-[0_2px_8px_rgba(11,31,58,0.18)]" loading="lazy" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-ink">Applying to the EU institutions? Practise for the EPSO tests.</p>
           <p className="mt-0.5 text-sm text-tint-ink">{EPSO_BOOK.title}: 400+ questions, 3 timed mock exams.</p>

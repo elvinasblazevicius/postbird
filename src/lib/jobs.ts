@@ -889,6 +889,28 @@ export async function countDated(input: JobFilters, mode: MatchMode = "all"): Pr
   return r.n;
 }
 
+/**
+ * Premium's deadline reminders: per subscriber, the vacancies they saved (saved_jobs) that are still
+ * listed, close between today (UTC) and `days` days ahead, haven't been reminded of yet, and aren't
+ * marked applied or further. Soonest first. `subscriberIds` null: every subscriber.
+ */
+export async function savedJobsClosingSoon(subscriberIds: number[] | null, days: number): Promise<Map<number, JobListItem[]>> {
+  const rows = await sql<(JobListItem & { subscriber_id: number })[]>`
+    select sj.subscriber_id::int as subscriber_id, ${listColumns()}
+    from saved_jobs sj join jobs j on j.id = sj.job_id left join organizations o on o.id = j.organization_id
+    where ${subscriberIds ? sql`sj.subscriber_id = any(${subscriberIds}) and` : sql``}
+      sj.reminded_at is null and coalesce(sj.stage, 'saved') = 'saved'
+      and ${isListed()} and not j.is_demo
+      and j.deadline is not null and j.deadline <= (now() at time zone 'utc')::date + ${days}::int
+    order by j.deadline asc, j.id`;
+  const out = new Map<number, JobListItem[]>();
+  for (const { subscriber_id, ...job } of rows) {
+    if (!out.has(subscriber_id)) out.set(subscriber_id, []);
+    out.get(subscriber_id)!.push(job as JobListItem);
+  }
+  return out;
+}
+
 export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: Reason[] };
 
 /**

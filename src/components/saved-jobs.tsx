@@ -95,6 +95,13 @@ export function SavedJobs() {
   return (
     <div>
       {!signedIn ? <SignInNote hasLocal /> : null}
+      {/* Premium's deadline reminder (runSavedReminders in src/lib/digest.ts), by the browser's Premium mark. */}
+      {signedIn ? (
+        <p className="mb-4 rounded-lg bg-mist px-4 py-3 text-sm text-ink">
+          <span data-premium-only="">We email you 3 days before a vacancy here closes, unless you&apos;ve marked it applied.</span>
+          <span data-premium-promo="">With <Link href="/pricing" className="font-semibold text-accent underline underline-offset-2">Premium</Link>, we email you 3 days before a vacancy here closes.</span>
+        </p>
+      ) : null}
       {counts.length ? (
         <p className="mb-4 text-[0.95rem] text-ink">
           {counts.map((c, i) => <span key={c.value}>{i ? " · " : ""}{c.label}: <strong>{c.n}</strong></span>)}

@@ -71,6 +71,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
         {[
           item("Every day", "when"),
+          item("A reminder before a vacancy you saved closes", "reminders"),
           item("AI matching to your CV", "cv"),
         ]}
       </ul>

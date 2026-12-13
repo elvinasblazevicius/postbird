@@ -26,9 +26,9 @@ import { sql, transaction } from "@/lib/db";
 import { batchKey, isEmailConfigured, sendBatch, type OutgoingEmail } from "@/lib/email";
 import { recordDailyJob } from "@/lib/heartbeat";
 import { recordOpsEvent } from "@/lib/ops-events";
-import { alertEmail, alertListing, CV_MATCHES_LISTED, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
+import { alertEmail, alertListing, CV_MATCHES_LISTED, SAVED_REMINDER_DAYS, savedReminderEmail, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
-import { cvMatchedJobs, filtersFromQuery, jobsUrl, searchJobs, type JobListItem } from "@/lib/jobs";
+import { cvMatchedJobs, filtersFromQuery, jobsUrl, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
 import { STRONG } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
@@ -391,7 +391,10 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
 
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];
-    const outbox: { sub: DueRow; groups: AlertGroup[]; cv: AlertGroup | null; key: string }[] = [];
+    const outbox: { sub: DueRow; groups: AlertGroup[]; cv: AlertGroup | null; reminders: JobListItem[]; key: string }[] = [];
+    // Premium's deadline reminders for vacancies they saved: at the top of the alert they get today
+    // (the rest go out in an email of their own, runSavedReminders).
+    const reminders = await savedJobsClosingSoon(due.map((d) => d.id), SAVED_REMINDER_DAYS);
 
     const flush = async () => {
       if (!outbox.length) return;
@@ -409,7 +412,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
         const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
         return {
           to: c.email,
-          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
+          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, reminders: o.reminders, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
           headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           idempotencyKey: o.key,
         };
@@ -430,8 +433,15 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
           const l = alertListing(o.groups, o.cv);
           return [...l.search, ...l.cv].map((j) => [o.sub.id, Number(j.id)] as const);
         });
+        const reminded = done.flatMap((o) => o.reminders.map((j) => [o.sub.id, Number(j.id)] as const));
         await transaction(async (tx) => {
           await tx`update saved_searches set last_sent_at = ${now} where subscriber_id = any(${done.map((o) => o.sub.id)})`;
+          if (reminded.length) {
+            await tx`
+              update saved_jobs sj set reminded_at = now()
+              from unnest(${reminded.map((x) => x[0])}::bigint[], ${reminded.map((x) => x[1])}::bigint[]) as t(s, j)
+              where sj.subscriber_id = t.s and sj.job_id = t.j`;
+          }
           // The vacancies these emails listed are never listed again for the same subscriber.
           if (listed.length) {
             await tx`
@@ -512,7 +522,11 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
             if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl(`/account/matches?t=${token}`), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
           }
           if (!groups.length && !cv) { empty++; continue; }
-          outbox.push({ sub, groups, cv, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
+          // A saved vacancy in today's reminder isn't listed again below it.
+          const remind = reminders.get(sub.id) ?? [];
+          const skip = new Set(remind.map((j) => j.id));
+          const keep = (g: AlertGroup) => ({ ...g, jobs: g.jobs.filter((j) => !skip.has(j.id)) });
+          outbox.push({ sub, groups: groups.map(keep).filter((g) => g.jobs.length), cv: cv && keep(cv).jobs.length ? keep(cv) : null, reminders: remind, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
         } catch (e) {
           // Not sent with only some of its searches: that would move every search's window on.
           lookupFailed(e);
@@ -523,6 +537,51 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
 
     const message = errors.length ? errors.slice(0, 3).join("; ") : null;
     return { status: failed && !sent ? "failed" : "sent", due: due.length, sent, failed, empty, message };
+  } finally {
+    await releaseLock("digest", holder);
+  }
+}
+
+/**
+ * Premium's deadline reminders on days without an alert: each saved vacancy (not marked applied)
+ * that closes within SAVED_REMINDER_DAYS and wasn't in an alert's reminder, in one small email per
+ * subscriber. Each vacancy is reminded of once (saved_jobs.reminded_at, written once Resend
+ * accepted the email). Runs after runAlerts in the daily job.
+ */
+export async function runSavedReminders(): Promise<{ sent: number; failed: number }> {
+  if (!isEmailConfigured()) return { sent: 0, failed: 0 };
+  const holder = `reminders-${Date.now()}`;
+  if (!(await acquireLock("digest", holder, 15))) return { sent: 0, failed: 0 };
+  try {
+    const subs = await sql<{ id: number; email: string; manage_token: string; unsubscribe_token: string }[]>`
+      select s.id::int as id, s.email, s.manage_token, s.unsubscribe_token from subscribers s
+      where s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES})
+        and exists (select 1 from saved_jobs sj where sj.subscriber_id = s.id and sj.reminded_at is null)`;
+    if (!subs.length) return { sent: 0, failed: 0 };
+    const due = await savedJobsClosingSoon(subs.map((s) => s.id), SAVED_REMINDER_DAYS);
+    const chunk = subs.filter((s) => due.get(s.id)?.length);
+    let sent = 0, failed = 0;
+    for (let i = 0; i < chunk.length; i += 100) {
+      const part = chunk.slice(i, i + 100);
+      const keys = part.map((s) => `remind:${s.id}:${createHash("sha256").update(due.get(s.id)!.map((j) => j.id).sort().join(",")).digest("hex").slice(0, 32)}`);
+      const msgs: OutgoingEmail[] = part.map((s, k) => ({
+        to: s.email,
+        ...savedReminderEmail({ jobs: due.get(s.id)!, accountUrl: absoluteUrl(`/account?t=${s.manage_token}`), unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${s.unsubscribe_token}`) }),
+        headers: { "List-Unsubscribe": `<${absoluteUrl(`/api/unsubscribe?token=${s.unsubscribe_token}`)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        idempotencyKey: keys[k],
+      }));
+      const res = await sendBatch(msgs, () => batchKey("reminders", keys));
+      sent += res.sent;
+      failed += res.failed;
+      const done = part.filter((_, j) => res.delivered[j]).flatMap((s) => due.get(s.id)!.map((j) => [s.id, Number(j.id)] as const));
+      if (done.length) {
+        await sql`
+          update saved_jobs sj set reminded_at = now()
+          from unnest(${done.map((x) => x[0])}::bigint[], ${done.map((x) => x[1])}::bigint[]) as t(s, j)
+          where sj.subscriber_id = t.s and sj.job_id = t.j`;
+      }
+    }
+    return { sent, failed };
   } finally {
     await releaseLock("digest", holder);
   }
@@ -576,6 +635,12 @@ export async function runDailyJob(): Promise<DailyJobResult> {
     await recordOpsEvent("emails", `Weekly email failed: ${digest.message ?? "no details"}`);
   }
   const alerts = await task("Alerts", () => runAlerts());
+  // After the alerts, which carry the day's reminders for the subscribers they reach.
+  const reminders = await task("Deadline reminders", () => runSavedReminders());
+  if (typeof reminders.failed === "number" && reminders.failed) {
+    failed.push(`Deadline reminders: ${reminders.failed} not sent`);
+    await recordOpsEvent("emails", `Deadline reminders: ${reminders.failed} not sent`);
+  }
   if ("status" in alerts && alerts.status === "failed") {
     failed.push(`Alerts failed: ${alerts.message ?? "no details"}`);
     await recordOpsEvent("emails", `Alerts failed: ${alerts.message ?? "no details"}`);
