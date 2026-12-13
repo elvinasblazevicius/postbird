@@ -12,6 +12,8 @@ import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { openOpsEvents } from "@/lib/ops-events";
 import { aiStatus, DEEPSEEK_EMPTY, DEEPSEEK_LOW, netlifyStatus } from "@/lib/ai-credit";
+import { metaAdInsights } from "@/lib/meta-ads";
+import { withAdNames, type CampaignRow } from "@/lib/campaign-view";
 import { DAILY_JOB_STALE_HOURS, dailyJobFresh, readDailyJob, type DailyJobStatus } from "@/lib/heartbeat";
 import { resolveBillingFlagAction, resolveOpsEventAction, sendTestEmailAction, syncNowAction } from "./actions";
 import { BillingSelfCheck } from "./billing-check";
@@ -52,7 +54,11 @@ function periodOf(raw: string | undefined) {
   const until = key === "yesterday" ? today : sql`now()`;
   const range = (col: string) => sql`${sql.unsafe(col)} >= ${from} and ${sql.unsafe(col)} < ${until}`;
   const title = key === "today" ? "today" : key === "yesterday" ? "yesterday" : `the last ${days} days`;
-  return { key, days, from, until, range, title, hourly: key === "today" || key === "yesterday" };
+  // The same window as dates (YYYY-MM-DD in ADMIN_TZ), for Meta's ad spend.
+  const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: ADMIN_TZ });
+  const sinceDate = key === "yesterday" ? day(1) : day(days - 1);
+  const untilDate = key === "yesterday" ? day(1) : day(0);
+  return { key, days, from, until, range, title, hourly: key === "today" || key === "yesterday", sinceDate, untilDate };
 }
 
 export default async function AdminHome({ searchParams }: Props) {
@@ -203,7 +209,8 @@ export default async function AdminHome({ searchParams }: Props) {
   ]);
 
   // campaignStats runs two queries itself, so it goes first (at most 6 queries at once).
-  const campaigns = await campaignStats(period.range);
+  const [campaignVisits, adInsights] = await Promise.all([campaignStats(period.range), metaAdInsights(period.sinceDate, period.untilDate)]);
+  const campaigns = withAdNames(campaignVisits, adInsights);
   const [[ct], [adConfirmed], planChoices, [bill], [adTrials]] = await Promise.all([
     // Concept test: each paid-ad visitor (Microsoft click id, or utm_medium=cpc) counted once,
     // "converted" if that same visitor later joined early access the same day (the visitor code changes daily).
@@ -563,21 +570,35 @@ export default async function AdminHome({ searchParams }: Props) {
         Visitors who arrived through a link with utm_ tags or a Microsoft Ads click ID. Divide your ad spend by sign-ups to get the cost per subscriber.
       </p>
       <div className="mt-4">
-        <Table head={["Source", "Campaign", "Ad group / content", "Visitors", "Alert sign-ups", "Trial clicks", "Waitlist sign-ups", "Sign-ups per visitor"]}>
+        <Table head={["Campaign", "Ad", "Visitors", "Sign-ups", "Sign-up rate", "Trial clicks", "Spend", "Cost per sign-up"]}>
           {campaigns.map((c) => (
-            <tr key={`${c.source}|${c.campaign}|${c.content}`}>
-              <td className="px-4 py-2">{c.source}</td>
-              <td className="px-4 py-2">{c.campaign}</td>
-              <td className="px-4 py-2">{c.content}</td>
+            <tr key={`${c.campaign}|${c.content}`}>
+              <td className="px-4 py-2">
+                <span className="block font-medium text-ink">{c.campaignName ?? c.campaign}</span>
+                <span className="block text-xs text-slate">{c.campaignName ? `${c.campaign} · ` : ""}{c.sources.join(", ")}</span>
+              </td>
+              <td className="px-4 py-2">
+                <span className="block text-ink">{c.adName ?? c.content}</span>
+                {c.adName ? <span className="block text-xs text-slate">{c.content}</span> : null}
+              </td>
               <td className="px-4 py-2 tabular-nums">{c.visitors}</td>
-              <td className="px-4 py-2 tabular-nums">{c.alerts}</td>
-              <td className="px-4 py-2 tabular-nums">{c.trialClicks}</td>
-              <td className="px-4 py-2 tabular-nums">{c.waitlist}</td>
+              <td className="px-4 py-2 tabular-nums" title={`${c.alerts} alert sign-ups, ${c.waitlist} early-access sign-ups`}>{c.alerts + c.waitlist}</td>
               <td className="px-4 py-2 tabular-nums">{rate(c.alerts + c.waitlist, c.visitors)}</td>
+              <td className="px-4 py-2 tabular-nums">{c.trialClicks}</td>
+              <td className="px-4 py-2 tabular-nums">{c.spend === null ? "—" : `${c.spend.toFixed(2)}`}</td>
+              <td className="px-4 py-2 tabular-nums">{c.spend === null ? "—" : c.alerts + c.waitlist ? (c.spend / (c.alerts + c.waitlist)).toFixed(2) : c.spend > 0 ? "no sign-ups" : "—"}</td>
             </tr>
           ))}
           {campaigns.length === 0 ? <tr><td colSpan={8} className="px-4 py-3 text-slate">No tagged visits yet. See the README section &quot;Microsoft Ads&quot; for the tracking suffix to add.</td></tr> : null}
         </Table>
+        <p className="mt-2 text-sm text-slate">
+          Best first: the lowest cost per sign-up, then the most sign-ups for their visitors. Facebook and Instagram visits from the same ad are one row.{" "}
+          {adInsights.ok
+            ? <>Names and spend ({adInsights.currency}) come from Meta for {period.title}.</>
+            : adInsights.reason === "not-configured"
+              ? <>To see the campaigns&apos; and ads&apos; names and their spend here, add META_ADS_TOKEN (a Meta token with the ads_read permission only) and META_AD_ACCOUNT_ID on Netlify.</>
+              : <>Meta didn&apos;t send names and spend this time{adInsights.message ? ` (${adInsights.message})` : ""}.</>}
+        </p>
       </div>
 
       <h2 className="mt-10 text-xl font-semibold text-ink">Recent imports</h2>
@@ -682,7 +703,6 @@ function dailyJobSummary(d: DailyJobStatus): string {
   return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.`;
 }
 
-type CampaignRow = { source: string; campaign: string; content: string; visitors: number; alerts: number; waitlist: number; trialClicks: number };
 
 /** Visitors and conversions per campaign (first-touch, from utm_* / msclkid). */
 async function campaignStats(range: ReturnType<typeof periodOf>["range"]): Promise<CampaignRow[]> {
