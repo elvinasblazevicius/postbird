@@ -74,8 +74,8 @@ export default function PrivacyPage() {
           where visitors come from.
         </p>
         <p>
-          <strong>What is stored on your device.</strong> {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), before you make a choice we store only <code>pb_seen</code> (the date of your first visit, described above), <code>gch_geo</code> (a session flag in session storage that notes whether we need to ask for consent,
-          deleted when you close the tab) and your cookie choice (<code>gch_ads_consent</code>, in local storage) once you make it. In the United States, unless you opt out or
+          <strong>What is stored on your device.</strong> {ASK_FIRST} ({ASK_FIRST_UNKNOWN}), before you make a choice we store only <code>pb_seen</code> (the date of your first visit, described above), <code>gch_geo</code> (a session cookie that notes whether we need to ask for consent,
+          deleted when you close the browser) and your cookie choice (<code>gch_ads_consent</code>, in local storage) once you make it. In the United States, unless you opt out or
           your browser sends Global Privacy Control, we also store <code>gch_attr</code> in local storage: the campaign tags and Microsoft click id of the ad you came
           from, used for up to 90 days and then deleted. {META ? "Microsoft's and Meta's tags then also set" : "Microsoft's tag then also sets"} the cookies listed below. If you save a vacancy while
           signed in, we keep it with your account (its number, title, employer and link, and the progress you set), so your{" "}

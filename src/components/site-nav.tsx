@@ -155,7 +155,7 @@ export function AlertsButton({ className, children }: { className: string; child
     // The wrapper is as tall as the header, so the underline never hangs below the sticky header.
     <span className={`relative flex h-[72px] items-center ${here ? "after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-brand" : ""}`}>
       {/* On the trial page the trial's own (gold) button is the one action: the header's steps back to an outline. */}
-      <Link href="/alerts" onClick={keepAdTag} aria-current={here ? "page" : undefined}
+      <Link prefetch={false} href="/alerts" onClick={keepAdTag} aria-current={here ? "page" : undefined}
         className={pathname.startsWith("/pricing/trial") ? className.replace("btn-primary", "btn-outline") : className}>
         {children}
       </Link>
@@ -175,6 +175,8 @@ export function MobileMenu({ main, employers, more }: { main: NavItem[]; employe
     <li key={n.href} data-signed-in-only={n.only === "in" ? "" : undefined} data-signed-out-only={n.only === "out" ? "" : undefined} data-premium-promo={n.alerts ? "" : undefined}>
       <Link
         href={n.href}
+        // The alerts item opens a server-rendered page: no prefetch (each one is a server call).
+        prefetch={n.alerts ? false : undefined}
         onClick={n.alerts ? (e) => { close(); alertsClick(e); } : close}
         aria-current={isActive(pathname, n.href) ? "page" : undefined}
         className="block rounded-lg px-3 py-2.5 text-ink hover:bg-mist aria-[current=page]:bg-mist aria-[current=page]:font-semibold"
