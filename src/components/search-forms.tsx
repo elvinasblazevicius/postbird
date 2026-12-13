@@ -402,14 +402,15 @@ function UnstatedToggle({ filters, idPrefix }: { filters: JobFilters; idPrefix: 
 export function HeroSearch({ facets }: { facets: FacetData }) {
   return (
     <form id="hero-search" action="/jobs" method="get" role="search">
-      {/* On phones the labels are visually hidden (still read by screen readers) and Where sits beside the button, to keep jobs near the top. */}
-      <div className="hero-main grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
-        <div className="col-span-2 sm:col-span-1">
+      {/* On phones the labels are visually hidden (still read by screen readers), the fields take the full width, and the
+          Search button comes after the filters below them, where a phone's thumb ends up. */}
+      <div className="hero-main grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
+        <div>
           <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
         </div>
         <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
         {/* Level with the fields: below the height of their labels (which phones hide). */}
-        <button type="submit" className="self-start rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent sm:mt-[1.625rem] sm:px-7">Search<span className="hidden sm:inline"> jobs</span></button>
+        <button type="submit" className="self-start rounded-lg bg-brand px-7 py-2.5 text-base font-semibold text-white hover:bg-accent max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
       </div>
       {/* The most-used filters, always in view: organization and the two switches. The rest is under "More filters". */}
       <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
@@ -425,6 +426,8 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </label>
         </div>
       </div>
+      {/* Phones: the Search button after the filters in view (wider screens have it beside the fields). */}
+      <button type="submit" className="mt-3 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent sm:hidden">Search jobs</button>
       <details className="group/more mt-3">
         <MoreToggle />
         {/* The dropdowns in an even grid, then the lists of tick boxes side by side below them. */}

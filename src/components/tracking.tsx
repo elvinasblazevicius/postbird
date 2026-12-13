@@ -81,13 +81,14 @@ function noteOwner() {
   if (ownerNoted) return;
   ownerNoted = true;
   try {
-    // Once a day per browser is enough: the connection's code changes daily (src/lib/analytics.ts).
-    const today = new Date().toISOString().slice(0, 10);
     // An older, unsigned marker ("1") is ignored by the server, so nothing is sent until the admin page renews it.
     if (!/(?:^|;\s*)pb_owner=1\./.test(document.cookie)) return;
+    // At most every 30 minutes per browser: often enough to pick up a new Wi-Fi or mobile network the same day
+    // (the browser can't tell when its network changes), rarely enough to cost next to nothing.
     try {
-      if (localStorage.getItem(OWNER_NOTED_KEY) === today) return;
-      localStorage.setItem(OWNER_NOTED_KEY, today);
+      const last = Number(localStorage.getItem(OWNER_NOTED_KEY));
+      if (Number.isFinite(last) && Date.now() - last < 30 * 60_000) return;
+      localStorage.setItem(OWNER_NOTED_KEY, String(Date.now()));
     } catch {
       /* no storage: send it once per page load */
     }
