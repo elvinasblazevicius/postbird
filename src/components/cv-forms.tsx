@@ -87,7 +87,7 @@ export function AiMatchingForm({ t, on }: { t: string; on: boolean }) {
       {on ? (
         <p className="text-sm text-slate">
           AI matching is on: Anthropic&apos;s Claude compares your CV, without your name and contact details, with each vacancy.{" "}
-          <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60">{pending ? "Turning off…" : "Turn it off"}</button>{" "}
+          <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60 relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']">{pending ? "Turning off…" : "Turn it off"}</button>{" "}
           (this stops matching your CV).
         </p>
       ) : (

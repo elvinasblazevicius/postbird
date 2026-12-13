@@ -14,7 +14,7 @@ export const EARLY_ACCESS_BUTTON = "Get early access";
 const plans = () => siteConfig.premium.plans;
 
 /** Button that opens the checkout, e.g. "Start 14-day free trial". */
-export const trialButton = `Start ${siteConfig.premium.trialDays}-day free trial`;
+export const trialButton = `Try ${siteConfig.premium.name} free for ${siteConfig.premium.trialDays} days`;
 
 /**
  * Tax wording wherever a price is shown with billing live. True whichever tax

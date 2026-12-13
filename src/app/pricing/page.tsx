@@ -86,7 +86,7 @@ export default async function PricingPage() {
     ...billingFaq,
     [
       siteConfig.freeWeeklyEmail ? `Will ${p.name} email me every day?` : "Will I get an email every day?",
-      <>Only when there is something to tell you: a new match, or a matching vacancy that closes in the next 3 days. If there is neither, we don&apos;t send an email that day.</>,
+      <>Only when there is something new: a new match, a new CV match, or a reminder for a vacancy you saved. If there is none, we don&apos;t send an email that day.</>,
     ],
     [
       "Where do the listings come from?",
@@ -100,7 +100,7 @@ export default async function PricingPage() {
     <>
       <PageHeader
        
-        title={siteConfig.freeWeeklyEmail ? "Apply early, to the vacancies that fit you." : "Plans and pricing"}
+        title={siteConfig.freeWeeklyEmail ? "Apply early to the vacancies that fit you" : "Plans and pricing"}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]}
         intro={
           siteConfig.freeWeeklyEmail
@@ -155,7 +155,7 @@ export default async function PricingPage() {
                 ))}
               </dl>
             }
-            cta={{ href: "/pricing/trial", source: "pricing", label: `Start ${p.trialDays}-day free trial` }}
+            cta={{ href: "/pricing/trial", source: "pricing", label: `Try ${p.name} free for ${p.trialDays} days` }}
             footnote={trialLine}
           />
         ) : (
@@ -183,7 +183,7 @@ export default async function PricingPage() {
               "Every vacancy, search and filter",
               "Save as many searches as you like",
               ...(siteConfig.freeWeeklyEmail ? ["A weekly email with their new matches, every Monday"] : []),
-              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check on your account page: the three open vacancies, those for your search first, that fit your CV best, with what you meet and what's missing"] : []),
+              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check: the 3 open vacancies that fit your CV best, with what you meet and what's missing"] : []),
             ].map((f) => (
               <li key={f} className="flex gap-2.5"><Check />{f}</li>
             ))}
@@ -203,7 +203,6 @@ export default async function PricingPage() {
           <ul className="mt-3 space-y-2.5 leading-relaxed text-ink">
             {[
               oneEmailLine(cov),
-              `${siteConfig.freeWeeklyEmail ? `${p.name} alerts also list` : "Each alert also lists"} matching vacancies that close in the next 3 days, once each.`,
               "A search can leave out local-only posts: those usually open only to nationals or residents of the duty-station country.",
               "When we find the same vacancy on more than one site, we list it once (matched by organization and vacancy number, or by title, place and closing date).",
             ].map((line) => (

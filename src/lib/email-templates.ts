@@ -183,7 +183,8 @@ type Matched = { match_score?: number; match_reasons?: Reason[] };
 /** Each reason's mark in emails: met, partly met, missing, to check (AI matching), or met / not met. */
 const MARK: Record<string, { glyph: string; color: string; word: string }> = {
   met: { glyph: "&#10003;", color: "#0a7a55", word: "Meets" },
-  partial: { glyph: "&#9680;", color: "#a15c00", word: "Partly" },
+  // A plain symbol: the half-filled circle was clipped in phone mail apps.
+  partial: { glyph: "&#8776;", color: "#a15c00", word: "Partly" },
   missing: { glyph: "&#10007;", color: "#9b1c1c", word: "Missing" },
   check: { glyph: "?", color: "#566476", word: "Check" },
 };
@@ -330,12 +331,12 @@ function shareLine(): string {
  * (/alerts/manage, the unsubscribe token), never one that signs in. "account" (welcome, sign-in link):
  * the account link itself, with a word not to forward it.
  */
-function accountFooter(url: string, unsubscribeUrl: string, kind: "account" | "alerts" = "account"): string {
-  const link = kind === "alerts"
-    ? footerLink(url, "Manage your alerts", "searches, daily or weekly")
+function accountFooter(url: string, unsubscribeUrl: string, kind: "account" | "alerts" | "free" = "account"): string {
+  const link = kind !== "account"
+    ? footerLink(url, "Manage your alerts", kind === "free" ? "your search" : "searches, daily or weekly")
     : footerLink(url, "Your account", "saved searches, daily or weekly, plan");
   // Straight after "Your account", so it can't be read as being about Unsubscribe.
-  const keep = kind === "alerts" ? "" : `<div style="margin:0 0 10px;font-size:13px">\u201cYour account\u201d signs you in: please don't forward this email.</div>`;
+  const keep = kind !== "account" ? "" : `<div style="margin:0 0 10px;font-size:13px">\u201cYour account\u201d signs you in: please don't forward this email.</div>`;
   return `${link}${keep}${footerLink(unsubscribeUrl, "Unsubscribe")}${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
 }
 
@@ -344,8 +345,8 @@ function footerLink(href: string, label: string, note?: string): string {
   return `<div style="margin:0 0 2px"><a href="${esc(href)}" style="display:inline-block;padding:11px 0;font-size:15px;line-height:1.5;color:${C.ink};font-weight:600">${esc(label)}</a>${note ? ` <span style="font-size:13px">(${esc(note)})</span>` : ""}</div>`;
 }
 
-const accountFooterText = (url: string, unsubscribeUrl: string, kind: "account" | "alerts" = "account") =>
-  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\n${kind === "alerts" ? `Manage your alerts (searches, frequency): ${url}` : `Your account (saved searches, frequency, billing): ${url}\nThe account link signs you in: please don't forward this email.`}\nUnsubscribe: ${unsubscribeUrl}\n\n${postal()}`;
+const accountFooterText = (url: string, unsubscribeUrl: string, kind: "account" | "alerts" | "free" = "account") =>
+  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\n${kind !== "account" ? `Manage your alerts (${kind === "free" ? "your search" : "searches, frequency"}): ${url}` : `Your account (saved searches, frequency, billing): ${url}\nThe account link signs you in: please don't forward this email.`}\nUnsubscribe: ${unsubscribeUrl}\n\n${postal()}`;
 
 /**
  * What the subscriber will be charged: their plan's price when `plan` is one of the plan
@@ -565,10 +566,10 @@ export function freeCvCheckEmail(opts: { jobs: JobListItem[]; checked: number; h
      <p style="margin:20px 0 0">${button(opts.matchesUrl, n ? "Open your CV check" : "Open your account")}</p>
      <p style="font-size:14px;line-height:1.6;color:${C.slate};margin:24px 0 0">${esc(plan)} <a href="${esc(opts.pricingUrl)}" style="color:${C.accent};font-weight:600">See ${esc(siteConfig.premium.name)}</a></p>
      <p style="font-size:13px;line-height:1.6;color:${C.slate};margin:12px 0 0">${esc(keep)}</p>`,
-    accountFooter(opts.accountUrl, opts.unsubscribeUrl, "alerts"),
+    accountFooter(opts.accountUrl, opts.unsubscribeUrl, "free"),
     freeCheckPreview(scores),
   );
-  const text = `${subject}\n\n${lead}${n ? `\n\n${jobRowsText(opts.jobs, "alert")}` : ""}\n\nYour CV check: ${opts.matchesUrl}\n\n${plan} ${opts.pricingUrl}\n\n${keep}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;
+  const text = `${subject}\n\n${lead}${n ? `\n\n${jobRowsText(opts.jobs, "alert")}` : ""}\n\nYour CV check: ${opts.matchesUrl}\n\n${plan} ${opts.pricingUrl}\n\n${keep}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "free")}`;
   return { subject, html, text };
 }
 

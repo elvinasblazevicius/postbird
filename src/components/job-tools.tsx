@@ -321,7 +321,7 @@ function SignInToSave({ job, onClose, returnTo }: { job: Omit<SavedJob, "savedAt
   }, [onClose, returnTo]);
   return createPortal(
     <div ref={box} role="dialog" aria-modal="true" aria-labelledby="save-signin-h" aria-describedby="save-signin-d" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border border-rule bg-paper p-5 shadow-[0_12px_40px_rgb(10_37_102/0.22)]">
-      <p ref={heading} tabIndex={-1} id="save-signin-h" className="font-display text-lg font-bold text-ink outline-none">Sign in to save vacancies</p>
+      <p ref={heading} tabIndex={-1} id="save-signin-h" className="font-display text-lg font-bold text-ink outline-none">Sign in to save jobs</p>
       <p id="save-signin-d" className="mt-1 text-[0.95rem] text-ink">Saved vacancies and your application progress are kept in your account, so you see them on every device. An account is free.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href={signInHref()} onClick={() => rememberPending(job)} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>

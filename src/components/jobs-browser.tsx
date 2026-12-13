@@ -465,7 +465,7 @@ export async function JobsBrowser({
         {unstatedHref ? (
           <p className="mb-3 text-sm text-slate" title={`Only vacancies that state ${andList(derived.map((k) => STATED_DETAIL[k]))} are shown.`}>
             <Link href={unstatedHref} className="font-medium text-accent underline underline-offset-2">
-              + {unstatedMore.toLocaleString("en-US")} that don&apos;t state {andList(derived.map((k) => STATED_DETAIL[k]))}
+              + {unstatedMore.toLocaleString("en-US")} more that {unstatedMore === 1 ? "doesn't" : "don't"} state {andList(derived.map((k) => STATED_DETAIL[k]))}
             </Link>
           </p>
         ) : null}

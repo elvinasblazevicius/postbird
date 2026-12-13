@@ -295,7 +295,7 @@ describe("copy and emails for someone who has had a trial", () => {
     expect(noTrialLine("quarterly")).toBe(`You've had a free trial before, so your plan starts today: ${q.price} every ${q.per}, ${RENEWING} until you cancel.`);
     expect(noTrialLine()).not.toMatch(/\$0|trial ends|trial lasts/);
     expect(noTrialButton).not.toMatch(/trial/i);
-    expect(trialButton).toMatch(/trial/i);
+    expect(trialButton).toMatch(/free for \d+ days/);
     expect(ONE_TRIAL_RULE).toBe("One free trial per email address, counting forms like name+tag@ and dotted Gmail addresses as the same address. If you've had a trial before, your plan starts and is charged straight away.");
   });
 

@@ -114,12 +114,13 @@ export function CancelPlanButton({ t }: { t: string }) {
 }
 
 /** Opens the checkout page with this address's terms (the free trial, or no second one). */
-export function RestartPlanButton({ t, label = "Restart daily alerts" }: { t: string; label?: string }) {
+/** `gold`: the free trial (gold is the trial and Premium colour everywhere on the site). */
+export function RestartPlanButton({ t, label = "Restart daily alerts", gold }: { t: string; label?: string; gold?: boolean }) {
   const [state, action, pending] = useActionState(restartPlanAction, initial);
   return (
     <form action={action}>
       <input type="hidden" name="t" value={t} />
-      <button disabled={pending} className={primary}>{pending ? "Opening…" : label}</button>
+      <button disabled={pending} className={gold ? "btn btn-gold disabled:opacity-60" : primary}>{pending ? "Opening…" : label}</button>
       <Message state={state} />
     </form>
   );

@@ -152,7 +152,7 @@ describe("paid-alert copy", () => {
   const [m, q] = siteConfig.premium.plans;
 
   it("builds the trial button, summary line and terms from site.config.ts", () => {
-    expect(trialButton).toBe(`Start ${siteConfig.premium.trialDays}-day free trial`);
+    expect(trialButton).toBe(`Try ${siteConfig.premium.name} free for ${siteConfig.premium.trialDays} days`);
     expect(trialSummary()).toBe(`$0 today · ${siteConfig.premium.trialDays}-day free trial · then ${q.price} every ${q.per} (tax may apply) until you cancel`);
     expect(trialSummary("monthly", "23 November 2026")).toBe(`$0 today · trial ends 23 November 2026 · then ${m.price} every month (tax may apply) until you cancel`);
     expect(trialSummary()).not.toMatch(/\$\d+\.\d\d\/3 months/);

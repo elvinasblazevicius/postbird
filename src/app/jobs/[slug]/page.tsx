@@ -187,16 +187,6 @@ export default async function JobPage({ params }: Props) {
   // work permits); that advice is part of the one note below instead.
   // National Officer posts: only nationals (as the list badge says); other local posts usually also legal residents.
   const whoCanApply = localOnly ? whoCanApplyLine(job, dutyCountry) : null;
-  // One quiet line for everything the page doesn't show (it makes no claim about what the employer's page has beyond the full details).
-  const detailsLine = (
-    <p className="mt-3 text-sm text-slate">
-      Full details are on the{" "}
-      <a href={job.apply_url} target="_blank" rel="nofollow noopener noreferrer" className="text-accent underline">
-        employer&apos;s page<span className="sr-only"> (opens in a new tab)</span>
-      </a>
-      .
-    </p>
-  );
   // The employer's type (its landing page) and what it usually posts, worked out from its listings.
   const typePage = EMPLOYER_TYPE_PAGES.find((p) => p.orgtype === ORG_TYPES.find((t) => t.type === job.org_type)?.value);
   const usually = mix ? usuallyPosts(mix) : null;
@@ -517,7 +507,6 @@ export default async function JobPage({ params }: Props) {
                 <Link href="/grades" className="text-accent underline">About grades and contract types</Link>
               </p>
             ) : null}
-            {detailsLine}
           </section>
 
           <section aria-labelledby="desc-heading" className="mt-8">

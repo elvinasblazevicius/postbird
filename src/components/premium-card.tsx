@@ -130,7 +130,7 @@ export function PremiumResultsCard({ search }: { search: string }) {
         source="results-card"
         className="btn btn-gold relative flex-[1_0_auto] whitespace-nowrap"
       >
-        Try {p.trialDays} days free
+        Try {p.name} free for {p.trialDays} days
       </TrackedLink>
     </aside>
   );

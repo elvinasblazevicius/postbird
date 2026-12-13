@@ -140,7 +140,7 @@ export default async function AccountPage() {
         </div>
         {/* This browser remembers the account (src/lib/account-session.ts) until signed out here. */}
         <form action="/account/signout" method="post">
-          <button type="submit" className="btn btn-sm btn-quiet">Sign out</button>
+          <button type="submit" className="btn btn-sm btn-quiet relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']">Sign out</button>
         </form>
       </div>
 
@@ -301,7 +301,7 @@ export default async function AccountPage() {
             hadPlan ? (
               <RestartPlanButton t={acct.manage_token} />
             ) : (
-              <RestartPlanButton t={acct.manage_token} label={`Start your ${siteConfig.premium.trialDays}-day free trial`} />
+              <RestartPlanButton t={acct.manage_token} label={`Try ${siteConfig.premium.name} free for ${siteConfig.premium.trialDays} days`} gold />
             )
           ) : null}
           {billing ? <PortalButton t={acct.manage_token} /> : null}
@@ -333,13 +333,12 @@ export default async function AccountPage() {
           Need help? <Link href="/feedback" className="font-medium text-accent underline underline-offset-2">Tell us</Link>
           {siteConfig.contactEmail ? <> or email <a href={`mailto:${siteConfig.contactEmail}`} className="font-medium text-accent underline underline-offset-2">{siteConfig.contactEmail}</a></> : null}.
         </p>
-        <p className="mt-1">Keep this page&apos;s address private: anyone with it can change your alerts.</p>
         {/* Cuts off every signed-in browser and every older email's link (src/app/account/signout/route.ts). */}
         <form action="/account/signout" method="post" className="mt-3">
           <input type="hidden" name="everywhere" value="1" />
           <input type="hidden" name="t" value={acct.manage_token} />
           <span>Forwarded one of our emails, or signed in on someone else&apos;s device? </span>
-          <button type="submit" className="font-medium text-accent underline underline-offset-2">Sign out on all devices</button>
+          <button type="submit" className="font-medium text-accent underline underline-offset-2 relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']">Sign out on all devices</button>
           <span>. The link in your older emails then stops working; ask for a new one on the Sign in page.</span>
         </form>
       </div>

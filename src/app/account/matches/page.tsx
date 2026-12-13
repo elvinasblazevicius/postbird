@@ -55,7 +55,7 @@ export default async function MatchesPage() {
   return (
     <div className="wrap-text py-12">
       <p><Link href={back} className="text-sm text-accent underline underline-offset-2">Your account</Link></p>
-      <h1 className="mt-2 text-ink">Vacancies that fit your CV</h1>
+      <h1 className="mt-2 text-ink">{free ? "Your free CV check" : "Vacancies that fit your CV"}</h1>
       <p className="mt-2 text-[0.95rem] text-slate">{note}</p>
       {jobs.length ? (
         <ol className="mt-6 space-y-5">
@@ -73,7 +73,7 @@ export default async function MatchesPage() {
           <p className="mt-1 text-[0.95rem] text-ink">
             {siteConfig.premium.name} compares your CV with every new vacancy, every day, and emails you the ones that fit.
           </p>
-          <p className="mt-3"><Link href="/pricing" className="btn btn-primary">See {siteConfig.premium.name}</Link></p>
+          <p className="mt-3"><Link href="/pricing" className="btn btn-gold">See {siteConfig.premium.name}</Link></p>
         </div>
       ) : null}
       {jobs.length ? <p className="mt-8 text-sm text-slate">

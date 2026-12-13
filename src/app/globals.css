@@ -384,9 +384,13 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 }
 
 /* The desktop filter column scrolls inside the window: a thin, quiet scrollbar. */
-.filter-scroll { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; scrollbar-gutter: stable; }
-.filter-scroll::-webkit-scrollbar { width: 6px; }
-.filter-scroll::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
+.filter-scroll { scrollbar-width: thin; scrollbar-color: var(--slate) transparent; scrollbar-gutter: stable; }
+.filter-scroll::-webkit-scrollbar { width: 8px; }
+.filter-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--slate) 55%, transparent); border-radius: 4px; }
+/* From lg up the column scrolls on its own: a soft fade at its foot shows there is more below. */
+@media (min-width: 1024px) {
+  .filter-scroll { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent); }
+}
 .filter-scroll::-webkit-scrollbar-track { background: transparent; }
 
 /* Home search: with "More filters" open, the white search box takes the hero's whole width
