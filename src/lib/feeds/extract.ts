@@ -653,6 +653,16 @@ const US_STATE_CODES = new Set(["AK", "AZ", "CT", "FL", "HI", "IA", "KS", "KY", 
 /** "US", "U.S.", "USA" as a part on its own. */
 const US_PART = /^(?:u\.?\s?s\.?(?:\s?a\.?)?|united states(?: of america)?)$/i;
 
+/** Does a place text have a US state after a comma ("Lebanon, New Hampshire", "Paris, TX")? "Georgia" counts unless a town we know in Georgia comes first. */
+export function usStateAfterComma(value: string): boolean {
+  const parts = value.split(/\s*[,;/|]\s*/).map((p) => p.trim()).filter(Boolean);
+  return parts.slice(1).some((p) => {
+    const n = normalizeForCompare(p);
+    if (n === "georgia") { const town = findCity(parts[0]); return !(town && DUTY_STATIONS[town] === "GE"); }
+    return US_STATES.has(n) || US_STATE_CODES.has(p);
+  });
+}
+
 /**
  * The country (and town) a short place text names for certain, or null. Each part (split on ",", ";",
  * "/", "|" and dashes) counts only when the WHOLE part is a place name ("Brussels", "Belgium", "Nairobi
@@ -1080,6 +1090,9 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // "Martinique (France)", "Greenland (Denmark)": the territory, not the administering country
   const fromLabels = stripAdministeringCountry([locLabel, countryLabel].filter(Boolean).join(" ; "));
   let countries = fromLabels ? findCountries(fromLabels) : [];
+  // A labelled place in several countries ("Atlanta, Georgia": a US town and a country's name), or with a
+  // US state after a comma ("Lebanon, New Hampshire"), names no other country: none rather than a wrong one.
+  if (locLabel && countries.length === 1 && countries[0] !== "US" && (placesDisagree(locLabel) || usStateAfterComma(locLabel))) countries = [];
   // The labelled place itself, when it is certain, settles the country: "Port of Spain, Trinidad and Tobago"
   // is not also Spain, and "Location: Nairobi" is Kenya whatever countries the title lists (tidy.ts reads a
   // stored place the same way).
@@ -1111,7 +1124,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   if (cityLabel || locLabel) {
     knownCity = findCity((cityLabel ?? locLabel)!);
     // Towns (or a town and a country) in different countries ("Rome; Geneva", "Geneva or Nairobi"): no town, no country.
-    if (knownCity && placesDisagree((cityLabel ?? locLabel)!)) knownCity = null;
+    if (knownCity && (placesDisagree((cityLabel ?? locLabel)!) || usStateAfterComma((cityLabel ?? locLabel)!))) knownCity = null;
     // A name several countries share ("San José", "Tripoli", "Santiago", "Valencia") settles nothing without
     // its country: "Duty station: San José del Guaviare" is not San José, Costa Rica.
     if (knownCity && AMBIGUOUS_CITIES.test(knownCity) && countries.length === 0) knownCity = null;

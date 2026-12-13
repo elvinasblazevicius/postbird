@@ -154,9 +154,13 @@ describe("medium 5: several duty stations name no single country", () => {
     expect(certainPlace("San José, Costa Rica")).toEqual({ countryCode: "CR", city: "San José" });
     expect(certainPlace("Trinidad and Tobago")).toEqual({ countryCode: "TT", city: null });
   });
-  it("as an import: 'Location: Rome; Geneva' gives no country", () => {
-    const j = normalizeItem(item("Records Officer", "https://jobs.example.org/job/7101", "<p>Location: Rome; Geneva</p>"), feed);
-    expect(j.countryCode).toBeNull();
+  it("as an import: 'Location: Rome; Geneva', 'Lebanon, New Hampshire', 'Atlanta, Georgia' give no country", () => {
+    for (const [i, place] of ["Rome; Geneva", "Geneva or Nairobi", "Lebanon, New Hampshire", "Atlanta, Georgia", "Paris, Texas"].entries()) {
+      const j = normalizeItem(item("Records Officer", `https://jobs.example.org/job/71${i}`, `<p>Location: ${place}</p>`), feed);
+      expect(j.countryCode, place).toBeNull();
+    }
+    expect(normalizeItem(item("Records Officer", "https://jobs.example.org/job/7110", "<p>Location: Tbilisi, Georgia</p>"), feed).countryCode).toBe("GE");
+    expect(normalizeItem(item("Records Officer", "https://jobs.example.org/job/7111", "<p>Location: Field office in Kenya</p>"), feed).countryCode).toBe("KE");
   });
 });
 
