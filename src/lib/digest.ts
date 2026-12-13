@@ -28,7 +28,8 @@ import { recordDailyJob } from "@/lib/heartbeat";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { alertEmail, alertListing, CV_MATCHES_LISTED, SAVED_REMINDER_DAYS, savedReminderEmail, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
-import { closedMatchIds, cvMatchedJobs, filtersFromQuery, jobsUrl, sameVacancyKey, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
+import { closedMatches, cvMatchedJobs, filtersFromQuery, jobsUrl, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
+import { sameVacancyKey } from "@/lib/vacancy-key";
 import { STRONG } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
@@ -98,7 +99,7 @@ type WeeklyOut = { row: WeeklyRow; rows: WeeklyRow[]; groups: AlertGroup[]; tria
 type WeeklyLookups = {
   cache: Map<string, Promise<{ items: JobListItem[]; total: number }>>;
   labels: Map<string, Promise<string | null>>;
-  closed: Map<string, Promise<number[]>>;
+  closed: Map<string, Promise<string[]>>;
 };
 const weeklyLookups = (): WeeklyLookups => ({ cache: new Map(), labels: new Map(), closed: new Map() });
 
@@ -109,7 +110,8 @@ const weeklyLookups = (): WeeklyLookups => ({ cache: new Map(), labels: new Map(
  */
 async function weeklyGroups(rows: WeeklyRow[], from: Date, until: Date, look: WeeklyLookups, countClosed: boolean): Promise<{ groups: AlertGroup[]; closedBefore: number }> {
   const groups: AlertGroup[] = [];
-  const closedIds = new Set<number>();
+  // By vacancy (title, organization, closing date), so one posted twice and matched by two searches counts once.
+  const closedIds = new Set<string>();
   for (const r of rows) {
     // Only what wasn't in an earlier email (weekly, or paid alerts before a plan ended): a week back
     // for someone never emailed, and since their last email otherwise (WEEKLY_CATCH_UP_HOURS).
@@ -120,7 +122,7 @@ async function weeklyGroups(rows: WeeklyRow[], from: Date, until: Date, look: We
     if (countClosed) {
       // "Within the past week" in the email: never further back than the week, whatever `since` is.
       if (!look.closed.has(key)) {
-        look.closed.set(key, closedMatchIds({ ...filters, page: undefined, posted: undefined }, new Date(Math.max(since.getTime(), from.getTime())), until).catch((e: Error) => {
+        look.closed.set(key, closedMatches({ ...filters, page: undefined, posted: undefined }, new Date(Math.max(since.getTime(), from.getTime())), until).catch((e: Error) => {
           console.error("closed matches lookup failed", e.message);
           return [];
         }));

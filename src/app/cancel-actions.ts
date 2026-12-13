@@ -61,7 +61,8 @@ async function keepReason(acct: { id?: number | string; billing_status?: string 
   if (!reason) return;
   try {
     if ((await safeRateLimit(`cancel-reason:${acct.id}`, 1, 86_400)) !== "ok") return;
-    await sql`insert into feedback (kind, message, page) values ('cancel', ${reason}, ${acct.billing_status === "trialing" ? "Free trial" : "Paid plan"})`;
+    // Only the day, not the time: a time next to Paddle's cancellation would point to the person.
+    await sql`insert into feedback (kind, message, page, created_at) values ('cancel', ${reason}, ${acct.billing_status === "trialing" ? "Free trial" : "Paid plan"}, date_trunc('day', now()))`;
   } catch (e) {
     console.error("cancel reason not stored", (e as Error).message);
   }

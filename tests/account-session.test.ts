@@ -13,7 +13,8 @@ describe("the account pages and the sign-in cookie", () => {
     for (const t of [T, "nope"]) {
       const res = proxy(new NextRequest(`https://x.test/account?t=${t}`));
       expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("https://x.test/account");
+      // Signed out: straight to the sign-in page, which says older email links no longer sign in.
+      expect(res.headers.get("location")).toBe("https://x.test/account/login?old=1");
       expect(res.cookies.get(ACCOUNT_COOKIE)).toBeUndefined();
       expect(res.cookies.get(SIGNED_IN_MARK)).toBeUndefined();
     }

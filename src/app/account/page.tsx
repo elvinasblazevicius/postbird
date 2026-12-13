@@ -24,7 +24,9 @@ export const dynamic = "force-dynamic";
 // Private page: never indexed (the X-Robots-Tag header in next.config.ts says the same) and never tracked (see isPrivatePath).
 // The account comes from this browser's sign-in cookie, never from the address (src/proxy.ts sends a
 // browser without it to the sign-in page). No referrer goes to any other site.
-export const metadata: Metadata = { title: "Your account", robots: { index: false, follow: false }, referrer: "no-referrer" };
+// "same-origin": nothing about this page reaches another site, and its forms (sign out) still carry this site's
+// Origin, which the same-site check needs in browsers without Sec-Fetch-Site (with "no-referrer" they send "Origin: null").
+export const metadata: Metadata = { title: "Your account", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 
 const STATUS_TEXT: Record<Account["billing_status"], string> = {

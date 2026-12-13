@@ -42,7 +42,10 @@ export function isLinkToken(t: unknown): t is string {
   return typeof t === "string" && /^[\w-]{20,64}$/.test(t);
 }
 
-type SubRow = { id: number; status: string; confirm_token: string | null; confirm_sent_at: Date | null; wants_alerts: boolean; premium_waitlist: boolean };
+type SubRow = { id: number; status: string; confirm_token: string | null; confirm_sent_at: Date | null; wants_alerts: boolean; premium_waitlist: boolean; email_problem: string | null };
+
+/** After a spam report from an address, at most one confirmation email goes to it in this many days, whoever asks. */
+const COMPLAINT_QUIET_DAYS = 30;
 
 /**
  * Double opt-in sign-up. New addresses are stored as "pending". For an
@@ -67,7 +70,7 @@ export async function signup(opts: { email: string; kind: SignupKind; source?: s
   await recordEvent({ type: isWaitlist ? "waitlist_signup" : "alert_signup", visitor: opts.visitor ?? null, props: { source: opts.source ?? null, ...(attribution ? { campaign: attribution } : {}) } });
 
   const existing = (await sql<SubRow[]>`
-    select id, status, confirm_token, confirm_sent_at, wants_alerts, premium_waitlist from subscribers where email = ${email}`)[0];
+    select id, status, confirm_token, confirm_sent_at, wants_alerts, premium_waitlist, email_problem from subscribers where email = ${email}`)[0];
 
   if (existing) {
     const change = { wants_alerts: !isWaitlist, premium_waitlist: isWaitlist, note, preferences: prefs ?? {} };
@@ -85,7 +88,9 @@ export async function signup(opts: { email: string; kind: SignupKind; source?: s
         attribution = coalesce(attribution, ${attribution ? sql.json(attribution) : null})
       where id = ${existing.id}`;
     // Don't send more than one confirmation email every 5 minutes (protects against abuse).
-    const recentlySent = existing.confirm_sent_at && Date.now() - new Date(existing.confirm_sent_at).getTime() < 5 * 60_000;
+    // An address that reported our email as spam: far fewer still, so nobody else can keep having emails sent to it.
+    const quietMs = existing.email_problem === "complained" ? COMPLAINT_QUIET_DAYS * 86_400_000 : 5 * 60_000;
+    const recentlySent = existing.confirm_sent_at && Date.now() - new Date(existing.confirm_sent_at).getTime() < quietMs;
     if (recentlySent) return { ok: true, state: isEmailConfigured() ? "check_email" : "email_not_configured" };
     return sendConfirmation(existing.id, email, confirmToken, existing.premium_waitlist || isWaitlist, existing.wants_alerts || !isWaitlist);
   }
@@ -187,6 +192,8 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
                           else weekly_email or coalesce(pending_changes ? 'weekly_search', false) end,
       pending_changes = null,
       status = 'confirmed',
+      -- Confirming from a fresh email shows the mailbox works and the emails are wanted: an earlier bounce or spam report no longer holds.
+      email_problem = null, email_problem_at = null,
       confirmed_at = coalesce(confirmed_at, now()),
       unsubscribed_at = null,
       confirm_token = null

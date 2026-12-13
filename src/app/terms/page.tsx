@@ -66,7 +66,7 @@ export default function TermsPage() {
           <>
             <h2 id="weekly-email" className="scroll-mt-24 pt-2 text-xl font-semibold">Free weekly email</h2>
             <p>
-              The weekly email is free and needs no card or account. It comes on Mondays (or, if a Monday send fails, later that week) and lists the past
+              The weekly email is free and needs no card or account. The first one comes when you confirm your address, if vacancies from the past week match your search. After that it comes on Mondays (or, if a Monday send fails, later that week) and lists the past
               week&apos;s new vacancies for each search you saved,
               or the week&apos;s newest vacancies if you saved none. If nothing new matches, we don&apos;t send it that week. It starts once you confirm your address,
               and every email has a one-click unsubscribe link. It may include one short line about the paid plan. While you have a paid plan you get your daily alerts

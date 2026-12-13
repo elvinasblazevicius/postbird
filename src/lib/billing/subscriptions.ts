@@ -199,7 +199,7 @@ export async function startCheckout(opts: {
 export async function checkoutAccountToken(ref: string): Promise<{ linked: boolean; manageToken: string | null }> {
   if (typeof ref !== "string" || !TOKEN_RE.test(ref)) return { linked: false, manageToken: null };
   const [row] = await sql<{ proven: boolean; linked: boolean; manage_token: string }[]>`
-    select (c.address_proven and s.status = 'confirmed') as proven,
+    select (c.address_proven and s.status = 'confirmed' and not c.no_sign_in) as proven,
            (c.subscription_id is not null and s.paddle_subscription_id = c.subscription_id) as linked, s.manage_token
     from paddle_checkouts c join subscribers s on s.id = c.subscriber_id
     where c.ref = ${ref} and c.created_at > now() - interval '2 hours'`;

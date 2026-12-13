@@ -132,6 +132,27 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     await sql`delete from jobs where slug = 'late-arrival'`;
   });
 
+  it("when the AI service fails a call outright, nothing is noted as screened: the run stops and the next one tries again", async () => {
+    const { runMatching } = await import("@/lib/matching/run");
+    const { getCv } = await import("@/lib/matching/cv");
+    await sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, page_text)
+      values ('outage', 'Outage Officer', (select id from organizations where slug = 'cv-agency'), 'https://example.org/outage', 'example.org', 'hash-outage', 'active', now(), now(),
+              ${`Outage Officer. ${"Requirements: a degree and years of relevant experience. ".repeat(10)}`})`;
+    await sql`update subscriber_cvs set matched_at = null where subscriber_id = ${subId}`;
+    const down = fakeAi();
+    // The service is down or out of credit: the call throws inside the AI client, which counts it as failed.
+    down.ai.screen = async () => { down.ai.usage.failed++; return new Map(); };
+    await runMatching({ ai: down.ai });
+    expect(await sql`select 1 from cv_job_reviews r join jobs j on j.id = r.job_id where j.slug = 'outage'`).toHaveLength(0);
+    expect((await getCv(subId))?.matched_at).toBeNull(); // not "matched" with a vacancy never looked at
+    const back = fakeAi();
+    await runMatching({ ai: back.ai });
+    expect(back.seen.screened).toHaveLength(1);
+    expect((await getCv(subId))?.matched_at).toBeTruthy();
+    await sql`delete from jobs where slug = 'outage'`;
+  });
+
   it("the month's AI budget is a hard stop: no call once it is reached, and the owner is told", async () => {
     const { runMatching, BUDGET_REACHED } = await import("@/lib/matching/run");
     await sql`

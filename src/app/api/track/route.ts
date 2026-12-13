@@ -15,6 +15,14 @@ const WINDOW_SECONDS = 600;
 /** Events are a few hundred bytes; anything larger is refused. */
 const MAX_BODY_BYTES = 4000;
 
+/** A search filter's value as stored: short text, a number or a flag; a list of texts joined with commas; anything else null. */
+function searchProp(v: unknown): string | number | boolean | null {
+  if (typeof v === "string") return v.slice(0, 120);
+  if (typeof v === "number" || typeof v === "boolean") return v;
+  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === "string").join(",").slice(0, 120) || null;
+  return null;
+}
+
 export async function POST(req: Request) {
   const ua = req.headers.get("user-agent");
   if (isBot(ua)) return new Response(null, { status: 204 });
@@ -63,7 +71,8 @@ export async function POST(req: Request) {
       props = Object.fromEntries(
         keys.filter((k) => body.props![k] !== undefined && body.props![k] !== null)
           // The search's country filter is kept as "place": "country" below is the visitor's own country.
-          .map((k) => [k === "country" ? "place" : k, typeof body.props![k] === "string" ? (body.props![k] as string).slice(0, 120) : typeof body.props![k] === "number" || typeof body.props![k] === "boolean" ? body.props![k] : null]),
+          // Multi-choice filters arrive as lists: kept as one comma-separated text, like the others.
+          .map((k) => [k === "country" ? "place" : k, searchProp(body.props![k])]),
       );
     }
     if ((type === "premium_cta_click" || type === "book_click" || type === "partner_click") && typeof body.props.source === "string") props = { source: body.props.source.slice(0, 40) };

@@ -174,13 +174,21 @@ export function SignedOutAllNote() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after the static page loads.
-    setState(q.get("signedout") ?? (q.get("signin") ? `signin-${q.get("signin")}` : null));
+    setState(q.get("signedout") ?? (q.get("signin") ? `signin-${q.get("signin")}` : q.get("old") ? "old-link" : null));
   }, []);
+  // A button from an email sent before sign-in links (src/proxy.ts sends it here).
+  if (state === "old-link") {
+    return (
+      <p role="status" className="mt-4 rounded-xl border border-[#f0d9b5] bg-signal-bg p-4 text-ink">
+        Links in older emails no longer sign in. Enter your address below and we&apos;ll email you a new sign-in link.
+      </p>
+    );
+  }
   if (state === "signin-expired" || state === "signin-error") {
     return (
       <p role="status" className="mt-4 rounded-xl border border-[#f0d9b5] bg-signal-bg p-4 text-ink">
         {state === "signin-expired"
-          ? "That sign-in link has expired: each one works for 24 hours. Ask for a new one below."
+          ? "That sign-in link has expired. Ask for a new one below."
           : "We couldn't sign you in just now. Please try the link again in a few minutes, or ask for a new one below."}
       </p>
     );

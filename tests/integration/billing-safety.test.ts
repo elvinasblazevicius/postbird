@@ -596,6 +596,34 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       await sql`delete from jobs where slug like 'welder-%'`;
     });
 
+    it("a checkout finished from the weekly email's link doesn't sign that browser in; one from a link emailed on request does, until 'Sign out on all devices'", async () => {
+      const account = await import("@/lib/account");
+      const [r] = await sql`
+        insert into subscribers (email, status, confirmed_at, weekly_email, unsubscribe_token)
+        values ('forwarded@example.org', 'confirmed', now() - interval '30 days', true, ${tok("forwarded@example.org")})
+        returning id::int as id, manage_token`;
+      // The weekly email's link: in an email people forward.
+      const weekly = (await links.weeklyCheckoutLinks("2026-W50", [{ subscriberId: r.id, search: "q=welder" }])).get(r.id)!;
+      expect(weekly).toBeTruthy();
+      const c = await links.continueCheckout(weekly, "quarterly");
+      expect(c).toMatchObject({ ok: true });
+      const ref = (c as { ref: string }).ref;
+      expect(await postEvent(subEvent("subscription.created", trialing("sub_01hv8x29kz0t586xy6zn1a7x09", "", ref)))).toBe("applied");
+      await settle();
+      expect(await billing.checkoutAccountToken(ref)).toEqual({ linked: true, manageToken: null });
+      // A link emailed on request (to the address alone) still signs in once its checkout is paid...
+      await sql`update subscribers set billing_status = 'none', paddle_subscription_id = null where id = ${r.id}`;
+      await sql`delete from paddle_checkouts where subscriber_id = ${r.id}`;
+      const asked = await links.createCheckoutLink(r.id, { plan: "quarterly", search: null });
+      // ...and "Sign out on all devices" cancels one not yet used, while the weekly email's link stays (it signs nothing in).
+      await links.weeklyCheckoutLinks("2026-W51", [{ subscriberId: r.id, search: null }]);
+      expect(await account.replaceAccountLink(r.manage_token)).toBe(true);
+      expect(await links.continueCheckout(asked, "quarterly")).toMatchObject({ ok: false, used: true });
+      const left = await sql`select no_sign_in from checkout_links where subscriber_id = ${r.id} and used_at is null`;
+      expect(left.map((l: { no_sign_in: boolean }) => l.no_sign_in)).toEqual([true]);
+      await sql`delete from subscribers where id = ${r.id}`;
+    });
+
     it("the first alert never reaches back before the plan started (beyond one normal daily window)", async () => {
       const [r] = await sql`
         insert into subscribers (email, status, confirmed_at, billing_status, plan, frequency, plan_started_at, unsubscribe_token)

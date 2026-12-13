@@ -432,7 +432,8 @@ export async function endGiftPlanAction(form: FormData): Promise<void> {
   await requireAdmin();
   const id = parseId(form.get("id"));
   if (id === null || form.get("confirm") !== "on") redirect("/admin/subscribers?msg=tick-the-box-to-end-the-free-plan");
-  await sql`update subscribers set plan_gift = false, billing_status = 'none', plan = 'free' where id = ${id} and plan_gift and paddle_subscription_id is null`;
+  // canceled_at: the CV is kept 30 days from now, as the privacy page says (purgeStaleSubscribers).
+  await sql`update subscribers set plan_gift = false, billing_status = 'none', plan = 'free', canceled_at = now() where id = ${id} and plan_gift and paddle_subscription_id is null`;
   revalidatePath("/admin/subscribers");
   redirect("/admin/subscribers?msg=free-plan-ended");
 }

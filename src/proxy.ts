@@ -43,6 +43,11 @@ export function proxy(request: NextRequest) {
     if (request.nextUrl.searchParams.has("t")) {
       const url = request.nextUrl.clone();
       url.searchParams.delete("t");
+      // Not signed in: straight to the sign-in page, which says that links in older emails no longer sign in.
+      if (!TOKEN.test(request.cookies.get(ACCOUNT_COOKIE)?.value ?? "")) {
+        url.pathname = "/account/login";
+        url.search = "?old=1";
+      }
       return NextResponse.redirect(url);
     }
     // Signed in on this browser: the page reads the account from the cookie.

@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { EpsoBook, isEuInstitution } from "./epso-book";
 import Link from "next/link";
-import { sameVacancyKey, type JobListItem } from "@/lib/jobs";
+import type { JobListItem } from "@/lib/jobs";
+import { sameVacancyKey } from "@/lib/vacancy-key";
 import { countryByCode } from "@/config/countries";
 import { displayGrade, gradeHint, localOnlyLabel } from "@/lib/grades";
 import { titleLanguage } from "@/lib/title-language";

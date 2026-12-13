@@ -6,7 +6,9 @@ import { signInLinkEmail } from "@/lib/account";
 export const dynamic = "force-dynamic";
 // The link is in the address: no referrer goes anywhere, and it is taken out of the address bar once
 // the page has loaded (the form carries it).
-export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: false }, referrer: "no-referrer" };
+// "same-origin": the address (with the sign-in key) never reaches another site, and the Continue form still carries
+// this site's Origin for the same-site check in browsers without Sec-Fetch-Site ("no-referrer" would make it "null").
+export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 type Props = { searchParams: Promise<{ k?: string | string[] }> };
 
@@ -34,7 +36,7 @@ export default async function SignInPage({ searchParams }: Props) {
         </>
       ) : (
         <>
-          <p className="mt-3 text-lg text-slate">This sign-in link has expired or isn&apos;t valid. Each one works for 24 hours.</p>
+          <p className="mt-3 text-lg text-slate">This sign-in link has expired or isn&apos;t valid. Ask for a new one.</p>
           <p className="mt-6"><Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link></p>
         </>
       )}

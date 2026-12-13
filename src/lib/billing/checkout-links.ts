@@ -81,8 +81,8 @@ export async function weeklyCheckoutLinks(periodKey: string, rows: { subscriberI
   if (!secret || rows.length === 0) return out;
   for (const r of rows) out.set(r.subscriberId, createHmac("sha256", secret).update(`weekly-checkout:${periodKey}:${r.subscriberId}`).digest("base64url"));
   await sql`
-    insert into checkout_links (token_hash, subscriber_id, plan, search, expires_at)
-    select t.h, t.id, 'quarterly', t.search, now() + make_interval(days => ${WEEKLY_LINK_DAYS})
+    insert into checkout_links (token_hash, subscriber_id, plan, search, expires_at, no_sign_in)
+    select t.h, t.id, 'quarterly', t.search, now() + make_interval(days => ${WEEKLY_LINK_DAYS}), true
     from unnest(${rows.map((r) => hashToken(out.get(r.subscriberId)!))}::text[], ${rows.map((r) => r.subscriberId)}::bigint[], ${rows.map((r) => r.search)}::text[]) as t(h, id, search)
     on conflict (token_hash) do nothing`;
   return out;
@@ -173,11 +173,11 @@ export async function continueCheckout(token: unknown, plan: CheckoutPlan, opts:
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return { ok: false, error: LINK_USED, used: true };
   const hash = hashToken(token);
   const claim = newToken();
-  const [link] = await sql<{ subscriber_id: number; search: string | null; visitor: string | null }[]>`
+  const [link] = await sql<{ subscriber_id: number; search: string | null; visitor: string | null; no_sign_in: boolean }[]>`
     update checkout_links set claim = ${claim}, claimed_at = now()
     where token_hash = ${hash} and used_at is null and expires_at > now()
       and (claimed_at is null or claimed_at < now() - make_interval(secs => ${LINK_CLAIM_SECONDS}))
-    returning subscriber_id::int as subscriber_id, search, visitor`;
+    returning subscriber_id::int as subscriber_id, search, visitor, no_sign_in`;
   if (!link) {
     // Still unused: another press is preparing its checkout right now.
     const [busy] = await sql`select 1 from checkout_links where token_hash = ${hash} and used_at is null and expires_at > now()`;
@@ -194,9 +194,9 @@ export async function continueCheckout(token: unknown, plan: CheckoutPlan, opts:
       // The wording agreed to: the trial's, or (no trial for this address) the plan's.
       const consentVersion = opts.renewalConsent ? renewalTermsVersion(checkout.trialAllowed, plan) : null;
       await tx`
-        insert into paddle_checkouts (ref, subscriber_id, plan, search, new_subscriber, visitor, trial_allowed, address_proven, renewal_consent_at, renewal_terms_version)
+        insert into paddle_checkouts (ref, subscriber_id, plan, search, new_subscriber, visitor, trial_allowed, address_proven, renewal_consent_at, renewal_terms_version, no_sign_in)
         values (${checkout.ref}, ${link.subscriber_id}, ${plan}, ${link.search}, true, ${link.visitor}, ${checkout.trialAllowed}, true,
-                case when ${consentVersion}::text is not null then now() end, ${consentVersion})`;
+                case when ${consentVersion}::text is not null then now() end, ${consentVersion}, ${link.no_sign_in})`;
     }
     return true;
   });
@@ -206,7 +206,7 @@ export async function continueCheckout(token: unknown, plan: CheckoutPlan, opts:
     if (!st) return { ok: false, error: LINK_USED, used: true };
     if (st.state === "live") {
       await consumeLink();
-      return { ok: false, error: "This address already has daily alerts. Open your account from the link in any of our emails." };
+      return { ok: false, error: "This address already has daily alerts. Sign in to your account to see them." };
     }
 
     // A recent checkout may still be open or being paid (two would be two charges): the link stays usable.

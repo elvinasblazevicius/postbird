@@ -170,9 +170,9 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(m.subject).toBe("Your first matches: 1 vacancy for your search");
       expect(m.key).toBe(`first-weekly:${id}`);
       expect(m.text).toContain("Your first matches on");
-      expect(m.text).toContain("Listed in the past week and still open, for your search: q=nurse. From now on, your email comes on Mondays, when there are new matches.");
+      expect(m.text).toContain("Listed in the past week and still open, for your search: q=nurse. After this, your email comes on Mondays, and only when there are new matches.");
       expect(m.text).toContain("Nurse coordinator");
-      expect(m.text).not.toMatch(/Nurse old|Accountant|closed within the past week/);
+      expect(m.text).not.toMatch(/Nurse old|Accountant|closed before this email/);
       expect(m.text).toContain("/alerts/manage?token=unsub-first@example.org");
       expect(m.headers?.["List-Unsubscribe"]).toContain("/api/unsubscribe?token=");
       // Once only: a second confirmation, or a double click, sends nothing.
@@ -239,7 +239,7 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       await addClosed("Accountant", 72);
       await digest.runDigest({ at: monday });
       expect(sent).toHaveLength(1);
-      expect(sent[0].text).toContain("2 vacancies that matched your search were listed and closed within the past week, before this email. Premium sends new matches every day");
+      expect(sent[0].text).toContain("2 more vacancies matched your search this past week but closed before this email. Premium sends new matches every day");
       expect(sent[0].text).not.toContain("Some vacancies close within days");
     });
 

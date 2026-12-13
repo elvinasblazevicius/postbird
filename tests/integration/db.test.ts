@@ -348,12 +348,12 @@ describe.skipIf(!TEST_DB)("database integration", () => {
       // A search's country filter is kept apart from the visitor's own country.
       const search = await POST(new Request("http://localhost/api/track", {
         method: "POST",
-        body: JSON.stringify({ type: "search", path: "/jobs", props: { q: "nurse", country: "KE,UG" } }),
+        body: JSON.stringify({ type: "search", path: "/jobs", props: { q: "nurse", country: "KE,UG", category: ["health", "logistics"], lang: [] } }),
         headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0", "x-nf-client-connection-ip": ip, "x-country": "VN" },
       }));
       expect(search.status).toBe(204);
       const [{ props }] = await sql`select props from events where type = 'search'`;
-      expect(props).toMatchObject({ q: "nurse", place: "KE,UG", country: "VN" });
+      expect(props).toMatchObject({ q: "nurse", place: "KE,UG", country: "VN", category: "health,logistics", lang: null });
 
       let last = 0;
       for (let i = 0; i < 125; i++) last = (await send({ type: "pageview", path: "/jobs" }, "198.51.100.99")).status;

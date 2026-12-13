@@ -44,6 +44,28 @@ export async function addAiSpend(provider: AiProvider, usd: number, calls: numbe
   }
 }
 
+/**
+ * The free CV checks' share of the month's Claude spend (src/lib/matching/free-check.ts): counted in
+ * the "claude" total above as well, and kept on its own row so the free checks can be held to a part
+ * of the budget and never use up what paying members' matching needs.
+ */
+export async function addFreeCheckSpend(usd: number, calls: number): Promise<void> {
+  if (!(usd > 0) && !(calls > 0)) return;
+  try {
+    await sql`
+      insert into ai_spend (month, provider, usd, calls) values (date_trunc('month', now())::date, 'claude_free', ${usd}, ${calls})
+      on conflict (month, provider) do update set usd = ai_spend.usd + excluded.usd, calls = ai_spend.calls + excluded.calls, updated_at = now()`;
+  } catch (e) {
+    console.warn("Free check spend not recorded:", (e as Error).message);
+  }
+}
+
+/** This month's spend on free CV checks, in US dollars. */
+export async function freeCheckMonthUsd(): Promise<number> {
+  const [row] = await sql<{ usd: string }[]>`select usd::text as usd from ai_spend where provider = 'claude_free' and month = date_trunc('month', now())::date`;
+  return Number(row?.usd ?? 0);
+}
+
 const DEEPSEEK_BALANCE_KEY = "deepseek_balance";
 export type DeepSeekBalance = { amount: number; currency: string; available: boolean; at: string };
 

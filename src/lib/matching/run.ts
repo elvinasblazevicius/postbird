@@ -19,8 +19,9 @@ import { sql, transaction } from "@/lib/db";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import { anthropicAi, type Ai, type AiJob } from "./ai";
 import { redactCv } from "./redact";
-import { addAiSpend, aiMonthlyBudget, aiStatus } from "@/lib/ai-credit";
+import { addAiSpend, addFreeCheckSpend, aiMonthlyBudget, aiStatus, freeCheckMonthUsd } from "@/lib/ai-credit";
 import { recordOpsEvent } from "@/lib/ops-events";
+import { FREE_CHECK, freeCheckJobIds } from "./free-check";
 import { KEEP } from "./score";
 
 /** Matches stored per CV, best first. */
@@ -47,22 +48,37 @@ export const AI = {
 
 export type MatchRunResult = {
   cvsMatched: number; matches: number; ms: number;
+  /** Free CV checks finished in this run (free-check.ts). */
+  freeChecks?: number;
   /** Vacancies screened and reviewed, calls that failed, and the cost in US dollars. */
   ai: { screened: number; reviewed: number; failed: number; usd: number };
 };
 
-/** How many CVs there are to match (Premium subscribers who agreed to AI matching): the workflow skips the step when none. */
+/** How many CVs there are to match (Premium subscribers who agreed to AI matching, and free checks waiting): the workflow skips the step when none. */
 export async function liveCvCount(): Promise<number> {
   const [r] = await sql<{ n: number }[]>`
     select count(*)::int as n from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
     where s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES}) and c.ai_consent_at is not null`;
-  return r.n;
+  // Before migration 062 there are none (the column doesn't exist yet).
+  const waiting = await sql<{ n: number }[]>`
+    select count(*)::int as n from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
+    where ${freeCheckWaiting()}`.catch(() => [{ n: 0 }]);
+  return r.n + waiting[0].n;
 }
+
+/** A free CV check that was asked for and hasn't run yet (as subscriber `s` and CV `c`): confirmed, no plan, agreed to AI matching. */
+const freeCheckWaiting = () => sql`
+  s.status = 'confirmed' and s.free_cv_check_at is not null and s.free_cv_check_done_at is null
+  and s.billing_status <> all(${ALERT_STATUSES}) and c.ai_consent_at is not null`;
 
 /** An open vacancy (as `j`). */
 const open = () => sql`j.status = 'active' and not j.held and not j.is_demo and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)`;
 
-export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => void } = {}): Promise<MatchRunResult | { skipped: string }> {
+/**
+ * `onFreeCheckDone`: called for each free check that finished (the "your check is ready" email, set by
+ * scripts/match.ts; a failure there never stops matching).
+ */
+export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => void; onFreeCheckDone?: (subscriberId: number) => Promise<void> } = {}): Promise<MatchRunResult | { skipped: string }> {
   const log = opts.log ?? (() => {});
   const ai = opts.ai === undefined ? anthropicAi() : opts.ai;
   if (!ai) return { skipped: "AI matching needs ANTHROPIC_API_KEY." };
@@ -76,26 +92,46 @@ export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => v
   const overBudget = () => spentBefore + ai.usage.usd >= budget;
   const stop = () => Date.now() - started > AI.budgetMs || overBudget();
   const stats = { screened: 0, reviewed: 0 };
+  // The spend is written down after each CV, not only at the end: a run stopped from outside (the
+  // workflow's time limit) would otherwise leave the month's total, and so the budget stop, short.
+  const noted = { usd: 0, calls: 0 };
+  const noteSpend = async () => {
+    await addAiSpend("claude", ai.usage.usd - noted.usd, ai.usage.calls - noted.calls);
+    noted.usd = ai.usage.usd;
+    noted.calls = ai.usage.calls;
+  };
   if (overBudget()) {
     await releaseLock("matching", holder);
     await recordOpsEvent("ai", BUDGET_REACHED);
     return { skipped: `This month's AI budget of $${budget} is used up.` };
   }
   try {
-    // CVs without consent (or whose plan ended) have no matches.
+    // CVs without consent (or whose plan ended) have no matches; a free check's result stays while its CV does.
     await sql`
+      with free_checkers as (
+        select s.id from subscribers s join subscriber_cvs c on c.subscriber_id = s.id
+        where s.free_cv_check_at is not null and c.ai_consent_at is not null and s.status = 'confirmed')
       delete from cv_matches m where not exists (
         select 1 from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
-        where c.subscriber_id = m.subscriber_id and c.ai_consent_at is not null and s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES}))`;
+        where c.subscriber_id = m.subscriber_id and c.ai_consent_at is not null and s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES}))
+        and m.subscriber_id not in (select id from free_checkers)`.catch(async (e: Error) => {
+      // Before migration 062 (no free checks yet): the rule as it was.
+      if (!/free_cv_check_at/.test(e.message)) throw e;
+      await sql`
+        delete from cv_matches m where not exists (
+          select 1 from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
+          where c.subscriber_id = m.subscriber_id and c.ai_consent_at is not null and s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES}))`;
+    });
     // New and changed CVs first.
     const cvs = await sql<{ subscriber_id: number; cv_text: string }[]>`
       select c.subscriber_id::int as subscriber_id, c.cv_text from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
       where s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES}) and c.ai_consent_at is not null
       order by (c.matched_at is null or c.matched_at < c.updated_at) desc, c.matched_at nulls first`;
     let cvsMatched = 0, matches = 0;
+    let aiDown = false;
     for (const cv of cvs) {
       if (stop()) break;
-      const { rows: scored, done } = await matchCv(cv.subscriber_id, redactCv(cv.cv_text), ai, stats, stop);
+      const { rows: scored, done, broken } = await matchCv(cv.subscriber_id, redactCv(cv.cv_text), ai, stats, stop);
       await transaction(async (tx) => {
         await tx`delete from cv_matches where subscriber_id = ${cv.subscriber_id}`;
         if (scored.length) {
@@ -108,16 +144,85 @@ export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => v
       log(`CV ${cv.subscriber_id}: ${scored.length} matches${done ? "" : " (screening continues next run)"}`);
       cvsMatched++;
       matches += scored.length;
+      await noteSpend();
+      if (broken) {
+        log("The AI service refused or failed a call: stopping this run; the next one tries again.");
+        aiDown = true;
+        break;
+      }
     }
-    const result: MatchRunResult = { cvsMatched, matches, ms: Date.now() - started, ai: { ...stats, failed: ai.usage.failed, usd: Math.round(ai.usage.usd * 10000) / 10000 } };
+    // Free CV checks, after the members' CVs (free-check.ts). A problem here never fails the members' matching.
+    let freeChecks = 0;
+    try {
+      if (!aiDown) freeChecks = await runFreeChecks(ai, stats, stop, { budget, noteSpend, log, onDone: opts.onFreeCheckDone });
+    } catch (e) {
+      log(`Free CV checks skipped: ${(e as Error).message}`);
+    }
+    const result: MatchRunResult = { cvsMatched, matches, freeChecks, ms: Date.now() - started, ai: { ...stats, failed: ai.usage.failed, usd: Math.round(ai.usage.usd * 10000) / 10000 } };
     if (overBudget()) await recordOpsEvent("ai", BUDGET_REACHED);
     log(`AI: ${stats.screened} vacancies screened, ${stats.reviewed} reviewed, ${ai.usage.failed} failed calls, about $${ai.usage.usd.toFixed(4)}`);
     return result;
   } finally {
     // This month's Claude spend, for the admin page's budget warning (src/lib/ai-credit.ts), also when a run stops part-way.
-    await addAiSpend("claude", ai.usage.usd, ai.usage.calls);
+    await noteSpend();
     await releaseLock("matching", holder);
   }
+}
+
+/**
+ * The free CV checks waiting (free-check.ts), oldest first: each CV is compared with the vacancies for its
+ * owner's saved searches only, its best few are reviewed, and the result is stored like a member's matches.
+ * They stop, until next month, once they have used their share of the month's budget. Returns how many finished.
+ */
+async function runFreeChecks(
+  ai: Ai,
+  stats: { screened: number; reviewed: number },
+  stop: () => boolean,
+  ctx: { budget: number; noteSpend: () => Promise<void>; log: (s: string) => void; onDone?: (subscriberId: number) => Promise<void> },
+): Promise<number> {
+  if (!FREE_CHECK.enabled) return 0;
+  // Someone who started a plan meanwhile is matched as a member: their free check is over.
+  await sql`
+    update subscribers set free_cv_check_done_at = now()
+    where free_cv_check_at is not null and free_cv_check_done_at is null and billing_status = any(${ALERT_STATUSES})`;
+  const waiting = await sql<{ subscriber_id: number; cv_text: string }[]>`
+    select c.subscriber_id::int as subscriber_id, c.cv_text from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
+    where ${freeCheckWaiting()} order by s.free_cv_check_at`;
+  if (!waiting.length) return 0;
+  const share = ctx.budget * FREE_CHECK.budgetShare;
+  const freeBefore = await freeCheckMonthUsd();
+  const start = { usd: ai.usage.usd, calls: ai.usage.calls };
+  const noted = { ...start };
+  const freeSpent = () => freeBefore + (ai.usage.usd - start.usd);
+  const stopFree = () => stop() || freeSpent() >= share;
+  let finished = 0;
+  for (const cv of waiting) {
+    if (stopFree()) break;
+    const ids = await freeCheckJobIds(cv.subscriber_id);
+    const { rows, done, broken } = await matchCv(cv.subscriber_id, redactCv(cv.cv_text), ai, stats, stopFree, { ids, reviews: FREE_CHECK.reviews });
+    await transaction(async (tx) => {
+      await tx`delete from cv_matches where subscriber_id = ${cv.subscriber_id}`;
+      if (rows.length) {
+        await tx`
+          insert into cv_matches ${tx(rows.map((m) => ({ subscriber_id: cv.subscriber_id, job_id: m.job_id, score: m.score, reasons: tx.json(m.reasons as never) })), "subscriber_id", "job_id", "score", "reasons")}`;
+      }
+      if (done) {
+        await tx`update subscriber_cvs set matched_at = now() where subscriber_id = ${cv.subscriber_id}`;
+        await tx`update subscribers set free_cv_check_done_at = now(), free_cv_check_count = ${ids.length} where id = ${cv.subscriber_id}`;
+      }
+    });
+    await addFreeCheckSpend(ai.usage.usd - noted.usd, ai.usage.calls - noted.calls);
+    noted.usd = ai.usage.usd;
+    noted.calls = ai.usage.calls;
+    await ctx.noteSpend();
+    ctx.log(`Free check ${cv.subscriber_id}: ${ids.length} vacancies${done ? `, ${rows.length} shown` : " (continues next run)"}`);
+    if (done) {
+      finished++;
+      await ctx.onDone?.(cv.subscriber_id).catch((e: Error) => ctx.log(`Free check ${cv.subscriber_id}: email not sent (${e.message})`));
+    }
+    if (broken) break;
+  }
+  return finished;
 }
 
 /** `fn` over `items`, `n` at a time, starting no new item once `stop()` says so. */
@@ -142,25 +247,43 @@ async function aiJobs(ids: number[]): Promise<AiJob[]> {
   });
 }
 
-/** The matches, and whether every open vacancy has been screened. */
-type Scored = { rows: { job_id: number; score: number; reasons: unknown }[]; done: boolean };
+/**
+ * The matches, and whether every open vacancy has been screened. `broken`: an AI call failed outright
+ * (the service down, or no credit): nothing was noted for it, so it is tried again at the next run,
+ * and the run stops here instead of failing the same way for every CV.
+ */
+type Scored = { rows: { job_id: number; score: number; reasons: unknown }[]; done: boolean; broken: boolean };
 
-/** Screens, reviews and returns the matches of one CV (`cv`: its text with contact details removed). */
-async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screened: number; reviewed: number }, stop: () => boolean): Promise<Scored> {
+/**
+ * Screens, reviews and returns the matches of one CV (`cv`: its text with contact details removed).
+ * `scope` (a free check): only these vacancies, `reviews` of them reviewed in all (the best screened,
+ * however well they fit), and every reviewed one is returned, so the person sees what is missing too.
+ */
+async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screened: number; reviewed: number }, stop: () => boolean, scope?: { ids: number[]; reviews: number }): Promise<Scored> {
+  const inScope = () => (scope ? sql`and j.id = any(${scope.ids})` : sql``);
+  // A call that failed outright (ai.usage.failed counts those; an answer that couldn't be read is not one).
+  let broken = false;
+  const halt = () => stop() || broken;
   // 1. Screen every open vacancy not screened yet for this CV, newest first.
   const todo = await sql<{ id: number }[]>`
     select j.id::int as id from jobs j
-    where ${open()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
+    where ${open()} ${inScope()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
       and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
                       and (r.screen is not null or r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours})))
     order by j.first_seen_at desc`;
   const chunk = AI.screenBatch * AI.parallel;
-  for (let i = 0; i < todo.length && !stop(); i += chunk) {
+  for (let i = 0; i < todo.length && !halt(); i += chunk) {
     const jobs = (await aiJobs(todo.slice(i, i + chunk).map((r) => r.id))).filter((j) => j.text.trim().length >= AI.minText);
     const batches: AiJob[][] = [];
     for (let k = 0; k < jobs.length; k += AI.screenBatch) batches.push(jobs.slice(k, k + AI.screenBatch));
-    await eachLimited(batches, AI.parallel, stop, async (batch) => {
+    await eachLimited(batches, AI.parallel, halt, async (batch) => {
+      const failedBefore = ai.usage.failed;
       const fits = await ai.screen(cv, batch);
+      // The call itself failed (nothing was paid for): its vacancies are noted nowhere and wait for the next run.
+      if (!fits.size && ai.usage.failed > failedBefore) {
+        broken = true;
+        return;
+      }
       const now = new Date();
       // A vacancy the answer left out (or a whole call that failed) is noted without a rating, and tried again
       // only after AI.retryFailedHours: otherwise every run (many a day) would pay for the same failing call.
@@ -173,7 +296,7 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
   }
   const [left] = await sql<{ n: number }[]>`
     select count(*)::int as n from jobs j
-    where ${open()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
+    where ${open()} ${inScope()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
       and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
                       and (r.screen is not null or r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours})))`;
 
@@ -182,26 +305,37 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
     select count(*) filter (where reviewed_at is not null)::int as total,
            count(*) filter (where reviewed_at > now() - interval '1 day')::int as today
     from cv_job_reviews where subscriber_id = ${subscriberId}`;
-  const room = done.total ? Math.max(0, AI.reviewPerDay - done.today) : AI.reviewFirst;
-  if (room > 0 && !stop()) {
+  const room = scope ? Math.max(0, scope.reviews - done.total) : done.total ? Math.max(0, AI.reviewPerDay - done.today) : AI.reviewFirst;
+  // A free check reviews its best few whatever their screening score, once screening is complete (so they are the best of all).
+  let reviewsLeft = 0;
+  if (room > 0 && !halt() && (!scope || left.n === 0)) {
     const due = await sql<{ job_id: number }[]>`
       select r.job_id::int as job_id from cv_job_reviews r join jobs j on j.id = r.job_id
-      where r.subscriber_id = ${subscriberId} and r.reviewed_at is null and r.screen >= ${AI.reviewMin} and ${open()}
+      where r.subscriber_id = ${subscriberId} and r.reviewed_at is null and r.screen >= ${scope ? 1 : AI.reviewMin} and ${open()} ${inScope()}
       order by r.screen desc, j.first_seen_at desc limit ${room}`;
-    await eachLimited(await aiJobs(due.map((d) => d.job_id)), AI.parallel, stop, async (job) => {
+    reviewsLeft = due.length;
+    await eachLimited(await aiJobs(due.map((d) => d.job_id)), AI.parallel, halt, async (job) => {
+      const failedBefore = ai.usage.failed;
       const review = await ai.review(cv, job);
-      // A failed review isn't tried again for this CV (the cost of a call that keeps failing).
+      // The call itself failed: left for the next run, like a screening call.
+      if (!review && ai.usage.failed > failedBefore) {
+        broken = true;
+        return;
+      }
+      // A review whose answer couldn't be used isn't tried again for this CV (the cost of a call that keeps failing).
       await sql`
         update cv_job_reviews set score = ${review?.score ?? null}, reasons = ${review ? sql.json(review.reasons as never) : null}, reviewed_at = now()
         where subscriber_id = ${subscriberId} and job_id = ${job.id}`;
       if (review) stats.reviewed++;
+      reviewsLeft--;
     });
   }
 
   // 3. The matches: every reviewed vacancy still open that fits.
   const rows = await sql<{ job_id: number; score: number; reasons: unknown }[]>`
     select r.job_id::int as job_id, r.score::int as score, r.reasons from cv_job_reviews r join jobs j on j.id = r.job_id
-    where r.subscriber_id = ${subscriberId} and r.score >= ${KEEP} and ${open()}
-    order by r.score desc limit ${MAX_MATCHES}`;
-  return { rows: [...rows], done: left.n === 0 };
+    where r.subscriber_id = ${subscriberId} and r.score >= ${scope ? 0 : KEEP} and ${open()} ${inScope()}
+    order by r.score desc limit ${scope ? scope.reviews : MAX_MATCHES}`;
+  // A free check is done once everything is screened and its reviews were made (none left for a later run).
+  return { rows: [...rows], done: !broken && left.n === 0 && (!scope || reviewsLeft === 0), broken };
 }

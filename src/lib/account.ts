@@ -3,11 +3,12 @@
  * A browser is signed in by a cookie holding the account's token (src/lib/account-session.ts); the token
  * never appears in an address or in an email. Emails carry sign-in links (below) that expire.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { sql } from "@/lib/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { accountLinkEmail, PLAN_LINK_DAYS } from "@/lib/email-templates";
 import { takeDailyQuota } from "@/lib/rate-limit";
+import { sharedSecret } from "@/lib/server-secret";
 import { absoluteUrl } from "@/lib/site";
 import type { BillingStatus, PlanInterval } from "@/lib/billing/subscriptions";
 
@@ -58,8 +59,15 @@ export async function findByManageToken(t: unknown): Promise<Account | null> {
  * page it opens, expires, and stops working after "Sign out on all devices".
  */
 export const PLAN_EMAIL_LINK_DAYS = PLAN_LINK_DAYS;
-export async function planEmailSignInUrl(subscriberId: number): Promise<string> {
-  return absoluteUrl(`/account/signin?k=${await createSignInLink(subscriberId, PLAN_EMAIL_LINK_DAYS * 24)}`);
+/**
+ * `emailKey`: the email's idempotency key. The link is then derived from it and the server secret, not
+ * random: a send that is tried again (its answer was lost) must carry exactly the same message, or the
+ * email service refuses the key and the email goes out a second time later.
+ */
+export async function planEmailSignInUrl(subscriberId: number, emailKey?: string): Promise<string> {
+  const secret = emailKey ? sharedSecret() : null;
+  const fixed = secret ? createHmac("sha256", secret).update(`plan-email-link:${emailKey}`).digest("hex") : undefined;
+  return absoluteUrl(`/account/signin?k=${await createSignInLink(subscriberId, PLAN_EMAIL_LINK_DAYS * 24, fixed)}`);
 }
 
 /** A new account token: 64 hex characters, like the database default (see isManageToken). */
@@ -129,12 +137,14 @@ export async function signInLinkEmail(raw: unknown): Promise<string | null> {
 }
 
 /** A new sign-in link for the subscriber (only its hash is stored), working for `hours`; their expired ones are cleared. */
-export async function createSignInLink(subscriberId: number, hours: number = SIGN_IN_LINK_HOURS): Promise<string> {
-  const raw = randomBytes(32).toString("hex");
+export async function createSignInLink(subscriberId: number, hours: number = SIGN_IN_LINK_HOURS, fixed?: string): Promise<string> {
+  const raw = fixed ?? randomBytes(32).toString("hex");
   await sql`delete from sign_in_links where subscriber_id = ${subscriberId} and expires_at < now()`;
+  // `fixed` (a plan email sent again): the link is already there, with its first expiry.
   await sql`
     insert into sign_in_links (hash, subscriber_id, expires_at)
-    values (${linkHash(raw)}, ${subscriberId}, now() + make_interval(hours => ${hours}::int))`;
+    values (${linkHash(raw)}, ${subscriberId}, now() + make_interval(hours => ${hours}::int))
+    on conflict (hash) do nothing`;
   return raw;
 }
 
@@ -163,10 +173,12 @@ export async function forgetExpiredSignInLinks(): Promise<void> {
  */
 export async function replaceAccountLink(currentLink: string): Promise<boolean> {
   if (!isManageToken(currentLink)) return false;
-  // Sign-in links not yet used go too: otherwise one could sign a browser back in for up to 24 hours.
+  // Sign-in links not yet used go too: otherwise one could sign a browser back in for up to 24 hours. So do
+  // checkout links emailed on request (finishing their checkout signs in); the weekly email's never sign in.
   const rows = await sql`
     with u as (update subscribers set manage_token = ${newManageToken()} where manage_token = ${currentLink} returning id),
-    gone as (delete from sign_in_links where subscriber_id in (select id from u))
+    gone as (delete from sign_in_links where subscriber_id in (select id from u)),
+    links as (delete from checkout_links where subscriber_id in (select id from u) and not no_sign_in and used_at is null)
     select id from u`;
   return rows.length === 1;
 }

@@ -939,22 +939,13 @@ export async function searchJobs(input: JobFilters, pageSize: number = LISTING_S
 }
 
 /**
- * The same vacancy posted more than once (identical title, organization, place and closing date):
- * the cards fold such copies into one (src/components/job-card.tsx), isListed above lists only the
- * newest, and an alert never sends a copy of a vacancy it sent before (runAlerts in src/lib/digest.ts).
- */
-export function sameVacancyKey(j: Pick<JobListItem, "title" | "org_name" | "country_code" | "city" | "location_text" | "deadline">): string {
-  return [j.title.trim().toLowerCase(), j.org_name ?? "", j.country_code ?? "", (j.city ?? j.location_text ?? "").toLowerCase(), j.deadline ?? ""].join("|");
-}
-
-/**
  * Vacancies these filters matched that were listed in the window and have closed since (the weekly
  * email's "N closed before this email"). Counted carefully, so the email never overstates: only
  * vacancies that were shown on the site (listed_at) while still open, whose published closing date
  * has passed, one per title, organization and closing date, and not one that is open again as a
- * new copy. Returns their ids (at most 200), so several searches can be counted without repeats.
+ * new copy. Returns one key per vacancy (at most 200), so several searches can be counted without repeats.
  */
-export async function closedMatchIds(input: JobFilters, listedAfter: Date, listedUntil: Date): Promise<number[]> {
+export async function closedMatches(input: JobFilters, listedAfter: Date, listedUntil: Date): Promise<string[]> {
   const f = withSearchIntent(input);
   const today = sql`(now() at time zone 'utc')::date`;
   const where = Object.values(filterConditions(f, "all")).reduce<Frag>((w, c) => sql`${w} and ${c}`, sql`
@@ -966,12 +957,23 @@ export async function closedMatchIds(input: JobFilters, listedAfter: Date, liste
       where d.id <> j.id and d.status = 'active' and not d.held and (d.deadline is null or d.deadline >= ${today})
         and lower(btrim(d.title)) = lower(btrim(j.title))
         and d.organization_id is not distinct from j.organization_id)`);
-  const rows = await transaction(async (tx) => await tx<{ id: number }[]>`
-    select min(j.id)::int as id
+  const rows = await transaction(async (tx) => await tx<{ key: string }[]>`
+    select lower(btrim(j.title)) || '|' || coalesce(j.organization_id::text, '') || '|' || j.deadline::text as key
     from jobs j left join organizations o on o.id = j.organization_id
     where ${where}
     group by lower(btrim(j.title)), j.organization_id, j.deadline
     limit 200`);
+  return rows.map((r) => r.key);
+}
+
+/** The ids of the listings these filters match, newest first, at most `limit` (the free CV check compares a CV with them). */
+export async function searchJobIds(input: JobFilters, limit: number): Promise<number[]> {
+  const where = whereFor(withSearchIntent({ ...input, excludeDemo: true }), "all");
+  const rows = await transaction(async (tx) => await tx<{ id: number }[]>`
+    select j.id::int as id from jobs j left join organizations o on o.id = j.organization_id
+    where ${where}
+    order by coalesce(j.published_at, j.first_seen_at) desc, j.id desc
+    limit ${limit}`);
   return rows.map((r) => r.id);
 }
 
@@ -1292,7 +1294,7 @@ export async function moreInCategory(job: Pick<JobDetail, "id" | "category" | "o
   if (job.category === "other") return [];
   const group = gradeGroupOf(job.grade ?? titleGradeGroup(job.title) ?? "");
   const groupGrades = group ? [...(GRADE_GROUPS.find((g) => g.value === group)?.grades ?? []), group] : [];
-  const sameGroup = group === "SC" ? sql`coalesce(j.grade, '') ~ '^(SB|SC|LICA|NPSA|IPSA|ICS)-'` : groupGrades.length ? sql`${gradeKey()} = any(${groupGrades})` : sql`false`;
+  const sameGroup = group === "SC" ? sql`coalesce(j.grade, '') ~ '^(SB|SC|LICA|NPSA|IPSA|ICS)-'` : groupGrades.length ? sql`${gradeKey()} = any(${groupGrades})` : sql`false::boolean`; // a bare "false" in ORDER BY is an error in Postgres
   const region = regionOf(job.country_code)?.codes ?? [];
   return sql<JobListItem[]>`
     select ${listColumns()} from jobs j left join organizations o on o.id = j.organization_id

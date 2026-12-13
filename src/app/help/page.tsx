@@ -50,12 +50,16 @@ export default function HelpPage() {
           ),
         },
         {
+          q: "A button in an older email doesn't open my account any more.",
+          a: <>Emails sent before we changed sign-in carried a lasting link to the account. Those links no longer sign in, so a forwarded email can&apos;t open anyone&apos;s account. Ask for a new sign-in link on the <Link href="/account/login" className={link}>Sign in page</Link>.</>,
+        },
+        {
           q: "How do I sign in on my phone as well?",
           a: <>Open the sign-in link from your email on the phone too, within 24 hours, or ask for a new one there. Each device stays signed in to the same account, with the same saved jobs and searches.</>,
         },
         {
           q: "Can I forward an alert email?",
-          a: <>Yes. Links in alert emails don&apos;t sign in: &quot;Manage your alerts&quot; only changes your searches and emails. Your saved jobs, CV and plan need a sign-in link, which we email only to you. Don&apos;t forward emails that have one: a sign-in link, the welcome email or a trial reminder.</>,
+          a: <>Yes. Links in alert emails don&apos;t sign in: &quot;Manage your alerts&quot; only changes your searches and emails. Your saved jobs, CV and plan need a sign-in link, which we email only to you. Don&apos;t forward emails about your account or plan (sign-in, welcome, trial reminder): their buttons sign in.</>,
         },
         {
           q: "I signed in on someone else's device.",
@@ -81,7 +85,7 @@ export default function HelpPage() {
         },
         {
           q: "How often do alerts come?",
-          a: <>The free email comes once a week, on Mondays. With {p.name} it comes every day, and you can switch between daily and weekly on your account page. All your searches arrive together in one email.</>,
+          a: <>The free email comes once when you confirm your address, if vacancies from the past week match your search, and then once a week, on Mondays. With {p.name} it comes every day, and you can switch between daily and weekly on your account page. All your searches arrive together in one email.</>,
         },
         {
           q: "How do I change or remove a search, or stop the emails?",

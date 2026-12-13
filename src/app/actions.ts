@@ -11,7 +11,6 @@ import { confirmSubscriber, findByUnsubscribeToken, signup, unsubscribe, type Si
 import { sql } from "@/lib/db";
 import { listSavedSearches, removeSavedSearch } from "@/lib/saved-searches";
 import { sendAccountLink } from "@/lib/account";
-import { sendFirstMatches } from "@/lib/digest";
 
 export type FormState = {
   status: "idle" | "success" | "error";
@@ -138,11 +137,24 @@ export async function confirmAction(_prev: FormState, form: FormData): Promise<F
     // The first email goes out now, not next Monday: the past week's matches that are still open
     // (sendFirstMatches sends nothing when there are none, or to someone who had a weekly email before).
     const id = res.id;
-    after(async () => {
-      await sendFirstMatches(id).catch((e: Error) => console.error("first matches after confirmation failed", e.message));
-    });
+    // Only someone never sent a weekly email gets the first one (a second search, or signing up again, changes nothing).
+    const [row] = await sql<{ first: boolean }[]>`select last_digest_at is null as first from subscribers where id = ${id}`.catch(() => []);
+    const first = Boolean(row?.first);
+    if (first) {
+      after(async () => {
+        // Loaded here, not with the page's other actions: the alert code brings the importer along with it.
+        const { sendFirstMatches } = await import("@/lib/digest");
+        await sendFirstMatches(id).catch((e: Error) => console.error("first matches after confirmation failed", e.message));
+      });
+    }
     // A sign-up from a Meta ad came for the free email: the page doesn't offer it the paid plan.
-    return { status: "success", message: "Confirmed. If vacancies from the past week match your search, we're emailing them to you now. After that, your email comes on Mondays, and only when there are new matches.", confirmed: { kind: "weekly", offerDaily: !res.fromMetaAd } };
+    return {
+      status: "success",
+      message: first
+        ? "Confirmed. If vacancies from the past week match your search, we're emailing them to you now. After that, your email comes on Mondays, and only when there are new matches."
+        : "Confirmed. Your weekly email comes on Mondays, and only when there are new vacancies that match your search.",
+      confirmed: { kind: "weekly", offerDaily: !res.fromMetaAd },
+    };
   }
   if (res.waitlist) return { status: "success", message: `Confirmed: you're on the early-access list. ${earlyAccess()}`, confirmed: { kind: "waitlist", offerDaily: false } };
   return { status: "success", message: "Your address is confirmed.", confirmed: { kind: "address", offerDaily: false } };

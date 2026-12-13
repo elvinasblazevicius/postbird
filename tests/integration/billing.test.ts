@@ -721,6 +721,18 @@ describe("webhook → subscriber", () => {
       expect(flags.map((f: { message: string }) => f.message).join(" ")).toMatch(/marked our email as spam/);
       expect(flags.map((f: { message: string }) => f.message).join(" ")).not.toContain("@");
       await sql`update ops_events set resolved_at = now() where resolved_at is null`;
+
+      // After a spam report nobody can keep having confirmation emails sent to the address: one, then quiet for 30 days.
+      sent.length = 0;
+      await subscribers.signup({ email: "complainer@example.org", kind: "alerts", weeklySearch: "q=nurse" });
+      expect(sent.filter((m) => m.to === "complainer@example.org")).toHaveLength(1);
+      await sql`update subscribers set confirm_sent_at = now() - interval '2 days' where id = ${paying.id}`;
+      expect(await subscribers.signup({ email: "complainer@example.org", kind: "alerts", weeklySearch: "q=nurse" })).toMatchObject({ ok: true, state: "check_email" });
+      expect(sent.filter((m) => m.to === "complainer@example.org")).toHaveLength(1);
+      // Confirming from that email shows the emails are wanted after all: the report no longer holds.
+      const [{ confirm_token }] = await sql`select confirm_token from subscribers where id = ${paying.id}`;
+      await subscribers.confirmSubscriber(confirm_token);
+      expect((await sql`select status, email_problem from subscribers where id = ${paying.id}`)[0]).toMatchObject({ status: "confirmed", email_problem: null });
     });
 
     it("a plan email's sign-in link works for 7 days, a requested one for 24 hours; neither email has a one-click unsubscribe header", async () => {
@@ -731,6 +743,14 @@ describe("webhook → subscriber", () => {
       expect(await account.sendAccountLink("planlink@example.org")).toBe(true);
       const hours = (await sql<{ h: number }[]>`select round(extract(epoch from expires_at - now()) / 3600)::int as h from sign_in_links where subscriber_id = ${acct.id} order by expires_at`).map((r: { h: number }) => r.h);
       expect(hours).toEqual([24, 168]);
+      // An email sent again under its key carries the same link (or the email service would refuse the changed message).
+      const before = process.env.ANALYTICS_SALT;
+      process.env.ANALYTICS_SALT = "test-analytics-salt-0123456789";
+      const first = await account.planEmailSignInUrl(acct.id, `welcome:${acct.id}:sub_x`);
+      expect(await account.planEmailSignInUrl(acct.id, `welcome:${acct.id}:sub_x`)).toBe(first);
+      expect(await account.planEmailSignInUrl(acct.id, `trial-reminder:${acct.id}:2027-01-01`)).not.toBe(first);
+      expect(await account.redeemSignInLink(first.split("k=")[1])).toBe(acct.manage_token);
+      if (before === undefined) delete process.env.ANALYTICS_SALT; else process.env.ANALYTICS_SALT = before;
       const mail = sent.find((m) => m.to === "planlink@example.org")!;
       expect(mail.headers?.["List-Unsubscribe"]).toBeUndefined();
       // "Sign out on all devices" cancels both.

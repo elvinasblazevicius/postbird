@@ -1,5 +1,6 @@
 import { emailProblemFrom, recordEmailProblem, verifyResendSignature } from "@/lib/email-problems";
 import { recordOpsEvent } from "@/lib/ops-events";
+import { readCapped } from "@/lib/read-capped";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET ?? "";
   if (!secret) return new Response("Webhook secret not set.", { status: 503 });
-  const body = await req.text();
-  if (body.length > 100_000) return new Response("Too large.", { status: 413 });
+  // Never more than this is read, whatever is sent.
+  const body = await readCapped(req, 100_000);
+  if (body === null) return new Response("Too large.", { status: 413 });
   const ok = verifyResendSignature({
     secret,
     id: req.headers.get("svix-id"),
