@@ -99,12 +99,13 @@ export default async function SubscribersPage({ searchParams }: Props) {
       <h2 id="weekly" className="mt-10 scroll-mt-4 text-xl font-semibold text-ink">Free weekly emails</h2>
       <p className="mt-1 text-sm text-slate">Sent on Mondays by the daily scheduled job: each free subscriber gets the past week&apos;s new matches for their searches, or nothing when there are none. &ldquo;Had matches&rdquo; is how many subscribers had something to be sent; the rest got no email that week.</p>
       <div className="mt-3">
-        <Table head={["Week", "Status", "Had matches", "Sent", "Failed", "New jobs", "Started", "Note"]}>
+        {/* Sent and Failed come first, so a failure shows on a phone without scrolling the table. */}
+        <Table head={["Week", "Status", "Failed", "Sent", "Had matches", "New jobs", "Started", "Note"]}>
           {digests.map((d) => (
             <tr key={d.period_key}>
               <td className="px-4 py-2 whitespace-nowrap">{d.period_key}</td><td className="px-4 py-2"><StatusPill status={d.status} /></td>
-              <td className="px-4 py-2 tabular-nums">{d.recipients}</td><td className="px-4 py-2 tabular-nums">{d.sent}</td>
               <td className={`px-4 py-2 tabular-nums ${d.failed ? "font-semibold text-[#9b1c1c]" : ""}`}>{d.failed}</td>
+              <td className="px-4 py-2 tabular-nums">{d.sent}</td><td className="px-4 py-2 tabular-nums">{d.recipients}</td>
               <td className="px-4 py-2 tabular-nums">{d.jobs_included}</td><td className="px-4 py-2 whitespace-nowrap">{fmtDateTime(d.started_at)}</td><td className="px-4 py-2 text-xs text-slate">{d.message}</td>
             </tr>
           ))}
@@ -149,7 +150,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
             <tr key={s.id} className="align-top">
               <td className="px-4 py-2 font-medium sm:font-normal">{s.email}</td>
               <td className="px-4 py-2"><StatusPill status={s.status} /></td>
-              <td data-label="Plan and emails" className="px-4 py-2">{s.plan_gift && s.billing_status === "active" ? "daily alerts: free plan (given by you)" : s.billing_status && s.billing_status !== "none"
+              <td data-label="Plan and emails" className="min-w-[10rem] px-4 py-2">{s.plan_gift && s.billing_status === "active" ? "daily alerts: free plan (given by you)" : s.billing_status && s.billing_status !== "none"
                 ? `Premium: ${PLAN_STATE[s.billing_status] ?? s.billing_status}${s.plan_interval ? ` (${s.plan_interval === "quarter" ? "3 months" : "monthly"})` : ""}`
                 : [s.wants_alerts && "free weekly email", s.premium_waitlist && "early-access list"].filter(Boolean).join(", ") || <span className="text-slate">nothing</span>}</td>
               <td data-label="Source" className="px-4 py-2 text-slate">{s.source ?? "—"}</td>

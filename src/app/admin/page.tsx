@@ -389,7 +389,7 @@ export default async function AdminHome({ searchParams }: Props) {
                 <td className="px-4 py-2">
                   <form action={resolveOpsEventAction}>
                     <input type="hidden" name="id" value={o.id} />
-                    <button className="text-accent hover:underline max-sm:mt-1 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5">Mark dealt with</button>
+                    <button className="whitespace-nowrap text-accent hover:underline max-sm:mt-1 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5">Mark dealt with</button>
                   </form>
                 </td>
               </tr>
@@ -415,7 +415,7 @@ export default async function AdminHome({ searchParams }: Props) {
                     <form action={resolveBillingFlagAction}>
                       <input type="hidden" name="subscription_id" value={f.subscription_id} />
                       <input type="hidden" name="kind" value={f.kind} />
-                      <button className="text-accent hover:underline max-sm:mt-1 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5">Mark dealt with</button>
+                      <button className="whitespace-nowrap text-accent hover:underline max-sm:mt-1 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5">Mark dealt with</button>
                     </form>
                   )}
                 </td>
@@ -443,14 +443,14 @@ export default async function AdminHome({ searchParams }: Props) {
       </div>
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-ink">In {period.title}</h2>
+        <h2 className="text-xl font-semibold text-ink">{period.when[0].toUpperCase() + period.when.slice(1)}</h2>
         <div className="flex flex-wrap gap-1 text-sm" role="group" aria-label="Period">
           {PERIODS.map((p) => (
             <A key={p.key} href={`/admin?period=${p.key}`} aria-current={p.key === period.key ? "true" : undefined} className={`rounded-md px-3 py-1 ${p.key === period.key ? "bg-brand text-white" : "text-slate hover:bg-paper"}`}>{p.label}</A>
           ))}
         </div>
       </div>
-      <FunnelRow funnel={funnel} title={period.title} oneDay={oneDay} signupsBefore={prev.alert_signups} visitsBefore={prev.visitors} />
+      <FunnelRow funnel={funnel} when={period.when} oneDay={oneDay} signupsBefore={prev.alert_signups} visitsBefore={prev.visitors} />
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat
@@ -726,19 +726,21 @@ function spendText(amount: number, currency: string | null): string {
  * plans ended. Under each number, its share of the step before. Every number here counts what happened in the period;
  * the "Now" cards above are the standing figures.
  */
-function FunnelRow({ funnel, title, oneDay, signupsBefore, visitsBefore }: { funnel: Funnel; title: string; oneDay: boolean; signupsBefore: number; visitsBefore: number }) {
+function FunnelRow({ funnel, when, oneDay, signupsBefore, visitsBefore }: { funnel: Funnel; when: string; oneDay: boolean; signupsBefore: number; visitsBefore: number }) {
+  // "12.5% of sign-ups", or nothing to compare with yet.
+  const of = (part: number, whole: number, what: string) => (whole ? `${share(part, whole)} of ${what}` : `no ${what} to compare with`);
   const p = funnel.period;
   const steps: { label: string; value: number; step: string; note?: string; change?: number }[] = [
     { label: oneDay ? "Visitors" : "Visits by day", value: p.visits, step: "start", change: visitsBefore },
-    { label: "Alert sign-ups", value: p.signups, step: `${share(p.signups, p.visits)} of ${oneDay ? "visitors" : "visits"}`, change: signupsBefore },
-    { label: "Confirmed", value: p.confirmed, step: `${share(p.confirmed, p.signups)} of sign-ups` },
-    { label: "Trials started", value: p.trials, step: `${share(p.trials, p.confirmed)} of confirmed`, note: `${p.premiumClicks} Premium button clicks` },
-    { label: "Became paying", value: p.paying, step: `${share(p.paying, p.trials)} of trials started`, note: "first payment in this period" },
-    { label: "Plans ended", value: p.canceled, step: `${share(p.canceled, p.trials)} of trials started`, note: `${p.canceledPaid} after paying, ${Math.max(0, p.canceled - p.canceledPaid)} during the trial` },
+    { label: "Alert sign-ups", value: p.signups, step: of(p.signups, p.visits, oneDay ? "visitors" : "visits"), change: signupsBefore },
+    { label: "Confirmed", value: p.confirmed, step: of(p.confirmed, p.signups, "sign-ups") },
+    { label: "Trials started", value: p.trials, step: of(p.trials, p.confirmed, "confirmations"), note: `${p.premiumClicks} Premium button clicks` },
+    { label: "Became paying", value: p.paying, step: of(p.paying, p.trials, "trials started"), note: "first payment in this period" },
+    { label: "Plans ended", value: p.canceled, step: of(p.canceled, p.trials, "trials started"), note: `${p.canceledPaid} after paying, ${Math.max(0, p.canceled - p.canceledPaid)} during the trial` },
   ];
   return (
     <Card className="mt-4">
-      <div className="text-sm text-slate">Funnel: what happened in {title}</div>
+      <div className="text-sm text-slate">Funnel: what happened {when}</div>
       <ol className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
         {steps.map((s, i) => (
           <li key={s.label} className={i ? "lg:border-l lg:border-rule lg:pl-4" : ""}>
@@ -752,9 +754,8 @@ function FunnelRow({ funnel, title, oneDay, signupsBefore, visitsBefore }: { fun
         ))}
       </ol>
       <p className="mt-4 border-t border-rule pt-3 text-xs text-slate">
-        All six numbers count what happened in {title}, not the same people followed through: a trial that starts now is paid 14 days later, so
+        All six numbers count what happened {when}, not the same people followed through: a trial that starts now is paid 14 days later, so
         &ldquo;became paying&rdquo; mostly comes from earlier trials, and a share can pass 100%. For how trials turn out, see &ldquo;Trial to paid&rdquo; under Now.
-        {oneDay ? "" : " Visits by day: a person who came on three days counts three times, because visitors are told apart only within a day."}
       </p>
     </Card>
   );
@@ -793,7 +794,9 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
   const line = (k: "organic" | "ads") => points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join("");
   const ticks = [0, Math.round(points.length / 2) - 1, points.length - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label={`Organic visitors: ${points.map((p) => `${p.label} ${p.organic}`).join(", ")}`}>
+    // On a phone the chart keeps a readable size and scrolls sideways inside its card.
+    <div className="overflow-x-auto">
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full min-w-[34rem]" role="img" aria-label={`Organic visitors: ${points.map((p) => `${p.label} ${p.organic}`).join(", ")}`}>
       {[0, top / 2, top].map((v) => (
         <g key={v}>
           <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-rule" strokeWidth="1" />
@@ -816,6 +819,7 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
         <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fill="currentColor" className="text-slate">{points[i].label}</text>
       ))}
     </svg>
+    </div>
   );
 }
 

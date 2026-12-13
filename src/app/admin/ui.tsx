@@ -112,7 +112,7 @@ export function Table({ head, children, stack = false }: { head: string[]; child
  * A section that is folded away on phones (tap its heading to open it) and always open from 640px
  * (the rules are in src/app/admin/layout.tsx). `open`: open on phones too.
  */
-export function Fold({ title, hint, children, open = false, className = "mt-8" }: { title: string; hint?: React.ReactNode; children: React.ReactNode; open?: boolean; className?: string }) {
+export function Fold({ title, hint, children, open = false, className = "mt-3 sm:mt-8" }: { title: string; hint?: React.ReactNode; children: React.ReactNode; open?: boolean; className?: string }) {
   return (
     <details className={`admin-fold ${className}`} open={open}>
       <summary className="rounded-lg text-xl font-semibold text-ink max-sm:border max-sm:border-rule max-sm:bg-paper max-sm:px-4 max-sm:py-3 max-sm:text-base">{title}</summary>

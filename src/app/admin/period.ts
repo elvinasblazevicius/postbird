@@ -27,11 +27,13 @@ export function periodOf(raw: string | undefined) {
   const prevRange = (col: string) =>
     sql`${sql.unsafe(col)} >= ${from} - make_interval(days => ${days}) and ${sql.unsafe(col)} < ${until} - make_interval(days => ${days})`;
   const title = key === "today" ? "today" : key === "yesterday" ? "yesterday" : `the last ${days} days`;
+  // The same as it reads inside a sentence: "what happened today", "what happened in the last 30 days".
+  const when = key === "today" || key === "yesterday" ? title : `in ${title}`;
   // The same window as dates (YYYY-MM-DD in ADMIN_TZ), for Meta's ad spend.
   const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: ADMIN_TZ });
   const sinceDate = key === "yesterday" ? day(1) : day(days - 1);
   const untilDate = key === "yesterday" ? day(1) : day(0);
-  return { key, days, from, until, range, prevRange, title, hourly: key === "today" || key === "yesterday", sinceDate, untilDate };
+  return { key, days, from, until, range, prevRange, title, when, hourly: key === "today" || key === "yesterday", sinceDate, untilDate };
 }
 
 export type Period = ReturnType<typeof periodOf>;

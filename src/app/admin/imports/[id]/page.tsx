@@ -54,7 +54,7 @@ export default async function ImportRunPage({ params, searchParams }: Props) {
       </div>
 
       <div className="mt-4">
-        <Table head={["Outcome", "Item", "Feed", "Details"]}>
+        <Table stack head={["Outcome", "Item", "Feed", "Details"]}>
           {items.map((i) => (
             <tr key={i.id} className="align-top">
               <td className="px-4 py-2"><StatusPill status={i.outcome} /></td>
@@ -62,8 +62,8 @@ export default async function ImportRunPage({ params, searchParams }: Props) {
                 {i.job_id && i.job_slug ? <A href={jobPath({ id: i.job_id, slug: i.job_slug })} className="text-accent hover:underline">{i.title || "(no title)"}</A> : <span>{i.title || "(no title)"}</span>}
                 {i.url ? <div className="break-all text-xs text-slate">{i.url}</div> : null}
               </td>
-              <td className="px-4 py-2 text-slate">{i.feed_name ?? "—"}</td>
-              <td className="max-w-sm px-4 py-2 text-slate">{i.message ?? ""}</td>
+              <td data-label="Feed" className="px-4 py-2 text-slate">{i.feed_name ?? "—"}</td>
+              <td data-label={i.message ? "Details" : undefined} className="max-w-sm px-4 py-2 text-slate">{i.message ?? ""}</td>
             </tr>
           ))}
           {items.length === 0 ? <tr><td colSpan={4} className="px-4 py-3 text-slate">Nothing to show. Unchanged items aren&apos;t listed individually.</td></tr> : null}
