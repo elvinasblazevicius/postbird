@@ -490,15 +490,33 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
   );
 }
 
+/** The "Hide …" options of the filter form, in the order shown. */
+export const HIDE_OPTIONS = [
+  { name: "hidelocal", label: "Hide local-only posts", hint: "National Officer, General Service and other posts usually open only to nationals or residents" },
+  { name: "hideintern", label: "Hide internships and traineeships" },
+  { name: "hideconsult", label: "Hide consultancies" },
+  { name: "hidevol", label: "Hide volunteer posts" },
+  { name: "hidesecond", label: "Hide secondments", hint: "Posts for people nominated by their government or employer, such as Seconded National Experts" },
+] as const;
+export type HideOption = (typeof HIDE_OPTIONS)[number]["name"];
+
 /**
- * Filter panel for result pages. Works without JavaScript. With `submitOnChange` (the desktop
- * panel) a changed select or checkbox applies at once; on phones people set several filters and
- * then tap "Show jobs", so the panel there waits for the button. Without `keyword` the panel has
- * no keyword field: on phones the keyword box above the results belongs to this form instead
- * (its `form` attribute), so there is one keyword field and every submit carries it.
+ * Filter panel for result pages. Works without JavaScript. `submitOnChange`: true, a changed select
+ * or checkbox applies at once; false, people set several filters and then tap "Show jobs" (the
+ * button bar stays in view at the bottom); "wide" (the jobs pages, where one form serves every
+ * screen), the first from the `lg` breakpoint up and the second below it, decided when it happens.
+ * Without `keyword` the panel has no keyword field: the keyword box beside it belongs to this form
+ * instead (its `form` attribute), so there is one keyword field and every submit carries it.
+ * `omit`: "Hide …" options not offered (a page of internships has no "Hide internships").
  */
-export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, formId = "job-filters", submitOnChange = true, keyword = true }: { filters: JobFilters; facets: FacetData; action?: string; hidden?: Record<string, string>; formId?: string; submitOnChange?: boolean; keyword?: boolean }) {
+export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, formId = "job-filters", submitOnChange = true, keyword = true, omit = [] }: { filters: JobFilters; facets: FacetData; action?: string; hidden?: Record<string, string>; formId?: string; submitOnChange?: boolean | "wide"; keyword?: boolean; omit?: readonly HideOption[] }) {
   const P = formId;
+  const hideOptions = HIDE_OPTIONS.filter((o) => !omit.includes(o.name));
+  // The phones' sticky bar: always without live filters, below the `lg` breakpoint with "wide" (classes written out for the stylesheet).
+  const barCls = submitOnChange === true ? ""
+    : submitOnChange === false ? "sticky bottom-0 z-10 border-t border-rule bg-paper pb-3 pt-3"
+      : "max-lg:sticky max-lg:bottom-0 max-lg:z-10 max-lg:border-t max-lg:border-rule max-lg:bg-paper max-lg:pb-3 max-lg:pt-3";
+  const clearCls = "rounded-lg px-3 py-2.5 text-sm font-medium text-accent hover:bg-mist";
   return (
     <form id={formId} action={action} method="get" className="space-y-4" role="search" aria-label="Filter jobs">
       {Object.entries(hidden).map(([k, v]) => (
@@ -518,36 +536,23 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           Remote only
         </label>
       ) : null}
-      <fieldset className="rounded-lg border border-rule px-3 py-2">
-        {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
-        <legend className="sr-only">Hide types of vacancy</legend>
-        <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hidelocal" value="1" defaultChecked={!!filters.hidelocal} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          <span>
-            Hide local-only posts
-            <span className="block text-xs text-slate">National Officer, General Service and other posts usually open only to nationals or residents</span>
-          </span>
-        </label>
-        <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hideintern" value="1" defaultChecked={!!filters.hideintern} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          Hide internships and traineeships
-        </label>
-        <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hideconsult" value="1" defaultChecked={!!filters.hideconsult} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          Hide consultancies
-        </label>
-        <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hidevol" value="1" defaultChecked={!!filters.hidevol} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          Hide volunteer posts
-        </label>
-        <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hidesecond" value="1" defaultChecked={!!filters.hidesecond} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          <span>
-            Hide secondments
-            <span className="block text-xs text-slate">Posts for people nominated by their government or employer, such as Seconded National Experts</span>
-          </span>
-        </label>
-      </fieldset>
+      {hideOptions.length ? (
+        <fieldset className="rounded-lg border border-rule px-3 py-2">
+          {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
+          <legend className="sr-only">Hide types of vacancy</legend>
+          {hideOptions.map((o) => (
+            <label key={o.name} className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
+              <input type="checkbox" name={o.name} value="1" defaultChecked={!!filters[o.name]} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              {"hint" in o ? (
+                <span>
+                  {o.label}
+                  <span className="block text-xs text-slate">{o.hint}</span>
+                </span>
+              ) : o.label}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
       {/* By importance: field of work and grade, then the employer; rarer filters sit under "More filters". */}
       {!("category" in hidden) ? (
         <CheckList name="category" label="Category" selected={filters.category} visible={5}
@@ -565,11 +570,21 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {/* Outside "More filters": it also applies to the grade boxes above. */}
       <UnstatedToggle filters={filters} idPrefix={P} />
       {/* Phones (the panel waits for this button): it stays in view at the bottom while the filters scroll. */}
-      <div className={`flex items-center gap-3 pt-1 ${submitOnChange ? "" : "sticky bottom-0 z-10 border-t border-rule bg-paper pb-3 pt-3"}`}>
+      <div className={`flex items-center gap-3 pt-1 ${barCls}`}>
         {/* Hidden once filters apply by themselves (AutoSubmit marks the form data-live); kept without JavaScript and on phones. */}
         <button type="submit" data-show-jobs="" className="btn btn-primary flex-1">Show jobs</button>
-        {/* On phones the keywords sit in their own box above: clearing the filters keeps them. */}
-        <Link href={jobsUrl(keyword ? {} : { q: filters.q, intitle: filters.intitle }, action)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-accent hover:bg-mist">Clear</Link>
+        {keyword ? (
+          <Link prefetch={false} href={jobsUrl({}, action)} className={clearCls}>Clear</Link>
+        ) : submitOnChange === "wide" ? (
+          <>
+            {/* Phones: the keywords sit in their own box above the panel, so clearing the filters keeps them. Wider screens: the keyword box heads the filter column, and Clear empties it too. */}
+            <Link prefetch={false} href={jobsUrl({ q: filters.q, intitle: filters.intitle }, action)} className={`${clearCls} lg:hidden`}>Clear</Link>
+            <Link prefetch={false} href={jobsUrl({}, action)} className={`${clearCls} max-lg:hidden`}>Clear</Link>
+          </>
+        ) : (
+          // The keywords sit in their own box: clearing the filters keeps them.
+          <Link prefetch={false} href={jobsUrl({ q: filters.q, intitle: filters.intitle }, action)} className={clearCls}>Clear</Link>
+        )}
       </div>
       <AutoSubmit formId={formId} onChange={submitOnChange} keepScroll={submitOnChange} />
     </form>

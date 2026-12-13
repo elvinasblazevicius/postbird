@@ -35,7 +35,7 @@ function Numbers({ c }: { c: CoverageNumbers }) {
   ];
   return (
     <section aria-labelledby="numbers-heading">
-      <h2 id="numbers-heading" className="text-2xl font-semibold leading-tight">Coverage right now</h2>
+      <h2 id="numbers-heading">Coverage right now</h2>
       <dl className="mt-4 grid gap-3 sm:grid-cols-3">
         {figures.map((f) => (
           <div key={f.label} className="rounded-xl border border-rule bg-paper px-4 py-4">
@@ -79,11 +79,11 @@ export default async function SourcesPage() {
         crumbs={[{ href: "/", label: "Home" }, { href: "/about", label: "How it works" }, { href: "/sources", label: "Sources and coverage" }]}
         intro="Where the vacancies on this site come from, which organizations we cover, and how fresh the listings are."
       />
-      <div className="mx-auto max-w-3xl space-y-10 px-4 py-12 text-[1.05rem] leading-relaxed text-ink sm:px-6">
+      <div className="wrap-text space-y-10 py-12 text-[1.05rem] leading-relaxed text-ink">
         {c && c.vacancies > 0 ? <Numbers c={c} /> : null}
 
         <section aria-labelledby="how-heading">
-          <h2 id="how-heading" className="text-2xl font-semibold leading-tight">Where the vacancies come from</h2>
+          <h2 id="how-heading">Where the vacancies come from</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
             {/* The same statement as on /about (sourcesStatement), with the interval the import history shows. */}
             <li>{sourcesStatement(importIntervalPhrase(c?.checksPastWeek ?? 0))}</li>
@@ -100,7 +100,7 @@ export default async function SourcesPage() {
 
         {groups.length ? (
           <section aria-labelledby="orgs-heading">
-            <h2 id="orgs-heading" className="text-2xl font-semibold leading-tight">Organizations covered</h2>
+            <h2 id="orgs-heading">Organizations covered</h2>
             <p className="mt-3">
               The {n(c!.organizations.length)} organizations with open vacancies here right now, each with how many. The list changes as vacancies open and close.
             </p>
@@ -125,7 +125,7 @@ export default async function SourcesPage() {
         ) : null}
 
         <section aria-labelledby="missing-heading">
-          <h2 id="missing-heading" className="text-2xl font-semibold leading-tight">Something missing or wrong?</h2>
+          <h2 id="missing-heading">Something missing or wrong?</h2>
           <p className="mt-3">
             If an organization you follow isn&apos;t covered, or a listing is out of date, <Link href="/contact" className="text-accent underline">tell us</Link> and we&apos;ll look into it.
           </p>

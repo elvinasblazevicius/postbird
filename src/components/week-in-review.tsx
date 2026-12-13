@@ -73,7 +73,7 @@ export function WeekInReviewStrip({ week, headingId = "week-heading", className 
         </div>
         <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,14rem)_1fr_1fr] md:gap-8">
           <p className="text-[0.95rem] leading-snug text-slate">
-            <Link href={jobsUrl({ posted: "7" })} className="group block text-ink">
+            <Link prefetch={false} href={jobsUrl({ posted: "7" })} className="group block text-ink">
               <span className="block font-display text-[2rem] font-semibold leading-none group-hover:text-accent">{week.total.toLocaleString("en-US")}</span>
               <span className="mt-1 block text-[0.95rem] font-normal text-slate group-hover:underline">open vacancies posted in the past 7 days</span>
             </Link>
@@ -84,7 +84,7 @@ export function WeekInReviewStrip({ week, headingId = "week-heading", className 
               <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.95rem]">
                 {types.map((t) => (
                   <li key={t.value} className={item}>
-                    <Link href={jobsUrl({ orgtype: [t.value], posted: "7" })} className={link}>{t.label}</Link>{" "}
+                    <Link prefetch={false} href={jobsUrl({ orgtype: [t.value], posted: "7" })} className={link}>{t.label}</Link>{" "}
                     <span className="tabular-nums text-slate">{t.count.toLocaleString("en-US")}</span>
                   </li>
                 ))}
@@ -97,7 +97,7 @@ export function WeekInReviewStrip({ week, headingId = "week-heading", className 
               <ol className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.95rem]">
                 {week.orgs.map((o) => (
                   <li key={o.slug}>
-                    <Link href={jobsUrl({ org: [o.slug], posted: "7" })} className={link}>{listName(o.name, o.short_name)}</Link>{" "}
+                    <Link prefetch={false} href={jobsUrl({ org: [o.slug], posted: "7" })} className={link}>{listName(o.name, o.short_name)}</Link>{" "}
                     <span className="whitespace-nowrap tabular-nums text-slate">{o.count.toLocaleString("en-US")}</span>
                   </li>
                 ))}

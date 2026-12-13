@@ -265,31 +265,52 @@ function loadUet(tagId: string, granted: boolean) {
 
 type Geo = { consentRequired: boolean };
 
-async function fetchGeo(): Promise<Geo> {
+/**
+ * The /api/geo answer, kept for the browser session: a session cookie (no expiry date, so the
+ * browser deletes it when it closes) is shared by every tab, where session storage, used before,
+ * belongs to one tab, so each new tab asked again. "1": ask before anything optional; "0": don't.
+ */
+export function geoFromCookie(cookieString: string): Geo | null {
+  const v = cookieString.split(";").map((c) => c.trim()).find((c) => c.startsWith(`${GEO_KEY}=`))?.slice(GEO_KEY.length + 1);
+  return v === "1" ? { consentRequired: true } : v === "0" ? { consentRequired: false } : null;
+}
+export function geoCookie(geo: Geo, secure: boolean): string {
+  return `${GEO_KEY}=${geo.consentRequired ? "1" : "0"}; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
+/** One question per page load however many parts of the page ask at once (the cookie notice and the checkout's warm-up). */
+let geoAsked: Promise<Geo> | null = null;
+
+function fetchGeo(): Promise<Geo> {
   try {
-    const cached = window.sessionStorage.getItem(GEO_KEY);
-    if (cached) return JSON.parse(cached) as Geo;
+    const cached = geoFromCookie(document.cookie);
+    if (cached) return Promise.resolve(cached);
   } catch {
-    /* ignore */
+    /* cookies blocked */
   }
-  try {
-    const res = await fetch("/api/geo", { cache: "no-store" });
-    const geo = (await res.json()) as Geo;
-    const value = { consentRequired: geo.consentRequired !== false };
+  geoAsked ??= (async () => {
     try {
-      window.sessionStorage.setItem(GEO_KEY, JSON.stringify(value));
+      const res = await fetch("/api/geo", { cache: "no-store" });
+      const geo = (await res.json()) as Geo;
+      const value = { consentRequired: geo.consentRequired !== false };
+      try {
+        document.cookie = geoCookie(value, window.location.protocol === "https:");
+      } catch {
+        /* cookies blocked: asked again on the next page load */
+      }
+      return value;
     } catch {
-      /* ignore */
+      // Not kept: the next page load asks again.
+      geoAsked = null;
+      return { consentRequired: true };
     }
-    return value;
-  } catch {
-    return { consentRequired: true };
-  }
+  })();
+  return geoAsked;
 }
 
 /**
  * Whether this visitor is where consent is asked before anything optional loads (see
- * src/app/api/geo/route.ts), or unknown (the same /api/geo answer, cached for the tab, as the cookie choice).
+ * src/app/api/geo/route.ts), or unknown (the same /api/geo answer, kept for the browser session, as the cookie choice).
  * Never rejects; true until known or when the check fails.
  */
 export function consentRegion(): Promise<boolean> {

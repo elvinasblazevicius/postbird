@@ -47,55 +47,55 @@ export async function SiteFooter() {
           <nav aria-label="Jobs">
             <h2>Jobs</h2>
             <ul>
-              <li><Link href="/jobs" className="hover:text-ink">All jobs</Link></li>
+              <li><Link prefetch={false} href="/jobs" className="hover:text-ink">All jobs</Link></li>
               {employers.map((e) => (
-                <li key={e.href}><Link href={e.href} className="hover:text-ink">{e.label}</Link></li>
+                <li key={e.href}><Link prefetch={false} href={e.href} className="hover:text-ink">{e.label}</Link></li>
               ))}
-              <li><Link href="/remote-jobs" className="hover:text-ink">Remote and home-based jobs</Link></li>
-              <li><Link href="/internships" className="hover:text-ink">Internships</Link></li>
-              <li><Link href="/consultancies" className="hover:text-ink">Consultancies</Link></li>
-              <li><Link href="/volunteer-roles" className="hover:text-ink">Volunteer roles</Link></li>
-              <li><Link href="/traineeships-and-fellowships" className="hover:text-ink">Traineeships and fellowships</Link></li>
-              <li><Link href="/organizations" className="hover:text-ink">Organizations</Link></li>
-              <li><Link href="/locations" className="hover:text-ink">Countries and cities</Link></li>
-              <li><Link href="/categories" className="hover:text-ink">Categories</Link></li>
+              <li><Link prefetch={false} href="/remote-jobs" className="hover:text-ink">Remote and home-based jobs</Link></li>
+              <li><Link prefetch={false} href="/internships" className="hover:text-ink">Internships</Link></li>
+              <li><Link prefetch={false} href="/consultancies" className="hover:text-ink">Consultancies</Link></li>
+              <li><Link prefetch={false} href="/volunteer-roles" className="hover:text-ink">Volunteer roles</Link></li>
+              <li><Link prefetch={false} href="/traineeships-and-fellowships" className="hover:text-ink">Traineeships and fellowships</Link></li>
+              <li><Link prefetch={false} href="/organizations" className="hover:text-ink">Organizations</Link></li>
+              <li><Link prefetch={false} href="/locations" className="hover:text-ink">Countries and cities</Link></li>
+              <li><Link prefetch={false} href="/categories" className="hover:text-ink">Categories</Link></li>
             </ul>
           </nav>
           <nav aria-label="Guides">
             <h2>Guides</h2>
             <ul>
-              <li><Link href="/resources" className="hover:text-ink">Resources</Link></li>
-              <li><Link href="/grades" className="hover:text-ink">Grades explained</Link></li>
-              <li><Link href="/guides/how-to-read-a-un-vacancy" className="hover:text-ink">How to read a UN vacancy</Link></li>
-              <li><Link href="/guides/how-to-get-a-un-job" className="hover:text-ink">How to get a UN job</Link></li>
-              <li><Link href="/guides/un-salaries" className="hover:text-ink">UN salary calculator</Link></li>
-              <li><Link href="/guides/un-local-salaries" className="hover:text-ink">Local staff salaries</Link></li>
-              <li><Link href="/guides/un-internships" className="hover:text-ink">Paid UN internships</Link></li>
+              <li><Link prefetch={false} href="/resources" className="hover:text-ink">Resources</Link></li>
+              <li><Link prefetch={false} href="/grades" className="hover:text-ink">Grades explained</Link></li>
+              <li><Link prefetch={false} href="/guides/how-to-read-a-un-vacancy" className="hover:text-ink">How to read a UN vacancy</Link></li>
+              <li><Link prefetch={false} href="/guides/how-to-get-a-un-job" className="hover:text-ink">How to get a UN job</Link></li>
+              <li><Link prefetch={false} href="/guides/un-salaries" className="hover:text-ink">UN salary calculator</Link></li>
+              <li><Link prefetch={false} href="/guides/un-local-salaries" className="hover:text-ink">Local staff salaries</Link></li>
+              <li><Link prefetch={false} href="/guides/un-internships" className="hover:text-ink">Paid UN internships</Link></li>
             </ul>
           </nav>
           <nav aria-label="Alerts and account">
             <h2>Alerts and account</h2>
             <ul>
-              <li><Link href="/jobs?alert=1#search-alert" className="hover:text-ink">Job alerts</Link></li>
+              <li><Link prefetch={false} href="/jobs?alert=1#search-alert" className="hover:text-ink">Job alerts</Link></li>
               {/* One link to the plans (it was listed twice, as "Free and Premium" and as "Pricing"), named as in the header. */}
-              <li><Link href="/pricing" className="hover:text-ink">Pricing</Link></li>
-              <li><Link href="/saved" className="hover:text-ink">Saved jobs</Link></li>
-              <li data-signed-out-only=""><Link href="/account/login" className="hover:text-ink">Sign in: manage or cancel alerts</Link></li>
-              <li data-signed-in-only=""><Link href="/account" className="hover:text-ink">Your account</Link></li>
+              <li><Link prefetch={false} href="/pricing" className="hover:text-ink">Pricing</Link></li>
+              <li><Link prefetch={false} href="/saved" className="hover:text-ink">Saved jobs</Link></li>
+              <li data-signed-out-only=""><Link prefetch={false} href="/account/login" className="hover:text-ink">Sign in: manage or cancel alerts</Link></li>
+              <li data-signed-in-only=""><Link prefetch={false} href="/account" className="hover:text-ink">Your account</Link></li>
             </ul>
           </nav>
           <nav aria-label="About and legal">
             <h2>About and legal</h2>
             <ul>
-              <li><Link href="/about" className="hover:text-ink">How it works</Link></li>
-              <li><Link href="/sources" className="hover:text-ink">Sources and coverage</Link></li>
-              <li><Link href="/help" className="hover:text-ink">Help</Link></li>
-              <li><Link href="/contact" className="hover:text-ink">Contact</Link></li>
-              <li><Link href="/feedback" className="hover:text-ink">Suggest a feature</Link></li>
-              <li><Link href="/share" className="hover:text-ink">Share your experience</Link></li>
-              <li><Link href="/privacy" className="hover:text-ink">Privacy</Link></li>
-              <li><Link href="/terms" className="hover:text-ink">Terms</Link></li>
-              <li><Link href="/refunds" className="hover:text-ink">Refunds</Link></li>
+              <li><Link prefetch={false} href="/about" className="hover:text-ink">How it works</Link></li>
+              <li><Link prefetch={false} href="/sources" className="hover:text-ink">Sources and coverage</Link></li>
+              <li><Link prefetch={false} href="/help" className="hover:text-ink">Help</Link></li>
+              <li><Link prefetch={false} href="/contact" className="hover:text-ink">Contact</Link></li>
+              <li><Link prefetch={false} href="/feedback" className="hover:text-ink">Suggest a feature</Link></li>
+              <li><Link prefetch={false} href="/share" className="hover:text-ink">Share your experience</Link></li>
+              <li><Link prefetch={false} href="/privacy" className="hover:text-ink">Privacy</Link></li>
+              <li><Link prefetch={false} href="/terms" className="hover:text-ink">Terms</Link></li>
+              <li><Link prefetch={false} href="/refunds" className="hover:text-ink">Refunds</Link></li>
               <li><CookieSettingsLink className="py-0.5 text-left hover:text-ink" /></li>
             </ul>
           </nav>

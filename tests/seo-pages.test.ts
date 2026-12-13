@@ -165,11 +165,10 @@ describe("kind-of-post pages", () => {
     expect(withoutEmptyingFilter(jobTypePage("/volunteer-roles"), { hidevol: true })).toEqual({});
     // Traineeships are hidden by "Hide internships and traineeships" too.
     expect(withoutEmptyingFilter(jobTypePage("/traineeships-and-fellowships"), { hideintern: true })).toEqual({});
+    // The filter form leaves that option out (its `omit` prop, tested in filter-form.test.ts), with no CSS workaround.
     const listing = read("src/components/job-type-page.tsx");
-    for (const name of ["hideintern", "hideconsult", "hidevol"]) expect(listing).toContain(`[&_label:has(input[name=${name}])]:hidden`);
-    // The filter panel still names its checkboxes that way.
-    const form = read("src/components/search-forms.tsx");
-    for (const name of ["hideintern", "hideconsult", "hidevol"]) expect(form).toMatch(new RegExp(`<label[^>]*>\\s*<input type="checkbox" name="${name}"`));
+    expect(listing).toContain("omit={page.emptiedBy ? [page.emptiedBy] : undefined}");
+    expect(listing).not.toContain(":has(");
   });
 
   it("the internships guide links to the internships page, not to a filtered search that isn't indexed", () => {

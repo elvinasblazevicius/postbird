@@ -216,13 +216,13 @@ export default async function JobPage({ params }: Props) {
       <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
     </ApplyLink>
   );
-  const applyButton = applyLink("flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3.5 text-base font-semibold text-white hover:bg-accent");
+  const applyButton = applyLink("btn btn-primary w-full gap-2 text-base");
   /**
    * The copy beside Save and Share, at the widths where the page has no Apply bar at the bottom of
    * the screen (`from`): there the main button starts well below the title.
    */
   const applyTop = (from: "max-sm:hidden" | "max-lg:hidden") =>
-    applyLink(`inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white hover:bg-accent ${from}`);
+    applyLink(`btn btn-primary ${from}`);
 
   /** The closing date in the card colours (red, amber, blue by how soon), the calendar link and the time-zone caveat. */
   const deadlineBlock = job.deadline && left !== null && left >= 0 ? (
@@ -359,18 +359,18 @@ export default async function JobPage({ params }: Props) {
   if (!description) {
     // ── No description: one centred column. Header (with the employer type folded into its meta), the
     // key facts, the Apply card, then the employer's other vacancies and more in the category. ──
-    const sectionHeading = "text-[1.3rem] font-semibold leading-tight text-ink";
+    const sectionHeading = "text-ink";
     return (
       <>
         {ld ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ld) }} /> : null}
         <TrackOnMount event={{ type: "job_view", jobId: job.id }} />
 
         <div className="brand-band">
-          <div className="mx-auto max-w-3xl px-4 pb-8 pt-7 sm:px-6">
+          <div className="wrap-text pb-8 pt-7">
             {crumbs}
             <div className="mt-5 flex gap-4">
               <div className="min-w-0">
-                <h1 lang={lang?.code} className="text-[1.75rem] font-semibold leading-tight text-ink sm:text-[2.3rem]">{job.title}</h1>
+                <h1 lang={lang?.code} className="text-ink">{job.title}</h1>
                 <p className="mt-2 text-lg text-ink">
                   {job.org_slug ? <Link href={`/organizations/${job.org_slug}`} className="text-accent hover:underline">{job.org_name}</Link> : job.org_name ?? null}
                   {typePage ? (
@@ -400,7 +400,7 @@ export default async function JobPage({ params }: Props) {
           </div>
         </div>
 
-        <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+        <div className="wrap-text py-8">
           {!thin ? (
             <section aria-labelledby="facts-heading">
               <h2 id="facts-heading" className={sectionHeading}>Key facts</h2>
@@ -485,11 +485,11 @@ export default async function JobPage({ params }: Props) {
       <TrackOnMount event={{ type: "job_view", jobId: job.id }} />
 
       <div className="brand-band">
-        <div className="mx-auto max-w-[78rem] px-4 pb-8 pt-7 sm:px-6">
+        <div className="wrap pb-8 pt-7">
           {crumbs}
           <div className="mt-5 flex gap-4">
             <div className="min-w-0">
-              <h1 lang={lang?.code} className="text-[1.75rem] font-semibold leading-tight text-ink sm:text-[2.3rem]">{job.title}</h1>
+              <h1 lang={lang?.code} className="text-ink">{job.title}</h1>
               <p className="mt-2 text-lg text-ink">
                 {job.org_slug ? <Link href={`/organizations/${job.org_slug}`} className="text-accent hover:underline">{job.org_name}</Link> : job.org_name ?? null}
               </p>
@@ -503,7 +503,7 @@ export default async function JobPage({ params }: Props) {
 
       {/* Three blocks: the vacancy, the Apply panel with the email sign-up, then the related vacancies. On
           phones they follow each other in that order; from lg the panel is the right-hand column beside both. */}
-      <div className="mx-auto grid max-w-[78rem] gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1fr_21rem] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-10">
+      <div className="wrap grid gap-8 py-8 lg:grid-cols-[1fr_21rem] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:gap-y-10">
         <div className="min-w-0">
           <section aria-labelledby="facts-heading">
             <h2 id="facts-heading" className="sr-only">Vacancy details</h2>
@@ -521,7 +521,7 @@ export default async function JobPage({ params }: Props) {
           </section>
 
           <section aria-labelledby="desc-heading" className="mt-8">
-            <h2 id="desc-heading" className="text-[1.45rem] font-semibold leading-tight text-ink">About this vacancy</h2>
+            <h2 id="desc-heading" className="text-ink">About this vacancy</h2>
             {job.description_html ? (
               <div className="prose-job mt-4" dangerouslySetInnerHTML={{ __html: job.description_html }} />
             ) : (
@@ -561,7 +561,7 @@ export default async function JobPage({ params }: Props) {
           {/* Two small blocks: more in the category at other organizations, and a link to this organization's other vacancies. */}
           {more.length && category ? (
             <section className="mt-12" aria-labelledby="more-heading">
-              <h2 id="more-heading" className="text-[1.45rem] font-semibold leading-tight text-ink">More in {category.name}</h2>
+              <h2 id="more-heading" className="text-ink">More in {category.name}</h2>
               <div className="mt-4"><JobList jobs={more} /></div>
             </section>
           ) : null}

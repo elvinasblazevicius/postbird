@@ -85,19 +85,19 @@ async function CityListing({ city, page }: { city: CityPage; page: number }) {
         ]}
         intro={cityIntro(city, { count: result.total, orgs: orgs.map((o) => ({ name: listName(o.name, o.short_name), count: o.count })) })}
       />
-      <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
+      <div className="wrap py-8">
         {result.total ? (
           <section aria-labelledby="city-jobs-heading">
-            <h2 id="city-jobs-heading" className="text-[1.3rem] font-semibold leading-tight text-ink">
+            <h2 id="city-jobs-heading" className="text-ink">
               {result.total === 1 ? "1 open vacancy" : `${result.total.toLocaleString("en-US")} open vacancies`} in {city.name}
               {result.pages > 1 ? <span className="ml-2 text-[0.95rem] font-normal text-slate">showing {from}–{from + result.items.length - 1}, newest first</span> : null}
             </h2>
             <div className="mt-4"><JobList jobs={result.items} headingLevel={3} showNew={false} /></div>
             {result.pages > 1 ? (
               <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center gap-3">
-                {page > 1 ? <Link rel="prev" href={jobsUrl({ page: page - 1 }, base)} className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 text-sm font-medium text-ink hover:bg-mist">Previous</Link> : null}
+                {page > 1 ? <Link rel="prev" href={jobsUrl({ page: page - 1 }, base)} className="btn btn-quiet">Previous</Link> : null}
                 <span className="text-sm text-slate">Page {page} of {result.pages}</span>
-                {page < result.pages ? <Link rel="next" href={jobsUrl({ page: page + 1 }, base)} className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 text-sm font-medium text-ink hover:bg-mist">Next</Link> : null}
+                {page < result.pages ? <Link rel="next" href={jobsUrl({ page: page + 1 }, base)} className="btn btn-quiet">Next</Link> : null}
               </nav>
             ) : null}
           </section>
@@ -109,7 +109,7 @@ async function CityListing({ city, page }: { city: CityPage; page: number }) {
         )}
 
         <nav aria-labelledby="related-heading" className="mt-12 border-t border-rule pt-6">
-          <h2 id="related-heading" className="text-[1.2rem] font-semibold leading-tight text-ink">More places to look</h2>
+          <h2 id="related-heading" className="h2-sub text-ink">More places to look</h2>
           <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[0.95rem]">
             {country ? <li><Link href={`/locations/${country.slug}`} className={linkClass}>All vacancies in {country.name}, with filters</Link></li> : null}
             <li><Link href="/remote-jobs" className={linkClass}>Remote and home-based jobs</Link></li>
@@ -160,7 +160,7 @@ export default async function LocationPage({ params, searchParams }: Props) {
         crumbs={[{ href: "/", label: "Home" }, { href: "/locations", label: "Locations" }, { href: `/locations/${slug}`, label: place.name }]}
         intro={`Vacancies with a duty station in ${place.isRegion ? "this region" : place.name}. Home-based roles are listed separately under remote jobs.`}
       />
-      <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
+      <div className="wrap py-8">
         <JobsBrowser filters={filters} fixed={place.fixed} base={`/locations/${slug}`} />
       </div>
     </>

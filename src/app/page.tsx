@@ -45,7 +45,7 @@ function PhoneWeekAndPlaces({ week, countries }: { week: WeekInReview; countries
         <div className="min-w-0">
           <h2 id="week-phone-heading" className="h2-sub text-ink">{showWeek ? "This week" : "Duty stations"}</h2>
           {showWeek ? (
-            <Link href={jobsUrl({ posted: "7" })} className="group mt-2 block text-ink">
+            <Link prefetch={false} href={jobsUrl({ posted: "7" })} className="group mt-2 block text-ink">
               <span className="font-display text-[1.75rem] font-semibold leading-none group-hover:text-accent">{week.total.toLocaleString("en-US")}</span>{" "}
               <span className="text-[0.95rem] text-slate group-hover:underline">new vacancies in the past 7 days</span>
             </Link>
@@ -59,7 +59,7 @@ function PhoneWeekAndPlaces({ week, countries }: { week: WeekInReview; countries
           <ul className="mt-2 flex flex-wrap gap-2">
             {countries.slice(0, 4).map((c) => (
               <li key={c.slug}>
-                <Link href={`/locations/${c.slug}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rule px-2.5 py-1.5 text-sm font-semibold text-ink hover:border-accent hover:text-accent">
+                <Link prefetch={false} href={`/locations/${c.slug}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rule px-2.5 py-1.5 text-sm font-semibold text-ink hover:border-accent hover:text-accent">
                   <Flag code={c.code} className="shadow-[0_0_0_1px_rgba(14,27,44,0.15)]" />
                   {c.name}
                   <span className="font-normal text-slate">{c.count}</span>
@@ -213,7 +213,7 @@ export default async function HomePage() {
               <h2 id="closing-heading" className="text-ink">Closing soon</h2>
               <p className="mt-1 text-[0.95rem] text-slate">Published closing dates in the next two weeks.</p>
             </div>
-            <Link href="/jobs?sort=deadline" className="shrink-0 text-[0.95rem] font-medium text-accent hover:underline">All by closing date</Link>
+            <Link prefetch={false} href="/jobs?sort=deadline" className="shrink-0 text-[0.95rem] font-medium text-accent hover:underline">All by closing date</Link>
           </div>
           <div className="mt-5"><JobList jobs={closingSoon} /></div>
         </section>
@@ -231,6 +231,7 @@ export default async function HomePage() {
                   {countries.slice(0, 8).map((c) => (
                     <Link
                       key={c.slug}
+                      prefetch={false}
                       href={`/locations/${c.slug}`}
                       className="inline-flex items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent hover:text-accent max-sm:min-h-11"
                     >
@@ -285,7 +286,7 @@ export default async function HomePage() {
           <ul className="mt-5 divide-y divide-rule border-y border-rule">
             {orgs.slice(0, 8).map((o) => (
               <li key={o.slug}>
-                <Link href={`/organizations/${o.slug}`} className="flex items-center gap-3 py-3 hover:bg-mist">
+                <Link prefetch={false} href={`/organizations/${o.slug}`} className="flex items-center gap-3 py-3 hover:bg-mist">
                   <span className="flex-1 text-ink">{o.name}</span>
                   <span className="pr-2 text-sm tabular-nums text-slate">{o.count} {o.count === 1 ? "job" : "jobs"}</span>
                 </Link>
@@ -302,7 +303,7 @@ export default async function HomePage() {
           <ul className="mt-5 grid grid-cols-1 gap-x-6 border-t border-rule sm:grid-cols-2">
             {categories.filter((c) => c.count > 0).map((c) => (
               <li key={c.slug} className="border-b border-rule">
-                <Link href={`/categories/${c.slug}`} className="flex items-baseline justify-between gap-3 py-3 hover:text-accent">
+                <Link prefetch={false} href={`/categories/${c.slug}`} className="flex items-baseline justify-between gap-3 py-3 hover:text-accent">
                   <span className="text-ink">{c.name}</span>
                   <span className="text-sm tabular-nums text-slate">{c.count}</span>
                 </Link>
