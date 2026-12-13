@@ -39,7 +39,7 @@ export default async function TrialPage({ searchParams }: Props) {
   const sp = await searchParams;
   const search = searchFromAlertStep(sp);
   const searchLabel = search ? await describeSearch(search) : null;
-  // "Start over with other keywords" from a carried search: the keyword field opens, and the sign-up still counts as from a search.
+  // "Start over with other keywords" from a carried search: the page shows the empty keyword field again, and the sign-up still counts as from a search.
   const restart = sp.restart === "search";
   const remind = typeof sp.remind === "string" ? sp.remind : "";
   const remindId = /^\d{1,12}$/.test(remind) ? Number(remind) : null;

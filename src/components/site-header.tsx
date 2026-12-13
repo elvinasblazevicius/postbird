@@ -45,9 +45,10 @@ export async function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-rule bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
       <div className="mx-auto flex h-[72px] max-w-[78rem] items-center justify-between gap-3 px-4 sm:px-6 md:gap-6">
-        <HomeLink className="group flex items-center gap-3 text-ink no-underline" ariaLabel={`${siteConfig.name} home`}>
+        <HomeLink className="group flex items-center gap-2 text-ink no-underline min-[390px]:gap-3" ariaLabel={`${siteConfig.name} home`}>
           <BrandMark className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
-          <span className="whitespace-nowrap font-display text-[1.3rem] font-semibold leading-none tracking-[-0.015em]">{siteConfig.name}</span>
+          {/* One line always; a little smaller on phones under 390px wide, so the alerts button and Menu still fit beside it. */}
+          <span className="whitespace-nowrap font-display text-[1.12rem] font-semibold leading-none tracking-[-0.015em] min-[390px]:text-[1.3rem]">{siteConfig.name}</span>
         </HomeLink>
 
         <nav aria-label="Main" className="hidden items-center gap-4 whitespace-nowrap md:flex lg:gap-6">
@@ -77,13 +78,13 @@ export async function SiteHeader() {
         <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:hidden">
           {/* Narrow phones: the saved-jobs link is in the menu, so the header never grows wider than the screen. */}
           <span className="max-[419.98px]:hidden"><SavedCount className="px-1.5" /></span>
-          {/* Below 360px wide (e.g. 320px phones) an envelope with the same name for screen readers, so the header never scrolls sideways. */}
+          {/* Below 375px wide (e.g. 360px Android phones) an envelope with the same name for screen readers, so the header never scrolls sideways. */}
           <span data-premium-promo="">
-            <AlertsButton className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-highlight px-2.5 py-2 text-sm font-semibold text-ink hover:brightness-95 min-[360px]:px-3">
-              <svg viewBox="0 0 20 20" className="h-5 w-5 min-[360px]:hidden" aria-hidden="true">
+            <AlertsButton className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-highlight px-2.5 py-2 text-sm font-semibold text-ink hover:brightness-95 min-[375px]:px-3">
+              <svg viewBox="0 0 20 20" className="h-5 w-5 min-[375px]:hidden" aria-hidden="true">
                 <path d="M3 5.5h14v9H3z M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
               </svg>
-              <span className="max-[359.98px]:sr-only">{ALERTS_LABEL}</span>
+              <span className="max-[374.98px]:sr-only">{ALERTS_LABEL}</span>
             </AlertsButton>
           </span>
           <PremiumPill gradId="pill-gold-phone" />
