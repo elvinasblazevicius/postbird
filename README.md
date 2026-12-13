@@ -68,7 +68,8 @@ Open `https://<your-site>.netlify.app/admin`, sign in, and look at **Import hist
 1. Buy the domain (e.g. at Cloudflare Registrar). In Netlify, open **Domain management → Add a domain** and follow the DNS instructions. Then set `NEXT_PUBLIC_SITE_URL` (Netlify) and `SITE_URL` (GitHub) to `https://yourdomain.com` and redeploy.
 2. In Resend, add and verify the domain, then create an API key.
 3. Add `RESEND_API_KEY` and `EMAIL_FROM` (e.g. `193 Flags <alerts@yourdomain.com>`) on Netlify and as GitHub secrets, then redeploy.
-4. In **Admin → Subscribers**, click **Send confirmation emails to unconfirmed sign-ups**. This reaches people who signed up before email was set up.
+4. In Resend, **Webhooks → Add webhook**: the address `https://<your-site>/api/resend/webhook`, events `email.bounced` and `email.complained`. Copy its signing secret into `RESEND_WEBHOOK_SECRET` on Netlify. Addresses that bounce for good or report the email as spam then stop getting email by themselves (a paying subscriber it happens to is listed on Admin → Overview).
+5. In **Admin → Subscribers**, click **Send confirmation emails to unconfirmed sign-ups**. This reaches people who signed up before email was set up.
 
 Resend's free plan allows 100 emails a day, so above about 100 subscribers you'll need a paid Resend plan.
 

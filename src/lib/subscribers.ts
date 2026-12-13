@@ -298,16 +298,18 @@ export async function purgeStaleSubscribers(): Promise<number> {
     update paddle_checkouts set visitor = null, search = null
     where created_at < now() - interval '30 days' and (visitor is not null or search is not null)`;
   await sql`delete from paddle_events where received_at < now() - interval '365 days'`;
-  // A CV (and its matches) goes 30 days after the Premium plan ends (the privacy page says so).
-  await sql`
-    delete from cv_matches m using subscribers s
-    where s.id = m.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
-  await sql`
-    delete from cv_job_reviews r using subscribers s
-    where s.id = r.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
-  await sql`
-    delete from subscriber_cvs c using subscribers s
-    where s.id = c.subscriber_id and s.billing_status = 'canceled' and coalesce(s.canceled_at, s.billing_event_at) < now() - interval '30 days'`;
+  // A CV (with its matches and what the AI wrote) goes 30 days after the plan ends, however it ended
+  // (canceled, a free plan ended by the owner, never started): 30 days after the later of the plan's
+  // end and the CV's last upload, for every subscriber without a live plan. The privacy page says so.
+  const gone = (await sql<{ id: number }[]>`
+    select c.subscriber_id::int as id from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
+    where s.billing_status <> all(${LIVE_STATUSES})
+      and greatest(coalesce(s.canceled_at, s.billing_event_at, '-infinity'::timestamptz), c.updated_at) < now() - interval '30 days'`).map((r) => r.id);
+  if (gone.length) {
+    await sql`delete from cv_matches where subscriber_id = any(${gone})`;
+    await sql`delete from cv_job_reviews where subscriber_id = any(${gone})`;
+    await sql`delete from subscriber_cvs where subscriber_id = any(${gone})`;
+  }
   // Emailed checkout links work for 24 hours; trial markers are kept 24 months.
   await sql`delete from checkout_links where expires_at < now()`;
   await sql`delete from trial_markers where expires_at < now()`;

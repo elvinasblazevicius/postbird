@@ -672,13 +672,49 @@ describe("webhook → subscriber", () => {
       expect((await sql`select status from subscribers where email = 'free@example.org'`)[0].status).toBe("unsubscribed");
     });
 
+    it("a CV goes 30 days after the plan ends, however it ended; a live plan's CV and a recent one stay", async () => {
+      const cvOf = async (email: string, opts: Parameters<typeof mk>[1], cvAgeDays: number) => {
+        const a = await mk(email, opts);
+        await sql`insert into subscriber_cvs (subscriber_id, cv_text, updated_at) values (${a.id}, 'A CV text for the clean-up test.', now() - make_interval(days => ${cvAgeDays}))`;
+        return a.id;
+      };
+      const live = await cvOf("cv-live@example.org", { billing: "active", periodEndInDays: 20 }, 90);
+      // A free plan the owner ended: status "none", no cancel date (the old rule kept this CV for ever).
+      const giftEnded = await cvOf("cv-gift-ended@example.org", { billing: "none" }, 45);
+      const recent = await cvOf("cv-recent@example.org", { billing: "none" }, 5);
+      const canceledLongAgo = await cvOf("cv-canceled@example.org", {}, 200);
+      await sql`update subscribers set billing_status = 'canceled', canceled_at = now() - interval '31 days' where id = ${canceledLongAgo}`;
+      const canceledLately = await cvOf("cv-canceled-lately@example.org", {}, 200);
+      await sql`update subscribers set billing_status = 'canceled', canceled_at = now() - interval '10 days' where id = ${canceledLately}`;
+      await subscribers.purgeStaleSubscribers();
+      const kept = (await sql<{ subscriber_id: number }[]>`select subscriber_id::int from subscriber_cvs where subscriber_id in (${live}, ${giftEnded}, ${recent}, ${canceledLongAgo}, ${canceledLately})`).map((r: { subscriber_id: number }) => r.subscriber_id);
+      expect(kept.sort()).toEqual([live, recent, canceledLately].sort());
+    });
+
+    it("a permanent bounce or a spam complaint stops emails to that address; a paying one is flagged for the owner", async () => {
+      const problems = await import("@/lib/email-problems");
+      const free = await mk("bouncer@example.org");
+      const paying = await mk("complainer@example.org", { billing: "active", periodEndInDays: 20 });
+      await sql`update ops_events set resolved_at = now() where resolved_at is null`;
+      expect(await problems.recordEmailProblem("bounced", ["bouncer@example.org", "nobody@example.org"])).toBe(1);
+      expect(await problems.recordEmailProblem("bounced", ["bouncer@example.org"])).toBe(0); // repeated: nothing changes
+      expect(await problems.recordEmailProblem("complained", ["complainer@example.org"])).toBe(1);
+      const rows = await sql<{ email: string; status: string; email_problem: string; billing_status: string }[]>`select email, status, email_problem, billing_status from subscribers where id in (${free.id}, ${paying.id}) order by email`;
+      expect(rows.map((r: { email: string; status: string; email_problem: string }) => [r.email, r.status, r.email_problem])).toEqual([["bouncer@example.org", "unsubscribed", "bounced"], ["complainer@example.org", "unsubscribed", "complained"]]);
+      expect(rows[1].billing_status).toBe("active"); // the plan itself is untouched
+      const flags = await sql<{ message: string }[]>`select message from ops_events where resolved_at is null and source = 'emails'`;
+      expect(flags.map((f: { message: string }) => f.message).join(" ")).toMatch(/marked our email as spam/);
+      expect(flags.map((f: { message: string }) => f.message).join(" ")).not.toContain("@");
+      await sql`update ops_events set resolved_at = now() where resolved_at is null`;
+    });
+
     it("a plan email's sign-in link works for 7 days, a requested one for 24 hours; neither email has a one-click unsubscribe header", async () => {
       const acct = await mk("planlink@example.org", { billing: "active", periodEndInDays: 20 });
       const url = await account.planEmailSignInUrl(acct.id);
       expect(url).toMatch(/\/account\/signin\?k=[0-9a-f]{64}$/);
       expect(await account.redeemSignInLink(url.split("k=")[1])).toBe(acct.manage_token);
       expect(await account.sendAccountLink("planlink@example.org")).toBe(true);
-      const hours = (await sql<{ h: number }[]>`select round(extract(epoch from expires_at - now()) / 3600)::int as h from sign_in_links where subscriber_id = ${acct.id} order by expires_at`).map((r) => r.h);
+      const hours = (await sql<{ h: number }[]>`select round(extract(epoch from expires_at - now()) / 3600)::int as h from sign_in_links where subscriber_id = ${acct.id} order by expires_at`).map((r: { h: number }) => r.h);
       expect(hours).toEqual([24, 168]);
       const mail = sent.find((m) => m.to === "planlink@example.org")!;
       expect(mail.headers?.["List-Unsubscribe"]).toBeUndefined();
