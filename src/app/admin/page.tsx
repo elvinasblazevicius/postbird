@@ -702,8 +702,8 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
       {/* Each day's organic visitors above its point (left out on long ranges, where they would crowd). */}
       {showDots
         ? points.map((p, i) => (
-            // Below the point in a dip, where the line comes down to it from both sides; above it elsewhere.
-            <text key={`n${i}`} x={x(i)} y={y(p.organic) + (i > 0 && i < points.length - 1 && p.organic < points[i - 1].organic && p.organic <= points[i + 1].organic ? 17 : -8)} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fontWeight="600" fill="var(--brand)" aria-hidden="true">{p.organic}</text>
+            // Below the point in a dip, where the line comes down to it from both sides, unless that would reach the dates; above it elsewhere.
+            <text key={`n${i}`} x={x(i)} y={y(p.organic) + (i > 0 && i < points.length - 1 && p.organic < points[i - 1].organic && p.organic <= points[i + 1].organic && y(p.organic) + 20 < H - B - 2 ? 17 : -8)} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fontWeight="600" fill="var(--brand)" aria-hidden="true">{p.organic}</text>
           ))
         : null}
       {ticks.map((i) => (
