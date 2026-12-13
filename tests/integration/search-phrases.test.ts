@@ -69,8 +69,8 @@ describe.skipIf(!TEST_DB)("keyword phrases (database)", () => {
     // "management" in a text or title is not a manager post (the family is one way: management → manager).
     expect(await titles("manager")).not.toContain("Data Scientist");
     expect(await titles("manager")).not.toContain("Information Management Officer");
-    // "In job titles only": other forms are whole words ("program" never "Programmer").
-    expect((await jobs.searchJobs({ q: "program", intitle: true }, 50)).items.map((j) => j.title)).not.toContain("Programmer");
+    // "In job titles only": the family's other forms are whole words ("programme" finds "program", never "Programmer").
+    expect((await jobs.searchJobs({ q: "programme", intitle: true }, 50)).items.map((j) => j.title)).not.toContain("Programmer");
     expect(jobs.wordFamily("analyst")).toContain("analytics");
     expect(jobs.wordFamily("developer")).toEqual(["developer"]);
   });
