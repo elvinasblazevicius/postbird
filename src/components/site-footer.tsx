@@ -9,7 +9,14 @@ export async function SiteFooter() {
   const year = new Date().getFullYear();
   const employers = await employerNav();
   return (
-    <footer className="mt-24 border-t border-rule bg-mist">
+    <>
+    {/* A row of invented flags (none is a real country's) standing on the footer's top edge, on every page:
+        made with ChatGPT in the logo's colours (public/flag-band.webp, transparent sky). */}
+    <div aria-hidden="true" className="mx-auto mt-24 max-w-[60rem] px-4 sm:px-6">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small static decoration; next/image adds nothing here. */}
+      <img src="/flag-band.webp" alt="" width={1430} height={180} loading="lazy" decoding="async" className="block h-auto w-full" />
+    </div>
+    <footer className="border-t border-rule bg-mist">
       <div className="mx-auto grid max-w-[78rem] gap-10 px-4 py-12 sm:px-6 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="sm:col-span-2 lg:col-span-1">
           <HomeLink className="flex items-center gap-2.5 text-ink no-underline">
@@ -76,5 +83,6 @@ export async function SiteFooter() {
         </p>
       </div>
     </footer>
+    </>
   );
 }
