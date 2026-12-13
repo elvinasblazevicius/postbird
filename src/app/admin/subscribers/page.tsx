@@ -38,7 +38,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
 
   return (
     <AdminShell title="Subscribers" active="/admin/subscribers">
-      {msg ? <Card className="mb-6 text-sm text-ink">{msg === "email-not-configured" ? "Email isn't set up yet (RESEND_API_KEY missing)." : decodeURIComponent(msg).replace(/-/g, " ")}</Card> : null}
+      {msg ? <Card className="mb-6 text-sm text-ink">{msg === "email-not-configured" ? "Email isn't set up yet (RESEND_API_KEY missing)." : msg.slice(0, 300).replace(/-/g, " ")}</Card> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Confirmed alert subscribers" value={c.alerts} hint={`${c.weekly} get the free weekly email`} />
         <Stat label="Premium waitlist (confirmed)" value={c.waitlist} hint={`${c.waitlist_all} including unconfirmed`} />

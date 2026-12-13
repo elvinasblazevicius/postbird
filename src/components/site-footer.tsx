@@ -5,16 +5,28 @@ import { CookieSettingsLink } from "./ads";
 import { BrandMark } from "./brand-mark";
 import { employerNav } from "./site-header";
 
+/** The footer band's flags: countries with large duty stations, spread across regions. */
+const BAND = ["ke", "ch", "us", "et", "th", "br", "jo", "sn", "in", "at", "co", "ph"];
 export async function SiteFooter() {
   const year = new Date().getFullYear();
   const employers = await employerNav();
   return (
     <>
-    {/* A row of invented flags (none is a real country's) standing on the footer's top edge, on every page:
-        made with ChatGPT in the logo's colours (public/flag-band.webp, transparent sky). */}
-    <div aria-hidden="true" className="mx-auto mt-24 max-w-[60rem] px-4 sm:px-6">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a small static decoration; next/image adds nothing here. */}
-      <img src="/flag-band.webp" alt="" width={1430} height={180} loading="lazy" decoding="async" className="block h-auto w-full" />
+    {/* A flag plaza on the footer's top edge, on every page: real flags of countries with large duty stations,
+        on thin metal poles of equal height with small gold finials. Decorative, so hidden from screen readers. */}
+    <div aria-hidden="true" className="mx-auto mt-24 flex w-full max-w-[56rem] items-end justify-between px-6 sm:px-10">
+      {BAND.map((code, i) => (
+        <div key={code} className={`relative h-[58px] w-[30px] sm:h-[74px] sm:w-[38px] ${i >= 8 ? "max-sm:hidden" : ""}`}>
+          <span className="absolute -top-[3px] left-[-1.5px] h-[5px] w-[5px] rounded-full bg-[#c9a44c]" />
+          <span className="absolute inset-y-0 left-0 w-[2px] bg-gradient-to-r from-[#d5dbe4] to-[#7f8ba0]" />
+          <span className="absolute left-[2px] top-[2px] block h-[20px] w-[28px] overflow-hidden rounded-[1px] shadow-[0_1px_2px_rgba(11,31,58,0.18)] sm:h-[24px] sm:w-[34px]">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static flags; next/image adds nothing here. */}
+            <img src={`/flags/${code}.svg`} alt="" width={34} height={24} loading="lazy" decoding="async" className="block h-full w-full object-cover" />
+            {/* A soft fold of light and shade, so the flag reads as cloth rather than a sticker. */}
+            <span className="absolute inset-0 bg-[linear-gradient(100deg,rgba(255,255,255,0.22)_0%,transparent_28%,rgba(11,31,58,0.10)_55%,transparent_78%,rgba(255,255,255,0.12)_100%)]" />
+          </span>
+        </div>
+      ))}
     </div>
     <footer className="border-t border-rule bg-mist">
       <div className="mx-auto grid max-w-[78rem] gap-10 px-4 py-12 sm:px-6 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">

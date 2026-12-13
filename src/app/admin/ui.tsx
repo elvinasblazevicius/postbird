@@ -81,7 +81,14 @@ export const inputCls = "w-full rounded-md border border-rule bg-paper px-3 py-2
 export function fmtDateTime(d: Date | string | null): string {
   if (!d) return "—";
   const date = typeof d === "string" ? new Date(d) : d;
-  return date.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  // Vietnam time (the operator's), e.g. "13 Dec, 10:39"; the year only when it isn't this year.
+  const tz = "Asia/Ho_Chi_Minh";
+  const thisYear = new Date().toLocaleDateString("en-GB", { timeZone: tz, year: "numeric" });
+  const year = date.toLocaleDateString("en-GB", { timeZone: tz, year: "numeric" });
+  return date.toLocaleString("en-GB", {
+    timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    ...(year === thisYear ? {} : { year: "numeric" }),
+  });
 }
 
 export function olderThanHours(d: Date | string, hours: number): boolean {

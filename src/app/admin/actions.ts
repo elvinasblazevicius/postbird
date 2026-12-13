@@ -406,7 +406,7 @@ export async function giftPlanAction(form: FormData): Promise<void> {
   let [s] = await find();
   const { isLiveStatus } = await import("@/lib/billing/statuses");
   if (s && isLiveStatus(s.billing_status) && !s.plan_gift && s.paddle_subscription_id) {
-    redirect(`/admin/subscribers?q=${encodeURIComponent(email)}&msg=${encodeURIComponent("they-already-have-a-paid-plan:-cancel-it-first,-then-give-the-free-plan")}`);
+    redirect(`/admin/subscribers?msg=${encodeURIComponent("they-already-have-a-paid-plan:-cancel-it-first,-then-give-the-free-plan")}`);
   }
   const confirmed = s?.status === "confirmed";
   if (!confirmed) {
@@ -424,7 +424,7 @@ export async function giftPlanAction(form: FormData): Promise<void> {
     msg = (await sendAccountLink(email, "gift")) ? "free-plan-given:-an-email-about-it,-with-their-account-link,-was-sent-to-them" : "free-plan-given-(the-email-about-it-couldn't-be-sent)";
   }
   revalidatePath("/admin/subscribers");
-  redirect(`/admin/subscribers?q=${encodeURIComponent(email)}&msg=${encodeURIComponent(msg)}`);
+  redirect(`/admin/subscribers?msg=${encodeURIComponent(msg)}`);
 }
 
 /** Ends a free plan: back to the free weekly email (their extra searches stay saved but only the first is used). */

@@ -24,7 +24,7 @@ import { AdminShell, Card, fmtDateTime, olderThanHours, Stat, StatusPill, Table 
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ days?: string; period?: string; email?: string }> };
+type Props = { searchParams: Promise<{ days?: string; period?: string; email?: string; rows?: string }> };
 
 /** Days in the admin's figures start at midnight here (the operator's time zone, UTC+7). */
 const ADMIN_TZ = "Asia/Ho_Chi_Minh";
@@ -33,6 +33,15 @@ const ADMIN_TZ = "Asia/Ho_Chi_Minh";
 const FROM_AD = sql`coalesce(props->'campaign' ? 'fbclid' or props->'campaign' ? 'msclkid'
   or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial')
   or referrer ~* '(^|[.])(facebook|instagram)[.]com$', false)`;
+/** The same ad test for a stored campaign object (a subscriber's first touch, or an event's props->'campaign'). */
+const PAID_TAG = (col: string) => sql`coalesce(${sql.unsafe(col)} ? 'fbclid' or ${sql.unsafe(col)} ? 'msclkid'
+  or lower(${sql.unsafe(col)}->>'utm_medium') in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial'), false)`;
+/** A missing column or table (before a migration has run) falls back; any other database error still shows. */
+const ifNotMigrated = <T,>(fallback: T) => (e: unknown): T => {
+  const code = (e as { code?: string } | null)?.code;
+  if (code === "42703" || code === "42P01") return fallback;
+  throw e;
+};
 const PERIODS = [
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
@@ -53,12 +62,15 @@ function periodOf(raw: string | undefined) {
   const from = key === "yesterday" ? sql`(${today} - interval '1 day')` : sql`(${today} - make_interval(days => ${days - 1}))`;
   const until = key === "yesterday" ? today : sql`now()`;
   const range = (col: string) => sql`${sql.unsafe(col)} >= ${from} and ${sql.unsafe(col)} < ${until}`;
+  // The same length of time just before, for the ▲/▼ comparison (today: yesterday up to this time of day).
+  const prevRange = (col: string) =>
+    sql`${sql.unsafe(col)} >= ${from} - make_interval(days => ${days}) and ${sql.unsafe(col)} < ${until} - make_interval(days => ${days})`;
   const title = key === "today" ? "today" : key === "yesterday" ? "yesterday" : `the last ${days} days`;
   // The same window as dates (YYYY-MM-DD in ADMIN_TZ), for Meta's ad spend.
   const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: ADMIN_TZ });
   const sinceDate = key === "yesterday" ? day(1) : day(days - 1);
   const untilDate = key === "yesterday" ? day(1) : day(0);
-  return { key, days, from, until, range, title, hourly: key === "today" || key === "yesterday", sinceDate, untilDate };
+  return { key, days, from, until, range, prevRange, title, hourly: key === "today" || key === "yesterday", sinceDate, untilDate };
 }
 
 export default async function AdminHome({ searchParams }: Props) {
@@ -91,12 +103,15 @@ export default async function AdminHome({ searchParams }: Props) {
     sql<{ total: number; active: number; erroring: number }[]>`
       select count(*)::int as total, count(*) filter (where is_active)::int as active,
              count(*) filter (where is_active and last_status = 'error')::int as erroring from feeds`,
-    sql<{ visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; searches: number; apply: number; apply_email: number; cta: number; book: number; partner: number; alert_signups: number; waitlist_signups: number; confirmed: number }[]>`
+    sql<{ visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; job_views_site: number; searches: number; apply: number; apply_email: number; cta: number; book: number; partner: number; alert_signups: number; waitlist_signups: number; confirmed: number; ads: number; trials: number }[]>`
       select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
+             count(distinct visitor) filter (where type = 'pageview' and ${FROM_AD})::int as ads,
+             count(*) filter (where type = 'trial_started')::int as trials,
              count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'false')::int as visitors_new,
              count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as visitors_returning,
              count(*) filter (where type = 'pageview')::int as pageviews,
              count(*) filter (where type = 'job_view')::int as job_views,
+             count(*) filter (where type = 'job_view' and coalesce(props->>'via', '') <> 'email')::int as job_views_site,
              count(*) filter (where type = 'search')::int as searches,
              count(*) filter (where type = 'apply_click')::int as apply,
              count(*) filter (where type = 'apply_click' and props->>'via' = 'email')::int as apply_email,
@@ -148,15 +163,6 @@ export default async function AdminHome({ searchParams }: Props) {
              left join cc on cc.start = b.start
       group by b.start, cc.countries order by b.start`,
   ]);
-  // The last 24 hours, whatever period is chosen: visitors not brought by an ad (FROM_AD above).
-  const [visits24] = await sql<{ organic: number; ads: number }[]>`
-    with v as (
-      select visitor, bool_or(${FROM_AD}) as from_ad
-      from events
-      where type = 'pageview' and visitor is not null and created_at >= now() - interval '24 hours'
-      group by visitor
-    )
-    select count(*) filter (where not from_ad)::int as organic, count(*) filter (where from_ad)::int as ads from v`;
   const [topCats, topOrgs, topSearches, topJobs, referrers, countries] = await Promise.all([
     sql<{ category: string; views: number; applies: number }[]>`
       select j.category, count(*) filter (where e.type = 'job_view')::int as views, count(*) filter (where e.type = 'apply_click')::int as applies
@@ -209,27 +215,39 @@ export default async function AdminHome({ searchParams }: Props) {
   ]);
 
   // campaignStats runs two queries itself, so it goes first (at most 6 queries at once).
-  const [campaignVisits, adInsights] = await Promise.all([campaignStats(period.range), metaAdInsights(period.sinceDate, period.untilDate)]);
+  // The previous window of the same length rides along, for the comparison arrows.
+  const [campaignVisits, adInsights, [prev]] = await Promise.all([
+    campaignStats(period.range),
+    metaAdInsights(period.sinceDate, period.untilDate),
+    sql<{ visitors: number; ads: number; apply: number; apply_email: number; alert_signups: number }[]>`
+      select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
+             count(distinct visitor) filter (where type = 'pageview' and ${FROM_AD})::int as ads,
+             count(*) filter (where type = 'apply_click')::int as apply,
+             count(*) filter (where type = 'apply_click' and props->>'via' = 'email')::int as apply_email,
+             count(*) filter (where type = 'alert_signup')::int as alert_signups
+      from events where ${period.prevRange("created_at")}`,
+  ]);
   const campaigns = withAdNames(campaignVisits, adInsights);
   const [[ct], [adConfirmed], planChoices, [bill], [adTrials]] = await Promise.all([
-    // Concept test: each paid-ad visitor (Microsoft click id, or utm_medium=cpc) counted once,
+    // Concept test: each paid-ad visitor (an ad click id or a paid tag, as for the trials it is compared with) counted once,
     // "converted" if that same visitor later joined early access the same day (the visitor code changes daily).
     sql<{ visitors: number; converted: number }[]>`
       with landings as (
         select distinct on (visitor) visitor, created_at from events
         where type = 'pageview' and visitor is not null
-          and (props->'campaign' ? 'msclkid' or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid'))
+          and ${PAID_TAG("props->'campaign'")}
         order by visitor, created_at
       )
       select count(*)::int as visitors,
              count(*) filter (where exists (
-               select 1 from events e where e.type = 'waitlist_signup' and e.visitor = l.visitor and e.created_at >= l.created_at
+               select 1 from events e where e.type = 'waitlist_signup' and e.visitor = l.visitor
+                 and e.created_at >= l.created_at and e.created_at < l.created_at + interval '1 day'
              ))::int as converted
       from landings l`,
     sql<{ n: number }[]>`
       select count(*)::int as n from subscribers
       where status = 'confirmed' and premium_waitlist
-        and (attribution ? 'msclkid' or lower(attribution->>'utm_medium') in ('cpc', 'ppc', 'paid'))`,
+        and ${PAID_TAG("attribution")}`,
     sql<{ plan: string; n: number }[]>`
       select props->>'plan' as plan, count(*)::int as n from events where type = 'plan_choice' group by 1`,
     // Paid alerts (Paddle). Before migration 004 these columns don't exist yet, so fall back to zeros.
@@ -242,13 +260,13 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval = 'month')::int as active_month,
              count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval = 'quarter')::int as active_quarter,
              count(*) filter (where billing_status = 'canceled' and canceled_at >= now() - interval '30 days')::int as canceled_30
-      from subscribers`.catch(() => [{ trialing: 0, active: 0, gifted: 0, past_due: 0, canceled: 0, active_month: 0, active_quarter: 0, canceled_30: 0 }]),
+      from subscribers`.catch(ifNotMigrated([{ trialing: 0, active: 0, gifted: 0, past_due: 0, canceled: 0, active_month: 0, active_quarter: 0, canceled_30: 0 }])),
     // Concept test once billing is live: trials started by visitors who came from paid ads
     // (the subscriber's first-touch campaign is stored on the trial_started event).
     sql<{ n: number }[]>`
       select count(*)::int as n from events
       where type = 'trial_started'
-        and (props->'campaign' ? 'msclkid' or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid'))`,
+        and ${PAID_TAG("props->'campaign'")}`,
   ]);
   // Subscriptions the webhook held back or couldn't fully check (see db/migrations/010_billing_integrity.sql).
   // A cancel the daily job still retries shows "Cancel still pending" instead of "Mark dealt with",
@@ -259,7 +277,7 @@ export default async function AdminHome({ searchParams }: Props) {
     select f.subscription_id, f.kind, f.customer_id, f.detail, f.updated_at, s.email
     from billing_flags f left join subscribers s on s.id = f.subscriber_id
     where f.resolved_at is null or f.subscription_id || '|' || f.kind = any(${[...pendingKeys]}::text[])
-    order by f.updated_at desc limit 20`.catch(() => []);
+    order by f.updated_at desc limit 20`.catch(ifNotMigrated([]));
   // Unexpected errors from the webhook and the scheduled jobs, and whether the scheduled jobs
   // use the same trial-marker secret as this site (see src/lib/billing/trial-markers.ts).
   // The daily job's heartbeat (src/lib/heartbeat.ts): stored at the end of each successful run.
@@ -319,6 +337,10 @@ export default async function AdminHome({ searchParams }: Props) {
       ? <>The daily job (emails and billing safety checks) last finished successfully {fmtDateTime(dailyJob.at)}, over {DAILY_JOB_STALE_HOURS} hours ago. Check the &quot;Scheduled jobs&quot; workflow in GitHub Actions: unconfirmed trials aren&apos;t canceled while it is stopped.</>
       : <>The daily job (emails and billing safety checks) hasn&apos;t recorded a successful run yet. Check the &quot;Scheduled jobs&quot; workflow in GitHub Actions.</>);
   }
+  const billingRun = dailyJob.billing && !("skipped" in dailyJob.billing) ? dailyJob.billing : null;
+  if (billingRun && (billingRun.unconfirmed.failed || billingRun.cancelRetries.failed || billingRun.customers.mismatch)) {
+    warnings.push(<>The last daily billing check had problems: {billingRun.unconfirmed.failed + billingRun.cancelRetries.failed} cancel(s) failed, {billingRun.customers.mismatch} customer mismatch(es). Open &quot;Tools&quot; at the bottom of this page for details.</>);
+  }
   if (!isEmailConfigured()) warnings.push(<>Email isn&apos;t set up (RESEND_API_KEY missing). Sign-ups are saved but no confirmation or alert emails are sent.</>);
   if (!process.env.CRON_SECRET) warnings.push(<>CRON_SECRET is missing, so the /api/cron addresses are switched off.</>);
   if (markerKey.status === "missing") {
@@ -328,7 +350,9 @@ export default async function AdminHome({ searchParams }: Props) {
   }
   if (jobs.demo) warnings.push(<>{jobs.demo} demo listings are in the database. Remove them with <code>npm run demo:clear</code> before launch.</>);
 
-  const maxV = Math.max(1, ...daily.map((d) => d.visitors));
+  // Newest first; hours with no activity are left out. Only the last 7 rows unless asked for all.
+  const dayRows = [...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0);
+  const showAllDays = sp.rows === "all";
   const rate = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "—");
 
   return (
@@ -353,7 +377,12 @@ export default async function AdminHome({ searchParams }: Props) {
       ) : null}
       {warnings.length ? (
         <Card className="mb-6 border-[#f0d9b5] bg-signal-bg">
+          <div className="mb-2 text-sm font-semibold text-ink">Needs attention ({warnings.length})</div>
           <ul className="list-disc space-y-1 pl-5 text-sm text-ink">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        </Card>
+      ) : !opsEvents.length && !flags.length ? (
+        <Card className="mb-6 bg-remote-bg">
+          <p className="text-sm font-medium text-remote">No warnings, errors or billing flags.</p>
         </Card>
       ) : null}
 
@@ -405,7 +434,6 @@ export default async function AdminHome({ searchParams }: Props) {
         <Stat label="Alert subscribers" value={subs.alerts} hint={`${subs.pending} awaiting confirmation; ${subs.unsub} unsubscribed`} />
         <Stat label="Premium waitlist" value={subs.waitlist} hint={`${subs.waitlist_pending} more awaiting confirmation`} />
         <Stat label="Feeds" value={`${feeds.active}/${feeds.total}`} hint={lastOk ? `Last import ${fmtDateTime(lastOk.started_at)}` : "Never imported"} />
-        <Stat label="Organic visitors, last 24 h" value={visits24.organic} hint={`not from ads: search engines, direct visits, other sites; ${visits24.ads} more came from ads (Facebook and Instagram visits count as ads)`} />
       </div>
 
       <h2 className="mt-10 text-xl font-semibold text-ink">Paid alerts {BILLING_LIVE ? `(Paddle ${PADDLE_ENV})` : "(billing not switched on)"}</h2>
@@ -415,18 +443,6 @@ export default async function AdminHome({ searchParams }: Props) {
         <Stat label="Canceled" value={bill.canceled} hint={`${bill.canceled_30} in the last 30 days`} />
         <Stat label="MRR estimate" value={money(mrr)} hint="paying only; 3-month plans ÷ 3; before Paddle fees and tax" />
       </div>
-      {BILLING_LIVE ? (
-        <Card className="mt-4">
-          <div className="mb-2 text-sm font-medium text-ink">Billing self-check</div>
-          <BillingSelfCheck />
-          <p className="mt-3 text-sm text-slate">{dailyJobSummary(dailyJob)}</p>
-        </Card>
-      ) : null}
-      <Card className="mt-4">
-        <div className="mb-2 text-sm font-medium text-ink">Meta (Facebook and Instagram ads) check</div>
-        <MetaCheck />
-        <MetaRecent />
-      </Card>
       {flags.length ? (
         <div className="mt-4">
           <h3 className="mb-2 text-base font-semibold text-ink">Billing flags ({flags.length})</h3>
@@ -476,33 +492,24 @@ export default async function AdminHome({ searchParams }: Props) {
         </div>
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Visitors" value={ev.visitors} hint={`${ev.visitors_new} new, ${ev.visitors_returning} returning; ${ev.pageviews} page views`} />
+        <Stat label="Visitors" value={<>{ev.visitors}<Change now={ev.visitors} before={prev.visitors} /></>} hint={`daily visitors, added up; ▲▼ compare with the ${period.days === 1 ? "day" : `${period.days} days`} before; ${ev.visitors_new} new, ${ev.visitors_returning} returning; ${ev.pageviews} page views`} />
+        <Stat label="Organic visitors" value={<>{ev.visitors - ev.ads}<Change now={ev.visitors - ev.ads} before={prev.visitors - prev.ads} /></>} hint={`not from ads (search engines, direct visits, other sites); ${ev.ads} came from ads`} />
+        <Stat label="Apply clicks" value={<>{ev.apply}<Change now={ev.apply} before={prev.apply} /></>} hint={`${rate(ev.apply - ev.apply_email, ev.job_views_site)} of job views on the site; ${ev.apply_email} more from emails`} />
         <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} filtered searches`} />
-        <Stat label="Apply clicks" value={ev.apply} hint={`${rate(ev.apply, ev.job_views)} of job views; ${ev.apply_email} from emails`} />
-        <Stat label="Email-alert interest" value={ev.cta} hint={`button clicks; ${ev.waitlist_signups} left an email (${rate(ev.waitlist_signups, ev.cta)})`} />
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-4">
-          <Stat label="Alert sign-ups" value={ev.alert_signups} hint={`${ev.confirmed} confirmations; ${rate(ev.alert_signups, ev.visitors)} of visitors signed up`} />
-          <Stat label="EPSO book clicks" value={ev.book} hint="Clicks on the book box (EU institution pages). Sales show in your KDP reports." />
-          <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing and others) on vacancy pages. Earnings show in each partner's dashboard." />
-        </div>
-        <Card>
-          <div className="text-sm text-slate">{period.hourly ? "Visitors by hour" : "Visitors by day"}</div>
-          <div className="mt-3 flex h-24 items-end gap-[2px]" role="img" aria-label={period.hourly ? "Visitors by hour chart" : "Visitors by day chart"}>
-            {daily.map((d) => (
-              <div key={d.day} title={`${d.day}: ${d.visitors} visitors, ${d.apply} apply clicks`} className="flex-1 rounded-t bg-accent/70" style={{ height: `${Math.max(2, (d.visitors / maxV) * 100)}%` }} />
-            ))}
-          </div>
-        </Card>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Alert sign-ups" value={<>{ev.alert_signups}<Change now={ev.alert_signups} before={prev.alert_signups} /></>} hint={`${ev.confirmed} confirmations; ${rate(ev.alert_signups, ev.visitors)} of visitors signed up`} />
+        <Stat label="Premium button clicks" value={ev.cta} hint={`${ev.trials} free trials started${ev.waitlist_signups ? `; ${ev.waitlist_signups} joined early access` : ""}`} />
+        <Stat label="EPSO book clicks" value={ev.book} hint="Clicks on the book box (EU institution pages). Sales show in your KDP reports." />
+        <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing and others) on vacancy pages. Earnings show in each partner's dashboard." />
       </div>
 
       <Card className="mt-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="text-sm text-slate">{period.hourly ? "Organic visitors by hour" : "Organic visitors by day"}</div>
           <div className="flex items-center gap-4 text-xs text-slate">
-            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-brand" />Organic ({daily.reduce((n, d) => n + d.organic, 0)})</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-0 w-5 border-t-2 border-dashed border-[#e05a47]" />From ads ({daily.reduce((n, d) => n + d.ads, 0)})</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-brand" />Organic ({ev.visitors - ev.ads} in all)</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0 w-5 border-t-2 border-dashed border-[#e05a47]" />From ads ({ev.ads} in all)</span>
           </div>
         </div>
         <VisitsLine points={daily.map((d) => ({ label: period.hourly ? d.day : dayLabel(d.day), organic: d.organic, ads: d.ads }))} />
@@ -510,7 +517,7 @@ export default async function AdminHome({ searchParams }: Props) {
 
       <div className="mt-6">
         <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Organic", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
-          {[...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0).map((d) => (
+          {(showAllDays ? dayRows : dayRows.slice(0, 7)).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
               <td className="px-4 py-2 tabular-nums">{d.visitors}</td>
@@ -520,6 +527,11 @@ export default async function AdminHome({ searchParams }: Props) {
           ))}
           {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={12} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
         </Table>
+        {!showAllDays && dayRows.length > 7 ? (
+          <Link href={`/admin?period=${period.key}&rows=all`} className="mt-2 inline-block text-sm font-medium text-accent hover:underline">
+            Show all {dayRows.length} {period.hourly ? "hours" : "days"}
+          </Link>
+        ) : null}
         <p className="mt-2 text-sm text-slate">
           Days run from midnight to midnight Vietnam time (UTC+7). New and returning: whether the browser had visited on an earlier
           day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Organic: not brought by an ad
@@ -567,10 +579,10 @@ export default async function AdminHome({ searchParams }: Props) {
 
       <h2 className="mt-10 text-xl font-semibold text-ink">Campaigns (ads and tagged links)</h2>
       <p className="mt-1 text-sm text-slate">
-        Visitors who arrived through a link with utm_ tags or a Microsoft Ads click ID. Divide your ad spend by sign-ups to get the cost per subscriber.
+        Visitors who arrived through an ad (Meta adds its click ID) or a link with utm_ tags. Sign-ups are alert and early-access sign-ups; free trials started are counted separately.
       </p>
       <div className="mt-4">
-        <Table head={["Campaign", "Ad", "Visitors", "Sign-ups", "Sign-up rate", "Trial clicks", "Spend", "Cost per sign-up"]}>
+        <Table head={["Campaign", "Ad", "Visitors", "Sign-ups", "Sign-up rate", "Trials started", "Spend", "Cost per sign-up"]}>
           {campaigns.map((c) => (
             <tr key={`${c.campaign}|${c.content}`}>
               <td className="px-4 py-2">
@@ -589,7 +601,7 @@ export default async function AdminHome({ searchParams }: Props) {
               <td className="px-4 py-2 tabular-nums">{c.spend === null ? "—" : c.alerts + c.waitlist ? (c.spend / (c.alerts + c.waitlist)).toFixed(2) : c.spend > 0 ? "no sign-ups" : "—"}</td>
             </tr>
           ))}
-          {campaigns.length === 0 ? <tr><td colSpan={8} className="px-4 py-3 text-slate">No tagged visits yet. See the README section &quot;Microsoft Ads&quot; for the tracking suffix to add.</td></tr> : null}
+          {campaigns.length === 0 ? <tr><td colSpan={8} className="px-4 py-3 text-slate">No visits from ads or tagged links in this period.</td></tr> : null}
         </Table>
         <p className="mt-2 text-sm text-slate">
           Best first: the lowest cost per sign-up, then the most sign-ups for their visitors. Facebook and Instagram visits from the same ad are one row.{" "}
@@ -600,6 +612,22 @@ export default async function AdminHome({ searchParams }: Props) {
               : <>Meta didn&apos;t send names and spend this time{adInsights.message ? ` (${adInsights.message})` : ""}.</>}
         </p>
       </div>
+
+      <details className="mt-10 rounded-xl border border-rule bg-paper p-5">
+        <summary className="cursor-pointer text-base font-semibold text-ink">Tools: billing self-check and Meta check</summary>
+        {BILLING_LIVE ? (
+          <div className="mt-4">
+            <div className="mb-2 text-sm font-medium text-ink">Billing self-check</div>
+            <BillingSelfCheck />
+            <p className="mt-3 text-sm text-slate">{dailyJobSummary(dailyJob)}</p>
+          </div>
+        ) : null}
+        <div className="mt-4">
+          <div className="mb-2 text-sm font-medium text-ink">Meta (Facebook and Instagram ads) check</div>
+          <MetaCheck />
+          <MetaRecent />
+        </div>
+      </details>
 
       <h2 className="mt-10 text-xl font-semibold text-ink">Recent imports</h2>
       <div className="mt-4">
@@ -672,6 +700,19 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
   );
 }
 
+/** ▲/▼ against the same length of time just before (nothing when both are zero). */
+function Change({ now, before }: { now: number; before: number }) {
+  if (!now && !before) return null;
+  const up = now >= before;
+  const text = before ? `${up ? "▲" : "▼"} ${Math.abs(Math.round(((now - before) / before) * 100))}%` : "▲ new";
+  return (
+    <span className={`ml-2 align-middle text-sm font-medium ${up ? "text-remote" : "text-[#9b1c1c]"}`} title={`${before} in the previous period of the same length`}>
+      {text}
+      <span className="sr-only"> compared with the previous period ({before})</span>
+    </span>
+  );
+}
+
 /** A day's visitors by country at a glance: flags with counts, most first; the rest summed up. */
 function Countries({ list }: { list: [string, number][] | null }) {
   if (!list?.length) return <span className="text-slate">–</span>;
@@ -704,40 +745,39 @@ function dailyJobSummary(d: DailyJobStatus): string {
 }
 
 
-/** Visitors and conversions per campaign (first-touch, from utm_* / msclkid). */
+/** Visitors and conversions per campaign (first touch: utm_* tags, or Meta's or Microsoft's click ID). */
 async function campaignStats(range: ReturnType<typeof periodOf>["range"]): Promise<CampaignRow[]> {
   const keyExpr = (col: string) => sql`
-    coalesce(nullif(${sql.unsafe(col)}->'campaign'->>'utm_source', ''), case when ${sql.unsafe(col)}->'campaign'->>'msclkid' is not null then 'bing (auto-tagged)' end, 'unknown') as source,
+    coalesce(nullif(${sql.unsafe(col)}->'campaign'->>'utm_source', ''), case when ${sql.unsafe(col)}->'campaign'->>'fbclid' is not null then 'meta (auto-tagged)' when ${sql.unsafe(col)}->'campaign'->>'msclkid' is not null then 'bing (auto-tagged)' end, 'unknown') as source,
     coalesce(nullif(${sql.unsafe(col)}->'campaign'->>'utm_campaign', ''), '—') as campaign,
     coalesce(nullif(${sql.unsafe(col)}->'campaign'->>'utm_content', ''), '—') as content`;
   const [visits, signups] = await Promise.all([
-    sql<{ source: string; campaign: string; content: string; visitors: number; trial_clicks: number }[]>`
+    sql<{ source: string; campaign: string; content: string; visitors: number }[]>`
       with landings as (
         select distinct on (visitor) visitor, created_at, ${keyExpr("props")}
         from events
         where type = 'pageview' and props ? 'campaign' and visitor is not null and ${range("created_at")}
         order by visitor, created_at
       )
-      select l.source, l.campaign, l.content, count(*)::int as visitors,
-             count(*) filter (where exists (
-               select 1 from events e where e.type = 'premium_cta_click' and e.visitor = l.visitor and e.created_at >= l.created_at
-             ))::int as trial_clicks
+      select l.source, l.campaign, l.content, count(*)::int as visitors
       from landings l group by 1, 2, 3`,
-    sql<{ source: string; campaign: string; content: string; alerts: number; waitlist: number }[]>`
+    sql<{ source: string; campaign: string; content: string; alerts: number; waitlist: number; trials: number }[]>`
       select ${keyExpr("props")},
              count(*) filter (where type = 'alert_signup')::int as alerts,
-             count(*) filter (where type = 'waitlist_signup')::int as waitlist
+             count(*) filter (where type = 'waitlist_signup')::int as waitlist,
+             count(*) filter (where type = 'trial_started')::int as trials
       from events
-      where type in ('alert_signup', 'waitlist_signup') and props ? 'campaign' and ${range("created_at")}
+      where type in ('alert_signup', 'waitlist_signup', 'trial_started') and props ? 'campaign' and ${range("created_at")}
       group by 1, 2, 3`,
   ]);
   const map = new Map<string, CampaignRow>();
   const key = (r: { source: string; campaign: string; content: string }) => `${r.source}|${r.campaign}|${r.content}`;
-  for (const v of visits) map.set(key(v), { source: v.source, campaign: v.campaign, content: v.content, visitors: v.visitors, trialClicks: v.trial_clicks, alerts: 0, waitlist: 0 });
+  for (const v of visits) map.set(key(v), { source: v.source, campaign: v.campaign, content: v.content, visitors: v.visitors, trialClicks: 0, alerts: 0, waitlist: 0 });
   for (const s of signups) {
     const row = map.get(key(s)) ?? { source: s.source, campaign: s.campaign, content: s.content, visitors: 0, trialClicks: 0, alerts: 0, waitlist: 0 };
     row.alerts += s.alerts;
     row.waitlist += s.waitlist;
+    row.trialClicks += s.trials;
     map.set(key(s), row);
   }
   return [...map.values()].sort((a, b) => b.visitors - a.visitors || b.alerts - a.alerts).slice(0, 30);
