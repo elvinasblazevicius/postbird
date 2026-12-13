@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AccountLinkForm } from "@/components/account-forms";
+import { AccountLinkForm, SignedOutAllNote } from "@/components/account-forms";
 import siteConfig from "@site-config";
 
 /**
@@ -25,6 +25,7 @@ export default function AccountLoginPage() {
   return (
     <div className="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-20">
       <h1 className="text-[2rem] font-semibold text-ink">Sign in</h1>
+      <SignedOutAllNote />
       <p data-signed-in-only="" className="mt-4 rounded-xl bg-remote-bg p-4 text-ink">
         You&apos;re signed in on this browser. <Link href="/account" className="font-semibold text-accent underline underline-offset-2">Go to your account</Link>
       </p>

@@ -10,15 +10,18 @@ import { usePathname, useSearchParams } from "next/navigation";
  * drawn by CSS from `data-navigating` on <html> (globals.css); the filter form shows it too
  * (`data-filtering`, src/components/auto-submit.tsx). Wrap in <Suspense> (it reads the query string).
  */
+/** The wait is over (or given up on): no bar, no spinning button. */
+function endWait() {
+  document.documentElement.removeAttribute("data-navigating");
+  for (const el of Array.from(document.querySelectorAll("[data-busy]"))) el.removeAttribute("data-busy");
+}
+
 export function NavProgress() {
   const pathname = usePathname();
   const search = useSearchParams()?.toString() ?? "";
 
   // The address changed: the page asked for is showing.
-  useEffect(() => {
-    document.documentElement.removeAttribute("data-navigating");
-    for (const el of Array.from(document.querySelectorAll("[data-busy]"))) el.removeAttribute("data-busy");
-  }, [pathname, search]);
+  useEffect(endWait, [pathname, search]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,7 +37,7 @@ export function NavProgress() {
       document.documentElement.setAttribute("data-navigating", "");
       clearTimeout(timer);
       // Never left running: a cancelled or failed navigation ends the bar by itself.
-      timer = setTimeout(() => document.documentElement.removeAttribute("data-navigating"), 12_000);
+      timer = setTimeout(endWait, 12_000);
     };
     // A search form sent to a page of this site (the home search, the search box on /jobs).
     const onSubmit = (e: SubmitEvent) => {
@@ -49,7 +52,7 @@ export function NavProgress() {
       e.submitter?.setAttribute("data-busy", "");
       document.documentElement.setAttribute("data-navigating", "");
       clearTimeout(timer);
-      timer = setTimeout(() => document.documentElement.removeAttribute("data-navigating"), 12_000);
+      timer = setTimeout(endWait, 12_000);
     };
     // In the capture phase: the site's own links cancel the browser's navigation (they load the page
     // in the background), which would otherwise look like "nothing to wait for" from here.

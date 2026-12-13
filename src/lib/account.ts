@@ -1,5 +1,5 @@
 /** The subscriber's account page (/account?t=<manage_token>): lookups and the "email me my link" message. */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { sql } from "@/lib/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { accountLinkEmail } from "@/lib/email-templates";
@@ -68,19 +68,14 @@ export const ACCOUNT_LINKS_PER_DAY = 5;
 export type AccountLinkPurpose = "manage" | "cancel" | "already" | "gift";
 
 /**
- * Emails the account link to the address (only ever to the address itself).
- * Asked for on the "email me my account link" forms ("manage", "cancel"): the
- * email carries a NEW link, which replaces the old one once the email has
- * been sent: links from older emails (or a forwarded one) then stop working.
- * If sending fails, nothing is replaced, so the links already in the
- * subscriber's inbox keep working. "already" (anyone can type the address into
- * the public trial form) resends the current link and never replaces it, so a
- * stranger can't make the owner's emailed links stop working. Emails sent later (alerts, reminders) read
- * the current link when they are sent. Returns false if sending failed. Over
- * the daily cap nothing is sent or replaced, and it returns true like a send,
- * so callers reply the same either way (nothing about the address is revealed).
- * Callers on public forms run it after the response (after() in
- * src/app/billing-actions.ts), so the time the reply takes reveals nothing either.
+ * Emails the account link to the address (only ever to the address itself). The link stays the same:
+ * asking for it again (on a phone, say) never signs out the browsers already signed in, and nobody can
+ * sign someone else out by typing their address into a form. Links from older emails keep working until
+ * the subscriber chooses "Sign out on all devices" (replaceAccountLink below), which is the way to cut
+ * off a forwarded or shared link. Returns false if sending failed. Over the daily cap nothing is sent,
+ * and it returns true like a send, so callers reply the same either way (nothing about the address is
+ * revealed). Callers on public forms run it after the response (after() in src/app/billing-actions.ts),
+ * so the time the reply takes reveals nothing either. The purpose only changes the email's wording.
  */
 export async function sendAccountLink(email: string, purpose: AccountLinkPurpose = "manage"): Promise<boolean> {
   // Counted before the lookup, so addresses with and without an account are treated alike.
@@ -94,20 +89,25 @@ export async function sendAccountLink(email: string, purpose: AccountLinkPurpose
     console.info("account link: no subscriber with that address"); // the address itself is never logged
     return true; // nothing to send; callers reply the same either way
   }
-  const rotate = purpose !== "already";
-  const link = rotate ? newManageToken() : row.manage_token;
+  const link = row.manage_token;
   const oneClick = absoluteUrl(`/api/unsubscribe?token=${row.unsubscribe_token}`);
   const res = await sendEmail({
     to: email,
     ...accountLinkEmail({ accountUrl: accountUrl(link), unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${row.unsubscribe_token}`), purpose }),
     headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    // One key per new link (a hash, so the token itself never leaves in the key); a resent
-    // current link gets its own key per send, so Resend doesn't take it for a repeat.
-    idempotencyKey: rotate
-      ? `account-link:${row.id}:${createHash("sha256").update(link).digest("hex").slice(0, 16)}`
-      : `account-link-again:${row.id}:${randomBytes(8).toString("hex")}`,
+    // Its own key per send, so Resend doesn't take a second request for a repeat.
+    idempotencyKey: `account-link:${row.id}:${randomBytes(8).toString("hex")}`,
   });
-  // Only a new link that reached the inbox replaces the old one.
-  if (res.ok && rotate) await sql`update subscribers set manage_token = ${link} where id = ${row.id}`;
   return res.ok || Boolean(res.skipped);
+}
+
+/**
+ * "Sign out on all devices": a new account link replaces the old one, so every browser signed in with
+ * it, and every older email's link, stops working. The next email (an alert, or "Email me my account
+ * link") carries the new one. Returns false when the link given isn't current.
+ */
+export async function replaceAccountLink(currentLink: string): Promise<boolean> {
+  if (!isManageToken(currentLink)) return false;
+  const rows = await sql`update subscribers set manage_token = ${newManageToken()} where manage_token = ${currentLink} returning id`;
+  return rows.length === 1;
 }

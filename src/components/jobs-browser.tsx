@@ -62,7 +62,7 @@ const POSTED_LABELS: Record<string, string> = { "1": "last 24 hours", "7": "last
  * Filters fixed by a landing page (its path) are not listed. Also returns, for the empty state, one
  * removal per filter (all of its values at once).
  */
-function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: string, facets: FilteredFacets): { chips: Chip[]; removals: Removal[] } {
+function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: string, facets: FilteredFacets): { chips: Chip[]; removals: Removal[]; clearHref: string } {
   const intent = filters.q ? interpretQuery(filters.q) : null;
   const read = withSearchIntent(filters);
   const own: JobFilters = { ...read, sort: filters.sort, page: undefined };
@@ -136,7 +136,9 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   if (own.unstated && derived.length) {
     chips.push({ key: "unstated", label: `Including vacancies that don't state ${orList(derived.map((k) => STATED_DETAIL[k]))}`, href: href({ unstated: undefined }), fromSearch: false });
   }
-  return { chips, removals };
+  // Every filter off, the keywords kept: their remaining words (filters read out of them, such as "P4 Geneva", are filters too).
+  const clearHref = jobsUrl(own.q ? { q: own.q, intitle: own.intitle } : {}, base);
+  return { chips, removals, clearHref };
 }
 
 function ChipLink({ chip }: { chip: Chip }) {
@@ -185,7 +187,7 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
           searchOnChange
           titleOnly={!!filters.intitle}
           defaultValue={filters.q ?? ""}
-          placeholder="Keywords, separated by commas"
+          placeholder="Keywords (use commas)"
           hintClassName="sr-only"
           inputClassName="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
         />
@@ -304,7 +306,7 @@ export async function JobsBrowser({
   const formHidden = base === "/jobs" ? {} : Object.fromEntries(Object.keys(hidden).map((k) => [k, ""]));
   const fallback = result.total === 0 ? await latestJobs(6) : [];
   const userFilters = activeFilterCount(filters);
-  const { chips, removals: removalList } = filterChips(filters, fixed, base, facets);
+  const { chips, removals: removalList, clearHref } = filterChips(filters, fixed, base, facets);
   const panelChips = chips.filter((c) => c.key !== "q" && c.key !== "intitle");
   const from = (result.page - 1) * result.pageSize + 1;
   // The overall total is always shown on /jobs and on filtered results; elsewhere (landing pages
@@ -386,7 +388,7 @@ export async function JobsBrowser({
           <ul className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3" aria-label="Filters in use">
             {panelChips.map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}
             {panelChips.length > 1 ? (
-              <li><Link href={jobsUrl(filters.q ? { q: filters.q, intitle: filters.intitle } : {}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
+              <li><Link href={clearHref} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
             ) : null}
           </ul>
         ) : null}

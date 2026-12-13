@@ -326,6 +326,13 @@ export default async function AccountPage({ searchParams }: Props) {
           {siteConfig.contactEmail ? <> or email <a href={`mailto:${siteConfig.contactEmail}`} className="font-medium text-accent underline underline-offset-2">{siteConfig.contactEmail}</a></> : null}.
         </p>
         <p className="mt-1">Keep this page&apos;s address private: anyone with it can change your alerts.</p>
+        {/* Cuts off every signed-in browser and every older email's link (src/app/account/signout/route.ts). */}
+        <form action="/account/signout" method="post" className="mt-3">
+          <input type="hidden" name="everywhere" value="1" />
+          <span>Forwarded one of our emails, or signed in on someone else&apos;s device? </span>
+          <button type="submit" className="font-medium text-accent underline underline-offset-2">Sign out on all devices</button>
+          <span>. The link in your older emails then stops working; ask for a new one on the Sign in page.</span>
+        </form>
       </div>
     </div>
   );

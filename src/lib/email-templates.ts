@@ -372,12 +372,12 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
           lead: `Here is the link to your ${siteConfig.name} account, where you can add or change your saved searches, choose daily or weekly alerts and see your plan.`,
           button: "Open my account",
         };
-  // "already" resends the current link (sendAccountLink): links in older emails keep working.
+  // The link never changes when emailed (sendAccountLink): links in older emails keep working.
   const note = purpose === "gift"
     ? { html: "Keep this email: the button is your private link to your account. It only works for this address.", text: "Keep this email: the link is your private link to your account." }
     : purpose === "already"
     ? { html: "This is the same link as in your earlier emails. If you didn't start a checkout, you can ignore this email: nothing changes, and the link only works for this address.", text: "This is the same link as in your earlier emails. If you didn't start a checkout, ignore this email: nothing changes." }
-    : { html: "This is a new link: account links in older emails no longer work. If you didn't ask for this, you can ignore this email; the link only works for this address.", text: "This is a new link: account links in older emails no longer work. If you didn't ask for this, ignore this email." };
+    : { html: "Open it on each device you use: they all stay signed in to the same account. If you didn't ask for this, you can ignore this email; the link only works for this address.", text: "Open it on each device you use: they all stay signed in to the same account. If you didn't ask for this, ignore this email." };
   const html = layout(
     copy.subject,
     `<p style="font-size:16px;line-height:1.6;margin:0 0 16px">${esc(copy.lead)}</p>

@@ -1,7 +1,7 @@
 "use client";
 
 /** Forms on the account page (/account) and "Email me my account link" (/account/login). */
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
 import {
@@ -154,5 +154,20 @@ export function AccountLinkForm({ intent = "manage" }: { intent?: "manage" | "ca
       </button>
       <Message state={state} />
     </form>
+  );
+}
+
+/** After "Sign out on all devices" (/account/login?signedout=all): what happened, read in the browser so the page stays static. */
+export function SignedOutAllNote() {
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after the static page loads.
+    setAll(new URLSearchParams(window.location.search).get("signedout") === "all");
+  }, []);
+  if (!all) return null;
+  return (
+    <p role="status" className="mt-4 rounded-xl bg-remote-bg p-4 text-ink">
+      You&apos;re signed out on all devices, and the account links in your older emails no longer work. Ask for a new link below to sign in again.
+    </p>
   );
 }

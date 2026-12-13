@@ -634,16 +634,25 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect((await sql`select status from subscribers where email = 'free@example.org'`)[0].status).toBe("unsubscribed");
     });
 
-    it("emailing the account link replaces it; old links stop working and alerts carry the new one", async () => {
+    it("emailing the account link keeps it (no other device is signed out); signing out everywhere replaces it", async () => {
       const acct = await mk("rotate@example.org", { billing: "active", periodEndInDays: 20 });
       expect(await account.sendAccountLink("rotate@example.org")).toBe(true);
+      const [{ manage_token: same }] = await sql`select manage_token from subscribers where id = ${acct.id}`;
+      expect(same).toBe(acct.manage_token);
+      expect(sent[0].text).toContain(`/account?t=${same}`);
+      expect(sent[0].key).toMatch(new RegExp(`^account-link:${acct.id}:[0-9a-f]{16}$`));
+      // A stranger asking again for the same address changes nothing either.
+      expect(await account.sendAccountLink("rotate@example.org")).toBe(true);
+      expect((await account.findByManageToken(acct.manage_token))?.email).toBe("rotate@example.org");
+
+      // "Sign out on all devices": a new link; the old one, in every browser and email, stops working.
+      expect(await account.replaceAccountLink("not-a-token")).toBe(false);
+      expect(await account.replaceAccountLink(acct.manage_token)).toBe(true);
       const [{ manage_token: fresh }] = await sql`select manage_token from subscribers where id = ${acct.id}`;
       expect(fresh).not.toBe(acct.manage_token);
       expect(account.isManageToken(fresh)).toBe(true);
       expect(await account.findByManageToken(acct.manage_token)).toBeNull();
-      expect((await account.findByManageToken(fresh))?.email).toBe("rotate@example.org");
-      expect(sent[0].text).toContain(`/account?t=${fresh}`);
-      expect(sent[0].key).toMatch(new RegExp(`^account-link:${acct.id}:[0-9a-f]{16}$`));
+      expect(await account.replaceAccountLink(acct.manage_token)).toBe(false);
 
       // The next alert links to the current account page.
       sent.length = 0;
@@ -923,7 +932,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       await sql`insert into subscribers (email, status, unsubscribe_token) values ('capped@example.org', 'confirmed', 'unsub-capped')`;
       for (let i = 0; i < 7; i++) expect(await account.sendAccountLink("capped@example.org")).toBe(true);
       expect(sent.filter((m) => m.to === "capped@example.org")).toHaveLength(account.ACCOUNT_LINKS_PER_DAY);
-      // Over the cap the link isn't replaced either: the last emailed link still works.
+      // The link is never replaced by emailing it: the last emailed link is the current one.
       const [{ manage_token }] = await sql`select manage_token from subscribers where email = 'capped@example.org'`;
       expect(sent.filter((m) => m.to === "capped@example.org").at(-1)?.text).toContain(`/account?t=${manage_token}`);
       // An address without an account gets the same answer.
@@ -1047,8 +1056,8 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
     });
   });
 
-  describe("account link rotation", () => {
-    it("the link is replaced only once the email went out: a failed send keeps the old link working", async () => {
+  describe("account link stays the same when emailed", () => {
+    it("emailing the link never replaces it, whether or not the email went out", async () => {
       await sql`delete from rate_limits`;
       const [r] = await sql`insert into subscribers (email, status, unsubscribe_token) values ('keep-link@example.org', 'confirmed', ${tok("keep-link@example.org")}) returning id::int as id, manage_token`;
       const stub = globalThis.fetch;
@@ -1059,13 +1068,12 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
         vi.stubGlobal("fetch", stub);
       }
       expect((await sql`select manage_token from subscribers where id = ${r.id}`)[0].manage_token).toBe(r.manage_token);
-      // Sent: replaced, and the email carries the new one.
+      // Sent: the same link, worded for cancelling.
       expect(await account.sendAccountLink("keep-link@example.org", "cancel")).toBe(true);
-      const [{ manage_token: fresh }] = await sql`select manage_token from subscribers where id = ${r.id}`;
-      expect(fresh).not.toBe(r.manage_token);
+      expect((await sql`select manage_token from subscribers where id = ${r.id}`)[0].manage_token).toBe(r.manage_token);
       const m = sent.find((x) => x.to === "keep-link@example.org")!;
       expect(m.subject).toBe("Your link to cancel your 193 Flags plan");
-      expect(m.text).toContain(`/account?t=${fresh}`);
+      expect(m.text).toContain(`/account?t=${r.manage_token}`);
     });
 
     it("the trial form with an address that has a plan resends the current link and never replaces it", async () => {
@@ -1087,9 +1095,9 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       }
       // Each send has its own key, so the second isn't taken for a repeat of the first.
       expect(new Set(mails.map((m) => m.key)).size).toBe(2);
-      // The "email me my account link" form still replaces it.
+      // The "email me my account link" form doesn't replace it either (no other device is signed out).
       expect(await account.sendAccountLink(email)).toBe(true);
-      expect((await sql`select manage_token from subscribers where id = ${r.id}`)[0].manage_token).not.toBe(r.manage_token);
+      expect((await sql`select manage_token from subscribers where id = ${r.id}`)[0].manage_token).toBe(r.manage_token);
     });
   });
 

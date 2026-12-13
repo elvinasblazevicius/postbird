@@ -33,8 +33,8 @@ describe("remembered account link", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://x.test/account/login");
   });
-  it("signing out forgets it", () => {
-    const res = signOut(new NextRequest("https://x.test/account/signout", { method: "POST" }));
+  it("signing out forgets it", async () => {
+    const res = await signOut(new NextRequest("https://x.test/account/signout", { method: "POST" }));
     expect(res.status).toBe(303);
     const set = res.headers.getSetCookie().join("\n");
     expect(set).toMatch(new RegExp(`${ACCOUNT_COOKIE}=;`));

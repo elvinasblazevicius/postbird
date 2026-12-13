@@ -36,7 +36,7 @@ export default function HelpPage() {
           a: (
             <>
               Right, there isn&apos;t one. On the <Link href="/account/login" className={link}>Sign in</Link> page, enter the address you get our emails at, and we email you a
-              private link to your account. Open it and this browser stays signed in. The account link in our newest email signs you in too.
+              private link to your account. Open it and this browser stays signed in. The account link in our emails signs you in too.
             </>
           ),
         },
@@ -51,11 +51,15 @@ export default function HelpPage() {
         },
         {
           q: "How do I sign in on my phone as well?",
-          a: <>Open the account link from our newest email on the phone. Each browser remembers you once you&apos;ve opened a link in it. Asking for a new sign-in link replaces the old one, so your other browsers are then signed out.</>,
+          a: <>Open the Sign in page on the phone, or the account link in any of our emails there. Each device stays signed in to the same account, with the same saved vacancies and searches.</>,
+        },
+        {
+          q: "I forwarded an email, or signed in on someone else's device.",
+          a: <>On your account page, choose &quot;Sign out on all devices&quot;. Every device is signed out and the links in your older emails stop working; then ask for a new link on the Sign in page.</>,
         },
         {
           q: "I signed in, but I'm signed out again.",
-          a: <>Private windows, and browsers set to clear cookies, forget the sign-in when they close. Opening a link in your email app can also use that app&apos;s own browser, and a newer sign-in link signs older ones out. Sign in again in the browser you normally use.</>,
+          a: <>Private windows, and browsers set to clear cookies, forget the sign-in when they close. Opening a link in your email app can also use that app&apos;s own browser, and &quot;Sign out on all devices&quot; signs out every browser. Sign in again in the browser you normally use.</>,
         },
       ],
     },
