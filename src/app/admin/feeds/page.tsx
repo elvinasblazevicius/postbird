@@ -1,7 +1,8 @@
 import { sql } from "@/lib/db";
-import { deleteFeedAction, syncNowAction, updateFeedAction } from "../actions";
+import { deleteFeedAction, updateFeedAction } from "../actions";
+import { feedProblem, feedProblemText, feedHistories } from "../feeds-health";
 import { requireAdmin } from "../guard";
-import { AdminShell, Card, fmtDateTime, inputCls, StatusPill } from "../ui";
+import { AdminShell, Card, ConfirmTick, fmtDateTime, inputCls, StatusPill, SyncNowForm } from "../ui";
 import { AddFeedForm } from "./add-feed-form";
 
 export const dynamic = "force-dynamic";
@@ -27,16 +28,18 @@ export default async function FeedsPage() {
   const feeds = await sql<FeedRow[]>`
     select f.*, (select count(*)::int from job_sources s join jobs j on j.id = s.job_id where s.feed_id = f.id and j.status = 'active') as active_jobs
     from feeds f order by f.is_active desc, f.id`;
+  // Feeds that read without an error but are empty or bring nothing new (the same rule as the overview's warning).
+  const quiet = new Map<number, string>();
+  for (const h of await feedHistories().catch(() => [])) {
+    const problem = feedProblem(h);
+    if (problem) quiet.set(h.id, feedProblemText(problem));
+  }
 
   return (
     <AdminShell
       title="Feeds"
       active="/admin/feeds"
-      actions={
-        <form action={syncNowAction}>
-          <button className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent">Sync now</button>
-        </form>
-      }
+      actions={<SyncNowForm />}
     >
       <Card>
         <h2 className="text-lg font-semibold text-ink">Add an Inoreader feed</h2>
@@ -73,6 +76,7 @@ export default async function FeedsPage() {
                   </div>
                   <div className="mt-1 text-xs text-slate">Last read {fmtDateTime(f.last_synced_at)}{f.last_item_count !== null ? `, ${f.last_item_count} items` : ""}</div>
                   {f.last_error ? <div className="mt-1 text-xs text-[#9b1c1c]">{f.last_error}</div> : null}
+                  {f.is_active && quiet.has(Number(f.id)) ? <div className="mt-1 rounded bg-signal-bg px-2 py-1 text-xs text-signal">Gone quiet: {quiet.get(Number(f.id))}</div> : null}
                   {f.from_env ? <div className="mt-1 text-xs text-slate">Added from INOREADER_FEED_URLS</div> : null}
                 </div>
                 <label className="flex items-center gap-2 text-sm text-ink">
@@ -81,12 +85,13 @@ export default async function FeedsPage() {
                 <button className="rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-accent">Save</button>
               </div>
             </form>
-            <form action={deleteFeedAction} className="mt-3 border-t border-rule pt-3 text-right">
+            <form action={deleteFeedAction} className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-rule pt-3">
               <input type="hidden" name="id" value={f.id} />
-              <button className="text-sm text-[#9b1c1c] hover:underline">
+              <ConfirmTick>{f.from_env ? "Turn this feed off" : "Remove this feed"}</ConfirmTick>
+              <button className="rounded-lg border border-rule bg-paper px-3 py-1.5 text-sm font-medium text-ink hover:border-red-700 hover:text-red-700">
                 {f.from_env ? "Turn off (it's set in environment variables)" : "Remove feed"}
               </button>
-              <span className="ml-2 text-xs text-slate">Jobs already imported stay until they close.</span>
+              <span className="text-xs text-slate">Jobs already imported stay until they close.</span>
             </form>
           </Card>
         ))}

@@ -1,5 +1,17 @@
 import Link from "next/link";
-import { logoutAction } from "./actions";
+import { Suspense, type ComponentProps } from "react";
+import { logoutAction, syncNowAction } from "./actions";
+import { feedbackUnread } from "./feedback-seen";
+
+export { inputCls } from "./styles";
+
+/**
+ * Every link in the admin. Never prefetched: each prefetch is a billed request to the host, and a prefetch of
+ * Admin → Feedback would mark its messages as read. The admin's pages use this, not next/link (tests/admin-rules.test.ts).
+ */
+export function A(props: ComponentProps<typeof Link>) {
+  return <Link {...props} prefetch={false} />;
+}
 
 const TABS = [
   { href: "/admin", label: "Overview" },
@@ -11,25 +23,41 @@ const TABS = [
   { href: "/admin/subscribers", label: "Subscribers" },
 ];
 
+/** How many messages arrived since Admin → Feedback was last opened; nothing when none (or when it can't be counted). */
+async function UnreadFeedback() {
+  const n = await feedbackUnread().catch(() => 0);
+  if (!n) return null;
+  return (
+    <span className="ml-1.5 inline-block min-w-5 rounded-full bg-[#9b1c1c] px-1.5 text-center text-xs font-semibold leading-5 text-white">
+      {n > 99 ? "99+" : n}<span className="sr-only"> unread</span>
+    </span>
+  );
+}
+
 export function AdminShell({ title, active, children, actions }: { title: string; active: string; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-[78rem] px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Admin" className="flex flex-wrap gap-1">
           {TABS.map((t) => (
-            <Link
+            <A
               key={t.href}
               href={t.href}
               aria-current={active === t.href ? "page" : undefined}
               className={`rounded-md px-3 py-1.5 text-sm ${active === t.href ? "bg-brand text-white" : "text-slate hover:bg-paper hover:text-ink"}`}
             >
               {t.label}
-            </Link>
+              {t.href === "/admin/feedback" && active !== t.href ? <Suspense fallback={null}><UnreadFeedback /></Suspense> : null}
+            </A>
           ))}
         </nav>
-        <form action={logoutAction}>
-          <button className="text-sm text-slate hover:text-ink">Sign out</button>
-        </form>
+        <div className="flex items-center gap-4">
+          {/* The admin has no public header or footer (src/app/admin/layout.tsx): this is the way back to the site. */}
+          <A href="/" className="text-sm text-slate hover:text-ink">View site</A>
+          <form action={logoutAction}>
+            <button className="text-sm text-slate hover:text-ink">Sign out</button>
+          </form>
+        </div>
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[1.9rem] font-semibold text-ink">{title}</h1>
@@ -63,12 +91,16 @@ export function StatusPill({ status }: { status: string }) {
   return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tone[status] ?? "bg-mist text-slate"}`}>{status.replace("_", " ")}</span>;
 }
 
-export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+/**
+ * `stack`: under 640px each row becomes a card with its cells one under another (their column names from each
+ * cell's data-label), so a button in the last column is never off-screen. The rules are in src/app/admin/layout.tsx.
+ */
+export function Table({ head, children, stack = false }: { head: string[]; children: React.ReactNode; stack?: boolean }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-rule bg-paper">
+    <div className={`overflow-x-auto rounded-xl border border-rule bg-paper ${stack ? "admin-stack" : ""}`}>
       <table className="w-full text-left text-sm">
         <thead className="border-b border-rule bg-mist text-slate">
-          <tr>{head.map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={`${h}${i}`} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-rule">{children}</tbody>
       </table>
@@ -76,7 +108,41 @@ export function Table({ head, children }: { head: string[]; children: React.Reac
   );
 }
 
-export const inputCls = "w-full rounded-md border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none";
+/**
+ * A section that is folded away on phones (tap its heading to open it) and always open from 640px
+ * (the rules are in src/app/admin/layout.tsx). `open`: open on phones too.
+ */
+export function Fold({ title, hint, children, open = false, className = "mt-8" }: { title: string; hint?: React.ReactNode; children: React.ReactNode; open?: boolean; className?: string }) {
+  return (
+    <details className={`admin-fold ${className}`} open={open}>
+      <summary className="rounded-lg text-xl font-semibold text-ink max-sm:border max-sm:border-rule max-sm:bg-paper max-sm:px-4 max-sm:py-3 max-sm:text-base">{title}</summary>
+      {hint ? <p className="mt-1 text-sm text-slate">{hint}</p> : null}
+      <div className="mt-4">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * The tick box that goes with a button that can't be undone or sends email (the same pattern as "Cancel plan"):
+ * the browser won't submit the form until it is ticked, and the action checks `confirm` again.
+ */
+export function ConfirmTick({ children, disabled = false, className = "" }: { children: React.ReactNode; disabled?: boolean; className?: string }) {
+  return (
+    <label className={`flex items-center gap-1.5 text-sm text-ink ${className}`}>
+      <input type="checkbox" name="confirm" required disabled={disabled} className="h-4 w-4 shrink-0" /> {children}
+    </label>
+  );
+}
+
+/** "Sync now" with its tick box (Overview, Feeds, Import history). */
+export function SyncNowForm() {
+  return (
+    <form action={syncNowAction} className="flex flex-wrap items-center gap-2">
+      <ConfirmTick>Start an import</ConfirmTick>
+      <button className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent">Sync now</button>
+    </form>
+  );
+}
 
 export function fmtDateTime(d: Date | string | null): string {
   if (!d) return "—";

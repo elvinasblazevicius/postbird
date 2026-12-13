@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { addFeedAction, type AdminState } from "../actions";
-import { inputCls } from "../ui";
+import { inputCls } from "../styles";
 
 export function AddFeedForm() {
   const [state, action, pending] = useActionState<AdminState, FormData>(addFeedAction, null);

@@ -6,7 +6,7 @@
  * counts up); the message must not contain personal data (no addresses, no
  * payloads). See db/migrations/012_ops_and_canonical_email.sql.
  */
-import { sql } from "@/lib/db";
+import { sql, type Db } from "@/lib/db";
 
 export type OpsSource = "webhook" | "sync" | "emails" | "ai";
 
@@ -26,11 +26,22 @@ export async function recordOpsEvent(source: OpsSource, message: string): Promis
 
 export type OpsEvent = { id: number; source: OpsSource; message: string; count: number; first_at: Date; last_at: Date };
 
-/** The open ones, newest first (Admin → Overview). Empty before migration 012. */
-export async function openOpsEvents(limit = 20): Promise<OpsEvent[]> {
-  return sql<OpsEvent[]>`
+/**
+ * The open ones, newest first. Throws when they can't be read: Admin → Overview must then say that it couldn't
+ * check, never that there are none (an empty list here used to turn a database error into "No errors").
+ */
+export async function readOpenOpsEvents(limit = 20, db: Db = sql): Promise<OpsEvent[]> {
+  return db<OpsEvent[]>`
     select id::int as id, source, message, count, first_at, last_at from ops_events
-    where resolved_at is null order by last_at desc limit ${limit}`.catch(() => []);
+    where resolved_at is null order by last_at desc limit ${limit}`;
+}
+
+/**
+ * The open ones, newest first, or an empty list when they can't be read. Only for callers that show nothing
+ * either way; a page that reports "no errors" must use readOpenOpsEvents.
+ */
+export async function openOpsEvents(limit = 20): Promise<OpsEvent[]> {
+  return readOpenOpsEvents(limit).catch(() => []);
 }
 
 export async function resolveOpsEvent(id: number): Promise<void> {

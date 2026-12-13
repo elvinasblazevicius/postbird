@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { jobPath, parseId } from "@/lib/site";
 import { requireAdmin } from "../../guard";
-import { AdminShell, Card, fmtDateTime, StatusPill, Table } from "../../ui";
+import { A, AdminShell, Card, fmtDateTime, StatusPill, Table } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -43,13 +42,13 @@ export default async function ImportRunPage({ params, searchParams }: Props) {
       </Card>
 
       <div className="mt-6 flex flex-wrap gap-2 text-sm">
-        <Link href={`/admin/imports/${id}`} className={`rounded-md px-3 py-1 ${!outcome ? "bg-brand text-white" : "bg-paper text-slate"}`}>All</Link>
+        <A href={`/admin/imports/${id}`} className={`rounded-md px-3 py-1 ${!outcome ? "bg-brand text-white" : "bg-paper text-slate"}`}>All</A>
         {OUTCOMES.map((o) => {
           const n = counts.find((c) => c.outcome === o)?.n ?? 0;
           return (
-            <Link key={o} href={`/admin/imports/${id}?outcome=${o}`} className={`rounded-md px-3 py-1 ${outcome === o ? "bg-brand text-white" : "bg-paper text-slate"}`}>
+            <A key={o} href={`/admin/imports/${id}?outcome=${o}`} className={`rounded-md px-3 py-1 ${outcome === o ? "bg-brand text-white" : "bg-paper text-slate"}`}>
               {o.replace("_", " ")} ({n})
-            </Link>
+            </A>
           );
         })}
       </div>
@@ -60,7 +59,7 @@ export default async function ImportRunPage({ params, searchParams }: Props) {
             <tr key={i.id} className="align-top">
               <td className="px-4 py-2"><StatusPill status={i.outcome} /></td>
               <td className="max-w-md px-4 py-2">
-                {i.job_id && i.job_slug ? <Link href={jobPath({ id: i.job_id, slug: i.job_slug })} className="text-accent hover:underline">{i.title || "(no title)"}</Link> : <span>{i.title || "(no title)"}</span>}
+                {i.job_id && i.job_slug ? <A href={jobPath({ id: i.job_id, slug: i.job_slug })} className="text-accent hover:underline">{i.title || "(no title)"}</A> : <span>{i.title || "(no title)"}</span>}
                 {i.url ? <div className="break-all text-xs text-slate">{i.url}</div> : null}
               </td>
               <td className="px-4 py-2 text-slate">{i.feed_name ?? "—"}</td>

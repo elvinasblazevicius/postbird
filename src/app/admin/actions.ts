@@ -15,6 +15,7 @@ import { parseFeed } from "@/lib/feeds/parse";
 import { clientIp, hashKey, safeRateLimit } from "@/lib/rate-limit";
 import { absoluteUrl, parseId } from "@/lib/site";
 import { requireAdmin } from "./guard";
+import { claimPendingConfirmations, confirmationsWaiting, CONFIRMATION_RESEND_HOURS, releaseConfirmation } from "./confirmations";
 import { signedOwnerValue } from "@/lib/owner-sign";
 import siteConfig from "@site-config";
 
@@ -24,6 +25,14 @@ import siteConfig from "@site-config";
 const loadSync = () => import("@/lib/feeds/sync");
 
 export type AdminState = { ok: boolean; message: string } | null;
+
+/**
+ * The tick box beside a button that can't be undone or that sends email (ConfirmTick in ./ui.tsx). The browser
+ * already refuses to submit without it; this is the check that counts.
+ */
+const ticked = (form: FormData | undefined) => form?.get("confirm") === "on";
+/** Back to Admin → Subscribers with a plain sentence for the owner (shown as written, hyphens and all). */
+const subscribersNote = (message: string) => `/admin/subscribers?msg=${encodeURIComponent(message.slice(0, 300))}`;
 
 // ── Auth ──
 const LOCK_MINUTES = 15;
@@ -134,7 +143,7 @@ async function releaseFeedJobs(db: Db, feedId: number) {
 export async function deleteFeedAction(form: FormData) {
   await requireAdmin();
   const id = parseId(form.get("id"));
-  if (id === null) return;
+  if (id === null || !ticked(form)) return;
   const [feed] = await sql<{ from_env: boolean }[]>`select from_env from feeds where id = ${id}`;
   if (!feed) return;
   await transaction(async (tx) => {
@@ -173,8 +182,9 @@ async function startGithubSync(): Promise<boolean> {
   }
 }
 
-export async function syncNowAction(): Promise<void> {
+export async function syncNowAction(form: FormData): Promise<void> {
   await requireAdmin();
+  if (!ticked(form)) redirect("/admin/imports?started=unticked");
   if (await startGithubSync()) {
     redirect("/admin/imports?started=github");
   }
@@ -190,6 +200,8 @@ export async function setJobStatusAction(form: FormData) {
   const id = parseId(form.get("id"));
   if (id === null) return;
   const op = String(form.get("op"));
+  // Removing hides the listing everywhere and keeps imports from bringing it back, so it needs its tick box; restoring doesn't.
+  if (op === "remove" && !ticked(form)) return;
   if (op === "remove") {
     await sql`update jobs set status = 'removed', removed_reason = ${String(form.get("reason") ?? "").slice(0, 200) || "Removed by admin"}, updated_at = now() where id = ${id}`;
   } else if (op === "restore") {
@@ -226,54 +238,49 @@ export async function sendTestEmailAction(): Promise<void> {
   redirect(`/admin?email=${encodeURIComponent(result.slice(0, 200))}`);
 }
 
-/** Confirmation emails resent per click: one Resend batch request, well within the host's time limit. */
-const RESEND_CONFIRMATIONS_LIMIT = 100;
-
-export async function resendConfirmationsAction(): Promise<void> {
+/**
+ * "Send confirmation emails to unconfirmed sign-ups": needs its tick box, and an address is emailed at most once
+ * in CONFIRMATION_RESEND_HOURS however often the button is pressed (./confirmations.ts).
+ */
+export async function resendConfirmationsAction(form: FormData): Promise<void> {
   await requireAdmin();
   if (!isEmailConfigured()) redirect("/admin/subscribers?msg=email-not-configured");
+  if (!ticked(form)) redirect(subscribersNote("Tick the box to confirm, then click again."));
   // Claim the rows first (confirm_sent_at), so a second click at the same time can't send them too.
-  const pending = await sql<{ id: number; email: string; confirm_token: string; wants_alerts: boolean; premium_waitlist: boolean; prev_sent_at: Date | null }[]>`
-    update subscribers s set confirm_sent_at = now()
-    from (
-      select id, confirm_sent_at as prev_sent_at from subscribers
-      where status = 'pending' and confirm_token is not null and (confirm_sent_at is null or confirm_sent_at < now() - interval '1 hour')
-      order by id limit ${RESEND_CONFIRMATIONS_LIMIT}
-      for update skip locked
-    ) p
-    where s.id = p.id
-    returning s.id::int as id, s.email, s.confirm_token, s.wants_alerts, s.premium_waitlist, p.prev_sent_at`;
+  const pending = await claimPendingConfirmations();
   let sent = 0, failed = 0;
   if (pending.length) {
-    // One key per batch from each message's key (subscriber and hour): a repeated
-    // request within the hour can't send twice; a click an hour later sends again.
-    const hour = new Date().toISOString().slice(0, 13);
+    // One key per batch from each message's key (subscriber and day): a repeated request the same day can't send twice.
+    const day = new Date().toISOString().slice(0, 10);
     const msgs: OutgoingEmail[] = pending.map((p) => ({
       to: p.email,
       ...confirmationEmail({ confirmUrl: absoluteUrl(`/alerts/confirm?token=${encodeURIComponent(p.confirm_token)}`), waitlist: p.premium_waitlist, alerts: p.wants_alerts }),
-      idempotencyKey: `confirm-resend:${p.id}:${hour}`,
+      idempotencyKey: `confirm-resend:${p.id}:${day}`,
     }));
-    const res = await sendBatch(msgs, () => batchKey("confirm-resend", pending.map((p) => `confirm-resend:${p.id}:${hour}`)));
+    const res = await sendBatch(msgs, () => batchKey("confirm-resend", pending.map((p) => `confirm-resend:${p.id}:${day}`)));
     sent = res.sent;
     failed = res.failed;
     // Not sent: give those rows back (their previous send time) for the next click.
     for (const [j, p] of pending.entries()) {
-      if (!res.delivered[j]) await sql`update subscribers set confirm_sent_at = ${p.prev_sent_at} where id = ${p.id}`;
+      if (!res.delivered[j]) await releaseConfirmation(p.id, p.prev_sent_at);
     }
   }
-  const [{ remaining }] = await sql<{ remaining: number }[]>`
-    select count(*)::int as remaining from subscribers
-    where status = 'pending' and confirm_token is not null and (confirm_sent_at is null or confirm_sent_at < now() - interval '1 hour')`;
-  const message = `Confirmation emails: sent ${sent}${failed ? `, ${failed} not sent (try again later)` : ""}.${remaining && !failed ? ` ${remaining} still waiting: click again.` : ""}`;
-  redirect(`/admin/subscribers?msg=${encodeURIComponent(message)}`);
+  const waiting = await confirmationsWaiting();
+  const message = [
+    `Confirmation emails: sent ${sent}${failed ? `, ${failed} not sent (try again later)` : ""}.`,
+    waiting.due && !failed ? `${waiting.due} more can be sent: click again.` : "",
+    waiting.recent ? `${waiting.recent} unconfirmed ${waiting.recent === 1 ? "address was" : "addresses were"} emailed in the last ${CONFIRMATION_RESEND_HOURS} hours and ${waiting.recent === 1 ? "isn't" : "aren't"} emailed again until then.` : "",
+  ].filter(Boolean).join(" ");
+  redirect(subscribersNote(message));
 }
 
-export async function sendDigestNowAction(): Promise<void> {
+export async function sendDigestNowAction(form: FormData): Promise<void> {
   await requireAdmin();
+  if (!ticked(form)) redirect(subscribersNote("Tick the box to confirm, then click again."));
   const { runDigest } = await import("@/lib/digest");
   // Any day of the week; still at most one weekly email per subscriber per week.
   const r = await runDigest({ force: true });
-  redirect(`/admin/subscribers?msg=${encodeURIComponent(`weekly email: ${r.status}${r.message ? ` — ${r.message}` : ` — sent ${r.sent} of ${r.recipients} (${r.empty} had no new matches)`}`)}`);
+  redirect(subscribersNote(`Weekly email: ${r.status}. ${r.message ? r.message : `Sent ${r.sent} of ${r.recipients} (${r.empty} had no new matches).`}`));
 }
 
 /**
@@ -284,10 +291,10 @@ export async function sendDigestNowAction(): Promise<void> {
 export async function notifyWaitlistAction(form: FormData): Promise<void> {
   await requireAdmin();
   if (!isEmailConfigured()) redirect("/admin/subscribers?msg=email-not-configured");
-  if (form.get("confirm") !== "on") redirect(`/admin/subscribers?msg=${encodeURIComponent("Tick the box to confirm, then click again.")}`);
+  if (form.get("confirm") !== "on") redirect(subscribersNote("Tick the box to confirm, then click again."));
   const { notifyWaitlist } = await import("@/lib/billing/notices");
   const r = await notifyWaitlist();
-  redirect(`/admin/subscribers?msg=${encodeURIComponent(`Early access email: ${r.message}`)}`);
+  redirect(subscribersNote(`Early access email: ${r.message}`));
 }
 
 // ── Billing ──
@@ -368,26 +375,26 @@ export async function adminCancelPlanAction(form: FormData): Promise<void> {
   await requireAdmin();
   const id = parseId(form.get("id"));
   const when = form.get("when") === "now" ? "immediately" : "next_billing_period";
-  if (id === null || form.get("confirm") !== "on") redirect("/admin/subscribers?msg=tick-the-box-to-confirm-the-cancellation");
+  if (id === null || form.get("confirm") !== "on") redirect(subscribersNote("Tick the box to confirm the cancellation."));
   const [s] = await sql<{ paddle_subscription_id: string | null; billing_status: string | null }[]>`
     select paddle_subscription_id, billing_status from subscribers where id = ${id}`;
-  if (!s?.paddle_subscription_id) redirect("/admin/subscribers?msg=this-subscriber-has-no-paddle-subscription");
+  if (!s?.paddle_subscription_id) redirect(subscribersNote("This subscriber has no Paddle subscription."));
   const { cancelSubscription, PaddleApiError } = await import("@/lib/billing/paddle");
   let msg: string;
   try {
     await cancelSubscription(s.paddle_subscription_id, when);
-    msg = when === "immediately" ? "plan-canceled-now-in-paddle" : "plan-set-to-end-at-the-end-of-its-period-in-paddle-no-further-charge";
+    msg = when === "immediately" ? "Plan canceled now in Paddle." : "Plan set to end at the end of its period in Paddle: no further charge.";
   } catch (e) {
     if (e instanceof PaddleApiError && e.status === 404) {
       await sql`update subscribers set billing_status = 'canceled', canceled_at = coalesce(canceled_at, now()) where id = ${id}`;
-      msg = "paddle-doesn't-know-this-subscription-(made-in-test-mode?)-marked-as-ended-here";
+      msg = "Paddle doesn't know this subscription (made in test mode?): marked as ended here.";
     } else {
       console.error("admin cancel failed", (e as Error).message);
-      msg = `cancel-failed:-${(e as Error).message.replace(/\s+/g, "-").slice(0, 80)}`;
+      msg = `Cancel failed: ${(e as Error).message.replace(/\s+/g, " ").slice(0, 80)}`;
     }
   }
   revalidatePath("/admin/subscribers");
-  redirect(`/admin/subscribers?msg=${encodeURIComponent(msg)}`);
+  redirect(subscribersNote(msg));
 }
 
 /**
@@ -400,39 +407,39 @@ export async function giftPlanAction(form: FormData): Promise<void> {
   await requireAdmin();
   const { normalizeEmail, signup } = await import("@/lib/subscribers");
   const email = normalizeEmail(String(form.get("email") ?? ""));
-  if (!email || form.get("confirm") !== "on") redirect("/admin/subscribers?msg=enter-the-address-and-tick-the-box");
+  if (!email || form.get("confirm") !== "on") redirect(subscribersNote("Enter the address and tick the box."));
   type Row = { id: number; status: string; billing_status: string | null; plan_gift: boolean; paddle_subscription_id: string | null };
   const find = () => sql<Row[]>`select id::int as id, status, billing_status, plan_gift, paddle_subscription_id from subscribers where email = ${email}`;
   let [s] = await find();
   const { isLiveStatus } = await import("@/lib/billing/statuses");
   if (s && isLiveStatus(s.billing_status) && !s.plan_gift && s.paddle_subscription_id) {
-    redirect(`/admin/subscribers?msg=${encodeURIComponent("they-already-have-a-paid-plan:-cancel-it-first,-then-give-the-free-plan")}`);
+    redirect(subscribersNote("They already have a paid plan: cancel it first, then give the free plan."));
   }
   const confirmed = s?.status === "confirmed";
   if (!confirmed) {
     await signup({ email, kind: "alerts", source: "gift" });
     [s] = await find();
   }
-  if (!s) redirect("/admin/subscribers?msg=couldn't-add-that-address");
+  if (!s) redirect(subscribersNote("Couldn't add that address."));
   await sql`
     update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null
     where id = ${s.id}`;
   // Someone new: the free-plan email goes out once they confirm (src/app/actions.ts). Someone confirmed: now.
-  let msg = "free-plan-given:-they-confirm-their-address-first,-then-get-an-email-about-the-free-plan";
+  let msg = "Free plan given: they confirm their address first, then get an email about the free plan.";
   if (confirmed) {
     const { sendAccountLink } = await import("@/lib/account");
-    msg = (await sendAccountLink(email, "gift")) ? "free-plan-given:-an-email-about-it,-with-their-account-link,-was-sent-to-them" : "free-plan-given-(the-email-about-it-couldn't-be-sent)";
+    msg = (await sendAccountLink(email, "gift")) ? "Free plan given: an email about it, with their account link, was sent to them." : "Free plan given (the email about it couldn't be sent).";
   }
   revalidatePath("/admin/subscribers");
-  redirect(`/admin/subscribers?msg=${encodeURIComponent(msg)}`);
+  redirect(subscribersNote(msg));
 }
 
 /** Ends a free plan: back to the free weekly email (their extra searches stay saved but only the first is used). */
 export async function endGiftPlanAction(form: FormData): Promise<void> {
   await requireAdmin();
   const id = parseId(form.get("id"));
-  if (id === null || form.get("confirm") !== "on") redirect("/admin/subscribers?msg=tick-the-box-to-end-the-free-plan");
+  if (id === null || form.get("confirm") !== "on") redirect(subscribersNote("Tick the box to end the free plan."));
   await sql`update subscribers set plan_gift = false, billing_status = 'none', plan = 'free' where id = ${id} and plan_gift and paddle_subscription_id is null`;
   revalidatePath("/admin/subscribers");
-  redirect("/admin/subscribers?msg=free-plan-ended");
+  redirect(subscribersNote("Free plan ended."));
 }

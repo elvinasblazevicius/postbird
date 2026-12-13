@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { ALL_CATEGORIES } from "@/config/categories";
 import { sql } from "@/lib/db";
 import { formatDate, jobPath, locationLabel } from "@/lib/site";
 import { setJobCategoryAction, setJobStatusAction } from "../actions";
 import { requireAdmin } from "../guard";
-import { AdminShell, inputCls, StatusPill, Table } from "../ui";
+import { A, AdminShell, ConfirmTick, inputCls, StatusPill, Table } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -43,37 +42,42 @@ export default async function AdminJobsPage({ searchParams }: Props) {
         </select>
         <button className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Filter</button>
       </form>
-      <p className="mt-3 text-sm text-slate">Removing a listing hides it everywhere and stops future imports from bringing it back. Changing a category locks it against automatic changes.</p>
+      <p className="mt-3 text-sm text-slate">Removing a listing hides it everywhere and stops future imports from bringing it back: tick its box, then press Remove. Changing a category locks it against automatic changes.</p>
 
       <div className="mt-4">
-        <Table head={["Listing", "Status", "Category", "Action"]}>
+        <Table stack head={["Listing", "Status", "Category", "Action"]}>
           {rows.map((j) => (
             <tr key={j.id} className="align-top">
               <td className="max-w-md px-4 py-3">
-                <Link href={jobPath(j)} className="font-medium text-accent hover:underline">{j.title}</Link>
+                <A href={jobPath(j)} className="font-medium text-accent hover:underline">{j.title}</A>
                 <div className="text-xs text-slate">
                   {j.org_name ?? "Organization not specified"} | {locationLabel(j)} | closes {formatDate(j.deadline)} | {j.apply_host}
                   {j.sources > 1 ? ` | merged from ${j.sources} feeds` : ""}{j.is_demo ? " | DEMO" : ""}
                 </div>
               </td>
               <td className="px-4 py-3"><StatusPill status={j.status} /></td>
-              <td className="px-4 py-3">
-                <form action={setJobCategoryAction} className="flex gap-2">
+              <td data-label="Category" className="px-4 py-3">
+                <form action={setJobCategoryAction} className="flex items-center gap-2">
                   <input type="hidden" name="id" value={j.id} />
-                  <select name="category" defaultValue={j.category} className={`${inputCls} py-1`} aria-label="Category">
+                  {/* Never narrower than its longest useful part: beside a long title it used to shrink to about 30px on a phone. */}
+                  <select name="category" defaultValue={j.category} className={`${inputCls} min-w-[11rem] py-1`} aria-label="Category">
                     {ALL_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                   </select>
-                  <button className="text-xs text-accent hover:underline">Set</button>
+                  <button className="shrink-0 text-xs text-accent hover:underline max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5 max-sm:text-sm">Set</button>
                 </form>
                 {j.category_locked ? <div className="mt-1 text-xs text-slate">set by admin</div> : null}
               </td>
               <td className="px-4 py-3">
-                <form action={setJobStatusAction}>
+                <form action={setJobStatusAction} className="flex min-w-[9rem] flex-col items-start gap-1.5">
                   <input type="hidden" name="id" value={j.id} />
                   {j.status === "removed" ? (
                     <><input type="hidden" name="op" value="restore" /><button className="text-sm text-accent hover:underline">Restore</button></>
                   ) : (
-                    <><input type="hidden" name="op" value="remove" /><button className="text-sm text-[#9b1c1c] hover:underline">Remove</button></>
+                    <>
+                      <input type="hidden" name="op" value="remove" />
+                      <ConfirmTick className="text-xs">Hide it for good</ConfirmTick>
+                      <button className="rounded-lg border border-rule bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-red-700 hover:text-red-700">Remove</button>
+                    </>
                   )}
                 </form>
               </td>
@@ -83,8 +87,8 @@ export default async function AdminJobsPage({ searchParams }: Props) {
         </Table>
       </div>
       <div className="mt-4 flex gap-3 text-sm">
-        {page > 1 ? <Link className="text-accent hover:underline" href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page - 1) })}`}>Previous</Link> : null}
-        {rows.length === 50 ? <Link className="text-accent hover:underline" href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page + 1) })}`}>Next</Link> : null}
+        {page > 1 ? <A className="text-accent hover:underline" href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page - 1) })}`}>Previous</A> : null}
+        {rows.length === 50 ? <A className="text-accent hover:underline" href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page + 1) })}`}>Next</A> : null}
       </div>
     </AdminShell>
   );
