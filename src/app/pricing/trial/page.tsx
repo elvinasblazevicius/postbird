@@ -49,7 +49,7 @@ export default async function TrialPage({ searchParams }: Props) {
     <>
       {/* The heading in the same centred column as the form below, so the page reads as one column, not two. */}
       <PageHeader
-        width="max-w-2xl"
+       
         compact={BILLING_LIVE}
         title={BILLING_LIVE ? `Start your ${p.trialDays}-day free trial` : `${p.name} launch soon`}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }, { href: "/pricing/trial", label: BILLING_LIVE ? "Free trial" : "Early access" }]}
@@ -69,7 +69,7 @@ export default async function TrialPage({ searchParams }: Props) {
         }
         note={BILLING_LIVE ? INDEPENDENCE_NOTE : undefined}
       />
-      <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-12">
+      <div className="wrap-text py-6 sm:py-12">
         <CoverageLine className="mb-6 max-sm:hidden" />
         {BILLING_LIVE ? (
           // Phones: the header's intro is hidden (compact), so the offer in one line, with the form right below.

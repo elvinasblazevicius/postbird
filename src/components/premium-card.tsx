@@ -5,7 +5,7 @@ import { TrackedLink } from "./tracking";
 /**
  * The Premium plan, drawn the same way everywhere it is offered (the search page's alert panel, the
  * alert choice on the home and alerts pages, the pricing page): a deep navy card, the logo's colour,
- * with gold icons and a gold button, next to a plain white free option. What it says stays true:
+ * with icons and a button in the one gold (--gold, the logo's), next to a plain white free option. What it says stays true:
  * every line is something Premium does (src/lib/digest.ts runAlerts, src/lib/matching).
  */
 export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus"; text: React.ReactNode; note?: string };
@@ -26,7 +26,7 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
     plus: <><circle cx="10" cy="10" r="6.2" /><path d="M10 7.2v5.6M7.2 10h5.6" /></>,
   };
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-highlight" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gold" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       {paths[name]}
     </svg>
   );
@@ -59,8 +59,8 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
       {/* A soft light in the corner, so the card reads as the richer option. */}
       <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className={`font-display font-bold leading-tight ${lg ? "text-[2.25rem]" : "text-[1.75rem]"}`}>{title ?? siteConfig.premium.name}</h2>
-        {badge ? <span data-premium-promo={memberView ? "" : undefined} className="rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
+        <h2 id={headingId}>{title ?? siteConfig.premium.name}</h2>
+        {badge ? <span data-premium-promo={memberView ? "" : undefined} className="rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
         {memberView ? <span data-premium-only="" className="rounded-full bg-[#d8f5e3] px-2.5 py-0.5 text-xs font-bold text-[#0f5132]">Your current plan</span> : null}
       </div>
       {lead ? <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">{lead}</p> : null}
@@ -88,7 +88,7 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
       ) : null}
       {memberView ? (
         <div data-premium-only="" className="relative mt-auto pt-5">
-          <Link href="/account" className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-white px-4 py-2.5 text-center text-[0.95rem] font-bold text-ink no-underline hover:bg-[#e8eefc]">
+          <Link href="/account" className="btn w-full bg-white text-ink hover:bg-[#e8eefc]">
             Manage your alerts and plan
           </Link>
         </div>
@@ -98,7 +98,7 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
           href={cta.href}
           event="premium_cta_click"
           source={cta.source}
-          className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-highlight px-4 py-2.5 text-center text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:brightness-95"
+          className="btn btn-gold w-full"
         >
           {cta.label}
         </TrackedLink>
@@ -127,7 +127,7 @@ export function PremiumResultsCard({ search }: { search: string }) {
         href={`/pricing/trial?search=${encodeURIComponent(search)}`}
         event="premium_cta_click"
         source="results-card"
-        className="relative inline-flex min-h-11 flex-[1_0_auto] items-center justify-center whitespace-nowrap rounded-[10px] bg-highlight px-5 text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:brightness-95"
+        className="btn btn-gold relative flex-[1_0_auto] whitespace-nowrap"
       >
         Try {p.trialDays} days free
       </TrackedLink>

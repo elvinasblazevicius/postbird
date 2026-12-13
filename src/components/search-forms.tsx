@@ -23,16 +23,8 @@ export type FacetData = {
   orgTypes?: { value: string; name: string; count: number }[];
 };
 
-const fieldCls =
-  "w-full appearance-none rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]";
-
-const chevron = {
-  backgroundImage:
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23566476' stroke-width='1.5'/%3E%3C/svg%3E\")",
-  backgroundRepeat: "no-repeat",
-  backgroundPosition: "right 0.75rem center",
-  paddingRight: "2rem",
-} as const;
+/** Every text field and select: 44px tall, 8px corners, and (on a select) the one chevron. See .field in globals.css. */
+const fieldCls = "field";
 
 type Option = { value: string; label: string };
 type Group = { label: string; options: Option[] };
@@ -42,7 +34,7 @@ function Select({ name, label, value, options, groups, all, idPrefix = "f" }: { 
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-ink">{label}</label>
-      <select id={id} name={name} defaultValue={value ?? ""} className={fieldCls} style={chevron}>
+      <select id={id} name={name} defaultValue={value ?? ""} className={fieldCls}>
         <option value="">{all}</option>
         {options?.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
@@ -138,7 +130,6 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
             defaultValue={v}
             aria-label={values.length > 1 ? `${label}, ${itemNoun} ${i + 1} of ${values.length}` : label}
             className={fieldCls}
-            style={chevron}
           >
             {options(values.length > 1 ? removeLabel : anyLabel)}
           </select>
@@ -152,7 +143,7 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
           </summary>
           <div className="mt-1.5">
             <label htmlFor={`${idPrefix}-${name}-add`} className="mb-1 block text-xs text-slate">{addHint}</label>
-            <select id={`${idPrefix}-${name}-add`} name={name} defaultValue="" className={fieldCls} style={chevron}>
+            <select id={`${idPrefix}-${name}-add`} name={name} defaultValue="" className={fieldCls}>
               {options(chooseLabel)}
             </select>
           </div>
@@ -174,7 +165,7 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
   return (
     <MultiCombobox name={name} label={label} idPrefix={idPrefix} groups={groups} chosen={chosen} max={MAX_PLACES} chipsBelow={chipsBelow}
       placeholder={placeholder} itemNoun="place" itemsNoun="places" anyHint="Jobs in any of the places you choose"
-      noMatchHint="Looking for remote work? Tick “Remote / home-based only”.">
+      noMatchHint="Looking for remote work? Tick “Remote only”.">
       <RepeatSelect name={name} label={label} idPrefix={idPrefix} chosen={chosen} groups={placeGroups(facets)} max={MAX_PLACES}
         anyLabel="Anywhere" chooseLabel="Choose a place" addLabel="Add another place" addHint="Jobs in any of the places you choose" removeLabel="Remove this place" itemNoun="place" />
     </MultiCombobox>
@@ -407,9 +398,9 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           Search button comes after the filters below them, where a phone's thumb ends up. */}
       <div className="hero-main grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div>
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} hintInline hintText="Use commas for several." hintClassName="text-xs text-slate" />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
         </div>
-        {/* Where, with the two most-used switches under it, level with "In job titles only" under What. */}
+        {/* Where, with the two most-used switches under it, level with the hint and "In job titles only" under What. */}
         <div>
           <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
@@ -424,7 +415,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </div>
         </div>
         {/* Level with the fields: below the height of their labels (which phones hide). */}
-        <button type="submit" className="self-start rounded-lg bg-brand px-7 py-2.5 text-base font-semibold text-white hover:bg-accent max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
+        <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
       </div>
       {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
           label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
@@ -449,7 +440,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         </div>
       </div>
       {/* Phones: the Search button after the filters in view (wider screens have it beside the fields). */}
-      <button type="submit" className="mt-3 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent sm:hidden">Search jobs</button>
+      <button type="submit" className="btn btn-primary mt-3 w-full sm:hidden">Search jobs</button>
       <div id="hero-more-panel" className="mt-3">
         {/* The dropdowns in an even grid, then the lists of tick boxes side by side below them. */}
         {/* Category, grade, contract type and type of organization take several choices (a vacancy
@@ -492,7 +483,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </div>
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
-        <button type="submit" className="mt-5 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent lg:hidden">Search jobs</button>
+        <button type="submit" className="btn btn-primary mt-5 w-full lg:hidden">Search jobs</button>
       </div>
       <AutoSubmit formId="hero-search" onChange={false} keepScroll={false} />
     </form>
@@ -524,7 +515,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {!("remote" in hidden) ? (
         <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
           <input type="checkbox" name="remote" value="1" defaultChecked={!!filters.remote} className="h-4 w-4 accent-[var(--accent)]" />
-          Remote / home-based only
+          Remote only
         </label>
       ) : null}
       <fieldset className="rounded-lg border border-rule px-3 py-2">
@@ -576,7 +567,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {/* Phones (the panel waits for this button): it stays in view at the bottom while the filters scroll. */}
       <div className={`flex items-center gap-3 pt-1 ${submitOnChange ? "" : "sticky bottom-0 z-10 border-t border-rule bg-paper pb-3 pt-3"}`}>
         {/* Hidden once filters apply by themselves (AutoSubmit marks the form data-live); kept without JavaScript and on phones. */}
-        <button type="submit" data-show-jobs="" className="flex-1 rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-accent">Show jobs</button>
+        <button type="submit" data-show-jobs="" className="btn btn-primary flex-1">Show jobs</button>
         {/* On phones the keywords sit in their own box above: clearing the filters keeps them. */}
         <Link href={jobsUrl(keyword ? {} : { q: filters.q, intitle: filters.intitle }, action)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-accent hover:bg-mist">Clear</Link>
       </div>

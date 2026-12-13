@@ -27,7 +27,7 @@ function Pagination({ page, pages, filters, base, showLast = true }: { page: num
   return (
     <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center gap-1.5">
       {page > 1 ? (
-        <Link rel="prev" href={jobsUrl({ ...filters, page: page - 1 }, base)} className="inline-flex items-center rounded-lg border border-rule px-3 py-2 text-sm text-ink hover:bg-mist max-sm:min-h-11">Previous</Link>
+        <Link rel="prev" href={jobsUrl({ ...filters, page: page - 1 }, base)} className="btn btn-sm btn-quiet font-normal max-sm:min-h-11">Previous</Link>
       ) : null}
       {list.map((n, i) => (
         <span key={n} className="flex items-center gap-1.5">
@@ -35,14 +35,14 @@ function Pagination({ page, pages, filters, base, showLast = true }: { page: num
           <Link
             href={jobsUrl({ ...filters, page: n }, base)}
             aria-current={n === page ? "page" : undefined}
-            className={`inline-flex min-w-10 items-center justify-center rounded-lg px-3 py-2 text-center text-sm max-sm:min-h-11 max-sm:min-w-11 ${n === page ? "bg-brand font-semibold text-white" : "border border-rule text-ink hover:bg-mist"}`}
+            className={`btn btn-sm min-w-9 px-3 max-sm:min-h-11 max-sm:min-w-11 ${n === page ? "btn-primary" : "btn-quiet font-normal"}`}
           >
             {n}
           </Link>
         </span>
       ))}
       {page < pages ? (
-        <Link rel="next" href={jobsUrl({ ...filters, page: page + 1 }, base)} className="inline-flex items-center rounded-lg border border-rule px-3 py-2 text-sm text-ink hover:bg-mist max-sm:min-h-11">Next</Link>
+        <Link rel="next" href={jobsUrl({ ...filters, page: page + 1 }, base)} className="btn btn-sm btn-quiet font-normal max-sm:min-h-11">Next</Link>
       ) : null}
     </nav>
   );
@@ -187,12 +187,13 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
           searchOnChange
           titleOnly={!!filters.intitle}
           defaultValue={filters.q ?? ""}
-          placeholder="Keywords (use commas)"
-          hintClassName="sr-only"
-          inputClassName="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
+          // A real label for screen readers ("What", as on the other keyword boxes); the hint under the box says how to give several.
+          label="What"
+          labelClassName="sr-only"
+          inputClassName="field"
         />
       </div>
-      <button type="submit" form={formId} className="self-start rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-accent">Search</button>
+      <button type="submit" form={formId} className="btn btn-primary self-start">Search</button>
     </div>
   );
 }
@@ -201,7 +202,6 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
  * Search results with filters. `fixed` filters belong to a landing page
  * (e.g. one organization) and are not shown as editable fields.
  */
-/** The yellow "get alerts" button: the one bright action next to search results. */
 /**
  * "Get alerts for this search": opens in place (no other page). The free weekly email for exactly
  * this search, email address only; then one line offering Premium (every day, CV matching) for
@@ -230,7 +230,7 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
         <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
           <p className="font-display text-xl font-bold text-ink">You have {p.name}</p>
           <p className="mt-1 text-[0.95rem] text-ink">Sign in on this browser to add this search to your daily alerts with one tap.</p>
-          <Link href={`/account/login?next=${encodeURIComponent(`/jobs${search ? `?${search}&alert=1` : "?alert=1"}#search-alert`)}`} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
+          <Link href={`/account/login?next=${encodeURIComponent(`/jobs${search ? `?${search}&alert=1` : "?alert=1"}#search-alert`)}`} className="btn btn-primary mt-3">Sign in</Link>
         </div>
         <div data-premium-promo="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="flex items-baseline justify-between gap-2">
@@ -264,7 +264,8 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
   );
 }
 
-const ALERT_BUTTON = "inline-flex min-h-10 items-center rounded-lg bg-highlight px-3.5 py-1.5 text-[0.95rem] font-semibold text-ink no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.12)] hover:brightness-95";
+/** The free alert buttons beside search results: outlined blue (solid blue is the header's "Get job alerts", gold is Premium). 44px on phones, 36px on wider screens. */
+const ALERT_BUTTON = "btn btn-outline sm:min-h-9";
 
 export async function JobsBrowser({
   filters,
@@ -375,7 +376,7 @@ export async function JobsBrowser({
             Filters
             {/* The keyword is in the box above, not in this panel: not counted here. */}
             {userFilters - (filters.q ? 1 : 0) > 0 ? (
-              <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-bold text-ink">{userFilters - (filters.q ? 1 : 0)} on</span>
+              <span className="rounded-full border border-accent/40 bg-paper px-2 py-0.5 text-xs font-bold text-accent">{userFilters - (filters.q ? 1 : 0)} on</span>
             ) : null}
             <span className="ml-auto rounded-full bg-accent px-3.5 py-1 text-sm font-semibold text-white group-open/panel:hidden">Show</span>
             <span className="ml-auto hidden rounded-full border border-accent px-3.5 py-1 text-sm font-semibold text-accent group-open/panel:inline">Hide</span>
@@ -503,7 +504,7 @@ export async function JobsBrowser({
                 <ul className="mt-3 space-y-2">
                   {removals.map((r) => (
                     <li key={r.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <Link href={r.href} className="inline-flex items-center gap-1.5 rounded-lg border border-rule px-3 py-1.5 text-sm font-medium text-accent hover:bg-mist">
+                      <Link href={r.href} className="btn btn-sm btn-quiet text-accent max-sm:min-h-11">
                         Remove {r.label}
                       </Link>
                       <span className="text-sm text-slate">
@@ -524,10 +525,10 @@ export async function JobsBrowser({
                 Email me when new {noun ? `${noun} ` : ""}vacancies are posted
               </Link>
               {removals.length === 1 && base === "/jobs" ? null : (
-                <Link href="/jobs" className="inline-flex min-h-10 items-center rounded-lg border border-rule px-4 py-2 text-sm font-medium text-ink hover:bg-mist">See all open vacancies</Link>
+                <Link href="/jobs" className="btn btn-quiet sm:min-h-9">See all open vacancies</Link>
               )}
               {base !== "/jobs" && removals.length > 1 ? (
-                <Link href={base} className="inline-flex min-h-10 items-center rounded-lg border border-rule px-4 py-2 text-sm font-medium text-ink hover:bg-mist">Clear filters on this page</Link>
+                <Link href={base} className="btn btn-quiet sm:min-h-9">Clear filters on this page</Link>
               ) : null}
             </div>
           </div>
