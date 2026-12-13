@@ -248,6 +248,7 @@ describe.skipIf(!TEST_DB)("second audit (database)", () => {
         { title: "Field Officer", link: "https://acme.wd3.myworkdayjobs.com/en-US/External/job/Tapachula-Mexico/Field-Officer_R1", body: "<p>Works with partners.</p>", pub: day(-2) },
         { title: "Driver", link: "https://acme.wd3.myworkdayjobs.com/en-US/External/job/Kenya-Nairobi/Driver_R2", body: "<p>Drives.</p>", pub: day(-2) },
         { title: "Records Clerk", link: "https://jobs.example.org/job/8101", body: "<p>Keeps the records.</p>", pub: day(-2) },
+        { title: "Archivist", link: "https://jobs.example.org/job/8102", body: "<p>Location: Rome; Geneva</p><p>Keeps the archive.</p>", pub: day(-2) },
       ];
       xml = feedOf(items);
       await run();
@@ -258,6 +259,10 @@ describe.skipIf(!TEST_DB)("second audit (database)", () => {
       await sql`update jobs set country_code = 'UG', city = 'Kampala', location_text = 'Kampala, Uganda' where apply_url = ${items[2].link}`;
       await run();
       expect(await place(items[2].link)).toEqual({ country_code: "UG", city: "Kampala" });
+      // A wrong country an earlier rule stored for a place in several countries goes: that the item says.
+      await sql`update jobs set country_code = 'IT', city = 'Geneva', location_text = 'Rome; Geneva' where apply_url = ${items[3].link}`;
+      await run();
+      expect(await place(items[3].link)).toEqual({ country_code: null, city: null });
     });
 
     it("high 3: tidy writes no closing date from a posting-date layout, nor on the day of publication", async () => {

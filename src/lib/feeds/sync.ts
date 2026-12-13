@@ -18,7 +18,7 @@ import { purgeStaleSubscribers } from "@/lib/subscribers";
 import { purgeOpsEvents, recordOpsEvent } from "@/lib/ops-events";
 import { reduceOldClickIds } from "@/lib/analytics";
 import { canonicalizeUrl, isAggregatorUrl, LISTING_HOSTS } from "./url";
-import { knownOrgByHost, knownOrgByName, toOrgRef } from "./extract";
+import { findCountries, knownOrgByHost, knownOrgByName, placesDisagree, toOrgRef } from "./extract";
 import { isArticleLink } from "./employer-link";
 import { checkDeepSeekBalance } from "@/lib/ai-credit";
 import { forgetOldNetworks } from "@/lib/analytics";
@@ -503,8 +503,12 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
             if (!isPrimary) { result.unchanged++; continue; }
 
             // A country the rules can't determine this time is not blanked: the stored place stays whole (a
-            // reading of the page, tidy or an earlier rule found it). Only a country the item gives replaces it.
-            if (!j.countryCode && ex.country_code) j = { ...j, countryCode: ex.country_code, city: ex.city, locationText: ex.location_text };
+            // reading of the page, tidy or an earlier rule found it). Only a country the item gives replaces it,
+            // or a place the item states that is in several countries ("Rome; Geneva", "Kenya, Uganda"): then
+            // there is certainly no single country, and the item's wording is shown.
+            if (!j.countryCode && ex.country_code && !(j.locationText && (placesDisagree(j.locationText) || findCountries(j.locationText).length > 1))) {
+              j = { ...j, countryCode: ex.country_code, city: ex.city, locationText: ex.location_text };
+            }
             // A closed listing (expired, or hidden) whose closing date the item no longer gives (the feed's text
             // changed, or a rule no longer reads it) keeps its closing date and stays closed: a missing date is
             // never a reason to reopen. Only a new closing date still to come lists it again.

@@ -434,7 +434,7 @@ describe("6. languages: an asset or a language to learn is not required", () => 
     expect(factsFromPage("Kite Mechanics Engineer", "https://careers.cern/jobs/ab-cd-efg-2026-190-grap/", page("apply-before-in-header.html"))?.languages ?? null).toBeNull();
   });
   it("EEAS: 'knowledge of Spanish.' in a list that 'will be considered as strong assets.'", () => {
-    const text = "have excellent drafting and communication skills in English and French (C1 and above);\nbe service-oriented and have strong prioritising skills;\nFurthermore:\nexperience of working in a team in a multi-cultural environment;\nexperience in working with a store catalogue;\nknowledge of Spanish.\nwill be considered as strong assets.\nCONDITIONS OF RECRUITMENT AND EMPLOYMENT";
+    const text = "write and speak English and French well (C1 or higher);\nbe helpful and well organised;\nFurthermore:\nexperience of team work with colleagues from many countries;\nexperience in working with a store catalogue;\nknowledge of Spanish.\nwill be considered as strong assets.\nTERMS OF THE CONTRACT";
     expect(d(text).desirable).toEqual(["Spanish"]);
     expect(d(text).required ?? []).not.toContain("Spanish");
     atAuditTime();

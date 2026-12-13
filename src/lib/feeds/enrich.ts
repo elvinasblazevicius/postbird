@@ -135,6 +135,8 @@ function refusalOfUrl(url: string): string | undefined { for (const k of keysOf(
 export async function startRun(): Promise<void> {
   forgetRefusals();
   keepInDatabase = true;
+  // Refusals of websites not asked for a month (no listing there any more) are forgotten.
+  await sql`delete from settings where key like 'refused:%' and updated_at < now() - interval '30 days'`;
   const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key like 'refused:%'`;
   for (const r of rows) {
     const key = r.key.slice("refused:".length);
