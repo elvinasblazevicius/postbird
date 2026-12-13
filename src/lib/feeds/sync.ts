@@ -20,6 +20,8 @@ import { reduceOldClickIds } from "@/lib/analytics";
 import { canonicalizeUrl, isAggregatorUrl, LISTING_HOSTS } from "./url";
 import { knownOrgByHost, knownOrgByName, toOrgRef } from "./extract";
 import { isArticleLink } from "./employer-link";
+import { checkDeepSeekBalance } from "@/lib/ai-credit";
+import { forgetOldNetworks } from "@/lib/analytics";
 import { KNOWN_ORGS } from "@/config/organizations";
 
 export type SyncTrigger = "cron" | "manual" | "cli";
@@ -331,6 +333,8 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
   const outOfTime = () => Date.now() - started > workBudget;
   let stoppedEarly = false;
   const holder = `${trigger}-${started}-${Math.random().toString(36).slice(2, 8)}`;
+  // The scheduled import keeps DeepSeek's balance up to date for the admin page's warning (src/lib/ai-credit.ts).
+  if (isCli) await checkDeepSeekBalance();
 
   // Runs the host stopped mid-way (time limit) never reached their final update.
   await sql`
@@ -755,6 +759,8 @@ async function retentionCleanup(): Promise<void> {
   await purgeStaleSubscribers();
   // Errors marked as dealt with on Admin → Overview.
   await purgeOpsEvents();
+  // The visits' connection codes, needed only to leave out the owner's visits that day (src/lib/analytics.ts).
+  await forgetOldNetworks().catch((e) => console.warn("connection codes not cleared:", (e as Error).message));
   // Which vacancies paid alerts already listed: alerts only list vacancies first seen since the last
   // email, so after 120 days a record can't stop anything any more.
   await sql`delete from alert_closing_sent where sent_at < now() - interval '60 days'`;

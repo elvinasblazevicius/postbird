@@ -13,6 +13,7 @@
  * Everything the model answers is checked (scores in range, known statuses, short texts) before
  * it is stored; a vacancy whose answer fails the checks is simply not matched this time.
  */
+import { isCreditError, noteOutOfCredit } from "@/lib/ai-credit";
 import type { Reason } from "./score";
 
 export const SCREEN_MODEL = "claude-haiku-5-5";
@@ -161,7 +162,12 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
     await new Promise((r) => setTimeout(r, wait));
     return ask(key, model, system, cv, rest, maxTokens, think, attempt + 1);
   }
-  if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 300);
+    // No credit left or over the spend limit: a red warning on the admin page at once (src/lib/ai-credit.ts).
+    if (isCreditError("claude", res.status, body)) await noteOutOfCredit("claude");
+    throw new Error(`Anthropic HTTP ${res.status}: ${body.slice(0, 200)}`);
+  }
   const data = (await res.json()) as {
     content?: { type: string; text?: string }[];
     stop_reason?: string;

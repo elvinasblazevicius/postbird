@@ -28,7 +28,12 @@ export async function POST(req: Request) {
   } catch {
     return new Response(null, { status: 400 });
   }
-  // The owner's browsers send only this, so their connection's other visits today aren't counted (src/lib/analytics.ts).
+  const ip = clientIp(req.headers);
+  const allowed = await rateLimit(`track|${ip}`, EVENTS_PER_WINDOW, WINDOW_SECONDS).catch(() => true); // analytics never errors
+  if (!allowed) return new Response(null, { status: 429 });
+
+  // The owner's browsers send only this, so their connection's other visits today aren't counted; it needs
+  // the signed owner marker (src/lib/owner-sign.ts), checked in registerOwnerNetwork.
   if (body.type === "owner") {
     await registerOwnerNetwork();
     return new Response(null, { status: 204 });
@@ -38,10 +43,6 @@ export async function POST(req: Request) {
 
   const path = cleanTrackedPath(body.path);
   if (path === false) return new Response(null, { status: 204 }); // admin and alert-link pages are never recorded
-
-  const ip = clientIp(req.headers);
-  const allowed = await rateLimit(`track|${ip}`, EVENTS_PER_WINDOW, WINDOW_SECONDS).catch(() => true); // analytics never errors
-  if (!allowed) return new Response(null, { status: 429 });
   let referrer: string | null = null;
   try {
     if (body.ref) {

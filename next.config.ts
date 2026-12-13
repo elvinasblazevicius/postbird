@@ -154,6 +154,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       ...CDN_CACHED_PAGES.map((source) => ({ source, headers: cdnCacheHeaders })),
+      // Country flags never change: browsers keep them a month instead of asking again on every page.
+      { source: "/flags/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, immutable" }] },
       { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/account", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/account/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },

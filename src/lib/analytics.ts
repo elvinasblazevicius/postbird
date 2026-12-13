@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { sharedSecret } from "@/lib/server-secret";
 import { sql } from "@/lib/db";
 import { clientIp } from "@/lib/rate-limit";
-import { isOwnerCookie } from "@/lib/owner";
+import { isVerifiedOwner } from "@/lib/owner-sign";
 
 export const EVENT_TYPES = [
   "pageview", "job_view", "search", "apply_click", "alert_signup", "waitlist_signup",
@@ -36,7 +36,20 @@ export function visitorHash(ip: string, userAgent: string): string {
 export function networkHash(ip: string): string {
   const day = new Date().toISOString().slice(0, 10);
   const secret = sharedSecret() ?? "gch";
-  return createHash("sha256").update(`net|${day}|${ip}|${secret}`).digest("hex").slice(0, 20);
+  return createHash("sha256").update(`net|${day}|${networkOf(ip)}|${secret}`).digest("hex").slice(0, 20);
+}
+
+/**
+ * The connection an address belongs to: an IPv4 address itself; for IPv6, the first four groups (the /64
+ * network), since each device on one home or office network gets its own IPv6 address within it.
+ */
+export function networkOf(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
 }
 
 /** The request being answered: whether it comes from the owner's browser, and its connection code (null outside a request, e.g. in scripts). */
@@ -45,7 +58,7 @@ async function requestInfo(): Promise<{ owner: boolean; net: string | null }> {
     const { headers } = await import("next/headers");
     const h = await headers();
     const ip = clientIp(h);
-    return { owner: isOwnerCookie(h.get("cookie")), net: ip && ip !== "unknown" ? networkHash(ip) : null };
+    return { owner: isVerifiedOwner(h.get("cookie")), net: ip && ip !== "unknown" ? networkHash(ip) : null };
   } catch {
     return { owner: false, net: null };
   }
@@ -61,11 +74,17 @@ export async function registerOwnerNetwork(): Promise<void> {
   if (!owner || !net) return;
   try {
     await sql`insert into owner_networks (net) values (${net}) on conflict (net) do update set seen_at = now()`;
-    await sql`delete from events where net = ${net}`;
+    // The code changes daily, so only the last day's rows can carry it (events_created_at_idx finds them).
+    await sql`delete from events where created_at >= now() - interval '1 day' and net = ${net}`;
     await sql`delete from owner_networks where seen_at < now() - interval '2 days'`;
   } catch (err) {
     console.warn("analytics: could not record the owner's connection", (err as Error).message);
   }
+}
+
+/** The connection codes are needed for a day only: cleared after 2 days (the scheduled clean-up). */
+export async function forgetOldNetworks(): Promise<void> {
+  await sql`update events set net = null where net is not null and created_at < now() - interval '2 days'`;
 }
 
 export async function recordEvent(e: { type: EventType; path?: string | null; jobId?: number | null; visitor?: string | null; referrer?: string | null; props?: Record<string, unknown> | null }) {

@@ -11,6 +11,7 @@ import { planPriceNumber } from "@/lib/early-access-copy";
 import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { openOpsEvents } from "@/lib/ops-events";
+import { aiStatus, DEEPSEEK_EMPTY, DEEPSEEK_LOW } from "@/lib/ai-credit";
 import { DAILY_JOB_STALE_HOURS, dailyJobFresh, readDailyJob, type DailyJobStatus } from "@/lib/heartbeat";
 import { resolveBillingFlagAction, resolveOpsEventAction, sendTestEmailAction, syncNowAction } from "./actions";
 import { BillingSelfCheck } from "./billing-check";
@@ -107,26 +108,21 @@ export default async function AdminHome({ searchParams }: Props) {
         from generate_series(${period.from}, ${period.hourly ? sql`${period.from} + interval '23 hours'` : sql`${period.until} - interval '1 second'`},
                              ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`}) g
       ),
-      -- Each visitor once per day (or hour), counted as from an ad when any of their page views then was.
-      v as (
-        select b.start, e.visitor, bool_or(${FROM_AD}) as from_ad
+      -- Each visitor once per day (or hour), with their country, and counted as from an ad when any of their page views then was.
+      pv as (
+        select b.start, e.visitor, max(e.props->>'country') as country, bool_or(${FROM_AD}) as from_ad
         from b join events e on e.created_at >= b.start and e.created_at < b.stop
         where e.type = 'pageview' and e.visitor is not null
         group by b.start, e.visitor
       ),
       src as (
         select start, count(*) filter (where not from_ad)::int as organic, count(*) filter (where from_ad)::int as ads
-        from v group by start
+        from pv group by start
       ),
       -- Visitors by country in each day (or hour), most first.
       cc as (
         select start, jsonb_agg(jsonb_build_array(country, n) order by n desc, country) as countries
-        from (
-          select b.start, e.props->>'country' as country, count(distinct e.visitor)::int as n
-          from b join events e on e.created_at >= b.start and e.created_at < b.stop
-          where e.type = 'pageview' and e.visitor is not null and e.props ? 'country'
-          group by b.start, e.props->>'country'
-        ) x
+        from (select start, country, count(*)::int as n from pv where country is not null group by start, country) x
         group by start
       )
       select to_char(b.start at time zone ${ADMIN_TZ}, ${period.hourly ? "HH24:00" : "YYYY-MM-DD"}) as day,
@@ -260,10 +256,12 @@ export default async function AdminHome({ searchParams }: Props) {
   // Unexpected errors from the webhook and the scheduled jobs, and whether the scheduled jobs
   // use the same trial-marker secret as this site (see src/lib/billing/trial-markers.ts).
   // The daily job's heartbeat (src/lib/heartbeat.ts): stored at the end of each successful run.
-  const [opsEvents, markerKey, dailyJob] = await Promise.all([
+  const [opsEvents, markerKey, dailyJob, ai] = await Promise.all([
     openOpsEvents(),
     checkMarkerKey().catch(() => ({ status: "unknown" as const })),
     readDailyJob().catch((): DailyJobStatus => ({ at: null, billing: null })),
+    // The paid AI services: this month's Claude spend against the budget, and DeepSeek's balance (src/lib/ai-credit.ts).
+    aiStatus(),
   ]);
   // Monthly recurring revenue estimate: paying subscribers only (not trials), 3-month plans counted at a third. Before Paddle's fees and taxes.
   const mrr = bill.active_month * planPriceNumber("month") + (bill.active_quarter * planPriceNumber("quarter")) / 3;
@@ -286,6 +284,18 @@ export default async function AdminHome({ searchParams }: Props) {
           : { tone: "bg-signal-bg text-signal", title: "Unclear", text: `${pct(adRate)} of ${adVisitors} ad visitors, between ${pct(test.failRate)} and ${pct(test.successRate)}. Try a different ad message or price before deciding.` };
   const lastOk = lastRuns.find((r) => r.status === "success" || r.status === "partial");
   const warnings: React.ReactNode[] = [];
+  // AI credit: amber when close, red (the "Errors to look at" list) once a service has refused for lack of credit.
+  const usd = (x: number) => `$${x.toFixed(2)}`;
+  if (ai.claudeMonthUsd >= ai.budget) {
+    warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, the whole {usd(ai.budget)} budget. Matching stops when your credit or the Console&apos;s spend limit runs out: top up or raise the limit in the Claude Console.</>);
+  } else if (ai.claudeMonthUsd >= ai.budget * 0.8) {
+    warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, {Math.round((ai.claudeMonthUsd / ai.budget) * 100)}% of the {usd(ai.budget)} budget. Check your credit and spend limit in the Claude Console.</>);
+  }
+  if (ai.deepseek && (!ai.deepseek.available || ai.deepseek.amount < DEEPSEEK_EMPTY)) {
+    warnings.push(<>DeepSeek: the balance is {usd(ai.deepseek.amount)}{ai.deepseek.available ? ", nearly empty" : " and calls are refused"}. Vacancy details stop being filled in when it runs out: top up at platform.deepseek.com.</>);
+  } else if (ai.deepseek && ai.deepseek.amount < DEEPSEEK_LOW) {
+    warnings.push(<>DeepSeek: the balance is down to {usd(ai.deepseek.amount)}. Top up at platform.deepseek.com soon.</>);
+  }
   if (feeds.active === 0) warnings.push(<>No active feeds. <Link href="/admin/feeds" className="underline">Add your Inoreader feed</Link>.</>);
   if (feeds.erroring) warnings.push(<>{feeds.erroring} feed(s) failed at the last sync. <Link href="/admin/feeds" className="underline">Check feeds</Link>.</>);
   if (!lastOk) warnings.push(<>No successful import yet. Use &quot;Sync now&quot; to run the first one.</>);
@@ -332,6 +342,21 @@ export default async function AdminHome({ searchParams }: Props) {
           <ul className="list-disc space-y-1 pl-5 text-sm text-ink">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
         </Card>
       ) : null}
+
+      <Card className="mb-6">
+        <div className="text-sm text-slate">AI services</div>
+        <div className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+          <p className="text-ink">
+            <span className="font-semibold">Claude</span> (CV matching): {usd(ai.claudeMonthUsd)} this month of a {usd(ai.budget)} budget
+            {ai.claudeCalls ? <span className="text-slate"> ({ai.claudeCalls} calls)</span> : null}.
+            <span className="block text-xs text-slate">Your remaining credit shows only in the Claude Console. Set AI_MONTHLY_BUDGET_USD on Netlify to your spend limit.</span>
+          </p>
+          <p className="text-ink">
+            <span className="font-semibold">DeepSeek</span> (vacancy details): {ai.deepseek ? <>{usd(ai.deepseek.amount)} left</> : "balance not read yet"}
+            {ai.deepseek ? <span className="block text-xs text-slate">Checked {fmtDateTime(new Date(ai.deepseek.at))}, at each scheduled import.</span> : <span className="block text-xs text-slate">Read at each scheduled import from the next deploy.</span>}
+          </p>
+        </div>
+      </Card>
 
       {opsEvents.length ? (
         <div className="mb-6">
@@ -480,6 +505,7 @@ export default async function AdminHome({ searchParams }: Props) {
           day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Organic: not brought by an ad
           (search engines, direct visits, other sites); from ads: an ad click or paid campaign tag, or a visit from Facebook or Instagram. Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
+          Visits from the internet connection you open this page on are also left out for the rest of that day, including other people on the same Wi-Fi.
         </p>
       </div>
 
@@ -564,6 +590,7 @@ export default async function AdminHome({ searchParams }: Props) {
 
 const OPS_LABELS: Record<string, string> = {
   webhook: "Paddle webhook",
+  ai: "AI services",
   sync: "Scheduled import",
   emails: "Scheduled emails",
 };

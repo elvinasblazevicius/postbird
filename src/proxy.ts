@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_COOKIE, verifySessionValue } from "@/lib/admin-auth";
 import { OWNER_COOKIE, OWNER_COOKIE_MAX_AGE } from "@/lib/owner";
+import { signedOwnerValue } from "@/lib/owner-sign";
 import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
 
 const ACCOUNT_PAGES = ["/account", "/account/matches"];
@@ -69,7 +70,7 @@ export function proxy(request: NextRequest) {
   }
   // A browser signed in to the admin is the owner's: its visits aren't counted (src/lib/analytics.ts).
   const res = NextResponse.next();
-  res.cookies.set(OWNER_COOKIE, "1", { maxAge: OWNER_COOKIE_MAX_AGE, path: "/", sameSite: "lax", secure: request.nextUrl.protocol === "https:", httpOnly: false });
+  res.cookies.set(OWNER_COOKIE, signedOwnerValue(), { maxAge: OWNER_COOKIE_MAX_AGE, path: "/", sameSite: "lax", secure: request.nextUrl.protocol === "https:", httpOnly: false });
   return res;
 }
 

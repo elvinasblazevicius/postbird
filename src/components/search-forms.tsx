@@ -462,7 +462,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
               <input id="hero-hidesecond" type="checkbox" name="hidesecond" value="1" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               <span>
                 Hide secondments
-                <span className="block text-xs text-slate">Posts filled by staff their government or employer puts forward</span>
+                <span className="block text-xs text-slate">Posts for people nominated by their government or employer, such as Seconded National Experts</span>
               </span>
             </label>
           </div>
@@ -532,7 +532,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         <input type="checkbox" name="hidesecond" value="1" defaultChecked={!!filters.hidesecond} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
         <span>
           Hide secondments
-          <span className="block text-xs text-slate">Posts filled by staff their government or employer puts forward</span>
+          <span className="block text-xs text-slate">Posts for people nominated by their government or employer, such as Seconded National Experts</span>
         </span>
       </label>
       <details data-fold="more" className="group/more" open={moreIsOpen(filters)}>

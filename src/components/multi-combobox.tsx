@@ -291,7 +291,8 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
                       <span className="flex min-w-0 items-center gap-2.5">
                         {/* A tick box, so the list reads as "choose one or more". */}
                         <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-[4px] border ${isActive ? "border-accent" : "border-field"} bg-paper`} />
-                        <Flag code={o.flag} />
+                        {/* Only while the list is open: it is built (hidden) on every page, and each flag is a request. */}
+                        {open ? <Flag code={o.flag} /> : null}
                         <span className="min-w-0">{o.name}</span>
                       </span>
                       {o.count !== undefined ? <span className="shrink-0 text-sm tabular-nums text-slate">{o.count}</span> : null}

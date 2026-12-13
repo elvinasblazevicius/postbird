@@ -521,12 +521,19 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
             const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: STRONG, listedAfter: since, excludeDemo: true }));
             if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl(`/account/matches?t=${token}`), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
           }
-          if (!groups.length && !cv) { empty++; continue; }
-          // A saved vacancy in today's reminder isn't listed again below it.
+          // A saved vacancy in today's reminder isn't listed again below it (and doesn't count as new there).
           const remind = reminders.get(sub.id) ?? [];
           const skip = new Set(remind.map((j) => j.id));
-          const keep = (g: AlertGroup) => ({ ...g, jobs: g.jobs.filter((j) => !skip.has(j.id)) });
-          outbox.push({ sub, groups: groups.map(keep).filter((g) => g.jobs.length), cv: cv && keep(cv).jobs.length ? keep(cv) : null, reminders: remind, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
+          const keep = (g: AlertGroup): AlertGroup => {
+            const jobs = g.jobs.filter((j) => !skip.has(j.id));
+            return { ...g, jobs, total: Math.max(jobs.length, g.total - (g.jobs.length - jobs.length)) };
+          };
+          const kept = groups.map(keep).filter((g) => g.jobs.length);
+          const keptCv = cv ? keep(cv) : null;
+          const cvKept = keptCv && keptCv.jobs.length ? keptCv : null;
+          // Nothing new beyond the reminders: no alert (runSavedReminders then sends the reminder on its own).
+          if (!kept.length && !cvKept) { empty++; continue; }
+          outbox.push({ sub, groups: kept, cv: cvKept, reminders: remind, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
         } catch (e) {
           // Not sent with only some of its searches: that would move every search's window on.
           lookupFailed(e);

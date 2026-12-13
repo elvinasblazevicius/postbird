@@ -6,6 +6,7 @@
  * model never sees anything but the page text, and nothing here writes to the database.
  */
 import { plausibleDeadline } from "./vacancy-page";
+import { isCreditError, noteOutOfCredit } from "@/lib/ai-credit";
 import { findCountries, normalizeGrade } from "./extract";
 
 export type AiField<T> = { value: T | null; quote: string | null };
@@ -66,7 +67,11 @@ export async function askDeepSeek(title: string, pageText: string): Promise<{ fa
     }),
     signal: AbortSignal.timeout(60_000),
   });
-  if (!res.ok) throw new Error(`DeepSeek HTTP ${res.status}`);
+  if (!res.ok) {
+    // Out of balance: a red warning on the admin page at once (src/lib/ai-credit.ts).
+    if (isCreditError("deepseek", res.status, "")) await noteOutOfCredit("deepseek");
+    throw new Error(`DeepSeek HTTP ${res.status}`);
+  }
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   const raw = JSON.parse(data.choices?.[0]?.message?.content ?? "{}") as Record<string, { value?: unknown; quote?: unknown } | undefined>;
   const field = (k: string): AiField<string> => {

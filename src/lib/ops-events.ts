@@ -8,7 +8,7 @@
  */
 import { sql } from "@/lib/db";
 
-export type OpsSource = "webhook" | "sync" | "emails";
+export type OpsSource = "webhook" | "sync" | "emails" | "ai";
 
 /** Records (or counts again) an unexpected error. Never throws: recording must not hide the original error. */
 export async function recordOpsEvent(source: OpsSource, message: string): Promise<void> {

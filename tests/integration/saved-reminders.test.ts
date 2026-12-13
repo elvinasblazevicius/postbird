@@ -35,7 +35,7 @@ describe.skipIf(!TEST_DB)("deadline reminders for saved vacancies (database)", (
     await sql`insert into organizations (slug, name, logo_checked_at) values ('rem-org', 'Reminder Agency', now())`;
     const jobs: [string, string | null, string][] = [
       ["Closes Soon Officer", day(2), "10 days"], ["Applied Officer", day(1), "10 days"], ["Later Officer", day(20), "10 days"],
-      ["Brand New Water Officer", day(30), "1 hour"],
+      ["Brand New Water Officer", day(30), "1 hour"], ["Fresh Closing Officer", day(2), "1 hour"],
     ];
     for (const [t, deadline, age] of jobs) {
       const slug = t.toLowerCase().replace(/\W+/g, "-");
@@ -50,6 +50,7 @@ describe.skipIf(!TEST_DB)("deadline reminders for saved vacancies (database)", (
     const premium = await sub("premium@example.org", "active");
     const free = await sub("free@example.org", "none");
     const alerted = await sub("alerted@example.org", "active");
+    const onlyReminder = await sub("onlyreminder@example.org", "active");
     const save = async (s: number, t: string, stage: string | null = null) =>
       sql`insert into saved_jobs (subscriber_id, job_id, path, title, stage) values (${s}, ${ids[t]}, ${`/jobs/x-${ids[t]}`}, ${t}, ${stage})`;
     await save(premium, "Closes Soon Officer");
@@ -59,6 +60,9 @@ describe.skipIf(!TEST_DB)("deadline reminders for saved vacancies (database)", (
     await save(alerted, "Closes Soon Officer");
     // Due for an alert today, with a new match: the reminder rides on it.
     await sql`insert into saved_searches (subscriber_id, search, label) values (${alerted}, 'q=water', 'Water')`;
+    // Today's only new match is a vacancy already saved and in the reminder: no "0 new vacancies" alert.
+    await save(onlyReminder, "Fresh Closing Officer");
+    await sql`insert into saved_searches (subscriber_id, search, label) values (${onlyReminder}, 'q=fresh', 'Fresh')`;
   });
   afterAll(async () => { vi.unstubAllGlobals(); await sql?.end(); });
 
@@ -69,7 +73,9 @@ describe.skipIf(!TEST_DB)("deadline reminders for saved vacancies (database)", (
     expect(alert.text.indexOf("A vacancy you saved closes soon")).toBeGreaterThan(-1);
     expect(alert.text.indexOf("Closes Soon Officer")).toBeLessThan(alert.text.indexOf("Brand New Water Officer"));
 
-    expect(await digest.runSavedReminders()).toMatchObject({ sent: 1, failed: 0 });
+    expect(sent.find((m) => m.to === "onlyreminder@example.org")).toBeUndefined();
+    expect(await digest.runSavedReminders()).toMatchObject({ sent: 2, failed: 0 });
+    expect(sent.find((m) => m.to === "onlyreminder@example.org")?.subject).toBe("Fresh Closing Officer closes in 2 days");
     const own = sent.find((m) => m.to === "premium@example.org")!;
     expect(own.subject).toBe("Closes Soon Officer closes in 2 days");
     expect(own.text).not.toMatch(/Applied Officer|Later Officer/);

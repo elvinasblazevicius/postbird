@@ -439,16 +439,20 @@ function closesIn(deadline: string | null): string {
   return n === 0 ? "closes today" : n === 1 ? "closes tomorrow" : n !== null ? `closes in ${n} days` : "closes soon";
 }
 
-const REMINDER_NOTE = "You saved these and haven't marked them as applied. Already applied? Mark it on your Saved jobs page.";
+/** Under the reminder's heading, for one vacancy or several. */
+const reminderNote = (n: number) =>
+  n === 1
+    ? "You saved this vacancy and haven't marked it as applied. Already applied? Mark it on your Saved jobs page."
+    : "You saved these vacancies and haven't marked them as applied. Already applied? Mark them on your Saved jobs page.";
 
 /** The reminder section: at the top of a Premium alert, or the whole of a reminder email. */
 function reminderHtml(jobs: JobListItem[], savedUrl: string): string {
   if (!jobs.length) return "";
-  return `${sectionHead(jobs.length === 1 ? "A vacancy you saved closes soon" : "Vacancies you saved close soon", String(jobs.length), REMINDER_NOTE)}${jobRowsHtml(jobs, "closing")}
+  return `${sectionHead(jobs.length === 1 ? "A vacancy you saved closes soon" : "Vacancies you saved close soon", String(jobs.length), reminderNote(jobs.length))}${jobRowsHtml(jobs, "closing")}
 <p style="margin:12px 0 0;font-size:14px"><a href="${esc(savedUrl)}" style="color:${C.accent};font-weight:600">Open your saved jobs</a></p>`;
 }
 const reminderText = (jobs: JobListItem[], savedUrl: string) =>
-  jobs.length ? `${jobs.length === 1 ? "A vacancy you saved closes soon" : "Vacancies you saved close soon"}\n${REMINDER_NOTE}\n\n${jobRowsText(jobs, "closing")}\n\nYour saved jobs: ${savedUrl}` : "";
+  jobs.length ? `${jobs.length === 1 ? "A vacancy you saved closes soon" : "Vacancies you saved close soon"}\n${reminderNote(jobs.length)}\n\n${jobRowsText(jobs, "closing")}\n\nYour saved jobs: ${savedUrl}` : "";
 
 /**
  * Premium's deadline reminder on a day without an alert: the saved vacancies (not marked applied)
@@ -461,13 +465,13 @@ export function savedReminderEmail(opts: { jobs: JobListItem[]; accountUrl: stri
   const html = layout(
     subject,
     `${h1(one ? "A vacancy you saved closes soon" : "Vacancies you saved close soon")}
-     <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(REMINDER_NOTE)}</p>
+     <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(reminderNote(opts.jobs.length))}</p>
      ${jobRowsHtml(opts.jobs, "closing")}
      <p style="margin:20px 0 0">${button(savedUrl, "Open your saved jobs")}</p>`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
-    REMINDER_NOTE,
+    reminderNote(opts.jobs.length),
   );
-  const text = `${subject}\n\n${REMINDER_NOTE}\n\n${jobRowsText(opts.jobs, "closing")}\n\nYour saved jobs: ${savedUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  const text = `${subject}\n\n${reminderNote(opts.jobs.length)}\n\n${jobRowsText(opts.jobs, "closing")}\n\nYour saved jobs: ${savedUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };
 }
 

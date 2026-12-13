@@ -7,6 +7,7 @@
  * all is marked checked without asking the AI.
  */
 import { sql } from "@/lib/db";
+import { isCreditError, noteOutOfCredit } from "@/lib/ai-credit";
 import { htmlToText } from "@/lib/text";
 
 export const EDUCATION_LEVELS = ["Secondary", "Bachelor's", "Master's", "PhD"] as const;
@@ -70,7 +71,11 @@ async function askEducation(title: string, excerpt: string): Promise<{ level?: u
     }),
     signal: AbortSignal.timeout(40_000),
   });
-  if (!res.ok) throw new Error(`DeepSeek HTTP ${res.status}`);
+  if (!res.ok) {
+    // Out of balance: a red warning on the admin page at once (src/lib/ai-credit.ts).
+    if (isCreditError("deepseek", res.status, "")) await noteOutOfCredit("deepseek");
+    throw new Error(`DeepSeek HTTP ${res.status}`);
+  }
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   return JSON.parse(data.choices?.[0]?.message?.content ?? "{}");
 }

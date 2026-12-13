@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         <p>
           To learn which listings and pages are useful, we count page views, vacancy views, searches, clicks on Apply links, clicks on the email-alert {BILLING_LIVE ? "(free trial)" : "(free trial or early access)"}{" "}
           buttons and clicks on the book link described below, as well as sign-ups{BILLING_LIVE ? "" : <> and the answer to the optional &quot;which plan would you choose?&quot; question</>}. We don&apos;t set cookies for this. Our own visit counts never store your IP address (our host, Netlify, processes it to serve the site and keeps it briefly in its logs). Each visit is counted with a pseudonymous code made from your IP address and
-          browser type, and a second one from your IP address alone, each combined with the date and a secret key, so visits on different days can&apos;t be linked together (the second only lets us leave our own visits out of the counts). Search terms, the page address (without
+          browser type, and a second one from your IP address alone, each combined with the date and a secret key, so visits on different days can&apos;t be linked together. The second lets us leave out visits from an internet connection we used ourselves that day, and is deleted after 2 days. Search terms, the page address (without
           personal links), the campaign tags of the link you arrived from and the name of the website that linked to us (only its domain, never the full address)
           are recorded with the count. If you sign up, that day&apos;s pseudonymous code is kept with the sign-up count for up to 13
           months, and linked to your subscription for up to 30 days, only to measure which pages lead to sign-ups. For abuse protection (for example limiting repeated sign-ups) we keep a one-way
@@ -162,8 +162,8 @@ export default function PrivacyPage() {
               below store and process it only for us.
             </p>
             <p>
-              <strong>AI matching.</strong> Your CV is matched by AI, only if you agree (a tick box when you add your CV, or a button on your account page): our
-              scheduled job sends your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write
+              <strong>AI matching.</strong> CV matching is done by AI: adding your CV turns it on, as the page says above the button (for a CV added before
+              AI matching existed, the &ldquo;Turn on AI matching&rdquo; button on your account page does). Our scheduled job sends your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write
               the reasons shown with your matches. Before sending, we remove your name, email address, phone numbers, web links, street address, date of birth,
               ID numbers, marital status and gender; your nationality stays, because some vacancies are open only to nationals. Anthropic processes it only to
               answer us, under its commercial terms, and doesn&apos;t use it to train its models. We keep what the AI said about each vacancy with your matches.
@@ -240,7 +240,7 @@ export default function PrivacyPage() {
         <H2>Legal bases</H2>
         <p>
           Email sign-ups and advertising cookies: your consent, which you can withdraw at any time. Pseudonymous visit counting (including the visited-before mark) and abuse protection: our legitimate interest in
-          running a useful and secure site. Paid alerts and CV matching: performing our contract with you, and keeping records the law requires. AI matching: your consent, which you can withdraw at any time on your account page. One-trial records and
+          running a useful and secure site. Paid alerts and CV matching, including AI matching: performing our contract with you (the matching you ask for when you add your CV), and keeping records the law requires; you can turn AI matching off at any time on your account page. One-trial records and
           unfinished-checkout data: our legitimate interest in preventing abuse of the free trial.
         </p>
 

@@ -27,7 +27,7 @@ export const metadata: Metadata = { title: "Your account", robots: { index: fals
 type Props = { searchParams: Promise<{ t?: string | string[] }> };
 
 const STATUS_TEXT: Record<Account["billing_status"], string> = {
-  none: "No plan",
+  none: "No paid plan",
   trialing: "Free trial",
   active: "Active",
   past_due: "Payment overdue",
@@ -110,10 +110,10 @@ export default async function AccountPage({ searchParams }: Props) {
     : !aiOn ? { value: "AI matching off", detail: "Turn it on below" }
     : { value: "AI matching on", detail: matchesReady ? `${topMatches.length ? "Good matches found" : "No strong match yet"}` : "Matching in progress" };
   const tiles = [
-    { href: "#plan", label: "Plan", ...planTile },
     { href: "#alerts", label: "Job alerts", ...alertTile },
     { href: "#cv", label: "CV matching", ...cvTile },
-    { href: "/saved", label: "Saved jobs", value: `${saved.length} saved`, detail: saved.length ? `${applied} with progress noted` : "Bookmark vacancies to keep them" },
+    { href: "/saved", label: "Saved jobs", value: `${saved.length} saved`, detail: saved.length ? (applied ? `${applied} with progress noted` : "Open your list") : "Bookmark vacancies to keep them" },
+    { href: "#plan", label: "Plan", ...planTile },
   ];
   const sectionHead = "flex flex-wrap items-start justify-between gap-3";
   const intro = "mt-1 text-[0.95rem] text-slate";
@@ -260,7 +260,7 @@ export default async function AccountPage({ searchParams }: Props) {
               {saved.length
                 ? `${saved.length} saved${applied ? `, ${applied} with progress noted` : ""}.`
                 : "Use the bookmark on any vacancy to keep it here and on all your devices."}
-              {paying ? " We remind you 3 days before a saved vacancy closes." : null}
+              {alertsOn ? " We remind you 3 days before a saved vacancy closes." : null}
             </p>
           </div>
           <Link href="/saved" className="inline-flex min-h-10 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink no-underline hover:border-accent hover:text-accent">Open saved jobs</Link>

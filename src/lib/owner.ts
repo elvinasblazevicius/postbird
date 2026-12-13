@@ -7,9 +7,10 @@
 export const OWNER_COOKIE = "pb_owner";
 export const OWNER_COOKIE_MAX_AGE = 2 * 365 * 24 * 3600;
 
-const OWNER_RE = new RegExp(`(?:^|;\\s*)${OWNER_COOKIE}=1(?:;|$)`);
+// "1" (older browsers) or "1." and a signature (src/lib/owner-sign.ts, which the server checks).
+const OWNER_RE = new RegExp(`(?:^|;\\s*)${OWNER_COOKIE}=1(?:\\.[0-9a-f]{32})?(?:;|$)`);
 
-/** Whether a Cookie header (or document.cookie) carries the owner marker. */
+/** Whether a Cookie header (or document.cookie) carries the owner marker (unchecked: enough for the browser to send nothing). */
 export function isOwnerCookie(cookies: string | null | undefined): boolean {
   return Boolean(cookies && OWNER_RE.test(cookies));
 }

@@ -76,10 +76,19 @@ function send(e: EventPayload) {
 }
 
 let ownerNoted = false;
+const OWNER_NOTED_KEY = "pb_owner_noted";
 function noteOwner() {
   if (ownerNoted) return;
   ownerNoted = true;
   try {
+    // Once a day per browser is enough: the connection's code changes daily (src/lib/analytics.ts).
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (localStorage.getItem(OWNER_NOTED_KEY) === today) return;
+      localStorage.setItem(OWNER_NOTED_KEY, today);
+    } catch {
+      /* no storage: send it once per page load */
+    }
     navigator.sendBeacon?.("/api/track", new Blob([JSON.stringify({ type: "owner" })], { type: "application/json" }));
   } catch {
     /* analytics must never break the page */

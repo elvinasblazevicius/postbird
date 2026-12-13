@@ -15,6 +15,7 @@ import { parseFeed } from "@/lib/feeds/parse";
 import { clientIp, hashKey, safeRateLimit } from "@/lib/rate-limit";
 import { absoluteUrl, parseId } from "@/lib/site";
 import { requireAdmin } from "./guard";
+import { signedOwnerValue } from "@/lib/owner-sign";
 import siteConfig from "@site-config";
 
 // The sync and digest modules (and the HTML sanitizer they pull in) are
@@ -61,7 +62,7 @@ export async function loginAction(_prev: AdminState, form: FormData): Promise<Ad
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: session.maxAge,
   });
   // This browser is the owner's from now on: its visits aren't counted (src/lib/owner.ts; the proxy renews it).
-  jar.set(OWNER_COOKIE, "1", { secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: OWNER_COOKIE_MAX_AGE });
+  jar.set(OWNER_COOKIE, signedOwnerValue(), { secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: OWNER_COOKIE_MAX_AGE });
   redirect("/admin");
 }
 

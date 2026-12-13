@@ -72,7 +72,7 @@ export default async function TrialPage({ searchParams }: Props) {
         {BILLING_LIVE ? (
           // Phones: the header's intro is hidden (compact), so the offer in one line, with the form right below.
           <p className="mb-5 text-[0.95rem] text-ink sm:hidden">
-            Be among the first to apply: new matches every day, deadline reminders and AI matching to your CV. {p.trialDays} days free.
+            Be among the first to apply: new matches every day, a reminder before vacancies you saved close, and AI matching to your CV. {p.trialDays} days free.
           </p>
         ) : null}
         {remindJob ? (
