@@ -21,6 +21,7 @@ import { createPortalSession, isPaddleApiConfigured, userPaddleBudget } from "@/
 import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor, type BillingTarget, type CheckoutPlan } from "@/lib/billing/subscriptions";
 import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
+import { RETURN_COOKIE, RETURN_MAX_AGE, safeReturnPath } from "@/lib/return-to";
 import { addSavedSearch, normalizeSearch, removeSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
 import { parseId, siteConfig } from "@/lib/site";
@@ -349,6 +350,11 @@ export async function accountLinkAction(_prev: FormState, form: FormData): Promi
   const email = normalizeEmail(String(form.get("email") ?? ""));
   if (!email) return { status: "error", message: "Enter a valid email address." };
   const purpose = form.get("intent") === "cancel" ? "cancel" : "manage";
+  // Back to the page they signed in from, when they open the emailed link in this browser.
+  const back = purpose === "manage" ? safeReturnPath(form.get("next")) : null;
+  if (back) {
+    (await cookies()).set(RETURN_COOKIE, back, { maxAge: RETURN_MAX_AGE, path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
+  }
   try {
     // Per address too, so nobody can flood someone's inbox from many connections.
     if (await rateLimit(`account-link:${email}`, 3, 3600)) {

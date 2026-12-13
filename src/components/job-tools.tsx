@@ -15,6 +15,8 @@ import { createPortal } from "react-dom";
 
 /** Saved in this browser before saving needed an account: read once, moved into the account, then removed. */
 const KEY = "pb_saved_jobs";
+/** A vacancy the visitor tried to save before signing in: saved into the account once they have. */
+const PENDING = "pb_save_after_signin";
 const CHANGED = "postbird:saved-changed";
 const MAX_SAVED = 100;
 
@@ -80,9 +82,11 @@ async function loadAccount() {
   loading = true;
   try {
     let jobs = (await send({}))!;
-    const local = parse(readLocal()).filter((l) => !jobs.some((j) => j.id === l.id));
+    let pending = "[]";
+    try { pending = window.localStorage.getItem(PENDING) ?? "[]"; } catch { /* storage blocked */ }
+    const local = [...parse(pending), ...parse(readLocal())].filter((l, i, all) => !jobs.some((j) => j.id === l.id) && all.findIndex((x) => x.id === l.id) === i);
     if (local.length) jobs = (await send({ upsert: local }))!;
-    try { window.localStorage.removeItem(KEY); } catch { /* storage blocked: nothing to move next time either */ }
+    try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(PENDING); } catch { /* storage blocked: nothing to move next time either */ }
     accountRaw = JSON.stringify(jobs);
     savedError = false;
   } catch {
@@ -176,8 +180,24 @@ export function SavedCount({ className = "px-2" }: { className?: string }) {
   );
 }
 
+/** The sign-in page, set to bring the visitor back to this page afterwards. */
+export function signInHref(): string {
+  try {
+    return `/account/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+  } catch {
+    return "/account/login";
+  }
+}
+
+/** Keeps the vacancy to save once they've signed in (only the latest one; nothing is shown as saved before). */
+function rememberPending(job: Omit<SavedJob, "savedAt">) {
+  try {
+    window.localStorage.setItem(PENDING, JSON.stringify([{ ...job, savedAt: new Date().toISOString() }]));
+  } catch { /* storage blocked: they save it again after signing in */ }
+}
+
 /** Shown when a signed-out visitor taps Save: saving needs an account, so the list is on every device. */
-function SignInToSave({ onClose }: { onClose: () => void }) {
+function SignInToSave({ job, onClose }: { job: Omit<SavedJob, "savedAt">; onClose: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
@@ -188,7 +208,7 @@ function SignInToSave({ onClose }: { onClose: () => void }) {
       <p id="save-signin-h" className="font-display text-lg font-bold text-ink">Sign in to save vacancies</p>
       <p className="mt-1 text-[0.95rem] text-ink">Saved vacancies and your application progress are kept in your account, so you see them on every device.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Link href="/account/login" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
+        <Link href={signInHref()} onClick={() => rememberPending(job)} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
         <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 font-semibold text-ink no-underline hover:border-accent">Sign up</Link>
         <button type="button" onClick={onClose} className="ml-auto text-sm text-slate underline underline-offset-2">Not now</button>
       </div>
@@ -213,7 +233,7 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
     const next = saved ? list.filter((j) => j.id !== job.id) : [{ ...job, savedAt: new Date().toISOString() }, ...list.filter((j) => j.id !== job.id)];
     setBlocked(!write(next));
   };
-  const prompt = ask ? <SignInToSave onClose={() => setAsk(false)} /> : null;
+  const prompt = ask ? <SignInToSave job={job} onClose={() => setAsk(false)} /> : null;
   if (compact) {
     return (
       <>

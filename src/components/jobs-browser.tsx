@@ -226,7 +226,7 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
         <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
           <p className="font-display text-xl font-bold text-ink">You have {p.name}</p>
           <p className="mt-1 text-[0.95rem] text-ink">Sign in on this browser to add this search to your daily alerts with one tap.</p>
-          <Link href="/account/login" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
+          <Link href={`/account/login?next=${encodeURIComponent(`/jobs${search ? `?${search}&alert=1` : "?alert=1"}#search-alert`)}`} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
         </div>
         <div data-premium-promo="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="flex items-baseline justify-between gap-2">

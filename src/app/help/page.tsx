@@ -1,0 +1,166 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { PageHeader } from "@/components/page-header";
+import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
+import { siteConfig } from "@/lib/site";
+
+const TITLE = "Help";
+const DESCRIPTION = `Answers about signing in, job alerts, saved vacancies, CV matching and ${siteConfig.premium.name} on ${siteConfig.name}.`;
+
+export const metadata: Metadata = {
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: { canonical: "/help" },
+  ...shareMetadata(sharedTitle(TITLE), DESCRIPTION),
+};
+
+type Item = { q: string; a: React.ReactNode };
+
+const link = "font-medium text-accent underline underline-offset-2";
+
+/** Short answers to what people ask most, grouped by task. Static: nothing here depends on the visitor. */
+export default function HelpPage() {
+  const p = siteConfig.premium;
+  const groups: { title: string; items: Item[] }[] = [
+    {
+      title: "Signing in",
+      items: [
+        {
+          q: "How do I sign in? There's no password.",
+          a: (
+            <>
+              Right, there isn&apos;t one. On the <Link href="/account/login" className={link}>Sign in</Link> page, enter the address you get our emails at, and we email you a
+              private link to your account. Open it and this browser stays signed in. The link in any of our alert emails signs you in too.
+            </>
+          ),
+        },
+        {
+          q: "The sign-in email hasn't arrived.",
+          a: (
+            <>
+              Give it a minute and check your spam or promotions folder. We only send it to addresses that have signed up for alerts or {p.name}, so use the same address.
+              A few links an hour can be sent to one address; after that, wait an hour and try again.
+            </>
+          ),
+        },
+        {
+          q: "How do I sign in on my phone as well?",
+          a: <>Do the same on the phone: open the Sign in page there, or open the link in one of our emails on the phone. Each browser remembers you once you&apos;ve opened a link in it.</>,
+        },
+        {
+          q: "I signed in, but I'm signed out again.",
+          a: <>Private windows, and browsers set to clear cookies, forget the sign-in when they close. Opening a link in your email app can also use that app&apos;s own browser. Sign in again in the browser you normally use.</>,
+        },
+      ],
+    },
+    {
+      title: "Job alerts",
+      items: [
+        {
+          q: "How do I get alerts for a search?",
+          a: (
+            <>
+              Search the <Link href="/jobs" className={link}>jobs</Link> with the keywords and filters you want, then choose &quot;Get alerts for this search&quot; above the results.
+              You can add as many searches as you like.
+            </>
+          ),
+        },
+        {
+          q: "How often do alerts come?",
+          a: <>The free email comes once a week, on Mondays. With {p.name} it comes every day, and you can switch between daily and weekly on your account page. All your searches arrive together in one email.</>,
+        },
+        {
+          q: "How do I change or remove a search, or stop the emails?",
+          a: <>On your account page, each search has &quot;Remove&quot;. To change one, remove it and add the new search from the jobs page. Every email has an unsubscribe link at the bottom, and so does the account page.</>,
+        },
+      ],
+    },
+    {
+      title: "Saved vacancies",
+      items: [
+        {
+          q: "Why do I need to sign in to save a vacancy?",
+          a: <>Saved vacancies are kept in your account, so you see the same list, and where you are with each application, on every device.</>,
+        },
+        {
+          q: "Will I be reminded before a saved vacancy closes?",
+          a: <>With {p.name}, yes: once, 3 days before it closes, unless you&apos;ve marked it as applied.</>,
+        },
+      ],
+    },
+    {
+      title: "CV matching",
+      items: [
+        {
+          q: "How does CV matching work?",
+          a: (
+            <>
+              It&apos;s part of {p.name}. Upload your CV on your account page and agree to AI matching. Your name and contact details are removed first; then Anthropic&apos;s Claude compares
+              your CV with each vacancy&apos;s requirements and explains the fit. Turn it off any time, and what it found is deleted. Details are in the{" "}
+              <Link href="/privacy" className={link}>privacy policy</Link>.
+            </>
+          ),
+        },
+      ],
+    },
+    {
+      title: `${p.name} and billing`,
+      items: [
+        {
+          q: `What does ${p.name} cost?`,
+          a: <>{p.trialDays} days free, then {p.priceSummary}. A card is needed for the free trial; cancel during the trial and you pay nothing. See <Link href="/pricing" className={link}>Pricing</Link>.</>,
+        },
+        {
+          q: "How do I cancel?",
+          a: (
+            <>
+              On your account page, choose &quot;Cancel plan&quot;. You keep {p.name} until the end of the period you&apos;ve paid for and aren&apos;t charged again. You can also cancel
+              from Paddle&apos;s receipt email; Paddle is our reseller and handles payments.
+            </>
+          ),
+        },
+        {
+          q: "Can I get a refund?",
+          a: <>Yes, see the <Link href="/refunds" className={link}>refund policy</Link>.</>,
+        },
+      ],
+    },
+    {
+      title: "Applying",
+      items: [
+        {
+          q: "Do you handle applications?",
+          a: <>No. {siteConfig.name} isn&apos;t the employer and isn&apos;t affiliated with them. Each vacancy links to the employer&apos;s own website, where you apply, and only the employer can tell you about your application.</>,
+        },
+      ],
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader width="max-w-3xl" title="Help" crumbs={[{ href: "/", label: "Home" }, { href: "/help", label: "Help" }]} />
+      <div className="mx-auto max-w-3xl px-4 py-10 text-[1.02rem] leading-relaxed text-ink sm:px-6">
+        {groups.map((g) => (
+          <section key={g.title} className="mt-8 first:mt-0">
+            <h2 className="text-xl font-semibold">{g.title}</h2>
+            <div className="mt-3 divide-y divide-rule rounded-xl border border-rule bg-paper">
+              {g.items.map((it) => (
+                <details key={it.q} className="group">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-medium hover:bg-mist [&::-webkit-details-marker]:hidden">
+                    {it.q}
+                    <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-slate transition-transform group-open:rotate-180" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+                  </summary>
+                  <div className="px-5 pb-4 text-slate">{it.a}</div>
+                </details>
+              ))}
+            </div>
+          </section>
+        ))}
+        <p className="mt-10 rounded-xl bg-mist p-5">
+          Still stuck? <Link href="/contact" className={link}>Contact us</Link> or email{" "}
+          <a href={`mailto:${siteConfig.contactEmail}`} className={link}>{siteConfig.contactEmail}</a>.
+        </p>
+      </div>
+    </>
+  );
+}

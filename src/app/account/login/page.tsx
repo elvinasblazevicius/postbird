@@ -57,6 +57,9 @@ export default function AccountLoginPage() {
       </details>
 
       <p className="mt-6 text-[0.95rem] text-ink">
+        Trouble signing in? See <Link href="/help" className="font-semibold text-accent underline underline-offset-2">Help</Link>.
+      </p>
+      <p className="mt-2 text-[0.95rem] text-ink">
         Not signed up yet? <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline underline-offset-2">Get the free weekly email or daily alerts</Link>
       </p>
     </div>

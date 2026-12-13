@@ -57,6 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...LOCAL_PAY_STATIONS.map((st) => ({ url: absoluteUrl(`${LOCAL_PAY_PATH}/${st.slug}`), changeFrequency: "monthly" as const, priority: 0.4 })),
     { url: absoluteUrl("/pricing"), changeFrequency: "monthly", priority: 0.3 },
     { url: absoluteUrl("/about"), changeFrequency: "monthly", priority: 0.3 },
+    { url: absoluteUrl("/help"), changeFrequency: "monthly", priority: 0.3 },
   ];
   if (remote >= min) staticPages.push({ url: absoluteUrl("/remote-jobs"), changeFrequency: "daily", priority: 0.8 });
   EMPLOYER_TYPE_PAGES.forEach((t, i) => {

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
@@ -13,6 +15,7 @@ import { cvMatchedJobs } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
 import { GOOD, matchLabel } from "@/lib/matching/score";
+import { RETURN_HEADER, safeReturnPath } from "@/lib/return-to";
 import { listSavedJobs } from "@/lib/saved-jobs";
 import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
@@ -56,6 +59,9 @@ function planLines(a: Account): string[] {
 export default async function AccountPage({ searchParams }: Props) {
   const t = (await searchParams).t ?? "";
   const acct = await findByManageToken(t);
+  // Signed in from another page (the proxy passes it on once, from the sign-in form's cookie): back there.
+  const back = acct ? safeReturnPath((await headers()).get(RETURN_HEADER)) : null;
+  if (back) redirect(back);
   if (!acct) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">

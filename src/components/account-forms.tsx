@@ -142,6 +142,8 @@ export function AccountLinkForm({ intent = "manage" }: { intent?: "manage" | "ca
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="intent" value={intent} />
+      {/* The page to come back to ("?next=" on the sign-in page), read in the browser so the page can stay static. */}
+      <input type="hidden" name="next" ref={(el) => { if (el) el.value = new URLSearchParams(window.location.search).get("next") ?? ""; }} />
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>Leave empty<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label>
       </div>

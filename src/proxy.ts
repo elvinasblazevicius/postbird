@@ -3,6 +3,7 @@ import { ADMIN_COOKIE, verifySessionValue } from "@/lib/admin-auth";
 import { OWNER_COOKIE, OWNER_COOKIE_MAX_AGE } from "@/lib/owner";
 import { signedOwnerValue } from "@/lib/owner-sign";
 import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
+import { RETURN_COOKIE, RETURN_HEADER, safeReturnPath } from "@/lib/return-to";
 
 const ACCOUNT_PAGES = ["/account", "/account/matches"];
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -40,8 +41,14 @@ export function proxy(request: NextRequest) {
     const t = request.nextUrl.searchParams.get("t") ?? "";
     // The emailed link: this browser remembers the account (the page itself checks the token).
     if (TOKEN.test(t)) {
-      const res = NextResponse.next();
+      // Signed in from another page in this browser: the account page sends them back there (once).
+      const headers = new Headers(request.headers);
+      headers.delete(RETURN_HEADER);
+      const back = pathname === "/account" ? safeReturnPath(request.cookies.get(RETURN_COOKIE)?.value) : null;
+      if (back) headers.set(RETURN_HEADER, back);
+      const res = NextResponse.next({ request: { headers } });
       rememberAccount(res.cookies, t, request.nextUrl.protocol === "https:");
+      if (request.cookies.has(RETURN_COOKIE)) res.cookies.delete(RETURN_COOKIE);
       return res;
     }
     // "Your account" in the header: opens with the remembered link.
