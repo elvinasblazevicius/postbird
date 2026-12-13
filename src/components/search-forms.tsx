@@ -185,7 +185,7 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
  * Organization for result pages and alerts, with room for several (a listing at any of them
  * matches), like WhereFields. Organizations without open jobs are left out, except the ones chosen.
  */
-export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean; chipsBelow?: boolean }) {
+export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false, chipsBelow = false, placeholder = "Any organization: type a name" }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean; chipsBelow?: boolean; placeholder?: string }) {
   const chosen = (exclude ? filters.xorg : filters.org) ?? [];
   if (exclude) {
     // Every organization with vacancies (counts would mislead here: choosing one removes its vacancies).
@@ -203,7 +203,7 @@ export function OrgFields({ facets, filters, idPrefix, name = "org", counts = tr
   const options = orgs.map((o) => ({ value: o.slug, label: counts ? withCount(o.name, o.count) : o.name }));
   return (
     <MultiCombobox name={name} label="Organization" idPrefix={idPrefix} chipsBelow={chipsBelow} noMatchHint={counts ? undefined : "We don’t receive its vacancies yet. Try its name as a keyword."} groups={[{ label: "", options: orgs.map((o) => ({ value: o.slug, name: o.name, count: counts ? o.count : undefined, keys: orgKeys(o.name) })) }]}
-      chosen={chosen} max={MAX_ORGS} placeholder="Any organization: type a name" itemNoun="organization" itemsNoun="organizations" anyHint="Jobs at any of the organizations you choose">
+      chosen={chosen} max={MAX_ORGS} placeholder={placeholder} itemNoun="organization" itemsNoun="organizations" anyHint="Jobs at any of the organizations you choose">
       <RepeatSelect name={name} label="Organization" idPrefix={idPrefix} chosen={chosen} groups={[{ label: "", options }]} max={MAX_ORGS}
         anyLabel="Any organization" chooseLabel="Choose an organization" addLabel="Add another organization" addHint="Jobs at any of the organizations you choose" removeLabel="Remove this organization" itemNoun="organization" />
     </MultiCombobox>
@@ -407,35 +407,49 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           Search button comes after the filters below them, where a phone's thumb ends up. */}
       <div className="hero-main grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div>
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} hintInline hintText="Use commas for several." hintClassName="text-xs text-slate" />
         </div>
-        <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
-        {/* Level with the fields: below the height of their labels (which phones hide). */}
-        <button type="submit" className="self-start rounded-lg bg-brand px-7 py-2.5 text-base font-semibold text-white hover:bg-accent max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
-      </div>
-      {/* The most-used filters, always in view: organization and the two switches. The rest is under "More filters". */}
-      <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
-        <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow />
-        {/* Level with the Organization field: an invisible copy of its label's height (wider screens only),
-            and the same border, so the switches read as part of the same row. A switch that is on is tinted. */}
+        {/* Where, with the two most-used switches under it, level with "In job titles only" under What. */}
         <div>
-          <span aria-hidden="true" className="invisible mb-1.5 block text-sm font-medium max-sm:hidden">Options</span>
-          <div className="flex flex-wrap gap-2">
-            <label htmlFor="hero-remote" className="flex min-h-[2.8rem] cursor-pointer items-center gap-2 rounded-lg border border-field bg-paper px-3 py-2.5 text-[0.95rem] text-ink transition-colors hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
-              <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 accent-[var(--accent)]" />
+          <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+            <label htmlFor="hero-remote" className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
               Remote only
             </label>
-            <label htmlFor="hero-hideintern" className="flex min-h-[2.8rem] cursor-pointer items-center gap-2 rounded-lg border border-field bg-paper px-3 py-2.5 text-[0.95rem] text-ink transition-colors hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
-              <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 accent-[var(--accent)]" />
+            <label htmlFor="hero-hideintern" className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
               Hide internships and traineeships
             </label>
           </div>
         </div>
+        {/* Level with the fields: below the height of their labels (which phones hide). */}
+        <button type="submit" className="self-start rounded-lg bg-brand px-7 py-2.5 text-base font-semibold text-white hover:bg-accent max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
+      </div>
+      {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
+          label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
+          globals.css shows them while it is ticked. Works without JavaScript. */}
+      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-more-panel" />
+      <div data-hero-org="" className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
+        <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow placeholder="Any organization (choose several)" />
+        <div>
+          <span aria-hidden="true" className="invisible mb-1.5 block text-sm font-medium max-sm:hidden">Filters</span>
+          <label htmlFor="hero-more" className="more-toggle inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg border border-[#a9c6ec] bg-[#eef5fe] px-3.5 py-2 text-[0.95rem] font-semibold text-accent hover:border-brand hover:bg-[#e1edfc]">
+            <svg viewBox="0 0 20 20" className="h-4 w-4" aria-hidden="true">
+              <path d="M3 5.5h8M15 5.5h2M3 10h2M9 10h8M3 14.5h10M17 14.5h0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              <circle cx="13" cy="5.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+              <circle cx="7" cy="10" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+              <circle cx="15" cy="14.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            </svg>
+            <span data-more-closed="">More filters</span>
+            <span data-more-open="">Fewer filters</span>
+            <svg data-more-chevron="" viewBox="0 0 12 12" className="h-3 w-3 transition-transform" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+          </label>
+        </div>
       </div>
       {/* Phones: the Search button after the filters in view (wider screens have it beside the fields). */}
       <button type="submit" className="mt-3 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent sm:hidden">Search jobs</button>
-      <details className="group/more mt-3">
-        <MoreToggle />
+      <div id="hero-more-panel" className="mt-3">
         {/* The dropdowns in an even grid, then the lists of tick boxes side by side below them. */}
         {/* Category, grade, contract type and type of organization take several choices (a vacancy
             matching any of them is shown), as on the jobs page. Experience, language, deadline and
@@ -478,7 +492,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
         <button type="submit" className="mt-5 min-h-11 w-full rounded-lg bg-brand px-5 py-2.5 text-base font-semibold text-white hover:bg-accent lg:hidden">Search jobs</button>
-      </details>
+      </div>
       <AutoSubmit formId="hero-search" onChange={false} keepScroll={false} />
     </form>
   );

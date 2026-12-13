@@ -254,7 +254,7 @@ a {
 
 /* Home search on phones: labels stay for screen readers but take no space. */
 @media (max-width: 639px) {
-  #hero-search .hero-main label {
+  #hero-search .hero-main label:not(:has(input)) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -315,8 +315,20 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 /* Home search: with "More filters" open, the white search box takes the hero's whole width
    (the flags step aside), so the extra filters have room. */
 @media (min-width: 1024px) {
-  .hero-row:has(#hero-search details[open]) { align-items: flex-start; }
-  .hero-row:has(#hero-search details[open]) > .hero-flags { display: none; }
+  .hero-row:has(#hero-more:checked) { align-items: flex-start; }
+  .hero-row:has(#hero-more:checked) > .hero-flags { display: none; }
+}
+
+/* Home search, "More filters": a tick box and its label (src/components/search-forms.tsx HeroSearch). */
+#hero-more-panel, [data-more-open] { display: none; }
+#hero-search:has(#hero-more:checked) #hero-more-panel { display: block; }
+#hero-search:has(#hero-more:checked) [data-more-open] { display: inline; }
+#hero-search:has(#hero-more:checked) [data-more-closed] { display: none; }
+#hero-search:has(#hero-more:checked) [data-more-chevron] { transform: rotate(180deg); }
+#hero-search:has(#hero-more:focus-visible) label[for="hero-more"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Its hint ("You can choose several") is in the Organization box's placeholder; screen readers still get it. */
+#hero-search [data-hero-org] [data-combobox-hint] {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
 /* Home search: several places can be chosen. The chosen ones sit under the field (so the fields
