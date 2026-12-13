@@ -357,7 +357,7 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
 
 function MoreToggle() {
   // A button, not a small link: the fields' height, radius and thin border, in a pale blue tint with a filters icon, so
-  // the folded filters are easy to find while staying second to the solid blue Search button (yellow is for the paid plan).
+  // the folded filters are easy to find while staying second to the solid blue Search button (gold is for the paid plan).
   return (
     <summary className="more-toggle inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#a9c6ec] bg-[#eef5fe] px-3.5 py-2 text-[0.95rem] font-semibold text-accent hover:border-brand hover:bg-[#e1edfc] [&::-webkit-details-marker]:hidden">
       <svg viewBox="0 0 20 20" className="h-4 w-4" aria-hidden="true">
