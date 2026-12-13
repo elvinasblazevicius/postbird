@@ -159,12 +159,19 @@ export function AccountLinkForm({ intent = "manage" }: { intent?: "manage" | "ca
 
 /** After "Sign out on all devices" (/account/login?signedout=all): what happened, read in the browser so the page stays static. */
 export function SignedOutAllNote() {
-  const [all, setAll] = useState(false);
+  const [state, setState] = useState<string | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after the static page loads.
-    setAll(new URLSearchParams(window.location.search).get("signedout") === "all");
+    setState(new URLSearchParams(window.location.search).get("signedout"));
   }, []);
-  if (!all) return null;
+  if (state === "failed") {
+    return (
+      <p role="status" className="mt-4 rounded-xl border border-[#f0d9b5] bg-signal-bg p-4 text-ink">
+        We couldn&apos;t sign you out on all devices just now. Open your account and try again in a few minutes.
+      </p>
+    );
+  }
+  if (state !== "all") return null;
   return (
     <p role="status" className="mt-4 rounded-xl bg-remote-bg p-4 text-ink">
       You&apos;re signed out on all devices, and the account links in your older emails no longer work. Ask for a new link below to sign in again.

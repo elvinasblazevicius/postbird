@@ -67,7 +67,7 @@ export default async function AccountPage({ searchParams }: Props) {
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
         <ForgetAccount />
         <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
-        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid, or a newer one was emailed since. Use the link in any of our emails, or ask for a new one.</p>
+        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid any more (perhaps &quot;Sign out on all devices&quot; was chosen). Ask for a new one.</p>
         <p className="mt-6">
           <Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me my account link</Link>
         </p>
@@ -329,6 +329,7 @@ export default async function AccountPage({ searchParams }: Props) {
         {/* Cuts off every signed-in browser and every older email's link (src/app/account/signout/route.ts). */}
         <form action="/account/signout" method="post" className="mt-3">
           <input type="hidden" name="everywhere" value="1" />
+          <input type="hidden" name="t" value={acct.manage_token} />
           <span>Forwarded one of our emails, or signed in on someone else&apos;s device? </span>
           <button type="submit" className="font-medium text-accent underline underline-offset-2">Sign out on all devices</button>
           <span>. The link in your older emails then stops working; ask for a new one on the Sign in page.</span>

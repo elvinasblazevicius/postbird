@@ -273,7 +273,8 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
      ${sections}
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`,
     `${esc(siteConfig.disclaimer)}<br><br>${shareLine()}<br><br>You get this free weekly email because you signed up on ${esc(siteConfig.name)}.
-    <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>`,
+    <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>
+    <br>These links sign in to your account: if you forward this email, delete them first.`,
   );
   const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}${stopText(g)}`).join("\n\n");
   const text =
@@ -281,7 +282,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     textSections +
     `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
-    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\n\n${postal()}`;
+    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\nThese links sign in to your account: if you forward this email, delete them first.\n\n${postal()}`;
   return { subject, html, text };
 }
 
@@ -296,11 +297,12 @@ function shareLine(): string {
 /** Footer of every paid-alert email: the account link and the unsubscribe link (the postal line is added by layout()). */
 function accountFooter(accountUrl: string, unsubscribeUrl: string): string {
   return `<a href="${esc(accountUrl)}" style="color:${C.ink};font-weight:600">Your account</a> (saved searches, daily or weekly, plan)
-    &nbsp;&middot;&nbsp; <a href="${esc(unsubscribeUrl)}" style="color:${C.ink};font-weight:600">Unsubscribe</a><br><br>${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
+    &nbsp;&middot;&nbsp; <a href="${esc(unsubscribeUrl)}" style="color:${C.ink};font-weight:600">Unsubscribe</a><br>
+    These links sign in to your account: if you forward this email, delete them first.<br><br>${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
 }
 
 const accountFooterText = (accountUrl: string, unsubscribeUrl: string) =>
-  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\nYour account (saved searches, frequency, billing): ${accountUrl}\nUnsubscribe: ${unsubscribeUrl}\n\n${postal()}`;
+  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\nYour account (saved searches, frequency, billing): ${accountUrl}\nUnsubscribe: ${unsubscribeUrl}\nThese links sign in to your account: if you forward this email, delete them first.\n\n${postal()}`;
 
 /**
  * What the subscriber will be charged: their plan's price when `plan` is one of the plan
@@ -376,7 +378,7 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
   const note = purpose === "gift"
     ? { html: "Keep this email: the button is your private link to your account. It only works for this address.", text: "Keep this email: the link is your private link to your account." }
     : purpose === "already"
-    ? { html: "This is the same link as in your earlier emails. If you didn't start a checkout, you can ignore this email: nothing changes, and the link only works for this address.", text: "This is the same link as in your earlier emails. If you didn't start a checkout, ignore this email: nothing changes." }
+    ? { html: "This is your current account link. If you didn't start a checkout, you can ignore this email: nothing changes, and the link only works for this address.", text: "This is your current account link. If you didn't start a checkout, ignore this email: nothing changes." }
     : { html: "Open it on each device you use: they all stay signed in to the same account. If you didn't ask for this, you can ignore this email; the link only works for this address.", text: "Open it on each device you use: they all stay signed in to the same account. If you didn't ask for this, ignore this email." };
   const html = layout(
     copy.subject,

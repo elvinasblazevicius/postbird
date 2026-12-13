@@ -51,7 +51,7 @@ export default function HelpPage() {
         },
         {
           q: "How do I sign in on my phone as well?",
-          a: <>Open the Sign in page on the phone, or the account link in any of our emails there. Each device stays signed in to the same account, with the same saved vacancies and searches.</>,
+          a: <>Open the Sign in page on the phone, or the account link in one of our emails there. Each device stays signed in to the same account, with the same saved vacancies and searches.</>,
         },
         {
           q: "I forwarded an email, or signed in on someone else's device.",

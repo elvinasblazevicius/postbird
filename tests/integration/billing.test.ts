@@ -927,7 +927,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
   });
 
   describe("account link emails", () => {
-    it("at most 5 per address in 24 hours, with the same answer and no new link after that", async () => {
+    it("at most 5 per address in 24 hours, with the same answer after that", async () => {
       await sql`delete from rate_limits`;
       await sql`insert into subscribers (email, status, unsubscribe_token) values ('capped@example.org', 'confirmed', 'unsub-capped')`;
       for (let i = 0; i < 7; i++) expect(await account.sendAccountLink("capped@example.org")).toBe(true);
@@ -1090,7 +1090,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       for (const m of mails) {
         expect(m.subject).toBe("You already have 193 Flags Premium");
         expect(m.text).toContain(`/account?t=${r.manage_token}`);
-        expect(m.text).toContain("same link as in your earlier emails");
+        expect(m.text).toContain("your current account link");
         expect(m.text).not.toContain("no longer work");
       }
       // Each send has its own key, so the second isn't taken for a repeat of the first.

@@ -26,7 +26,7 @@ export default async function MatchesPage({ searchParams }: Props) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
         <h1 className="text-[2rem] font-semibold text-ink">Your CV matches</h1>
-        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid. Use the link in any of our emails, or ask for a new one.</p>
+        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid any more (perhaps &quot;Sign out on all devices&quot; was chosen). Ask for a new one.</p>
         <p className="mt-6"><Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me my account link</Link></p>
       </div>
     );

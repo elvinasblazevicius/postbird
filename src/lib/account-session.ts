@@ -4,7 +4,7 @@
  * the link afterwards (src/proxy.ts), and a readable mark (SIGNED_IN_MARK, no personal data) that
  * lets every page, cached or not, show "Your account" instead of "Sign in" (SIGNED_IN_SCRIPT sets
  * <html data-signed-in> before the page paints; globals.css swaps the links). Signing out, or a
- * token that no longer works (a newer link was emailed), removes both.
+ * token that no longer works (replaced by "Sign out on all devices"), removes both.
  */
 export const ACCOUNT_COOKIE = "pb_acct";
 export const SIGNED_IN_MARK = "pb_in";

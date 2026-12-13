@@ -55,7 +55,7 @@ const newManageToken = () => randomBytes(32).toString("hex");
 /**
  * At most this many account-link emails per address in any 24 hours, on top
  * of the callers' hourly limits (3 per hour per address), so nobody can flood
- * someone's inbox, or keep replacing their link, all day.
+ * someone's inbox all day.
  */
 export const ACCOUNT_LINKS_PER_DAY = 5;
 
