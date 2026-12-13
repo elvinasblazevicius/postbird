@@ -10,7 +10,7 @@ export function BillingSelfCheck() {
   const [state, action, pending] = useActionState(billingSelfCheckAction, initial);
   return (
     <form action={action} className="text-sm">
-      <button disabled={pending} className="rounded-lg border border-rule px-4 py-2 font-semibold text-ink hover:bg-mist disabled:opacity-60">
+      <button disabled={pending} className="rounded-lg border border-rule px-4 py-2 font-semibold text-ink hover:bg-mist disabled:opacity-60 max-sm:min-h-11">
         {pending ? "Checking…" : "Run billing self-check"}
       </button>
       {state.checked ? (

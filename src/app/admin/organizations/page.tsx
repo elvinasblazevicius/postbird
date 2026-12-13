@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { sql } from "@/lib/db";
 import { isUnitCode, knownOrgByName } from "@/lib/feeds/extract";
 import { requireAdmin } from "../guard";
-import { AdminShell, fmtDateTime, Table } from "../ui";
+import { A, AdminShell, fmtDateTime, Table, tap } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -51,19 +50,19 @@ export default async function AdminOrganizationsPage({ searchParams }: Props) {
   return (
     <AdminShell title="Organizations" active="/admin/organizations">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show">
-        <Link href={link(null)} aria-current={!only ? "true" : undefined} className={`rounded-full border px-3 py-1 text-sm ${!only ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
+        <A href={link(null)} aria-current={!only ? "true" : undefined} className={`rounded-full border px-3 py-1 text-sm ${tap} ${!only ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
           All {all.length}
-        </Link>
+        </A>
         {ORDER.map((h) => (
-          <Link key={h} href={link(h)} aria-current={only === h ? "true" : undefined}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${only === h ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
+          <A key={h} href={link(h)} aria-current={only === h ? "true" : undefined}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm max-sm:min-h-11 ${only === h ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
             <span className={`h-2.5 w-2.5 rounded-full ${HEALTH[h].dot}`} aria-hidden="true" />
             {HEALTH[h].label} {counts[h]}
-          </Link>
+          </A>
         ))}
         <form method="get" className="ml-auto flex gap-2">
           {only ? <input type="hidden" name="health" value={only} /> : null}
-          <input name="q" defaultValue={q} placeholder="Find an organization" className="w-56 rounded-md border border-rule bg-paper px-3 py-1.5 text-sm text-ink" />
+          <input name="q" defaultValue={q} placeholder="Find an organization" className="w-56 rounded-md border border-rule bg-paper px-3 py-1.5 text-sm text-ink max-sm:min-h-11" />
         </form>
       </div>
       <p className="mt-3 text-sm text-slate">
@@ -77,7 +76,7 @@ export default async function AdminOrganizationsPage({ searchParams }: Props) {
           {shown.map((r) => (
             <tr key={r.id} className="align-top">
               <td className="max-w-sm px-4 py-3">
-                <Link href={`/admin/jobs?q=${encodeURIComponent(r.name)}`} className="font-medium text-accent hover:underline">{r.name}</Link>
+                <A href={`/admin/jobs?q=${encodeURIComponent(r.name)}`} className="font-medium text-accent hover:underline">{r.name}</A>
                 <div className="text-xs text-slate">
                   {r.org_type ?? "Type not set"} | {r.known ? "known list" : "from feeds"}
                   {r.code ? <span className="font-medium text-[#9b1c1c]"> | looks like an office code, not a name</span> : null}

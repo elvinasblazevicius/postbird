@@ -14,6 +14,8 @@ export const EVENT_TYPES = [
   "alert_confirmed", "premium_cta_click", "plan_choice", "book_click", "partner_click",
   // Paid alerts (recorded by the Paddle webhook, with the subscriber's first-touch campaign in props.campaign).
   "trial_started", "subscription_canceled",
+  // A subscription's first payment (src/lib/billing/payment-events.ts): what Admin → Overview counts paying plans from.
+  "first_payment",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

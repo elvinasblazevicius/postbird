@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { addFeedAction, type AdminState } from "../actions";
-import { inputCls } from "../ui";
+import { inputCls } from "../styles";
 
 export function AddFeedForm() {
   const [state, action, pending] = useActionState<AdminState, FormData>(addFeedAction, null);
@@ -17,7 +17,7 @@ export function AddFeedForm() {
           <option value="excerpt">Plus a short summary</option>
           <option value="full">Plus the full description</option>
         </select>
-        <button disabled={pending} className="shrink-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent disabled:opacity-60">
+        <button disabled={pending} className="shrink-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent disabled:opacity-60 max-sm:min-h-11">
           {pending ? "Checking…" : "Add feed"}
         </button>
       </div>
