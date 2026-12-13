@@ -21,7 +21,7 @@ export default async function ContactPage({ searchParams }: Props) {
         crumbs={[{ href: "/", label: "Home" }, { href: "/contact", label: "Contact" }]}
         intro={`Questions about ${siteConfig.name}, your alerts or a payment: write to us here and we reply by email.`}
       />
-      <div className="mx-auto max-w-xl px-4 py-10 sm:px-6">
+      <div className="wrap-text py-10">
         <p className="mb-6 rounded-xl border border-rule bg-mist px-4 py-3 text-[0.95rem] text-ink">
           We can&apos;t help with applications or vacancies themselves: {siteConfig.name} is independent of the employers listed. For a
           vacancy, use the contact details on the employer&apos;s own posting.

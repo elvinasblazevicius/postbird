@@ -51,11 +51,11 @@ export default async function UnsubscribePage({ searchParams }: Props) {
     </div>
   ) : null;
   return (
-    <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+    <div className="wrap-text py-20">
       <StripUrlToken params={TOKEN_PARAMS} />
-      <h1 className="text-[2rem] font-semibold text-ink">{picked ? "Stop a search" : "Unsubscribe"}</h1>
+      <h1 className="text-ink">{picked ? "Stop a search" : "Unsubscribe"}</h1>
       {stopOne}
-      {stopOne ? <h2 className="text-xl font-semibold text-ink">Or stop all emails</h2> : null}
+      {stopOne ? <h2 className="h2-sub text-ink">Or stop all emails</h2> : null}
       {!sub ? (
         <p className="mt-3 text-lg text-slate">This unsubscribe link isn&apos;t valid. Use the link at the bottom of any of our emails.</p>
       ) : renewal ? (

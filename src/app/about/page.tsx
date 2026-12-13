@@ -38,10 +38,10 @@ export default async function AboutPage() {
   const covered = await coveredOrganizations();
   return (
     <>
-      <PageHeader width="max-w-3xl" title="How it works" crumbs={[{ href: "/", label: "Home" }, { href: "/about", label: "How it works" }]} />
-      <div className="mx-auto max-w-3xl space-y-10 px-4 py-12 text-[1.05rem] leading-relaxed text-ink sm:px-6">
+      <PageHeader title="How it works" crumbs={[{ href: "/", label: "Home" }, { href: "/about", label: "How it works" }]} />
+      <div className="wrap-text space-y-10 py-12 text-[1.05rem] leading-relaxed text-ink">
         <section>
-          <h2 className="text-2xl font-semibold leading-tight">Where the vacancies come from</h2>
+          <h2>Where the vacancies come from</h2>
           <p className="mt-3">
             {siteConfig.name} collects vacancies from public job feeds every 2 hours. New openings are added automatically, each one is linked to the
             employer&apos;s own website, and vacancies are hidden once their published closing date has passed.
@@ -49,7 +49,7 @@ export default async function AboutPage() {
           <p className="mt-3">{COVERAGE_CAVEAT}</p>
         </section>
         <section>
-          <h2 className="text-2xl font-semibold leading-tight">What we show</h2>
+          <h2>What we show</h2>
           <p className="mt-3">
             For each vacancy we show the details the source publishes: title, organization, location, dates and, where the source allows it, a summary or the full description.
             Details a posting doesn&apos;t give are left out, never guessed; the employer&apos;s page may still have them. Categories are assigned from the job title.
@@ -59,7 +59,7 @@ export default async function AboutPage() {
           </p>
         </section>
         <section>
-          <h2 className="text-2xl font-semibold leading-tight">How to apply</h2>
+          <h2>How to apply</h2>
           <p className="mt-3">
             Every listing has a button (<strong>Apply</strong>, or <strong>Careers site</strong>) that opens the employer&apos;s own website or application system: the vacancy itself, the employer&apos;s application form, or its careers page when that is all the posting links to. Applications go directly to the employer.
             We never accept applications, and genuine international organizations don&apos;t charge fees at any stage of recruitment. Treat any request for payment to apply for a job, or to be offered one, as a scam. {siteConfig.name}&apos;s only paid product is optional daily email alerts; applying is always free.
@@ -67,7 +67,7 @@ export default async function AboutPage() {
         </section>
         {covered.length ? (
           <section id="organizations" aria-labelledby="covered-heading" className="scroll-mt-24">
-            <h2 id="covered-heading" className="text-2xl font-semibold leading-tight">Organizations we cover</h2>
+            <h2 id="covered-heading">Organizations we cover</h2>
             <p className="mt-3">Organizations with open vacancies on {siteConfig.name} right now. The list changes as vacancies open and close.</p>
             <div className="mt-4 space-y-5">
               {covered.map((g) => (
@@ -87,7 +87,7 @@ export default async function AboutPage() {
           </section>
         ) : null}
         <section>
-          <h2 className="text-2xl font-semibold leading-tight">Independence</h2>
+          <h2>Independence</h2>
           <p className="mt-3">{siteConfig.disclaimer}</p>
           <p className="mt-3">
             {siteConfig.name} is built and run by {siteConfig.operator.name}, a small independent {siteConfig.operator.legalForm.replace(/^an? /, "")}. Postal address:{" "}

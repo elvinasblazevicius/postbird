@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { feedbackAction, type FeedbackState } from "../feedback/actions";
 
-const field = "w-full rounded-lg border border-rule bg-paper px-4 py-3 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]";
+const field = "field";
 const initial: FeedbackState = { status: "idle", message: "" };
 const TOPICS: [string, string][] = [
   ["question", "A question about the site"],
@@ -46,7 +46,7 @@ export function ContactForm({ topic = "question", page }: { topic?: string; page
         <p className="mt-1.5 text-sm text-slate">For your subscription, use the address your alerts go to.</p>
       </div>
       {state.status === "error" ? <p role="alert" className="text-sm text-[#9b1c1c]">{state.message}</p> : null}
-      <button disabled={pending} className="rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
+      <button disabled={pending} className="btn btn-primary">
         {pending ? "Sending…" : "Send message"}
       </button>
     </form>

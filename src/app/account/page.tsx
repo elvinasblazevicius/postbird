@@ -64,12 +64,12 @@ export default async function AccountPage({ searchParams }: Props) {
   if (back) redirect(back);
   if (!acct) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+      <div className="wrap-text py-20">
         <ForgetAccount />
-        <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
+        <h1 className="text-ink">Your account</h1>
         <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid any more (perhaps &quot;Sign out on all devices&quot; was chosen). Ask for a new one.</p>
         <p className="mt-6">
-          <Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link>
+          <Link href="/account/login" className="btn btn-primary">Email me a sign-in link</Link>
         </p>
       </div>
     );
@@ -126,16 +126,16 @@ export default async function AccountPage({ searchParams }: Props) {
   const link = "font-semibold text-accent underline underline-offset-2";
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+    <div className="wrap-text py-12">
       <RememberPremium premium={alertsOn} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
+          <h1 className="text-ink">Your account</h1>
           <p className="mt-1 truncate text-slate">{acct.email}</p>
         </div>
         {/* This browser remembers the account (src/lib/account-session.ts) until signed out here. */}
         <form action="/account/signout" method="post">
-          <button type="submit" className="min-h-10 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:bg-mist">Sign out</button>
+          <button type="submit" className="btn btn-sm btn-quiet">Sign out</button>
         </form>
       </div>
 
@@ -160,7 +160,7 @@ export default async function AccountPage({ searchParams }: Props) {
       <section id="alerts" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="searches-h">
         <div className={sectionHead}>
           <div className="min-w-0">
-            <h2 id="searches-h" className="text-lg font-semibold text-ink">Job alerts</h2>
+            <h2 id="searches-h" className="h2-sub text-ink">Job alerts</h2>
             <p className={intro}>
               {paying
                 ? "One email with the new vacancies for all your searches."
@@ -208,7 +208,7 @@ export default async function AccountPage({ searchParams }: Props) {
 
       {/* 2. The CV (Premium). */}
       <section id="cv" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="cv-h">
-        <h2 id="cv-h" className="text-lg font-semibold text-ink">CV matching</h2>
+        <h2 id="cv-h" className="h2-sub text-ink">CV matching</h2>
         {!paying ? (
           <p className={intro}>
             With {siteConfig.premium.name}, add your CV and AI checks each vacancy&apos;s requirements against it, showing what fits and what&apos;s missing.
@@ -241,7 +241,7 @@ export default async function AccountPage({ searchParams }: Props) {
               <p className="mt-3 text-[0.95rem] text-slate">No open vacancy fits your CV well right now. New vacancies are matched every few hours.</p>
             )}
             {matchesReady ? (
-              <p className="mt-4"><Link href={matchesUrl} className="inline-flex rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent">See all your matches</Link></p>
+              <p className="mt-4"><Link href={matchesUrl} className="btn btn-primary">See all your matches</Link></p>
             ) : null}
             <details className="mt-5 [&[open]>summary]:mb-1">
               <summary className="cursor-pointer text-sm text-accent underline underline-offset-2">Replace or delete your CV</summary>
@@ -261,7 +261,7 @@ export default async function AccountPage({ searchParams }: Props) {
       <section className={`${card} mt-6`} aria-labelledby="saved-h">
         <div className={sectionHead}>
           <div className="min-w-0">
-            <h2 id="saved-h" className="text-lg font-semibold text-ink">Saved jobs</h2>
+            <h2 id="saved-h" className="h2-sub text-ink">Saved jobs</h2>
             <p className={intro}>
               {saved.length
                 ? `${saved.length} saved${applied ? `, ${applied} with progress noted` : ""}.`
@@ -269,13 +269,13 @@ export default async function AccountPage({ searchParams }: Props) {
               {alertsOn ? " We remind you 3 days before a saved vacancy closes." : null}
             </p>
           </div>
-          <Link href="/saved" className="inline-flex min-h-10 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink no-underline hover:border-accent hover:text-accent">Open saved jobs</Link>
+          <Link href="/saved" className="btn btn-sm btn-quiet">Open saved jobs</Link>
         </div>
       </section>
 
       {/* 4. The plan. */}
       <section id="plan" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="plan-h">
-        <h2 id="plan-h" className="text-lg font-semibold text-ink">Plan and billing</h2>
+        <h2 id="plan-h" className="h2-sub text-ink">Plan and billing</h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-[0.95rem]">
           <dt className="text-slate">Plan</dt>
           <dd className="text-ink">{acct.billing_status === "none" ? "Free" : acct.plan_gift ? `${siteConfig.premium.name}, free` : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
@@ -314,7 +314,7 @@ export default async function AccountPage({ searchParams }: Props) {
 
       {/* 5. All emails. */}
       <section className={`${card} mt-6`} aria-labelledby="unsub-h">
-        <h2 id="unsub-h" className="text-lg font-semibold text-ink">Emails</h2>
+        <h2 id="unsub-h" className="h2-sub text-ink">Emails</h2>
         <div className="mt-2">
           <AccountUnsubscribe t={acct.manage_token} unsubscribed={acct.status === "unsubscribed"} paying={paying} />
         </div>

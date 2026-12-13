@@ -136,7 +136,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
 
   return (
     <section aria-labelledby="sample-heading">
-      <h2 id="sample-heading" className="text-xl font-semibold text-ink">{heading}</h2>
+      <h2 id="sample-heading" className="h2-sub text-ink">{heading}</h2>
       <p className="mt-1 text-sm text-slate">{intro}</p>
       {/* Shown by FollowsLabel (src/components/follows-label.tsx) once the visitor changes the search above; not
           when the example already says it isn't built from their search. */}

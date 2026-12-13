@@ -6,7 +6,7 @@ import type { FormState } from "@/app/actions";
 import { deleteCvAction, saveCvAction, setAiMatchingAction } from "@/app/cv-actions";
 
 const initial: FormState = { status: "idle", message: "" };
-const primary = "rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent disabled:opacity-60";
+const primary = "btn btn-primary";
 const secondary = "rounded-lg border border-rule bg-paper px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60";
 
 function Message({ state }: { state: FormState }) {
@@ -32,7 +32,7 @@ export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: b
       {paste ? (
         <label className="block text-sm font-medium text-ink">
           Your CV&apos;s text
-          <textarea name="text" rows={10} maxLength={30000} required className="mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-[0.95rem] text-ink focus:border-accent focus:outline-none" />
+          <textarea name="text" rows={10} maxLength={30000} required className="field mt-1" />
         </label>
       ) : (
         <label className="block text-sm font-medium text-ink">

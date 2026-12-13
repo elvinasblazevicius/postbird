@@ -65,7 +65,7 @@ export function WeekInReviewStrip({ week, headingId = "week-heading", className 
       <div className="rounded-xl border border-rule bg-paper px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id={headingId} className="text-[1.3rem] font-semibold leading-tight text-ink">This week in international jobs</h2>
+            <h2 id={headingId} className="h2-sub text-ink">This week in international jobs</h2>
             {lead ? <p className="mt-1.5 max-w-[62ch] text-[0.95rem] leading-snug text-ink">{lead}</p> : null}
           </div>
           {/* The day the 7 days run to (today, UTC). */}

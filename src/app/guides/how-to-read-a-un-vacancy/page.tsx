@@ -165,12 +165,12 @@ export default function HowToReadAVacancyPage() {
   return (
     <>
       <PageHeader
-        width="max-w-3xl"
+       
         title="How to read a UN vacancy"
         crumbs={[{ href: "/", label: "Home" }, { href: PATH, label: "How to read a UN vacancy" }]}
         intro="What the parts of a vacancy at the UN or another international organization usually mean. These are general conventions; each posting sets its own terms, so the posting always decides."
       />
-      <div className="mx-auto max-w-3xl px-4 py-10 text-[1.05rem] leading-relaxed text-ink sm:px-6">
+      <div className="wrap-text py-10 text-[1.05rem] leading-relaxed text-ink">
         <nav aria-label="On this page" className="rounded-xl border border-rule p-5 text-[0.95rem]">
           <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
             {SECTIONS.map((s) => (
@@ -180,12 +180,12 @@ export default function HowToReadAVacancyPage() {
         </nav>
         {SECTIONS.map((s) => (
           <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="mt-10 scroll-mt-24 space-y-3">
-            <h2 id={`${s.id}-h`} className="text-2xl font-semibold leading-tight">{s.title}</h2>
+            <h2 id={`${s.id}-h`}>{s.title}</h2>
             {s.body}
           </section>
         ))}
         <section aria-labelledby="next-h" className="mt-12 rounded-xl border border-rule bg-mist p-5">
-          <h2 id="next-h" className="text-xl font-semibold">Next steps</h2>
+          <h2 id="next-h" className="h2-sub">Next steps</h2>
           <ul className="mt-2 space-y-1.5">
             <li><Link href="/jobs" className="font-medium text-accent underline">Browse open vacancies</Link></li>
             <li><Link href="/jobs?hidelocal=1" className="font-medium text-accent underline">Browse vacancies without local-only posts</Link></li>

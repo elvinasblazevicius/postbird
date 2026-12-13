@@ -79,7 +79,7 @@ export function SearchSelect({ label, options, value, onChange, placeholder, key
 
   return (
     <div className="relative">
-      <label htmlFor={ids.input} className="text-sm font-medium text-ink">{label}</label>
+      <label htmlFor={ids.input} className="block text-sm font-medium text-ink">{label}</label>
       <input
         id={ids.input}
         type="text"
@@ -102,8 +102,7 @@ export function SearchSelect({ label, options, value, onChange, placeholder, key
           else if (e.key === "Enter") { if (open && shown[active]) { e.preventDefault(); pick(shown[active].o.value); } }
           else if (e.key === "Escape") { if (open) { e.preventDefault(); setOpen(false); setQuery(""); } }
         }}
-        className="mt-1 block min-h-11 w-full rounded-lg border border-rule bg-paper bg-[length:1rem] bg-[right_0.75rem_center] bg-no-repeat px-3 pr-9 text-[1rem] text-ink"
-        style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23475569' stroke-width='1.6'/%3E%3C/svg%3E\")" }}
+        className="field field-chevron mt-1"
       />
       {open ? (
         <ul

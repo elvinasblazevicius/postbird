@@ -14,7 +14,7 @@ export async function Testimonials({ limit = 3, className = "" }: { limit?: numb
   if (!rows.length) return null;
   return (
     <section aria-labelledby="testimonials-heading" className={className}>
-      <h2 id="testimonials-heading" className="font-display text-2xl text-ink">What subscribers say</h2>
+      <h2 id="testimonials-heading" className="text-ink">What subscribers say</h2>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((q) => (
           <li key={q.id}>

@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { feedbackAction, type FeedbackState } from "./actions";
 
-const field = "w-full rounded-lg border border-rule bg-paper px-4 py-3 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]";
+const field = "field";
 const initial: FeedbackState = { status: "idle", message: "" };
 
 export function FeedbackForm({ page, kind = "feature" }: { page: string | null; kind?: string }) {
@@ -44,7 +44,7 @@ export function FeedbackForm({ page, kind = "feature" }: { page: string | null; 
         <input id="fb-email" name="email" type="email" defaultValue={state.values?.email} autoComplete="email" placeholder="you@example.com" className={field} />
       </div>
       {state.status === "error" ? <p role="alert" className="text-sm text-[#9b1c1c]">{state.message}</p> : null}
-      <button disabled={pending} className="rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
+      <button disabled={pending} className="btn btn-primary">
         {pending ? "Sending…" : "Send"}
       </button>
     </form>

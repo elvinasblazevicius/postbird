@@ -40,7 +40,7 @@ const UNDP_PAGES: Record<string, string> = {
 function Donors() {
   return (
     <div className="rounded-xl border-2 border-brand bg-paper p-5">
-      <h2 className="text-xl font-semibold">Is your country a JPO sponsor?</h2>
+      <h2 className="h2-sub">Is your country a JPO sponsor?</h2>
       <p className="mt-1 text-[0.95rem] text-tint-ink">
         The 41 countries with JPO agreements with the UN, from the UN JPO Programme&apos;s fact sheet (February 2024). Linked countries have a
         page at UNDP&apos;s JPO Service Centre with their own eligibility rules.

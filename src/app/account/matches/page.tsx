@@ -24,10 +24,10 @@ export default async function MatchesPage({ searchParams }: Props) {
   const back = `/account?t=${encodeURIComponent(t)}`;
   if (!acct) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
-        <h1 className="text-[2rem] font-semibold text-ink">Your CV matches</h1>
+      <div className="wrap-text py-20">
+        <h1 className="text-ink">Your CV matches</h1>
         <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid any more (perhaps &quot;Sign out on all devices&quot; was chosen). Ask for a new one.</p>
-        <p className="mt-6"><Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link></p>
+        <p className="mt-6"><Link href="/account/login" className="btn btn-primary">Email me a sign-in link</Link></p>
       </div>
     );
   }
@@ -44,9 +44,9 @@ export default async function MatchesPage({ searchParams }: Props) {
   else note = `${jobs.length} open ${jobs.length === 1 ? "vacancy fits" : "vacancies fit"} your CV, best first. Updated ${formatDate(cv.matched_at)}; new vacancies are matched every few hours.`;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+    <div className="wrap-text py-12">
       <p><Link href={back} className="text-sm text-accent underline underline-offset-2">Your account</Link></p>
-      <h1 className="mt-2 text-[2rem] font-semibold text-ink">Vacancies that fit your CV</h1>
+      <h1 className="mt-2 text-ink">Vacancies that fit your CV</h1>
       <p className="mt-2 text-[0.95rem] text-slate">{note}</p>
       {jobs.length ? (
         <ol className="mt-6 space-y-5">

@@ -131,7 +131,7 @@ export default async function AlertsPage({ searchParams }: Props) {
           </div>
         </div>
         <div className="rounded-2xl border border-rule bg-candy-soft p-6">
-          <h2 className="text-xl font-semibold text-ink">What you&apos;ll get</h2>
+          <h2 className="h2-sub text-ink">What you&apos;ll get</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-slate">
             {p.features.map((f) => <li key={f}>{f}</li>)}
           </ul>

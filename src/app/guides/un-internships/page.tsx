@@ -38,7 +38,7 @@ const tone = (p: string) => (p === "Unpaid" ? "bg-[#fdecea] text-[#9b2c1f]" : p 
 function PayTable() {
   return (
     <div className="rounded-xl border-2 border-brand bg-paper p-5">
-      <h2 className="text-xl font-semibold">Which UN internships are paid?</h2>
+      <h2 className="h2-sub">Which UN internships are paid?</h2>
       <p className="mt-1 text-[0.95rem] text-tint-ink">What each organization says on its own internship page. Follow the link for the current terms.</p>
       <ul className="mt-4 divide-y divide-rule">
         {PAY.map((p) => (

@@ -28,7 +28,7 @@ export function SeenMarkChoice() {
     rerender((n) => n + 1);
   }
   return (
-    <button type="button" onClick={() => set(off ? null : "off")} className="mt-1 min-h-11 rounded-lg border border-rule px-4 text-[0.95rem] font-medium text-ink hover:border-accent hover:text-accent">
+    <button type="button" onClick={() => set(off ? null : "off")} className="btn btn-quiet mt-1">
       {off ? "Turn the visited-before mark back on" : "Turn off the visited-before mark in this browser"}
     </button>
   );

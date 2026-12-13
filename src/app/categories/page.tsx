@@ -26,7 +26,7 @@ export default async function CategoriesPage() {
             <li key={c.slug}>
               <Link href={`/categories/${c.slug}`} className="block h-full rounded-xl border border-rule p-5 hover:border-accent">
                 <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="text-xl font-semibold text-ink">{c.name}</h2>
+                  <h2 className="h2-sub text-ink">{c.name}</h2>
                   <span className="text-sm tabular-nums text-slate">{c.count} open</span>
                 </div>
                 <p className="mt-2 text-[0.95rem] leading-relaxed text-slate">{c.blurb}</p>

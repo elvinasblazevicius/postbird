@@ -83,15 +83,15 @@ export default function ResourcesPage() {
   return (
     <>
       <PageHeader
-        width="max-w-3xl"
+       
         title="Resources"
         crumbs={[{ href: "/", label: "Home" }, { href: PATH, label: "Resources" }]}
         intro="Guides to understanding international vacancies, and help preparing for selection tests."
         note={INDEPENDENCE_NOTE}
       />
-      <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+      <div className="wrap-text py-10">
         <section aria-labelledby="tests-heading">
-          <h2 id="tests-heading" className="text-[1.4rem] font-semibold leading-tight text-ink">Selection test preparation</h2>
+          <h2 id="tests-heading" className="text-ink">Selection test preparation</h2>
           <p className="mt-2 text-[0.95rem] leading-relaxed text-tint-ink">
             EU institutions recruit permanent officials, and many contract staff, through EPSO selection procedures, which usually include
             verbal, numerical and abstract reasoning tests.
@@ -99,7 +99,7 @@ export default function ResourcesPage() {
           <EpsoBook className="mt-4" source="resources" />
         </section>
         <section aria-labelledby="guides-heading" className="mt-12">
-          <h2 id="guides-heading" className="text-[1.4rem] font-semibold leading-tight text-ink">Guides</h2>
+          <h2 id="guides-heading" className="text-ink">Guides</h2>
           <ul className="mt-4 grid gap-3">
             {GUIDES.map((g) => (
               <li key={g.href}>

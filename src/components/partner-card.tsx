@@ -46,7 +46,7 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
           source={`${p.id}:${source}`}
           target="_blank"
           rel="sponsored nofollow noopener"
-          className="inline-flex min-h-11 flex-[1_0_auto] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-4 text-sm font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent"
+          className="btn btn-primary flex-[1_0_auto] whitespace-nowrap"
         >
           {p.cta}
           <span className="sr-only"> at {p.name} (opens in a new tab)</span>
