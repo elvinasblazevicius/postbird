@@ -11,6 +11,7 @@ import { planPriceNumber } from "@/lib/early-access-copy";
 import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { openOpsEvents } from "@/lib/ops-events";
+import { vacancyBreakdown } from "@/lib/jobs";
 import { aiStatus, DEEPSEEK_EMPTY, DEEPSEEK_LOW, netlifyStatus } from "@/lib/ai-credit";
 import { metaAdInsights } from "@/lib/meta-ads";
 import { withAdNames, type CampaignRow } from "@/lib/campaign-view";
@@ -282,7 +283,7 @@ export default async function AdminHome({ searchParams }: Props) {
   // Unexpected errors from the webhook and the scheduled jobs, and whether the scheduled jobs
   // use the same trial-marker secret as this site (see src/lib/billing/trial-markers.ts).
   // The daily job's heartbeat (src/lib/heartbeat.ts): stored at the end of each successful run.
-  const [opsEvents, markerKey, dailyJob, ai, netlify] = await Promise.all([
+  const [opsEvents, markerKey, dailyJob, ai, netlify, vac] = await Promise.all([
     openOpsEvents(),
     checkMarkerKey().catch(() => ({ status: "unknown" as const })),
     readDailyJob().catch((): DailyJobStatus => ({ at: null, billing: null })),
@@ -290,6 +291,8 @@ export default async function AdminHome({ searchParams }: Props) {
     aiStatus(),
     // Netlify credits spent on deploys this billing period (the balance itself isn't readable from Netlify).
     netlifyStatus(),
+    // The number visitors see, and why the other active rows aren't listed (src/lib/jobs.ts).
+    vacancyBreakdown(),
   ]);
   // Monthly recurring revenue estimate: paying subscribers only (not trials), 3-month plans counted at a third. Before Paddle's fees and taxes.
   const mrr = bill.active_month * planPriceNumber("month") + (bill.active_quarter * planPriceNumber("quarter")) / 3;
@@ -431,7 +434,7 @@ export default async function AdminHome({ searchParams }: Props) {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Active vacancies" value={jobs.active} hint={`${jobs.new7} new this week; ${jobs.closed} closed; ${jobs.removed} removed`} />
+        <Stat label="Listed vacancies" value={vac.listed} hint={`As on the site. ${vac.active} active in the database: ${[vac.duplicates ? `${vac.duplicates} duplicate copies` : "", vac.held ? `${vac.held} waiting for details` : "", vac.pastDeadline ? `${vac.pastDeadline} past the closing date (closed at the next import)` : ""].filter(Boolean).join(", ") || "all listed"}. ${jobs.new7} new this week; ${jobs.closed} closed; ${jobs.removed} removed.`} />
         <Stat label="Alert subscribers" value={subs.alerts} hint={`${subs.pending} awaiting confirmation; ${subs.unsub} unsubscribed`} />
         <Stat label="Premium waitlist" value={subs.waitlist} hint={`${subs.waitlist_pending} more awaiting confirmation`} />
         <Stat label="Feeds" value={`${feeds.active}/${feeds.total}`} hint={lastOk ? `Last import ${fmtDateTime(lastOk.started_at)}` : "Never imported"} />

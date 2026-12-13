@@ -1423,6 +1423,21 @@ export const employerTypeCounts = cache(async (): Promise<Map<string, number>> =
   return new Map(rows.map((r) => [r.k, r.n]));
 });
 
+/**
+ * For Admin → Overview: the vacancies the site lists (the number visitors see, as siteStats) and why other
+ * active rows aren't listed: held until their missing details are looked for, past their closing date
+ * (marked closed at the next import), or an older copy of a vacancy posted twice.
+ */
+export async function vacancyBreakdown(): Promise<{ active: number; listed: number; held: number; pastDeadline: number; duplicates: number }> {
+  const [r] = await sql<{ active: number; listed: number; held: number; past_deadline: number }[]>`
+    select count(*) filter (where j.status = 'active')::int as active,
+           count(*) filter (where ${isListed()})::int as listed,
+           count(*) filter (where j.status = 'active' and j.held)::int as held,
+           count(*) filter (where j.status = 'active' and not j.held and j.deadline < (now() at time zone 'utc')::date)::int as past_deadline
+    from jobs j where j.status = 'active'`;
+  return { active: r.active, listed: r.listed, held: r.held, pastDeadline: r.past_deadline, duplicates: Math.max(0, r.active - r.listed - r.held - r.past_deadline) };
+}
+
 export async function siteStats() {
   return (await facetSnapshot(true)).stats;
 }

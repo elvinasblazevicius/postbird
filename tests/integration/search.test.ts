@@ -173,4 +173,10 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     // Kenya has no vacancies for this search but had some before: still offered, with 0.
     expect(f.countries.find((c) => c.slug === "kenya")?.count ?? 0).toBe(0);
   });
+  it("admin's vacancy breakdown: listed equals the site's count, and the reasons add up to the active rows", async () => {
+    const v = await jobs.vacancyBreakdown();
+    expect(v.listed).toBe((await jobs.siteStats()).active);
+    expect(v.pastDeadline).toBeGreaterThanOrEqual(1); // "Data Officer" closed three days ago but is still active
+    expect(v.listed + v.held + v.pastDeadline + v.duplicates).toBe(v.active);
+  });
 });

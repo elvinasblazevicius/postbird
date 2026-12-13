@@ -508,30 +508,31 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         </label>
       ) : null}
       <fieldset className="rounded-lg border border-rule px-3 py-2">
-        <legend className="px-1 text-sm font-medium text-ink">Hide</legend>
+        {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
+        <legend className="sr-only">Hide types of vacancy</legend>
         <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hidelocal" value="1" defaultChecked={!!filters.hidelocal} aria-label="Hide local-only posts" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+          <input type="checkbox" name="hidelocal" value="1" defaultChecked={!!filters.hidelocal} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
           <span>
-            Local-only posts
+            Hide local-only posts
             <span className="block text-xs text-slate">National Officer, General Service and other posts usually open only to nationals or residents</span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hideintern" value="1" defaultChecked={!!filters.hideintern} aria-label="Hide internships and traineeships" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          Internships and traineeships
+          <input type="checkbox" name="hideintern" value="1" defaultChecked={!!filters.hideintern} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+          Hide internships and traineeships
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hideconsult" value="1" defaultChecked={!!filters.hideconsult} aria-label="Hide consultancies" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          Consultancies
+          <input type="checkbox" name="hideconsult" value="1" defaultChecked={!!filters.hideconsult} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+          Hide consultancies
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hidevol" value="1" defaultChecked={!!filters.hidevol} aria-label="Hide volunteer posts" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-          Volunteer posts
+          <input type="checkbox" name="hidevol" value="1" defaultChecked={!!filters.hidevol} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+          Hide volunteer posts
         </label>
         <label className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="hidesecond" value="1" defaultChecked={!!filters.hidesecond} aria-label="Hide secondments" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+          <input type="checkbox" name="hidesecond" value="1" defaultChecked={!!filters.hidesecond} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
           <span>
-            Secondments
+            Hide secondments
             <span className="block text-xs text-slate">Posts for people nominated by their government or employer, such as Seconded National Experts</span>
           </span>
         </label>
