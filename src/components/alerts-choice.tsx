@@ -9,7 +9,7 @@ import { TrackedLink } from "./tracking";
  * The one choice every "Get job alerts" button leads to: the free weekly email or paid daily
  * alerts, as two cards built the same way: a name and tag (Free, or the trial), one line on who
  * it's for, then how often, how many searches and the one extra (no card, or the closing-date
- * reminder). Daily is the highlighted card (white, yellow outline and button), on the right (first
+ * reminder). Daily is the highlighted card (navy, with the gold button), on the right (first
  * on phones); Weekly is the light-blue card on the left (below Daily on phones, with a link at the
  * top straight to it, so the free option is never missed).
  * `searchLabel`: the search both would follow, named in the Daily card too.
@@ -43,7 +43,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
       {weeklyForm ? <div className="mt-auto pt-1">{weeklyForm}</div> : (
         <Link
           href={weeklyHref}
-          className="mt-auto flex min-h-11 items-center justify-center rounded-[10px] border border-brand px-4 py-2.5 text-center text-[0.95rem] font-bold text-accent no-underline hover:bg-paper/60"
+          className="btn btn-outline mt-auto"
         >
           Get the weekly email
         </Link>
@@ -62,10 +62,10 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
       footnote="Card needed for the trial. Cancel any time in the trial and pay nothing."
     />
   ) : (
-    <div className={`flex flex-col gap-2 rounded-[14px] border-[3px] border-highlight bg-paper p-4 ${onBand ? "" : "sm:p-5"}`}>
+    <div className={`flex flex-col gap-2 rounded-[14px] border-[3px] border-gold bg-paper p-4 ${onBand ? "" : "sm:p-5"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-lg text-ink">{p.name}</strong>
-        <span className="rounded-md bg-[#ffe680] px-2 py-0.5 text-xs font-bold text-ink">Coming soon</span>
+        <span className="rounded-md bg-gold px-2 py-0.5 text-xs font-bold text-ink">Coming soon</span>
       </div>
       <p className="text-[0.95rem] leading-snug text-ink">{siteConfig.name} searches for you.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
@@ -80,7 +80,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
         href={trialHref}
         event="premium_cta_click"
         source={source}
-        className="mt-auto flex min-h-11 items-center justify-center rounded-[10px] bg-highlight px-4 py-2.5 text-center text-[0.95rem] font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95"
+        className="btn btn-gold mt-auto"
       >
         {EARLY_ACCESS_BUTTON}
       </TrackedLink>
@@ -94,9 +94,10 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
         <a href={weeklyForm ? "#alert-signup" : weeklyHref} className={`font-semibold underline underline-offset-2 ${onBand ? "text-white" : "text-accent"}`}>Get the weekly email, no card needed</a>
       </p>
       {/* Side by side: the free weekly email on the left, daily alerts on the right. Phones keep daily first. */}
-      <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-        <div className="max-sm:order-2">{weekly}</div>
-        <div className="max-sm:order-1">{daily}</div>
+      {/* Both cards as tall as the taller one, each with its button at the bottom. */}
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-stretch">
+        <div className="grid max-sm:order-2">{weekly}</div>
+        <div className="grid max-sm:order-1">{daily}</div>
       </div>
     </div>
   );

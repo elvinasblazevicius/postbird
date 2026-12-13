@@ -43,7 +43,7 @@ function PhoneWeekAndPlaces({ week, countries }: { week: WeekInReview; countries
     <section className="mx-4 mt-8 rounded-xl border border-rule bg-paper p-4 sm:hidden" aria-labelledby="week-phone-heading">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="week-phone-heading" className="text-[1.2rem] font-semibold leading-tight text-ink">{showWeek ? "This week" : "Duty stations"}</h2>
+          <h2 id="week-phone-heading" className="h2-sub text-ink">{showWeek ? "This week" : "Duty stations"}</h2>
           {showWeek ? (
             <Link href={jobsUrl({ posted: "7" })} className="group mt-2 block text-ink">
               <span className="font-display text-[1.75rem] font-semibold leading-none group-hover:text-accent">{week.total.toLocaleString("en-US")}</span>{" "}
@@ -120,15 +120,17 @@ export default async function HomePage() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(websiteLd) }} />
 
-      {/* Hero: a light sky field, the search in a white card, and the flags of the places these employers post. */}
+      {/* Hero: a light sky field, the search in a white card, and beside it the flags of the places these employers post. */}
       <section className="border-b border-sky-rule bg-sky-wash">
-        <div className="hero-row mx-auto flex max-w-[78rem] flex-col gap-6 px-4 pb-7 pt-6 sm:px-6 sm:pb-10 sm:pt-11 lg:flex-row lg:items-center lg:gap-10">
+        {/* Wide screens: two columns. The headline, the search box and the notes share the left one; the flags stand in
+            the right one beside the search box only, from its top edge to its bottom edge (the same grid row). */}
+        <div className="hero-row wrap grid grid-cols-1 pb-7 pt-6 sm:pb-10 sm:pt-11 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:gap-x-14">
           {/* The headline gets the width to fit on two lines on a laptop screen, so the first jobs show sooner. */}
-          <div className="min-w-0 lg:flex-[1.75]">
+          <div className="min-w-0 lg:col-start-1">
             <HeroFlags strip className="mb-3 lg:hidden" />
-            <h1 className="max-w-[24ch] text-[1.9rem] font-bold leading-[1.06] text-ink sm:text-[3.25rem]">{copy.headline}</h1>
+            <h1 className="h1-home max-w-[24ch] text-ink">{copy.headline}</h1>
             {/* What the headline doesn't say: how much is here. "Updated every 2 hours" is in the facts strip below. */}
-            <p className="mt-4 hidden max-w-[40rem] text-lg leading-relaxed text-tint-ink sm:block">
+            <p className="measure mt-4 hidden text-lg leading-relaxed text-tint-ink sm:block">
               {stats.orgs ? (
                 <>
                   {showTotal ? <><strong className="font-semibold text-ink">{stats.active.toLocaleString("en-US")}</strong> open vacancies</> : "Open vacancies"} from{" "}
@@ -136,11 +138,15 @@ export default async function HomePage() {
                 </>
               ) : copy.subheadline}
             </p>
-            <div className="mt-5 rounded-2xl bg-paper p-3 shadow-[0_10px_30px_rgba(11,99,206,0.14)] sm:mt-7 sm:p-4">
-              <HeroSearch facets={{ orgs, countries, regions, categories, types, grades, langs, exps, orgTypes }} />
-            </div>
+          </div>
+          <div className="hero-card mt-5 min-w-0 rounded-2xl bg-paper p-3 shadow-[0_10px_30px_rgba(11,99,206,0.14)] sm:mt-7 sm:p-4 lg:col-start-1 lg:row-start-2">
+            <HeroSearch facets={{ orgs, countries, regions, categories, types, grades, langs, exps, orgTypes }} />
+          </div>
+          {/* Wide screens: the flags in an even grid beside the search box (phones have the strip above the headline). */}
+          <HeroFlags className="hero-flags mt-7 max-lg:hidden lg:col-start-2 lg:row-start-2" />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-3">
             {/* The one thing only the paid plan does, said once under the search. */}
-            <p className="mt-4 flex max-w-[44rem] items-start gap-2 text-[0.95rem] leading-relaxed text-ink">
+            <p className="mt-4 flex measure items-start gap-2 text-[0.95rem] leading-relaxed text-ink">
               <svg viewBox="0 0 20 20" className="mt-0.5 h-[1.125rem] w-[1.125rem] shrink-0 text-brand" aria-hidden="true">
                 <circle cx="10" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
                 <path d="M10 7v3.7l2.4 1.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -151,7 +157,7 @@ export default async function HomePage() {
               </span>
             </p>
             {/* Said once, where a first-time visitor decides whether to trust the site. */}
-            <p className="mt-3 flex max-w-[44rem] items-start gap-2 text-sm leading-relaxed text-tint-ink">
+            <p className="mt-3 flex measure items-start gap-2 text-sm leading-relaxed text-tint-ink">
               <svg viewBox="0 0 20 20" className="mt-0.5 h-[1.125rem] w-[1.125rem] shrink-0 text-brand" aria-hidden="true">
                 <path d="M10 2.5 4 5v4.5c0 3.6 2.4 6.6 6 8 3.6-1.4 6-4.4 6-8V5l-6-2.5Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
                 <path d="m7.4 10 1.9 1.9 3.4-3.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -174,16 +180,14 @@ export default async function HomePage() {
               </ul>
             </nav> : null}
           </div>
-          {/* Wide screens: the tilted mosaic beside the search (phones have the strip above the headline). */}
-          <HeroFlags className="hero-flags max-lg:hidden lg:flex-1" />
         </div>
       </section>
 
       {/* Latest */}
       <div className="dots-soft border-b border-rule pb-14">
-      <section className="mx-auto max-w-[78rem] px-4 pt-8 sm:px-6 sm:pt-12" aria-labelledby="latest-heading">
+      <section className="wrap pt-8 sm:pt-12" aria-labelledby="latest-heading">
         <div className="flex items-end justify-between gap-4">
-          <h2 id="latest-heading" className="text-[1.6rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">Recently posted</h2>
+          <h2 id="latest-heading" className="text-ink">Recently posted</h2>
           <Link href="/jobs" className="hidden shrink-0 text-[0.95rem] font-medium text-accent hover:underline sm:inline">{showTotal ? `See all ${stats.active.toLocaleString("en-US")} jobs` : "See all jobs"}</Link>
         </div>
         <div className="mt-5">
@@ -191,7 +195,7 @@ export default async function HomePage() {
             <>
               {/* One column, like /jobs: titles keep the row's width and the date chips line up. */}
               <JobList jobs={latest} mobileLimit={5} showNew={false} />
-              <Link href="/jobs" className="mt-4 block rounded-lg border border-rule bg-paper px-4 py-3 text-center font-medium text-accent hover:bg-mist sm:hidden">
+              <Link href="/jobs" className="btn btn-outline mt-4 w-full sm:hidden">
                 {showTotal ? `See all ${stats.active.toLocaleString("en-US")} jobs` : "See all jobs"}
               </Link>
             </>
@@ -203,10 +207,10 @@ export default async function HomePage() {
         </div>
       </section>
       {closingSoon.length ? (
-        <section className="mx-auto max-w-[78rem] px-4 pt-12 sm:px-6" aria-labelledby="closing-heading">
+        <section className="wrap pt-12" aria-labelledby="closing-heading">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <h2 id="closing-heading" className="text-[1.6rem] font-semibold leading-tight text-ink">Closing soon</h2>
+              <h2 id="closing-heading" className="text-ink">Closing soon</h2>
               <p className="mt-1 text-[0.95rem] text-slate">Published closing dates in the next two weeks.</p>
             </div>
             <Link href="/jobs?sort=deadline" className="shrink-0 text-[0.95rem] font-medium text-accent hover:underline">All by closing date</Link>
@@ -218,7 +222,7 @@ export default async function HomePage() {
       <WeekInReviewStrip week={week} className="hidden sm:block sm:pt-12" />
       <PhoneWeekAndPlaces week={week} countries={countries} />
       {countries.length ? (
-        <section className="mx-auto hidden max-w-[78rem] px-4 pt-12 sm:block sm:px-6" aria-label="Browse by duty station">
+        <section className="wrap hidden pt-12 sm:block" aria-label="Browse by duty station">
           <div className="space-y-3">
             {countries.length ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
@@ -246,7 +250,7 @@ export default async function HomePage() {
 
       {/* Help before applying: our EPSO workbook (marked as our own) and the two guides, as cards instead of a
           strip of facts (the hero already says the site is independent and every Apply goes to the employer). */}
-      <section className="mx-auto mt-12 grid max-w-[78rem] gap-3 px-4 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr]" aria-labelledby="help-heading">
+      <section className="wrap mt-12 grid gap-3 lg:grid-cols-[1.4fr_1fr_1fr]" aria-labelledby="help-heading">
         <h2 id="help-heading" className="sr-only">Help with applying</h2>
         <EpsoBook compact source="home" className="h-full" />
         {[
@@ -261,7 +265,7 @@ export default async function HomePage() {
       </section>
 
       {/* Browse. Phones: two links instead of the two long lists. */}
-      <nav aria-label="Browse organizations and categories" className="mx-auto mt-10 grid max-w-[78rem] grid-cols-2 gap-3 px-4 sm:hidden">
+      <nav aria-label="Browse organizations and categories" className="wrap mt-10 grid grid-cols-2 gap-3 sm:hidden">
         {[
           { href: "/organizations", label: "Browse by organization", count: orgs.length },
           { href: "/categories", label: "Browse by category", count: categories.filter((c) => c.count > 0).length },
@@ -272,10 +276,10 @@ export default async function HomePage() {
           </Link>
         ))}
       </nav>
-      <section className="mx-auto mt-14 hidden max-w-[78rem] gap-12 px-4 sm:grid sm:px-6 lg:grid-cols-2" aria-label="Browse">
+      <section className="wrap mt-14 hidden gap-12 sm:grid lg:grid-cols-2" aria-label="Browse">
         <div>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-            <h2 className="text-[1.6rem] font-semibold leading-tight text-ink">Browse by organization</h2>
+            <h2 className="text-ink">Browse by organization</h2>
             <Link href="/organizations" className="text-[0.95rem] font-medium text-accent hover:underline">All organizations</Link>
           </div>
           <ul className="mt-5 divide-y divide-rule border-y border-rule">
@@ -292,7 +296,7 @@ export default async function HomePage() {
         </div>
         <div>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-            <h2 className="text-[1.6rem] font-semibold leading-tight text-ink">Browse by career category</h2>
+            <h2 className="text-ink">Browse by career category</h2>
             <Link href="/categories" className="text-[0.95rem] font-medium text-accent hover:underline">All categories</Link>
           </div>
           <ul className="mt-5 grid grid-cols-1 gap-x-6 border-t border-rule sm:grid-cols-2">
@@ -308,14 +312,15 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <Testimonials className="mx-auto mt-14 max-w-[78rem] px-4 sm:px-6" />
+      <Testimonials className="wrap mt-14" />
 
       {/* Alerts: one choice, weekly (free) or daily (trial) */}
-      <section className="mx-auto mt-20 max-w-[78rem] px-4 sm:px-6" aria-labelledby="alerts-heading">
-        <div className="bg-candy-band grid items-center gap-6 rounded-2xl px-5 py-8 text-white sm:px-8 lg:grid-cols-[1fr_1.25fr] lg:gap-8">
+      <section className="wrap mt-20" aria-labelledby="alerts-heading">
+        {/* The heading and its line on top, the two choices side by side under them, equally tall: no empty blue beside the cards. */}
+        <div className="bg-candy-band grid gap-6 rounded-2xl px-5 py-8 text-white sm:px-8">
           <div>
-            <h2 id="alerts-heading" className="text-[1.65rem] font-bold leading-tight text-white">Get new jobs by email</h2>
-            <p className="mt-2 max-w-md leading-relaxed text-[#e3f1ff]">
+            <h2 id="alerts-heading" className="text-white">Get new jobs by email</h2>
+            <p className="measure mt-2 leading-relaxed text-[#e3f1ff]">
               Pick a search once. We send you the new vacancies that match it, so you stop checking twenty careers sites.
             </p>
           </div>
