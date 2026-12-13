@@ -34,9 +34,9 @@ describe("employer-type intro", () => {
         { slug: "legal", name: "Legal", count: 1 },
       ],
       types: [{ job_type: "Fixed-term", count: 12 }, { job_type: "Consultancy", count: 2 }],
-      grades: [{ grade: "P-3", count: 6 }, { grade: "P-4", count: 3 }],
+      grades: [{ grade: "P-3", count: 8 }, { grade: "P-4", count: 4 }],
     });
-    expect(line).toBe("The largest fields right now are health, IT and logistics. Usually fixed-term contracts; Professional grades.");
+    expect(line).toBe("The largest fields right now are health, IT and logistics. Usually fixed-term contracts at Professional grades.");
   });
 
   it("keeps category names that contain \"and\" readable", () => {

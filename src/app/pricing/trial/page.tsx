@@ -22,8 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
     description: BILLING_LIVE
       ? `Start a ${siteConfig.premium.trialDays}-day free trial of ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day, deadline reminders for saved vacancies and AI matching to your CV. Then ${siteConfig.premium.priceSummary}; cancel any time.`
       : `Join early access to ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day, by email. Nothing is charged now.`,
+    // Kept out of search indexes, so no canonical: one would contradict the noindex.
     robots: { index: false, follow: true },
-    alternates: { canonical: "/pricing/trial" },
   };
 }
 

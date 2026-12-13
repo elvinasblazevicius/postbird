@@ -11,6 +11,11 @@ type Count = { k: string; n: number };
 export const USUAL_MIN_LISTINGS = 3;
 /** A contract type or grade group counts as usual from this share of the listings that state one. */
 export const USUAL_MIN_SHARE = 0.25;
+/**
+ * And at least this share of ALL the employer's listings must state the detail at all: 6 listings
+ * naming a contract type say nothing about what an employer with 341 listings usually posts.
+ */
+export const USUAL_MIN_STATED_SHARE = 0.3;
 
 /** Names of the grade groups as they read in "Professional and General Service grades". */
 const GROUP_NAMES: Record<string, string> = {
@@ -26,33 +31,39 @@ const GROUP_NAMES: Record<string, string> = {
   WBG: "World Bank Group",
 };
 
-/** The usual values: at least USUAL_MIN_SHARE of those stating one, most first, at most three. */
-function usual(rows: Count[]): string[] {
+/**
+ * The usual values: at least USUAL_MIN_SHARE of those stating one, most first, at most three.
+ * None when fewer than USUAL_MIN_LISTINGS state one, or (with `all`, the employer's listings in
+ * total) when fewer than USUAL_MIN_STATED_SHARE of them do.
+ */
+function usual(rows: Count[], all?: number): string[] {
   const total = rows.reduce((n, r) => n + r.n, 0);
   if (total < USUAL_MIN_LISTINGS) return [];
+  if (all !== undefined && total / Math.max(all, total) < USUAL_MIN_STATED_SHARE) return [];
   return [...rows].sort((a, b) => b.n - a.n || a.k.localeCompare(b.k)).filter((r) => r.n / total >= USUAL_MIN_SHARE).slice(0, 3).map((r) => r.k);
 }
 
 /**
- * "fixed-term and consultancy contracts; Professional and General Service grades" from an
- * organization's contract types and grades (single grades are counted under their group), or
- * null when there aren't enough listings that state them.
+ * What an organization usually posts, from its contract types and grades (single grades are counted
+ * under their group), as one phrase that follows "Usually posts": "fixed-term and consultancy
+ * contracts at Professional and General Service grades", "consultancy and service contracts",
+ * "vacancies at Professional grades". `total` is how many listings the organization has in all: a
+ * detail too few of them state is left out (USUAL_MIN_STATED_SHARE). Null when nothing can be said.
  */
-export function usuallyPosts(mix: { types: Count[]; grades: Count[] }): string | null {
-  const types = usual(mix.types).map((t) => t.toLowerCase());
+export function usuallyPosts(mix: { total?: number; types: Count[]; grades: Count[] }): string | null {
+  const types = usual(mix.types, mix.total).map((t) => t.toLowerCase());
   const groups = new Map<string, number>();
   for (const g of mix.grades) {
     const group = gradeGroupOf(g.k) ?? "other";
     groups.set(group, (groups.get(group) ?? 0) + g.n);
   }
-  const grades = usual([...groups].map(([k, n]) => ({ k, n })));
+  const grades = usual([...groups].map(([k, n]) => ({ k, n })), mix.total);
   const named = grades.filter((g) => GROUP_NAMES[g]).map((g) => GROUP_NAMES[g]);
-  const gradePart = [
-    named.length ? `${andList(named)} grades` : null,
-    grades.includes("SC") ? "service contracts" : null,
-  ].filter(Boolean) as string[];
-  const parts = [types.length ? `${andList(types)} contracts` : null, gradePart.length ? andList(gradePart) : null].filter(Boolean);
-  return parts.length ? parts.join("; ") : null;
+  // Service contracts (SB, SC, NPSA…) are a kind of contract, so they read with the contract types.
+  const contracts = grades.includes("SC") && !types.includes("service") ? [...types, "service"] : types;
+  const at = named.length ? `at ${andList(named)} grades` : null;
+  if (contracts.length) return [`${andList(contracts)} contracts`, at].filter(Boolean).join(" ");
+  return at ? `vacancies ${at}` : null;
 }
 
 /** "IT", "WASH" stay as they are; other category names start lower-case inside a sentence. */
@@ -64,7 +75,7 @@ const fieldList = (names: string[]) =>
 
 /**
  * The page-specific intro line of an employer-type page, from its open listings: "The largest
- * fields right now are programme management, health and logistics. Usually fixed-term contracts;
+ * fields right now are programme management, health and logistics. Usually fixed-term contracts at
  * Professional grades." Null with fewer than USUAL_MIN_LISTINGS listings. Pure, so it is unit-tested.
  */
 export function postingProfile(f: {
@@ -79,7 +90,7 @@ export function postingProfile(f: {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, 3)
     .map((c) => inSentence(c.name));
-  const usually = usuallyPosts({ types: f.types.map((t) => ({ k: t.job_type, n: t.count })), grades: f.grades.map((g) => ({ k: g.grade, n: g.count })) });
+  const usually = usuallyPosts({ total, types: f.types.map((t) => ({ k: t.job_type, n: t.count })), grades: f.grades.map((g) => ({ k: g.grade, n: g.count })) });
   const parts = [
     top.length > 1 ? `The largest fields right now are ${fieldList(top)}.` : top.length ? `The largest field right now is ${top[0]}.` : null,
     usually ? `Usually ${usually}.` : null,
