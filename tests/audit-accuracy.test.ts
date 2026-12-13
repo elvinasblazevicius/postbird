@@ -29,6 +29,12 @@ describe("1. a filled vacancy is closed even when its closing date is still ahea
     expect(pageSaysClosed(page("ebrd-filled.html"), true)).toBe(true);
     expect(pageSaysClosed(page("ebrd-filled.html"))).toBe(true);
   });
+  it("open vacancies' real pages say nothing of the kind (CERN, UNOPS, Council of Europe, OSCE, EEAS, AfDB)", () => {
+    for (const name of ["cern-fellow.html", "unops-wau.html", "coe-strasbourg.html", "coe-organisation-wide.html", "osce-dushanbe.html", "eeas-headquarters.html", "afdb-vacancy.html"]) {
+      expect(pageSaysClosed(page(name), true), name).toBe(false);
+      expect(pageSaysClosed(page(name)), name).toBe(false);
+    }
+  });
   it("counts the plain statements for a dated listing", () => {
     for (const said of [
       "Sorry, this position has been filled.",
@@ -170,7 +176,8 @@ describe("4. what is not a vacancy is not listed", () => {
   });
   it("standing rosters and talent pools go when they have no closing date, or a far one; a roster call with a near date stays", () => {
     for (const t of ["Global Roster – Child Protection Technical Advisor", "Roster-Cabin Safety Expert", "Expert Roster: Energy Access Consultants", "International Consultant Pool: Employee Relations, HR Investigations and ER People Team Training", "Part-Time Language Teachers (Chinese) – Candidate Pool", "Call for CVs: Immigration and Border Management Expert Roster"]) expect(isStandingPoolTitle(t), t).toBe(true);
-    for (const t of ["Human Resources Specialist, Talent Management", "Pool Maintenance Technician", "Database Administrator"]) expect(isStandingPoolTitle(t), t).toBe(false);
+    for (const t of ["Emergency Officer – CST 2 (Roster)", "National consultant for strengthening institutional and human capacity of the Parliament (SSA) – Roster Call", "General Service (GS) Roster for G4 and G5 Standard Positions", "Storekeeper Roster SC-5", "Global Internship Roster 2026", "Impact Assurance Advisor Consultant Roster", "Roster of Consultants – Asia-Pacific Hub", "WCARO – Youth, Peace, and Security (YPS) Consultant Roster"]) expect(isStandingPoolTitle(t), t).toBe(true);
+    for (const t of ["Human Resources Specialist, Talent Management", "Pool Maintenance Technician", "Database Administrator", "Roster Management Officer", "Deployment Roster Coordinator", "Rostering Assistant", "General Applications Developer"]) expect(isStandingPoolTitle(t), t).toBe(false);
     const url = "https://estm.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1009";
     expect(notAVacancy({ ...live, title: "Roster-Cabin Safety Expert", apply_url: url, deadline: "2028-01-01" }, now)).toBe(REMOVED.pool);
     expect(notAVacancy({ ...live, title: "Global Roster – Child Protection Technical Advisor", apply_url: url, deadline: null }, now)).toBe(REMOVED.pool);
@@ -273,6 +280,8 @@ describe("5. duty stations", () => {
     // A post at the office that posted it keeps its place.
     const nairobi = "https://jobs.unicef.org/jobs/programme-officer-p-3-nairobi-kenya-597001-kenya-nairobi";
     expect(unicefLinkPlace(nairobi)).toMatchObject({ remote: false, conflict: false });
+    expect(unicefLinkPlace("https://jobs.unicef.org/jobs/remote-sensing-specialist-p-3-597002-kenya-nairobi")?.remote).toBe(false);
+    expect(unicefLinkPlace("https://jobs.unicef.org/jobs/consultant-data-analysis-home-based-3-months-597003-switzerland-geneva")?.remote).toBe(true);
     expect(normalizeItem(item("Programme Officer, P-3, Nairobi, Kenya", nairobi, "<p>Location: Kenya</p>"), feed)).toMatchObject({ countryCode: "KE", isRemote: null });
   });
   it("towns the audit found without a country are known duty stations", async () => {

@@ -775,7 +775,8 @@ export function unicefLinkPlace(url: string | null | undefined): { remote: boole
   const m = (url ?? "").match(/^https?:\/\/jobs\.unicef\.org\/(?:[a-z]{2}-[a-z]{2}\/)?jobs\/([a-z0-9-]+?)-(\d{6})-([a-z-]+)\/?(?:[?#]|$)/i);
   if (!m) return null;
   const words = (x: string) => x.replace(/-/g, " ");
-  const remote = /\b(?:remote|home based|homebased|work from home)\b/i.test(words(m[1]));
+  // "…-2-months-remote": said at the end of the title part, where UNICEF puts the place and duration (not "remote-sensing-specialist").
+  const remote = /(?:^|-)(?:remote(?!-sensing)|home-based|homebased|work-from-home)(?:-[a-z0-9]+){0,3}$/i.test(m[1]);
   const titleCountries = findCountries(words(m[1]));
   const officeCountries = findCountries(words(m[3]));
   return { remote, conflict: titleCountries.length > 0 && officeCountries.length > 0 && !titleCountries.some((c) => officeCountries.includes(c)), officeCountries };

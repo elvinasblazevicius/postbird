@@ -144,12 +144,15 @@ export const IMPORT_SETTINGS = {
    * call with a nearer closing date (a real application round) stays listed.
    */
   standingPoolTitlePatterns: [
-    /\brosters?\b/i,
+    // "Roster" as what the listing is, not a job about rosters ("Roster Management Officer" is a vacancy).
+    /^\s*rosters?\b(?!\s+(?:management|officer|manager|coordinator|assistant|associate|specialist|administrator|adviser|advisor|analyst))/i,
+    /\brosters?\s*(?:$|[):\]–—]|-\s|\s(?:call|of|for)\b|\s20\d\d\b|\s(?:SC|GS?|P|NO)-?[A-D\d]{1,2}\s*$)/i,
+    /\((?:[^()]*\s)?rosters?\)/i,
     /\b(?:talent|candidate|consultant|expert|experts'?|reserve) pools?\b/i,
     /\bpool of (?:experts|consultants|candidates)\b/i,
     /\btalent (?:community|pipeline|network|bank)\b/i,
     /\bcall for cvs\b/i,
-    /\b(?:spontaneous|unsolicited|speculative|general|open) applications?\b/i,
+    /^\s*(?:spontaneous|unsolicited|speculative|general|open) applications?\s*(?:$|[-–—:(,])/i,
   ] as RegExp[],
   standingPoolMaxDays: 120,
 
