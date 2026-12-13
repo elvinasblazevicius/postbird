@@ -44,6 +44,9 @@ export function networkHash(ip: string): string {
  * network), since each device on one home or office network gets its own IPv6 address within it.
  */
 export function networkOf(ip: string): string {
+  // An IPv4 address written as IPv6 ("::ffff:203.0.113.7") is that IPv4 address.
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
   if (!ip.includes(":")) return ip;
   const [head, tail = ""] = ip.toLowerCase().split("::");
   const left = head ? head.split(":") : [];

@@ -22,11 +22,7 @@ function Message({ state }: { state: FormState }) {
 export const AI_MATCHING_TERMS =
   "Anthropic's Claude AI compares your CV with each vacancy's requirements and explains what you meet and what's missing. We remove your name and contact details first, and Anthropic doesn't use your CV to train its models.";
 
-/**
- * `askAi`: AI matching isn't on yet. CV matching is done by AI, so adding the CV turns it on: what that means is
- * said above the button (no tick box), and it can be turned off at any time (AiMatchingForm). A CV added before
- * AI matching existed keeps it off until its owner presses "Turn on AI matching".
- */
+/** `askAi`: not agreed to AI matching yet, so the box to agree is shown (and needed: matching is done by AI). */
 export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: boolean; askAi?: boolean }) {
   const [state, action, pending] = useActionState(saveCvAction, initial);
   const [paste, setPaste] = useState(false);
@@ -46,15 +42,16 @@ export function CvUploadForm({ t, replacing, askAi }: { t: string; replacing?: b
         </label>
       )}
       {askAi ? (
-        <>
-          <input type="hidden" name="ai" value="on" />
-          <p className="mt-3 rounded-lg bg-mist p-3 text-sm text-ink">
-            <span className="font-semibold">Your CV is matched by AI.</span> {AI_MATCHING_TERMS} You can turn it off at any time.
-          </p>
-        </>
+        <label className="mt-3 flex items-start gap-2.5 rounded-lg bg-mist p-3 text-sm text-ink">
+          <input type="checkbox" name="ai" required className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-brand)]" />
+          <span>
+            <span className="font-semibold">I agree to AI matching.</span> {AI_MATCHING_TERMS}
+            <span className="mt-1 block text-slate">Please leave out health details, religion, political views, union membership and photos: matching doesn&apos;t need them.</span>
+          </span>
+        </label>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-4">
-        <button disabled={pending} className={primary}>{pending ? "Reading your CV…" : replacing ? "Replace my CV" : "Match my CV with AI"}</button>
+        <button disabled={pending} className={primary}>{pending ? "Reading your CV…" : replacing ? "Replace my CV" : "Match my CV"}</button>
         <button type="button" onClick={() => setPaste(!paste)} className="text-sm text-accent underline underline-offset-2">
           {paste ? "Upload a file instead" : "Paste the text instead"}
         </button>

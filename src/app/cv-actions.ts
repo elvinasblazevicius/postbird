@@ -30,10 +30,9 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
       if (pasted.length < 200) return { status: "error", message: "That's very short for a CV. Paste all of it, or upload the file." };
       text = pasted;
     } else return { status: "error", message: "Choose your CV file, or paste its text." };
-    // Adding a CV turns AI matching on: the form says so above its button and sends ai=on (a replacement
-    // keeps the CV's current setting, including off).
+    // The AI box ticked: consent to AI matching, which matching needs (a replacement keeps the earlier consent).
     const agreed = form.get("ai") === "on";
-    if (!agreed && !(await getCv(acct.id))?.ai_consent_at) return { status: "error", message: "Your CV is matched by AI: add it from your account page to turn AI matching on." };
+    if (!agreed && !(await getCv(acct.id))?.ai_consent_at) return { status: "error", message: "Tick the box to agree to AI matching: it's how your CV is matched." };
     const facts = await saveCv(acct.id, text, name, agreed ? true : undefined);
     refresh();
     const read = describeFacts(facts);

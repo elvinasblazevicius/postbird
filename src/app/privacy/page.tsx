@@ -162,12 +162,13 @@ export default function PrivacyPage() {
               below store and process it only for us.
             </p>
             <p>
-              <strong>AI matching.</strong> CV matching is done by AI: adding your CV turns it on, as the page says above the button (for a CV added before
-              AI matching existed, the &ldquo;Turn on AI matching&rdquo; button on your account page does). Our scheduled job sends your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write
+              <strong>AI matching.</strong> Your CV is matched by AI, only if you agree (a tick box when you add your CV, or a button on your account page): our
+              scheduled job sends your CV&apos;s text to Anthropic (United States), whose Claude models compare it with each vacancy&apos;s requirements and write
               the reasons shown with your matches. Before sending, we remove your name, email address, phone numbers, web links, street address, date of birth,
               ID numbers, marital status and gender; your nationality stays, because some vacancies are open only to nationals. Anthropic processes it only to
               answer us, under its commercial terms, and doesn&apos;t use it to train its models. We keep what the AI said about each vacancy with your matches.
-              You can turn AI matching off at any time on your account page: your CV is then no longer matched, and what the AI said is deleted.
+              You can turn AI matching off at any time on your account page: your CV is then no longer matched, and what the AI said is deleted. Please
+              leave out of your CV anything matching doesn&apos;t need, such as health details, religion, political views, union membership and photos.
             </p>
             <p>
               You can replace or delete your CV on your account page at any time; deleting it removes the text and every match at once. If your{" "}
@@ -240,7 +241,7 @@ export default function PrivacyPage() {
         <H2>Legal bases</H2>
         <p>
           Email sign-ups and advertising cookies: your consent, which you can withdraw at any time. Pseudonymous visit counting (including the visited-before mark) and abuse protection: our legitimate interest in
-          running a useful and secure site. Paid alerts and CV matching, including AI matching: performing our contract with you (the matching you ask for when you add your CV), and keeping records the law requires; you can turn AI matching off at any time on your account page. One-trial records and
+          running a useful and secure site. Paid alerts and CV matching: performing our contract with you, and keeping records the law requires. AI matching: your explicit consent, which you can withdraw at any time on your account page. One-trial records and
           unfinished-checkout data: our legitimate interest in preventing abuse of the free trial.
         </p>
 

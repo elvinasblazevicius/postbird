@@ -28,6 +28,7 @@ describe("one code per internet connection", () => {
   it("groups IPv6 devices on one network and keeps IPv4 addresses whole", async () => {
     const { networkOf } = await import("@/lib/analytics");
     expect(networkOf("203.0.113.7")).toBe("203.0.113.7");
+    expect(networkOf("::ffff:203.0.113.7")).toBe("203.0.113.7");
     expect(networkOf("2001:db8:85a3:1:aaaa::1")).toBe("2001:db8:85a3:1::/64");
     expect(networkOf("2001:0db8:85a3:0001:bbbb:cccc:dddd:eeee")).toBe("2001:db8:85a3:1::/64");
     expect(networkOf("2001:db8::1")).toBe("2001:db8:0:0::/64");
