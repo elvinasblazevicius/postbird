@@ -5,3 +5,12 @@
   the owner's yes: an empty commit without "[skip netlify]", then check the live site.
 - Images (logos, icons, illustrations, mockups): make them with ChatGPT, not hand-written code,
   unless the shape is very simple. A chosen logo is then redrawn as SVG for the site.
+- Audit every change the owner asks for before it is deployed. Independent auditors (separate agents
+  that did not write the change, each given the request and the diff) check it from different angles:
+  1. Does it do what was asked, and does anything else break (logic, edge cases, regressions, tests)?
+  2. Is it clear for visitors (plain wording, consistent with the rest of the site, phones, accessibility)?
+  3. Is it safe (privacy and consent, payments, security, secrets, legal wording on the site)?
+  4. Does it cost anything (speed, Netlify credits, AI spend, search engines)?
+  Scale it to the change: a wording or style tweak gets one auditor covering all four angles; anything
+  touching data, payments, emails, privacy or search gets one auditor per angle. Fix what they confirm,
+  then, before the weekly deploy, run one more full audit of the whole batch. Tell the owner what was found.
