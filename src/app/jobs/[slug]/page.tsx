@@ -13,7 +13,7 @@ import { countryByCode } from "@/config/countries";
 import { LISTING_SETTINGS } from "@/config/import";
 import { applyLinkKind } from "@/lib/apply-link";
 import { guidesFor } from "@/lib/guide-links";
-import { displayGrade, isLocalOnly, payScaleFor, whoCanApplyLine } from "@/lib/grades";
+import { displayGrade, gradeHint, isLocalOnly, payScaleFor, whoCanApplyLine } from "@/lib/grades";
 import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 import { ORG_TYPES, regionOf } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
@@ -298,7 +298,7 @@ export default async function JobPage({ params }: Props) {
 
   // The known details, in one order for every layout. The closing date is not among them: it has its own box.
   const details = ([
-    grade ? { label: "Grade", node: <>{grade} <Link href="/grades" className="text-sm text-accent underline">What grades mean</Link></> } : null,
+    grade ? { label: "Grade", node: <>{grade} <span className="text-slate">({gradeHint(grade).replace(/^[^:]+:\s*/, "")})</span> <Link href="/grades" className="text-sm text-accent underline">What grades mean</Link></> } : null,
     job.job_type ? { label: "Contract type", node: job.job_type } : null,
     experience ? { label: "Experience", node: experience } : null,
     job.languages?.length || job.desirable_languages?.length ? { label: "Languages besides English", node: <Languages job={job} /> } : null,

@@ -257,7 +257,7 @@ export function gradeHint(grade: string): string {
   if (/^(?:NO|NO-?[A-E])/.test(g)) return `${grade}: National Officer, usually open to nationals of the country only`;
   if (/^(?:G|GS)-?\d/.test(g)) return `${grade}: General Service (support staff), usually recruited locally`;
   if (/^FS-?\d/.test(g)) return `${grade}: Field Service, internationally recruited for missions`;
-  if (/^(?:AD|AST|SC|FG)/.test(g)) return `${grade}: EU staff grade`;
+  if (/^(?:AD|AST)\s*-?\d/.test(g) || /^FG/.test(g)) return `${grade}: EU staff grade`;
   if (/^(?:NPSA|LICA|SB)/.test(g)) return `${grade}: personnel contract, usually recruited locally`;
   if (/^(?:IPSA|ICS|IICA)/.test(g)) return `${grade}: personnel contract, internationally recruited`;
   return `${grade}: the employer's own grade`;

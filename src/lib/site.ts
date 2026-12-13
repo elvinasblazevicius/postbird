@@ -2,7 +2,7 @@ import siteConfig from "@site-config";
 import { categoryBySlug } from "@/config/categories";
 import { DUTY_STATIONS } from "@/config/cities";
 import { countryByCode } from "@/config/countries";
-import { sharedPlaceLabel } from "@/lib/country-match";
+import { countriesInLocation, sharedPlaceLabel } from "@/lib/country-match";
 import { LISTING_SETTINGS } from "@/config/import";
 import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 
@@ -105,7 +105,7 @@ export function postedLabel(published: Date | null, firstSeen: Date): string {
 /** Duty stations by accent-free lower-case name ("geneve" → CH), for places a feed gave without a country. */
 const STATION_BY_FOLDED = new Map(Object.entries(DUTY_STATIONS).map(([city, cc]) => [city.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), cc]));
 /** An office unit given as the place ("Physics Section, NAPC"): not a place at all. */
-const OFFICE_UNIT = /\b(?:section|unit|division|department|branch|directorate|secretariat)\b/i;
+const OFFICE_UNIT = /\b(?:section|unit|division|branch|directorate)\b/i;
 /** Place text tidied: repeated parts once ("Multiple Duty Station, Multiple Duty Station"), a split "Timor-Leste" whole. */
 function tidyPlace(text: string): string {
   const fixed = text.replace(/\bLeste-Dili,\s*Timor\b/i, "Dili, Timor-Leste").replace(/\bmultiple duty stations?\b/gi, "Multiple duty stations");
@@ -120,7 +120,11 @@ export function locationLabel(j: { city: string | null; country_code: string | n
     const cc = STATION_BY_FOLDED.get(named.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
     if (cc) return `${named}, ${countryByCode(cc)?.name ?? cc}`;
     // An office unit in the place field is not a duty station.
-    if (!j.city && j.location_text && OFFICE_UNIT.test(j.location_text)) return j.is_remote ? "Remote" : NOT_SPECIFIED;
+    // Not when it also names a country or a known duty station ("… Unit, Nairobi"): then it is a place after all.
+    if (!j.city && j.location_text && OFFICE_UNIT.test(j.location_text) && !countriesInLocation(j.location_text).length
+      && !j.location_text.split(/\s*,\s*/).some((p) => STATION_BY_FOLDED.has(p.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()))) {
+      return j.is_remote ? "Remote" : NOT_SPECIFIED;
+    }
   }
   const country = countryByCode(j.country_code)?.name;
   const parts = [j.city, country].filter(Boolean) as string[];

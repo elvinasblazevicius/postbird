@@ -98,6 +98,9 @@ const GRADED_TYPES = new Set(["UN system", "EU institution"]);
 const NON_STAFF = new Set(["Consultancy", "Internship", "Traineeship", "Fellowship", "Volunteer"]);
 /** A place that is itself remote ("Home Based", "Remote"). */
 const REMOTE_PLACE = /\b(?:remote|home[- ]?based|telecommut\w*)\b/i;
+/** A place that is nothing but remote ("Home Based", "Remote / home-based"): no place pill then. A place with a
+ *  remote note ("Juba (home-based possible)") keeps its place pill beside the remote one. */
+const ONLY_REMOTE = /^\s*(?:remote|home[- ]?based|telecommut\w*|teleworking)(?:\s*[/,-]\s*(?:remote|home[- ]?based))?\s*$/i;
 
 /** Long official country names shortened for a pill ("Democratic Republic of the Congo" → "DR Congo"). */
 const SHORT_COUNTRIES: [RegExp, string][] = [
@@ -129,7 +132,9 @@ const PinIcon = () => (
 function titleWithoutGrade(title: string, grade: string | null, local = false): string {
   // "(Local Post for Nationals of Armenia)" when the card already says so in a pill; a doubled ")" goes too.
   if (local) {
-    const t = title.replace(/\s*\((?:local post[^()]*|open to nationals[^()]*|nationals of [^()]*only)\)+\s*$/i, "").replace(/\)\)+\s*$/, ")");
+    let t = title.replace(/\s*\((?:local post[^()]*|open to nationals[^()]*|nationals of [^()]*only)\)+\s*$/i, "");
+    // A stray extra ")" left at the end ("…Armenia))") goes, but only when the brackets don't balance.
+    if ((t.match(/\)/g)?.length ?? 0) > (t.match(/\(/g)?.length ?? 0)) t = t.replace(/\)\s*$/, "");
     if (t.length >= 3) title = t;
   }
   if (!grade) return title;
@@ -158,7 +163,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   const title = titleWithoutGrade(job.title, grade, Boolean(localLabel));
   // Remote shown one way everywhere: its own green pill first, whether the feed flagged it or the place says so.
   const remote = Boolean(job.is_remote) || REMOTE_PLACE.test(where);
-  const place = where !== NOT_SPECIFIED && !REMOTE_PLACE.test(where) ? where : null;
+  const place = where !== NOT_SPECIFIED && !ONLY_REMOTE.test(where) && where !== "Remote" ? where : null;
   const isNew = Boolean(posted?.fresh) && showNew;
   // One kind of pill, white with a firm outline, for every fact that can decide whether to apply (place, grade, pay,
   // who may apply, languages, contract, experience); background (posts, posting date) is plain grey text after them.
@@ -174,7 +179,8 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   const experience = job.min_experience_years ? `${job.min_experience_years}+ years experience` : null;
   // Background only, as small grey text at the end of the row: number of posts, when it was posted ("New" says it already).
   const notes = [posts > 1 ? `${posts} posts` : null, posted && !(posted.fresh && isNew) ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
-  const contractTone = job.job_type && NON_STAFF.has(job.job_type) ? `${pill} border-[#c9d6ea] bg-lilac font-medium text-lilac-ink` : primary;
+  // Grey, unlike every other pill: the other tints already mean "New" and a later closing date.
+  const contractTone = job.job_type && NON_STAFF.has(job.job_type) ? `${pill} border-[#d5dbe3] bg-mist font-medium text-ink` : primary;
   return (
     <article className="group relative rounded-xl border border-[#d3e0ee] bg-paper px-4 py-3 shadow-[0_1px_3px_rgba(11,31,58,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-sky-rule hover:shadow-[0_4px_14px_rgba(11,99,206,0.10)]">
       <span className="absolute right-2.5 top-2.5">
@@ -207,7 +213,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
           : remote ? null : <li className={missing}>Duty station not stated</li>}
         {/* The grade is the first thing most applicants check, so it stands out from the other details. Employers
             without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
-        {grade ? <li className={`${primary} font-semibold`} title={gradeHint(grade)}>{grade}</li>
+        {grade ? <li className={`${primary} font-semibold`} title={gradeHint(grade)}>{grade}<span className="sr-only"> ({gradeHint(grade).replace(/^[^:]+:\s*/, "")})</span></li>
           : GRADED_TYPES.has(job.org_type ?? "") && !NON_STAFF.has(job.job_type ?? "") ? <li className={missing}>Grade not stated</li> : null}
         {/* The contract right beside the grade ("P-4 · Fixed-term"); consultancies, internships and volunteer posts in a quieter tone. */}
         {job.job_type ? <li className={contractTone}>{job.job_type}</li> : null}
@@ -220,7 +226,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
         {/* Languages: a posting in another language, then the languages it requires besides English. */}
         {lang && !languages.includes(lang.name) ? <li className={primary}><LanguageIcon /><span>Ad in {lang.name}</span></li> : null}
         {/* Named in the posting: often "any two UN languages", so not called "required" here. */}
-        {languages.map((l) => <li key={l} className={primary} title={`The posting asks for ${l}`}><LanguageIcon /><span>{l}</span></li>)}
+        {languages.map((l) => <li key={l} className={primary} title={`The posting asks for ${l}`}><LanguageIcon /><span>{l} language</span></li>)}
         {education ? <li className={`${primary} max-sm:hidden`}>{education}</li> : null}
         {experience ? <li className={primary}>{experience}</li> : null}
         {notes ? <li className="px-1 text-xs leading-5 text-slate">{notes}</li> : null}

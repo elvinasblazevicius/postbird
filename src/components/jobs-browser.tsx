@@ -535,7 +535,7 @@ export async function JobsBrowser({
         {fallback.length ? (
           <div className="mt-8">
             <h3 className="mb-3 font-sans text-base font-medium text-slate">Newest vacancies instead</h3>
-            <JobList jobs={fallback} />
+            <JobList jobs={fallback} showNew={false} />
           </div>
         ) : null}
 

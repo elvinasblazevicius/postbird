@@ -18,6 +18,9 @@ describe("the place on a job card", () => {
     expect(at({ location_text: "Multiple Duty Station, Multiple Duty Station" })).toBe("Multiple duty stations");
     expect(at({ location_text: "Leste-Dili, Timor" })).toBe("Dili, Timor-Leste");
     expect(at({ city: "Geneva", country_code: "CH" })).toBe("Geneva, Switzerland");
+    // Regions called departments, and units at a named place, are places.
+    expect(at({ location_text: "Artibonite Department, Haiti" })).toBe("Artibonite Department, Haiti");
+    expect(at({ location_text: "Procurement Unit, Nairobi" })).toBe("Procurement Unit, Nairobi");
   });
 });
 
