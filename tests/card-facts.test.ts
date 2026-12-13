@@ -119,7 +119,7 @@ describe("one gold, one wording (from the source)", () => {
     expect(forms.match(/Remote only/g)?.length).toBeGreaterThanOrEqual(2);
     const browser = sources.find(({ p }) => p === path.join("components", "jobs-browser.tsx"))!.text;
     expect(browser).not.toMatch(/Keywords \(use commas\)/);
-    // The phone keyword box has a real label.
-    expect(browser).toMatch(/id="mobile-q"[\s\S]{0,400}label="What"/);
+    // The keyword box (a box of its own on phones) has a real label.
+    expect(browser).toMatch(/id=\{`\$\{formId\}-q`\}[\s\S]{0,400}label="What"/);
   });
 });

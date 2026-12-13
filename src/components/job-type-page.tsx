@@ -9,13 +9,6 @@ import { postingProfile } from "@/lib/org-profile";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
-/** Hides the filter panel's checkbox of that name (written out in full so the stylesheet includes each rule). */
-const HIDE_OPTION = {
-  hideintern: "[&_label:has(input[name=hideintern])]:hidden",
-  hideconsult: "[&_label:has(input[name=hideconsult])]:hidden",
-  hidevol: "[&_label:has(input[name=hidevol])]:hidden",
-} as const;
-
 /** Metadata for a kind-of-post page (/internships…); kept out of search indexes while it has too few (or no) vacancies. */
 export async function jobTypeMetadata(path: string, searchParams: SP): Promise<Metadata> {
   const page = jobTypePage(path);
@@ -51,8 +44,7 @@ export async function JobTypeListing({ path, searchParams }: { path: string; sea
         // On phones the vacancies come first: the intro is under them there (below).
         compact
       />
-      {/* The filter panel's "Hide internships" (or consultancies, volunteer posts) would empty this page: not offered here. */}
-      <div className={`mx-auto max-w-[78rem] px-4 py-8 sm:px-6 ${page.emptiedBy ? HIDE_OPTION[page.emptiedBy] : ""}`}>
+      <div className="wrap py-8">
         <JobsBrowser
           filters={filters}
           fixed={{ type: page.types }}
@@ -60,10 +52,12 @@ export async function JobTypeListing({ path, searchParams }: { path: string; sea
           alertNoun={empty ? undefined : page.alertNoun}
           emptyTitle={empty ? `We don't list any ${page.emptyName} right now.` : undefined}
           generalAlert={empty}
+          // The filter panel's "Hide internships" (or consultancies, volunteer posts) would empty this page: not offered here.
+          omit={page.emptiedBy ? [page.emptiedBy] : undefined}
         />
         <p className="mt-10 text-[0.95rem] leading-relaxed text-slate sm:hidden">{intro}</p>
         <nav aria-labelledby="related-heading" className="mt-12 border-t border-rule pt-6">
-          <h2 id="related-heading" className="text-[1.2rem] font-semibold leading-tight text-ink">Related pages</h2>
+          <h2 id="related-heading" className="h2-sub text-ink">Related pages</h2>
           <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[0.95rem]">
             {page.guides.map((g) => (
               <li key={g.href}><Link href={g.href} className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline sm:min-h-0">Guide: {g.label}</Link></li>

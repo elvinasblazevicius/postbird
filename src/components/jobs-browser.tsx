@@ -13,7 +13,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
 import siteConfig from "@site-config";
 import { JobList } from "./job-card";
-import { FilterForm } from "./search-forms";
+import { FilterForm, type HideOption } from "./search-forms";
 import { TrackedLink } from "./tracking";
 import { FreeWeeklyForm } from "./token-forms";
 import { SaveSearchButton } from "./account-forms";
@@ -27,12 +27,13 @@ function Pagination({ page, pages, filters, base, showLast = true }: { page: num
   return (
     <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center gap-1.5">
       {page > 1 ? (
-        <Link rel="prev" href={jobsUrl({ ...filters, page: page - 1 }, base)} className="btn btn-sm btn-quiet font-normal max-sm:min-h-11">Previous</Link>
+        <Link prefetch={false} rel="prev" href={jobsUrl({ ...filters, page: page - 1 }, base)} className="btn btn-sm btn-quiet font-normal max-sm:min-h-11">Previous</Link>
       ) : null}
       {list.map((n, i) => (
         <span key={n} className="flex items-center gap-1.5">
           {i > 0 && n - list[i - 1] > 1 ? <span className="px-1 text-slate">…</span> : null}
           <Link
+            prefetch={false}
             href={jobsUrl({ ...filters, page: n }, base)}
             aria-current={n === page ? "page" : undefined}
             className={`btn btn-sm min-w-9 px-3 max-sm:min-h-11 max-sm:min-w-11 ${n === page ? "btn-primary" : "btn-quiet font-normal"}`}
@@ -42,7 +43,7 @@ function Pagination({ page, pages, filters, base, showLast = true }: { page: num
         </span>
       ))}
       {page < pages ? (
-        <Link rel="next" href={jobsUrl({ ...filters, page: page + 1 }, base)} className="btn btn-sm btn-quiet font-normal max-sm:min-h-11">Next</Link>
+        <Link prefetch={false} rel="next" href={jobsUrl({ ...filters, page: page + 1 }, base)} className="btn btn-sm btn-quiet font-normal max-sm:min-h-11">Next</Link>
       ) : null}
     </nav>
   );
@@ -144,6 +145,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
 function ChipLink({ chip }: { chip: Chip }) {
   return (
     <Link
+      prefetch={false}
       href={chip.href}
       aria-label={`Remove filter ${chip.label}`}
       className="group inline-flex min-h-9 items-center gap-2 rounded-full border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink no-underline hover:border-accent"
@@ -173,27 +175,29 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
 }
 
 /**
- * Keyword box at the top of the page on phones (the full filter panel is folded away there). Its
- * field and button belong to the phone filter panel's form (the `form` attribute), so the keyword
- * and the filters are sent together whichever button is used, and there is only one keyword field.
+ * The keyword box of the jobs pages' filter form (its field and button belong to that form through
+ * the `form` attribute, so the keyword and the filters are sent together whichever button is used,
+ * and there is only one keyword field). Phones: a box of its own above the folded Filters panel,
+ * with a Search button, searching as keywords are added or removed. From the `lg` breakpoint up:
+ * the "What" field at the top of the filter column, as one of its fields.
  */
-function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: string }) {
+function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }) {
   return (
-    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:hidden">
+    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:mb-4 lg:block lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
       <div className="min-w-0 flex-1">
         <KeywordField
-          id="mobile-q"
+          id={`${formId}-q`}
           form={formId}
           searchOnChange
           titleOnly={!!filters.intitle}
           defaultValue={filters.q ?? ""}
-          // A real label for screen readers ("What", as on the other keyword boxes); the hint under the box says how to give several.
+          // A real label for screen readers on phones ("What", as on the other keyword boxes); shown on wider screens.
           label="What"
-          labelClassName="sr-only"
+          labelClassName="mb-1.5 block text-sm font-medium text-ink max-lg:sr-only"
           inputClassName="field"
         />
       </div>
-      <button type="submit" form={formId} className="btn btn-primary self-start">Search</button>
+      <button type="submit" form={formId} className="btn btn-primary self-start lg:hidden">Search</button>
     </div>
   );
 }
@@ -264,6 +268,9 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
   );
 }
 
+/** The jobs pages' one filter form. */
+const FORM_ID = "job-filters";
+
 /** The free alert buttons beside search results: outlined blue (solid blue is the header's "Get job alerts", gold is Premium). 44px on phones, 36px on wider screens. */
 const ALERT_BUTTON = "btn btn-outline sm:min-h-9";
 
@@ -276,6 +283,7 @@ export async function JobsBrowser({
   emptyTitle,
   generalAlert = false,
   openAlert = false,
+  omit,
 }: {
   filters: JobFilters;
   fixed?: Partial<JobFilters>;
@@ -289,6 +297,8 @@ export async function JobsBrowser({
   generalAlert?: boolean;
   /** Open the "Get alerts for this search" panel (the header's "Get job alerts" link: /jobs?alert=1). */
   openAlert?: boolean;
+  /** "Hide …" options the filter form leaves out (one that would empty a kind-of-post page). */
+  omit?: readonly HideOption[];
 }) {
   // A landing page fixed to a place (/locations/kenya) replaces every place in the URL rather than adding to them.
   const effective: JobFilters = { ...filters, ...fixed, ...(fixed.country || fixed.region ? { country: fixed.country, region: fixed.region } : {}) };
@@ -361,41 +371,42 @@ export async function JobsBrowser({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr] lg:gap-8">
       <aside>
-        <MobileKeyword key={`k:${formKey}`} filters={filters} formId="filters-mobile" />
-        {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list. */}
-        {/* One card on phones: the Filters panel, with the filters in use as chips under it (the keyword is in the box above). */}
-        <div className="rounded-xl border-2 border-accent/50 bg-tint lg:hidden has-[>details[open]]:border-rule has-[>details[open]]:bg-paper">
-        <details data-mobile-filters="" className="group/panel" open={false}>
-          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 px-4 py-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
-            <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-accent" aria-hidden="true">
-              <path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              <circle cx="13" cy="5" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              <circle cx="7" cy="10" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              <circle cx="15" cy="15" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            </svg>
-            Filters
-            {/* The keyword is in the box above, not in this panel: not counted here. */}
-            {userFilters - (filters.q ? 1 : 0) > 0 ? (
-              <span className="rounded-full border border-accent/40 bg-paper px-2 py-0.5 text-xs font-bold text-accent">{userFilters - (filters.q ? 1 : 0)} on</span>
+        {/* One filter form for every screen; CSS alone decides where it shows, so nothing jumps while the page loads.
+            From lg up: a sticky column that scrolls on its own. Below: the keyword box, then a card with the folded
+            Filters panel (globals.css shows it while the disclosure before it is open) and the filters in use as chips. */}
+        <div className="filter-scroll lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-1 lg:pr-2">
+          <KeywordBox key={`k:${formKey}`} filters={filters} formId={FORM_ID} />
+          {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list; plain while open. */}
+          <div className="max-lg:rounded-xl max-lg:border-2 max-lg:border-accent/50 max-lg:bg-tint max-lg:has-[>details[open]]:border-rule max-lg:has-[>details[open]]:bg-paper">
+            <details data-mobile-filters="" data-panel-for={FORM_ID} className="group/panel lg:hidden" open={false}>
+              <summary aria-controls={`${FORM_ID}-panel`} className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 px-4 py-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-accent" aria-hidden="true">
+                  <path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="13" cy="5" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="7" cy="10" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="15" cy="15" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
+                Filters
+                {/* The keyword is in the box above, not in this panel: not counted here. */}
+                {userFilters - (filters.q ? 1 : 0) > 0 ? (
+                  <span className="rounded-full border border-accent/40 bg-paper px-2 py-0.5 text-xs font-bold text-accent">{userFilters - (filters.q ? 1 : 0)} on</span>
+                ) : null}
+                <span className="ml-auto rounded-full bg-accent px-3.5 py-1 text-sm font-semibold text-white group-open/panel:hidden">Show</span>
+                <span className="ml-auto hidden rounded-full border border-accent px-3.5 py-1 text-sm font-semibold text-accent group-open/panel:inline">Hide</span>
+              </summary>
+            </details>
+            <div id={`${FORM_ID}-panel`} data-filter-panel="" className="max-lg:px-4 max-lg:pb-4 max-lg:pt-1">
+              <FilterForm key={`f:${formKey}`} formId={FORM_ID} filters={filters} facets={facets} action={base} hidden={formHidden} submitOnChange="wide" keyword={false} omit={omit} />
+            </div>
+            {panelChips.length ? (
+              <ul className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3 lg:hidden" aria-label="Filters in use">
+                {panelChips.map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}
+                {panelChips.length > 1 ? (
+                  <li><Link prefetch={false} href={clearHref} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
+                ) : null}
+              </ul>
             ) : null}
-            <span className="ml-auto rounded-full bg-accent px-3.5 py-1 text-sm font-semibold text-white group-open/panel:hidden">Show</span>
-            <span className="ml-auto hidden rounded-full border border-accent px-3.5 py-1 text-sm font-semibold text-accent group-open/panel:inline">Hide</span>
-          </summary>
-          <div className="px-4 pb-4 pt-1">
-            <FilterForm key={`m:${formKey}`} formId="filters-mobile" filters={filters} facets={facets} action={base} hidden={formHidden} submitOnChange={false} keyword={false} />
           </div>
-        </details>
-        {panelChips.length ? (
-          <ul className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3" aria-label="Filters in use">
-            {panelChips.map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}
-            {panelChips.length > 1 ? (
-              <li><Link href={clearHref} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
-            ) : null}
-          </ul>
-        ) : null}
-        </div>
-        <div className="filter-scroll sticky top-24 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain pb-1 pr-2 lg:block">
-          <FilterForm key={`d:${formKey}`} formId="filters-desktop" filters={filters} facets={facets} action={base} hidden={formHidden} />
         </div>
       </aside>
 
@@ -411,7 +422,7 @@ export async function JobsBrowser({
                 <li key={c.label} className={c.key === "q" ? "max-lg:hidden" : undefined}><ChipLink chip={c} /></li>
               ))}
               {chips.length > 1 ? (
-                <li><Link href={jobsUrl({}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear all</Link></li>
+                <li><Link prefetch={false} href={jobsUrl({}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear all</Link></li>
               ) : null}
             </ul>
           </div>
@@ -438,6 +449,7 @@ export async function JobsBrowser({
                 return (
                   <Link
                     key={o.key}
+                    prefetch={false}
                     href={jobsUrl({ ...filters, sort: o.key as JobFilters["sort"], page: undefined }, base)}
                     aria-current={active ? "true" : undefined}
                     className={`inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 max-sm:min-h-11 max-sm:px-2.5 ${active ? "bg-brand text-white" : "text-accent hover:bg-tint"}`}

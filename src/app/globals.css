@@ -440,8 +440,16 @@ html[data-premium] [data-save-search] { grid-column: 1 / -1; }
    and the sign-in note after saving a vacancy (src/components/job-tools.tsx). */
 html:has([role="dialog"][aria-label="Cookie settings"], [role="dialog"][aria-labelledby="save-signin-h"]) [data-feedback-button] { display: none; }
 
-/* A filter form that applies changes by itself (src/components/auto-submit.tsx) needs no "Show jobs" button. */
-form[data-live] [data-show-jobs] { display: none; }
+/* A filter form that applies changes by itself (src/components/auto-submit.tsx) needs no "Show jobs" button;
+   one that does so only on wide screens (data-live="wide", the jobs pages) keeps it below the lg breakpoint. */
+form[data-live=""] [data-show-jobs] { display: none; }
+@media (min-width: 1024px) { form[data-live="wide"] [data-show-jobs] { display: none; } }
+
+/* The jobs pages' one filter form (src/components/jobs-browser.tsx): a sticky column from the lg breakpoint up;
+   below it, a panel that the "Filters" disclosure just before it opens (a sibling, so no :has() is needed). */
+@media (max-width: 1023.98px) {
+  [data-mobile-filters]:not([open]) + [data-filter-panel] { display: none; }
+}
 
 /* A browser that opened its account link (src/lib/account-session.ts): "Your account" instead of "Sign in". */
 html:not([data-signed-in]) [data-signed-in-only], html[data-signed-in] [data-signed-out-only] { display: none; }
