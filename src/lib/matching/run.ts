@@ -19,11 +19,15 @@ import { sql, transaction } from "@/lib/db";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import { anthropicAi, type Ai, type AiJob } from "./ai";
 import { redactCv } from "./redact";
-import { addAiSpend } from "@/lib/ai-credit";
+import { addAiSpend, aiMonthlyBudget, aiStatus } from "@/lib/ai-credit";
+import { recordOpsEvent } from "@/lib/ops-events";
 import { KEEP } from "./score";
 
 /** Matches stored per CV, best first. */
 const MAX_MATCHES = 300;
+
+/** The owner's warning on Admin → Overview once the month's AI budget stops CV matching. */
+export const BUDGET_REACHED = "This month's AI budget is used up, so CV matching has stopped until next month. To continue now, raise AI_MONTHLY_BUDGET_USD (a repository variable on GitHub, and the same value on Netlify) above this month's spend.";
 
 /** AI matching settings. */
 export const AI = {
@@ -37,6 +41,8 @@ export const AI = {
   reviewFirst: 30, reviewPerDay: 5,
   /** No new AI call after this long into the run (the workflow step stops at 20 minutes). */
   budgetMs: 14 * 60_000,
+  /** A screening call that failed is tried again for its vacancies after this long, not at every run. */
+  retryFailedHours: 24,
 };
 
 export type MatchRunResult = {
@@ -63,8 +69,18 @@ export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => v
   const holder = `match-${Date.now()}`;
   if (!(await acquireLock("matching", holder, 40))) return { skipped: "Matching is already running." };
   const started = Date.now();
-  const stop = () => Date.now() - started > AI.budgetMs;
+  // The month's budget (AI_MONTHLY_BUDGET_USD) is a hard stop, not only a warning: no new AI call once this
+  // month's spend, with this run's so far, reaches it. Matching picks up again next month or with a higher budget.
+  const budget = aiMonthlyBudget();
+  const spentBefore = (await aiStatus()).claudeMonthUsd;
+  const overBudget = () => spentBefore + ai.usage.usd >= budget;
+  const stop = () => Date.now() - started > AI.budgetMs || overBudget();
   const stats = { screened: 0, reviewed: 0 };
+  if (overBudget()) {
+    await releaseLock("matching", holder);
+    await recordOpsEvent("ai", BUDGET_REACHED);
+    return { skipped: `This month's AI budget of $${budget} is used up.` };
+  }
   try {
     // CVs without consent (or whose plan ended) have no matches.
     await sql`
@@ -94,6 +110,7 @@ export async function runMatching(opts: { ai?: Ai | null; log?: (s: string) => v
       matches += scored.length;
     }
     const result: MatchRunResult = { cvsMatched, matches, ms: Date.now() - started, ai: { ...stats, failed: ai.usage.failed, usd: Math.round(ai.usage.usd * 10000) / 10000 } };
+    if (overBudget()) await recordOpsEvent("ai", BUDGET_REACHED);
     log(`AI: ${stats.screened} vacancies screened, ${stats.reviewed} reviewed, ${ai.usage.failed} failed calls, about $${ai.usage.usd.toFixed(4)}`);
     return result;
   } finally {
@@ -134,7 +151,8 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
   const todo = await sql<{ id: number }[]>`
     select j.id::int as id from jobs j
     where ${open()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
-      and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id)
+      and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
+                      and (r.screen is not null or r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours})))
     order by j.first_seen_at desc`;
   const chunk = AI.screenBatch * AI.parallel;
   for (let i = 0; i < todo.length && !stop(); i += chunk) {
@@ -144,18 +162,20 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
     await eachLimited(batches, AI.parallel, stop, async (batch) => {
       const fits = await ai.screen(cv, batch);
       const now = new Date();
-      const rows = batch.filter((j) => fits.has(j.id)).map((j) => ({ subscriber_id: subscriberId, job_id: j.id, screen: fits.get(j.id)!, screened_at: now }));
-      if (!rows.length) return;
+      // A vacancy the answer left out (or a whole call that failed) is noted without a rating, and tried again
+      // only after AI.retryFailedHours: otherwise every run (many a day) would pay for the same failing call.
+      const rows = batch.map((j) => ({ subscriber_id: subscriberId, job_id: j.id, screen: fits.get(j.id) ?? null, screened_at: now }));
       await sql`
         insert into cv_job_reviews ${sql(rows, "subscriber_id", "job_id", "screen", "screened_at")}
         on conflict (subscriber_id, job_id) do update set screen = excluded.screen, screened_at = excluded.screened_at`;
-      stats.screened += rows.length;
+      stats.screened += rows.filter((r) => r.screen !== null).length;
     });
   }
   const [left] = await sql<{ n: number }[]>`
     select count(*)::int as n from jobs j
     where ${open()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
-      and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id)`;
+      and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
+                      and (r.screen is not null or r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours})))`;
 
   // 2. Review the best screened vacancies still open: many for a new CV, then a few a day.
   const [done] = await sql<{ total: number; today: number }[]>`

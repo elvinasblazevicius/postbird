@@ -105,6 +105,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # AI matching (src/lib/matching/ai.ts), for subscribers who agreed to it.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The month's AI budget in US dollars (a repository variable; 20 when not set): matching stops when it is reached.
+          AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
         run: |
           if [ "$(npm run -s match -- --count)" = "0" ]; then echo "No CVs to match."; exit 0; fi
           npm run match
@@ -130,6 +132,7 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           # The "match" and "ai-match-trial" tasks' AI matching (src/lib/matching/ai.ts).
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "::error::Add the DATABASE_URL repository secret."; exit 1; fi
           if [ -z "$ANALYTICS_SALT" ] && [ -z "$CRON_SECRET" ]; then
@@ -154,6 +157,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # AI matching (src/lib/matching/ai.ts), for subscribers who agreed to it.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The month's AI budget in US dollars (a repository variable; 20 when not set): matching stops when it is reached.
+          AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
         run: |
           if [ "$(npm run -s match -- --count)" = "0" ]; then echo "No CVs to match."; exit 0; fi
           npm run match

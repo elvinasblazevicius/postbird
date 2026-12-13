@@ -100,10 +100,15 @@ const securityHeaders = [
  *    Netlify reads this header. Next.js keeps a Cache-Control set here instead
  *    of its "private, no-store" (see send-payload.js), and Netlify's Next.js
  *    runtime keeps both when Netlify-CDN-Cache-Control is present.
- *  - Netlify-Vary: query: every query string is its own cache entry
- *    (/jobs?q=nurse and /jobs?q=pilot). Without it the runtime's default would
- *    key only on _rsc, and filtered pages would share one entry.
- *  - Cache-Control: browsers always check back (the CDN answers quickly).
+ *  - Netlify-Vary: query=<the parameters the pages read>: each search or filter is its own cache
+ *    entry (/jobs?q=nurse and /jobs?q=pilot), while parameters no page reads don't split the cache.
+ *    Every ad click carries its own fbclid (and utm_ tags, gclid, msclkid): keyed on the whole query
+ *    string, each one missed the cache and rendered the page afresh. CACHE_KEY_PARAMS below must list
+ *    every query parameter a cached page reads on the server (tests/cache-key.test.ts checks the
+ *    filters against it); a parameter missing from it would make two different pages share an entry.
+ *  - Cache-Control: a browser keeps a page for a minute, and for five more shows its copy at once
+ *    while it fetches a fresh one, so going back to a page just seen doesn't download it again.
+ *    Nothing on these pages is personal: what depends on the visitor is added in the browser.
  * GET and HEAD only: Netlify never caches POST (server actions). Each deploy
  * empties the CDN cache.
  * Never listed here: /account, /alerts/*, /admin, /api/* (except the sitemap
@@ -122,10 +127,20 @@ const CDN_CACHED_PAGES = [
   // The site's own share image (the logo), fetched by crawlers and chat apps.
   "/opengraph-image",
 ];
+/**
+ * The query parameters that change what a CDN-cached page shows: the search filters (parseFilters in
+ * src/lib/jobs.ts), paging and sorting, the trial page's (searchFromAlertStep, restart, remind), "alert"
+ * (opens the alert panel on /jobs), and _rsc (Next.js's own: the page's data, not its HTML).
+ */
+export const CACHE_KEY_PARAMS = [
+  "q", "intitle", "where", "country", "region", "org", "xorg", "orgtype", "category", "grade", "type", "lang", "exp", "edu",
+  "posted", "closing", "remote", "unstated", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond",
+  "sort", "page", "alert", "step", "search", "restart", "remind", "_rsc",
+];
 const cdnCacheHeaders = [
-  { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+  { key: "Cache-Control", value: "public, max-age=60, stale-while-revalidate=300" },
   { key: "Netlify-CDN-Cache-Control", value: "public, durable, s-maxage=300, stale-while-revalidate=3600" },
-  { key: "Netlify-Vary", value: "query" },
+  { key: "Netlify-Vary", value: `query=${CACHE_KEY_PARAMS.join("|")}` },
 ];
 
 const nextConfig: NextConfig = {

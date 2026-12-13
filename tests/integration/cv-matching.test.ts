@@ -109,6 +109,48 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     expect(again.seen.reviewed).toHaveLength(0);
   });
 
+  it("a screening call that fails isn't paid for again at every run: its vacancies wait a day", async () => {
+    const { runMatching } = await import("@/lib/matching/run");
+    await sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, page_text)
+      values ('late-arrival', 'Late Arrival', (select id from organizations where slug = 'cv-agency'), 'https://example.org/late', 'example.org', 'hash-late', 'active', now(), now(),
+              ${`Late Arrival. ${"Requirements: a degree and years of relevant experience. ".repeat(10)}`})`;
+    const failing = fakeAi();
+    failing.ai.screen = async (_cv, jobs) => { failing.seen.screened.push(...jobs.map((j) => j.id)); return new Map(); };
+    await runMatching({ ai: failing.ai });
+    expect(failing.seen.screened).toHaveLength(1);
+    // The next run doesn't try it again…
+    const next = fakeAi();
+    await runMatching({ ai: next.ai });
+    expect(next.seen.screened).toHaveLength(0);
+    // …a day later it does, and the rating is kept.
+    await sql`update cv_job_reviews set screened_at = now() - interval '25 hours' where screen is null`;
+    const later = fakeAi();
+    await runMatching({ ai: later.ai });
+    expect(later.seen.screened).toHaveLength(1);
+    expect((await sql`select count(*)::int as n from cv_job_reviews where screen is null`)[0].n).toBe(0);
+    await sql`delete from jobs where slug = 'late-arrival'`;
+  });
+
+  it("the month's AI budget is a hard stop: no call once it is reached, and the owner is told", async () => {
+    const { runMatching, BUDGET_REACHED } = await import("@/lib/matching/run");
+    await sql`
+      insert into ai_spend (month, provider, usd, calls) values (date_trunc('month', now())::date, 'claude', 25, 1)
+      on conflict (month, provider) do update set usd = 25`;
+    await sql`update ops_events set resolved_at = now() where resolved_at is null`;
+    await sql`delete from cv_job_reviews where subscriber_id = ${subId} and job_id = (select id from jobs where slug = 'cook')`;
+    const { ai, seen } = fakeAi();
+    expect(await runMatching({ ai })).toEqual({ skipped: "This month's AI budget of $20 is used up." });
+    expect(seen.screened).toHaveLength(0);
+    expect((await sql`select message from ops_events where resolved_at is null and source = 'ai'`).map((r: { message: string }) => r.message)).toEqual([BUDGET_REACHED]);
+    // Under the budget again (a new month, or a higher budget): matching carries on where it stopped.
+    await sql`update ai_spend set usd = 1 where provider = 'claude'`;
+    const resumed = fakeAi();
+    await runMatching({ ai: resumed.ai });
+    expect(resumed.seen.screened).toHaveLength(1);
+    await sql`update ops_events set resolved_at = now() where resolved_at is null`;
+  });
+
   it("opens the daily alert with the new vacancies that fit the CV best", async () => {
     const { runAlerts } = await import("@/lib/digest");
     const res = await runAlerts();
