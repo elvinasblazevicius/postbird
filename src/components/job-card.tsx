@@ -36,8 +36,8 @@ export function deadlineTone(daysLeft: number): string {
 }
 
 /**
- * The closing date in a card's footer: how long is left and the day, in one tinted pill ("Closes in
- * 2 days  Mon 16 Nov"): red within 3 days, amber within two weeks, light blue after; plain grey text
+ * The closing date in a card's footer: how long is left and the day, in one tinted pill on one line ("Closes in
+ * 2 days  Mon 16 Nov"; phones leave out the weekday): red within 3 days, amber within two weeks, light blue after; plain grey text
  * when the employer publishes no date. The words carry the same information as the colour. (The
  * job's own page has the link that adds the date to a calendar.)
  */
@@ -45,15 +45,16 @@ function DeadlinePill({ deadline }: { deadline: string | null }) {
   const n = daysUntil(deadline);
   if (deadline === null || n === null) {
     // Quiet on purpose: the dated vacancies' closing dates are what should stand out.
-    return <p className="text-sm text-slate">No closing date given</p>;
+    return <p className="text-xs text-slate sm:text-sm">No closing date given</p>;
   }
   if (n < 0) return <p className="inline-flex rounded-full bg-due-none-bg px-3 py-1 text-sm font-semibold text-slate">Closed {formatShortDate(deadline)}</p>;
   const lead = n === 0 ? "Closes today" : n === 1 ? "Closes tomorrow" : n <= 60 ? `Closes in ${n} days` : "Closes";
-  const day = `${WEEKDAY.format(new Date(`${deadline}T00:00:00Z`))} ${formatShortDate(deadline)}`;
+  // One line: phones leave out the weekday ("Closes in 2 days  16 Nov"), so it fits beside Apply. Only on the narrowest
+  // phones beside the longer "Careers site" button does the day move under it, rather than being cut off.
   return (
-    <p className={`inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-2xl px-3 py-1 text-sm leading-snug ${deadlineTone(n)}`}>
-      <span className="font-semibold">{lead}</span>
-      <span className="opacity-90">{day}</span>
+    <p className={`inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-2xl px-2.5 py-1 text-xs leading-snug sm:gap-x-2 sm:px-3 sm:text-sm ${deadlineTone(n)}`}>
+      <span className="whitespace-nowrap font-semibold">{lead}</span>
+      <span className="whitespace-nowrap opacity-90"><span className="max-sm:hidden">{WEEKDAY.format(new Date(`${deadline}T00:00:00Z`))} </span>{formatShortDate(deadline)}</span>
     </p>
   );
 }
@@ -112,20 +113,8 @@ const SHORT_COUNTRIES: [RegExp, string][] = [
 ];
 const shortCountries = (s: string) => SHORT_COUNTRIES.reduce((t, [re, short]) => t.replace(re, short), s);
 
-const GlobeIcon = () => (
-  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-slate" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M1.8 8h12.4M8 1.8c1.8 2 1.8 10.4 0 12.4M8 1.8c-1.8 2-1.8 10.4 0 12.4" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
-);
-const LanguageIcon = () => (
-  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>
-);
-const PayIcon = () => (
-  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><rect x="1.8" y="4" width="12.4" height="8" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="8" cy="8" r="1.7" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
-);
 const HomeIcon = () => (
   <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
-);
-const PinIcon = () => (
-  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M8 14.5s4.8-4.6 4.8-8.1A4.8 4.8 0 0 0 3.2 6.4c0 3.5 4.8 8.1 4.8 8.1z" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="8" cy="6.4" r="1.6" fill="currentColor" /></svg>
 );
 
 /** "Data Analyst (P-3)" when the grade is shown beside it: "Data Analyst". */
@@ -142,14 +131,52 @@ function titleWithoutGrade(title: string, grade: string | null, local = false): 
   return t.length >= 3 ? t : title;
 }
 
+/** One detail in a card's quiet line of facts; `title` is its tooltip (how a pay estimate was worked out). */
+export type CardFact = { key: string; text: string; title?: string };
+
 /**
- * One vacancy as a card, in one column: the employer (in full, with its abbreviation) and "New";
- * the title; the facts applicants check first as pills (place, grade, who may apply) with required
- * languages as their own kind of pill; contract and experience as pills too, then posts and posting date as small grey text; then a footer with the
- * closing date and Apply. The bookmark sits in the top-right corner. The whole card is the link to
- * the vacancy's page (its accessible name is the title); the bookmark, the calendar link and Apply
- * (straight to the employer's vacancy) sit above it. Chosen by a three-user panel over three other
- * layouts (calmer, quicker to scan for eligibility).
+ * A card's secondary details, in reading order, for the one quiet line under its pills: the pay estimate, who
+ * may apply, the languages, experience, education, how many identical posts, and when it was posted. Place,
+ * grade and contract are the card's pills; the closing date has its own coloured line. Nothing is dropped:
+ * a detail the pills used to show is here in words.
+ */
+export function cardFacts(
+  job: Pick<JobListItem, "title" | "grade" | "languages" | "min_experience_years" | "min_education" | "published_at" | "first_seen_at" | "deadline"> & Parameters<typeof payEstimate>[0] & Parameters<typeof localOnlyLabel>[0],
+  opts: { posts?: number; isNew?: boolean; countryName?: string; now?: number } = {},
+): CardFact[] {
+  const facts: CardFact[] = [];
+  // What the grade pays here, worked out from the UN scales (src/lib/pay-estimate.ts); the tooltip says how.
+  const pay = payEstimate(job);
+  if (pay) facts.push({ key: "pay", text: payEstimateLabel(pay), title: pay.basis });
+  // Who may apply: local posts (usually nationals only) or internationally recruited grades (Professional, Director, Field Service).
+  const localLabel = localOnlyLabel(job, opts.countryName);
+  if (localLabel) facts.push({ key: "who", text: shortCountries(localLabel) });
+  else if (job.grade && /^(P|D|FS)-/.test(job.grade)) facts.push({ key: "who", text: "International post" });
+  // Languages: a posting in another language, then the languages it names besides English (two at most).
+  // Named in the posting: often "any two UN languages", so not called "required" here.
+  const lang = titleLanguage(job.title);
+  const languages = (job.languages ?? []).slice(0, 2);
+  if (lang && !languages.includes(lang.name)) facts.push({ key: "ad-language", text: `Ad in ${lang.name}` });
+  if (languages.length) facts.push({ key: "languages", text: `${languages.length > 1 ? "Languages" : "Language"}: ${languages.join(", ")}`, title: `The posting asks for ${languages.join(" and ")}` });
+  if (job.min_experience_years) facts.push({ key: "experience", text: `${job.min_experience_years}+ years experience` });
+  const education = educationLabel(job.min_education);
+  if (education) facts.push({ key: "education", text: education });
+  if ((opts.posts ?? 1) > 1) facts.push({ key: "posts", text: `${opts.posts} posts` });
+  // When it was posted, unless the "New" pill already says so.
+  const posted = postedMarker(job, opts.now);
+  if (posted && !(posted.fresh && opts.isNew)) facts.push({ key: "posted", text: `Posted ${posted.text}` });
+  return facts;
+}
+
+/**
+ * One vacancy as a card, in one column: the employer (in full, with its abbreviation) and "New"; the title;
+ * then the two facts applicants check first as pills (the place, and the grade with its contract), with a
+ * green pill for remote work; everything else (pay estimate, who may apply, languages, experience, education,
+ * posting date) as one quiet line of small grey text; then a footer with the closing date in its colour and an
+ * outlined Apply button (the solid one is on the vacancy's own page, so a list of cards isn't a column of blue
+ * buttons that outweighs the titles). The bookmark sits in the top-right corner. The whole card is the link to
+ * the vacancy's page (its accessible name is the title); the bookmark and Apply (straight to the employer's
+ * vacancy) sit above it.
  */
 export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { job: JobListItem; headingLevel?: 2 | 3; posts?: number; /** Off when the list is sorted newest first, where every first card would say it. */ showNew?: boolean }) {
   const H = `h${headingLevel}` as "h2" | "h3";
@@ -157,36 +184,36 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   const lang = titleLanguage(job.title);
   const grade = displayGrade(job);
   const where = locationLabel(job);
+  const countryName = countryByCode(job.country_code)?.name;
   // "Nationals of Kenya only" for National Officer posts, "Local post · Kenya" for other local posts (localOnlyLabel).
-  const localLabel = localOnlyLabel(job, countryByCode(job.country_code)?.name);
+  const localLabel = localOnlyLabel(job, countryName);
   const posted = postedMarker(job);
   const title = titleWithoutGrade(job.title, grade, Boolean(localLabel));
   // Remote shown one way everywhere: its own green pill first, whether the feed flagged it or the place says so.
   const remote = Boolean(job.is_remote) || REMOTE_PLACE.test(where);
   const place = where !== NOT_SPECIFIED && !ONLY_REMOTE.test(where) && where !== "Remote" ? where : null;
   const isNew = Boolean(posted?.fresh) && showNew;
-  // One kind of pill, white with a firm outline, for every fact that can decide whether to apply (place, grade, pay,
-  // who may apply, languages, contract, experience); background (posts, posting date) is plain grey text after them.
-  // Facts the listing doesn't give get a dashed outline, so each card shows the same row in the same order.
-  const pill = "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs leading-5 [&>span]:truncate";
+  // Pills only for the place and the grade with its contract: white with a firm outline. A fact the listing
+  // doesn't give gets a dashed outline, so each card shows the same row in the same order.
+  const pill = "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs leading-5 sm:gap-1.5 sm:px-2.5 [&>span]:truncate";
   const primary = `${pill} border-[#9fb4cc] bg-paper font-medium text-ink`;
   const missing = `${pill} border-dashed border-[#9fb4cc] text-slate`;
-  const pay = payEstimate(job);
-  // Required languages besides English (two at most): their own kind of pill, easy to spot.
-  const languages = (job.languages ?? []).slice(0, 2);
-  // Experience after the others; education too, on wider screens (phones keep the card short).
-  const education = educationLabel(job.min_education);
-  const experience = job.min_experience_years ? `${job.min_experience_years}+ years experience` : null;
-  // Background only, as small grey text at the end of the row: number of posts, when it was posted ("New" says it already).
-  const notes = [posts > 1 ? `${posts} posts` : null, posted && !(posted.fresh && isNew) ? `Posted ${posted.text}` : null].filter(Boolean).join(" · ");
-  // Grey, unlike every other pill: the other tints already mean "New" and a later closing date.
-  const contractTone = job.job_type && NON_STAFF.has(job.job_type) ? `${pill} border-[#d5dbe3] bg-mist font-medium text-ink` : primary;
+  const facts = cardFacts(job, { posts, isNew, countryName });
+  // Consultancies, internships and volunteer posts in a quieter grey pill: the other tints already mean "New" and a later closing date.
+  const nonStaff = Boolean(job.job_type && NON_STAFF.has(job.job_type));
+  const gradeMissing = !grade && GRADED_TYPES.has(job.org_type ?? "") && !nonStaff;
+  // Phones: a place and one more pill (the usual pair) stay on one line, a long place name giving way with "…";
+  // anything else wraps as on wider screens.
+  const pillCount = (remote ? 1 : 0) + (place || !remote ? 1 : 0) + (grade ? 1 : (gradeMissing ? 1 : 0) + (job.job_type ? 1 : 0));
+  const oneLine = Boolean(place) && !remote && pillCount === 2;
+  // Phones leave education out of the line (it is on the vacancy's page), as they did when it was a pill, to keep cards short.
+  const phoneHidden = (f: CardFact) => f.key === "education";
   return (
     <article className="group relative rounded-xl border border-[#d3e0ee] bg-paper px-4 py-3 shadow-[0_1px_3px_rgba(11,31,58,0.08)] transition-[border-color,box-shadow] duration-150 hover:border-sky-rule hover:shadow-[0_4px_14px_rgba(11,99,206,0.10)]">
       <span className="absolute right-2.5 top-2.5">
         <SaveButton compact job={{ id: job.id, path: href, title: job.title, org: job.org_name }} />
       </span>
-      <div className="flex min-w-0 flex-col gap-1.5 pr-12">
+      <div className="flex min-w-0 flex-col gap-1 pr-12">
         <p className="flex min-h-[1.5rem] items-center gap-x-2 text-sm leading-snug [&>*:not(:first-child)]:shrink-0">
           {/* No employer name when the source gives none (the listing on the employer's site has it): nothing guessed here. */}
           {/* In full with the abbreviation ("United Nations Environment Programme (UNEP)"), on two lines at most. */}
@@ -206,41 +233,52 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
           </Link>
         </H>
       </div>
-      <ul className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
-        {/* Always in this order: remote, place, grade with contract, pay, who may apply, languages. */}
-        {remote ? <li className={`${pill} border-transparent bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
-        {place ? <li className={primary}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>
-          : remote ? null : <li className={missing}>Duty station not stated</li>}
-        {/* The grade is the first thing most applicants check, so it stands out from the other details. Employers
-            without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
-        {grade ? <li className={`${primary} font-semibold`} title={gradeHint(grade)}>{grade}<span className="sr-only"> ({gradeHint(grade).replace(/^[^:]+:\s*/, "")})</span></li>
-          : GRADED_TYPES.has(job.org_type ?? "") && !NON_STAFF.has(job.job_type ?? "") ? <li className={missing}>Grade not stated</li> : null}
-        {/* The contract right beside the grade ("P-4 · Fixed-term"); consultancies, internships and volunteer posts in a quieter tone. */}
-        {job.job_type ? <li className={contractTone}>{job.job_type}</li> : null}
-        {/* What the grade pays here, worked out from the UN scales (src/lib/pay-estimate.ts); the tooltip says how. */}
-        {pay ? <li className={primary} title={pay.basis}><PayIcon /><span>{payEstimateLabel(pay)}</span></li> : null}
-        {/* Who may apply: local posts (usually nationals only) or internationally recruited grades (Professional,
-            Director, Field Service). White with an icon: red, amber and blue belong to the closing date. */}
-        {localLabel ? <li className={primary}><PinIcon /><span>{shortCountries(localLabel)}</span></li>
-          : job.grade && /^(P|D|FS)-/.test(job.grade) ? <li className={primary}><GlobeIcon />International post</li> : null}
-        {/* Languages: a posting in another language, then the languages it requires besides English. */}
-        {lang && !languages.includes(lang.name) ? <li className={primary}><LanguageIcon /><span>Ad in {lang.name}</span></li> : null}
-        {/* Named in the posting: often "any two UN languages", so not called "required" here. */}
-        {languages.map((l) => <li key={l} className={primary} title={`The posting asks for ${l}`}><LanguageIcon /><span>{l} language</span></li>)}
-        {education ? <li className={`${primary} max-sm:hidden`}>{education}</li> : null}
-        {experience ? <li className={primary}>{experience}</li> : null}
-        {notes ? <li className="px-1 text-xs leading-5 text-slate">{notes}</li> : null}
-      </ul>
-      {/* Date and Apply share one row on every width: the date's day moves under "Closes in…" when space is short. */}
+      {/* The pills, then the quiet line: beside them when it is short ("Posted today"), under them when it is long. */}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <ul className={`flex min-w-0 max-w-full items-center gap-1.5 ${oneLine ? "sm:flex-wrap" : "flex-wrap"}`}>
+          {/* Always in this order: remote, place, grade with contract. */}
+          {remote ? <li className={`${pill} border-transparent bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
+          {place ? <li className={`${primary} min-w-0 shrink-[1000]`} title={shortCountries(place)}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>
+            : remote ? null : <li className={missing}><span>Duty station not stated</span></li>}
+          {/* The grade is the first thing most applicants check, with the contract beside it in the same pill ("P-4 · Fixed-term").
+              Employers without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
+          {grade ? (
+            <li className={`${primary} min-w-0`}>
+              <span className="font-semibold" title={gradeHint(grade)}>{grade}<span className="sr-only"> ({gradeHint(grade).replace(/^[^:]+:\s*/, "")})</span></span>
+              {job.job_type ? <><span aria-hidden="true" className="text-slate">·</span><span>{job.job_type}</span></> : null}
+            </li>
+          ) : (
+            <>
+              {gradeMissing ? <li className={`${missing} min-w-0`}><span>Grade not stated</span></li> : null}
+              {job.job_type ? <li className={`min-w-0 ${nonStaff ? `${pill} border-[#d5dbe3] bg-mist font-medium text-ink` : primary}`}><span>{job.job_type}</span></li> : null}
+            </>
+          )}
+        </ul>
+        {/* Everything else in words, small and grey, with a dot between. The dot stays with the fact before it
+            (a non-breaking space), so a line never starts with one. */}
+        {facts.length ? (
+          <ul data-card-facts="" className="min-w-0 text-xs leading-5 text-slate">
+            {facts.map((f, i) => (
+              <li key={f.key} title={f.title} className={phoneHidden(f) ? "inline max-sm:hidden" : "inline"}>
+                {f.text}
+                {/* No dot left hanging on phones when only hidden facts follow. */}
+                {i < facts.length - 1 ? <span aria-hidden="true" className={facts.slice(i + 1).every(phoneHidden) ? "max-sm:hidden" : undefined}>{"\u00A0· "}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {/* Date and Apply share one row on every width. */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
         <DeadlinePill deadline={job.deadline} />
         {/* Straight to the employer's vacancy, above the card's link (relative z-10). A careers home page says so. */}
+        {/* Outlined, 36px: on touch screens the area that takes the tap is 44px tall (the ::before). */}
         {job.apply_url ? (
           <ApplyLink
             href={job.apply_url}
             jobId={job.id}
             source="card"
-            className="group/apply relative z-10 ml-auto inline-flex min-h-10 shrink-0 sm:min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-4 text-[0.95rem] font-bold text-white hover:bg-accent active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="btn btn-sm btn-outline group/apply relative z-10 ml-auto shrink-0 whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1 before:content-['']"
           >
             {applyLinkKind(job.apply_url, job.title) === "homepage" ? "Careers site" : "Apply"}
             <span className="sr-only">: {job.title}{job.org_name ? `, ${job.org_name}` : ""} (opens the employer&apos;s site in a new tab)</span>
@@ -268,7 +306,8 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
   const mentionAt = folded.findIndex(({ job }) => job.title_match === false);
   const mentionLine = mentionAt > 0 || (mentionAt === 0 && firstPage);
   return (
-    <ul className="grid gap-2.5">
+    // grid-cols-1 (minmax(0, 1fr)): a card's one-line parts (two pills, the date beside Apply) can never widen the column past the screen.
+    <ul className="grid grid-cols-1 gap-2.5">
       {folded.map(({ job: j, posts }, i) => (
         <Fragment key={j.id}>
           {i === mentionAt && mentionLine ? (
