@@ -3,13 +3,13 @@
  * the funnel, monthly recurring revenue, searches (top, without results, filters used, saved) and email clicks.
  * Server only.
  */
-import { countryBySlug } from "@/config/countries";
-import { regionBySlug } from "@/config/regions";
+import { countryByCode, countryBySlug } from "@/config/countries";
+import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { sql } from "@/lib/db";
 import { planPriceNumber } from "@/lib/early-access-copy";
 import { gradeShortName } from "@/lib/filter-labels";
 import { categoryName } from "@/lib/site";
-import type { Range } from "./period";
+import type { Period, Range } from "./period";
 
 // ── "From an ad": one definition ──
 const PAID_MEDIUMS = sql`('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial')`;
@@ -31,102 +31,149 @@ export const adTagged = (col: string) => sql`coalesce(${sql.unsafe(col)} ? 'fbcl
 export const adVisit = () => sql`(${adTagged("props->'campaign'")} or coalesce(referrer ~* '(^|[.])(facebook|instagram)[.]com$', false))`;
 
 // ── Funnel ──
-/** What happened inside the chosen period. */
+/**
+ * What happened inside the chosen period. Everything here is counted from `events`, which are kept. Subscriber rows
+ * are deleted 30 days after a plan ends, so nothing that looks back further is counted from them: a figure that
+ * loses its unpaid trials month by month would creep towards 100% without saying so.
+ */
 export type FunnelPeriod = {
   /** Visitors counted once per day (the visitor code changes daily), so a person who came on three days counts three times. */
   visits: number;
   signups: number;
   confirmed: number;
   trials: number;
-  /** Plans whose first payment fell in the period (the end of the free trial) and that were paid. */
-  paying: number;
-  /** Plans that ended in the period; `canceledPaid` of them had paid at least once, the rest ended during the trial. */
-  canceled: number;
-  canceledPaid: number;
   premiumClicks: number;
+  /** First payments in the period (the `first_payment` event; src/lib/billing/payment-events.ts). */
+  paying: number;
+  /**
+   * False while part of the period lies before first payments were recorded: for that part only plans that are
+   * still being paid for could be counted (`payingStillRunning` of `paying`), and the page says so.
+   */
+  payingComplete: boolean;
+  payingStillRunning: number;
+  /** Plans that ended in the period, and whether they had been paid for; `endedUnknown` ended before that was recorded. */
+  ended: number;
+  endedPaid: number;
+  endedUnpaid: number;
+  endedUnknown: number;
 };
 /** How things stand at this moment, whatever period is chosen. */
 export type FunnelNow = {
   subscribers: number;
   pending: number;
+  /** Addresses that unsubscribed and are still kept (they are deleted 30 days later). */
+  unsubscribed: number;
   trialing: number;
   trialingMonth: number;
   trialingQuarter: number;
   paying: number;
+  /** Monthly plans, including `payingUnknown` paying plans whose interval isn't known (counted as monthly). */
   payingMonth: number;
   payingQuarter: number;
+  payingUnknown: number;
   /** Payment failed (past due) or paused. */
   overdue: number;
   gifted: number;
   /** Trials and paid plans already set to end at the end of their period. */
   ending: number;
+  /** Every plan that has ended since records began (trials included), from the kept events. */
+  endedAllTime: number;
 };
+/**
+ * Of the free trials that have finished, how many were paid for.
+ *  - "payments": every trial since `since`, from the kept events: `paid` first payments against `unpaid` plans that
+ *    ended without one. Used once those events have been recorded for 30 days.
+ *  - "last30": until then, only trials that ended in the last 30 days (their rows still exist): `paid` of them are
+ *    paying now. Never a longer look back at rows, which would silently lose the unpaid ones.
+ */
+export type TrialOutcome = { basis: "payments" | "last30"; paid: number; finished: number; since: Date | null };
 export type Funnel = {
   period: FunnelPeriod;
   now: FunnelNow;
-  /** Of all free trials that have finished so far, how many turned into a paid plan. */
-  trialOutcome: { finished: number; paid: number };
-  /** Paid plans that ended in the last 30 days, out of those paying at any time in them (paying now + ended). */
-  churn30: { lost: number; base: number };
+  trialOutcome: TrialOutcome;
+  /**
+   * Paid plans that ended in the last 30 days (`lost`), out of the paid plans there were in that time (`base`):
+   * paying now, payment overdue or paused, or ended. `complete` is false until 30 days of records exist.
+   */
+  churn30: { lost: number; base: number; complete: boolean };
+  /** When first payments and "paid or not" began to be recorded (null: not yet). */
+  recordedFrom: Date | null;
 };
 
-/** A plan that ended after at least one payment: no trial, or it ended over an hour after the trial did. */
-const ENDED_PAID = sql`(billing_status = 'canceled' and not plan_gift and canceled_at is not null
-  and (trial_ends_at is null or canceled_at > trial_ends_at + interval '1 hour'))`;
 /** When the first payment was due: the end of the free trial, or the plan's start when it had none. */
-const PAID_FROM = sql`coalesce(trial_ends_at, plan_started_at, created_at)`;
-/**
- * A plan that has been paid for at least once: running (active or paused) past its first payment date, or ended after
- * paying. A plan whose payment is overdue isn't counted: when that happens right at the end of the trial, nothing was paid.
- */
-const HAS_PAID = sql`(not plan_gift and ((billing_status in ('active', 'paused') and ${PAID_FROM} < now()) or ${ENDED_PAID}))`;
+const PAID_FROM = "coalesce(trial_ends_at, plan_started_at, created_at)";
 
-export async function funnelFigures(range: Range): Promise<Funnel> {
+export async function funnelFigures(period: Pick<Period, "range" | "from">): Promise<Funnel> {
+  const range = period.range;
+  // When the payment events began: before it, a cancellation doesn't say whether the plan had been paid for.
+  const [{ recorded_from, complete30, covers_period }] = await sql<{ recorded_from: Date | null; complete30: boolean; covers_period: boolean }[]>`
+    select r.at as recorded_from, coalesce(r.at <= now() - interval '30 days', false) as complete30, coalesce(r.at <= ${period.from}, false) as covers_period
+    from (select min(created_at) as at from events
+          where type = 'first_payment' or (type = 'subscription_canceled' and props ? 'paid')) r`;
+  const before = sql`coalesce(${recorded_from}::timestamptz, now())`;
   const [[e], [s]] = await Promise.all([
-    sql<{ visits: number; signups: number; confirmed: number; trials: number; canceled: number; premium_clicks: number }[]>`
-      select count(distinct visitor) filter (where type = 'pageview')::int as visits,
-             count(*) filter (where type = 'alert_signup')::int as signups,
-             count(*) filter (where type = 'alert_confirmed')::int as confirmed,
-             count(*) filter (where type = 'trial_started')::int as trials,
-             count(*) filter (where type = 'subscription_canceled')::int as canceled,
-             count(*) filter (where type = 'premium_cta_click')::int as premium_clicks
-      from events where ${range("created_at")}`,
     sql<{
-      subscribers: number; pending: number; trialing: number; trialing_month: number; trialing_quarter: number; paying: number; paying_month: number;
-      paying_quarter: number; overdue: number; gifted: number; ending: number; became_paying: number; ended: number; ended_paid: number;
-      trials_finished: number; trials_paid: number; lost30: number;
+      visits: number; signups: number; confirmed: number; trials: number; premium_clicks: number; first_payments: number;
+      ended: number; ended_paid: number; ended_unpaid: number; all_first_payments: number; all_unpaid: number; all_ended: number; lost30: number;
+    }[]>`
+      select count(distinct visitor) filter (where type = 'pageview' and ${range("created_at")})::int as visits,
+             count(*) filter (where type = 'alert_signup' and ${range("created_at")})::int as signups,
+             count(*) filter (where type = 'alert_confirmed' and ${range("created_at")})::int as confirmed,
+             count(*) filter (where type = 'trial_started' and ${range("created_at")})::int as trials,
+             count(*) filter (where type = 'premium_cta_click' and ${range("created_at")})::int as premium_clicks,
+             count(*) filter (where type = 'first_payment' and ${range("created_at")})::int as first_payments,
+             count(*) filter (where type = 'subscription_canceled' and ${range("created_at")})::int as ended,
+             count(*) filter (where type = 'subscription_canceled' and props->>'paid' = 'true' and ${range("created_at")})::int as ended_paid,
+             count(*) filter (where type = 'subscription_canceled' and props->>'paid' = 'false' and ${range("created_at")})::int as ended_unpaid,
+             count(*) filter (where type = 'first_payment')::int as all_first_payments,
+             count(*) filter (where type = 'subscription_canceled' and props->>'paid' = 'false')::int as all_unpaid,
+             count(*) filter (where type = 'subscription_canceled')::int as all_ended,
+             count(*) filter (where type = 'subscription_canceled' and props->>'paid' = 'true' and created_at >= now() - interval '30 days')::int as lost30
+      from events
+      where type in ('first_payment', 'subscription_canceled')
+         or (type in ('pageview', 'alert_signup', 'alert_confirmed', 'trial_started', 'premium_cta_click') and ${range("created_at")})`,
+    sql<{
+      subscribers: number; pending: number; unsubscribed: number; trialing: number; trialing_month: number; trialing_quarter: number; paying: number;
+      paying_quarter: number; paying_unknown: number; overdue: number; gifted: number; ending: number; still_running: number; trials30: number; trials30_paying: number;
     }[]>`
       select count(*) filter (where status = 'confirmed' and wants_alerts)::int as subscribers,
              count(*) filter (where status = 'pending')::int as pending,
+             count(*) filter (where status = 'unsubscribed')::int as unsubscribed,
              count(*) filter (where billing_status = 'trialing')::int as trialing,
-             count(*) filter (where billing_status = 'trialing' and plan_interval = 'month')::int as trialing_month,
+             count(*) filter (where billing_status = 'trialing' and plan_interval is distinct from 'quarter')::int as trialing_month,
              count(*) filter (where billing_status = 'trialing' and plan_interval = 'quarter')::int as trialing_quarter,
              count(*) filter (where billing_status = 'active' and not plan_gift)::int as paying,
-             count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval = 'month')::int as paying_month,
              count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval = 'quarter')::int as paying_quarter,
+             count(*) filter (where billing_status = 'active' and not plan_gift and plan_interval is null)::int as paying_unknown,
              count(*) filter (where billing_status in ('past_due', 'paused'))::int as overdue,
              count(*) filter (where billing_status = 'active' and plan_gift)::int as gifted,
              count(*) filter (where billing_status in ('trialing', 'active') and not plan_gift and cancel_at is not null)::int as ending,
-             count(*) filter (where ${HAS_PAID} and ${range(`coalesce(trial_ends_at, plan_started_at, created_at)`)})::int as became_paying,
-             count(*) filter (where billing_status = 'canceled' and not plan_gift and ${range("canceled_at")})::int as ended,
-             count(*) filter (where ${ENDED_PAID} and ${range("canceled_at")})::int as ended_paid,
-             count(*) filter (where not plan_gift and trial_ends_at is not null and (trial_ends_at < now() or billing_status = 'canceled'))::int as trials_finished,
-             count(*) filter (where trial_ends_at is not null and ${HAS_PAID})::int as trials_paid,
-             count(*) filter (where ${ENDED_PAID} and canceled_at >= now() - interval '30 days')::int as lost30
+             -- First payments from before they were recorded, of plans still being paid for: all that can be known of that time.
+             count(*) filter (where billing_status = 'active' and not plan_gift and ${range(PAID_FROM)} and ${sql.unsafe(PAID_FROM)} < ${before})::int as still_running,
+             -- Trials that ended in the last 30 days (reached their end, or were canceled before it), and those paying now.
+             count(*) filter (where not plan_gift and trial_ends_at is not null
+                              and least(trial_ends_at, coalesce(canceled_at, trial_ends_at)) >= now() - interval '30 days'
+                              and least(trial_ends_at, coalesce(canceled_at, trial_ends_at)) < now())::int as trials30,
+             count(*) filter (where not plan_gift and trial_ends_at is not null and billing_status = 'active'
+                              and trial_ends_at >= now() - interval '30 days' and trial_ends_at < now())::int as trials30_paying
       from subscribers`,
   ]);
   return {
     period: {
-      visits: e.visits, signups: e.signups, confirmed: e.confirmed, trials: e.trials, paying: s.became_paying,
-      // The events keep a cancellation after its subscriber deleted their account; the rows say whether it had paid.
-      canceled: Math.max(e.canceled, s.ended), canceledPaid: s.ended_paid, premiumClicks: e.premium_clicks,
+      visits: e.visits, signups: e.signups, confirmed: e.confirmed, trials: e.trials, premiumClicks: e.premium_clicks,
+      paying: e.first_payments + (covers_period ? 0 : s.still_running), payingComplete: covers_period, payingStillRunning: covers_period ? 0 : s.still_running,
+      ended: e.ended, endedPaid: e.ended_paid, endedUnpaid: e.ended_unpaid, endedUnknown: e.ended - e.ended_paid - e.ended_unpaid,
     },
     now: {
-      subscribers: s.subscribers, pending: s.pending, trialing: s.trialing, trialingMonth: s.trialing_month, trialingQuarter: s.trialing_quarter,
-      paying: s.paying, payingMonth: s.paying_month, payingQuarter: s.paying_quarter, overdue: s.overdue, gifted: s.gifted, ending: s.ending,
+      subscribers: s.subscribers, pending: s.pending, unsubscribed: s.unsubscribed, trialing: s.trialing, trialingMonth: s.trialing_month, trialingQuarter: s.trialing_quarter,
+      paying: s.paying, payingMonth: s.paying - s.paying_quarter, payingQuarter: s.paying_quarter, payingUnknown: s.paying_unknown,
+      overdue: s.overdue, gifted: s.gifted, ending: s.ending, endedAllTime: e.all_ended,
     },
-    trialOutcome: { finished: s.trials_finished, paid: s.trials_paid },
-    churn30: { lost: s.lost30, base: s.paying + s.lost30 },
+    trialOutcome: complete30
+      ? { basis: "payments", paid: e.all_first_payments, finished: e.all_first_payments + e.all_unpaid, since: recorded_from }
+      : { basis: "last30", paid: s.trials30_paying, finished: s.trials30, since: null },
+    churn30: { lost: e.lost30, base: s.paying + s.overdue + e.lost30, complete: complete30 },
+    recordedFrom: recorded_from,
   };
 }
 
@@ -134,8 +181,9 @@ export async function funnelFigures(range: Range): Promise<Funnel> {
 export const PLAN_CURRENCY = "USD";
 
 /**
- * Monthly recurring revenue from plans being paid for now: each monthly plan at the monthly price, each 3-month plan
- * at a third of its price. Before Paddle's fees and taxes. `ifTrialsConvert`: what today's free trials would add.
+ * Income per month from plans being paid for now: each monthly plan at the monthly price, each 3-month plan at a
+ * third of its price; a paying plan whose interval isn't known counts as monthly (it is in `payingMonth`).
+ * Before Paddle's fees and taxes. `ifTrialsConvert`: what today's free trials would add.
  */
 export function monthlyRevenue(now: Pick<FunnelNow, "payingMonth" | "payingQuarter" | "trialingMonth" | "trialingQuarter">): { mrr: number; ifTrialsConvert: number; currency: string } {
   const month = planPriceNumber("month");
@@ -160,11 +208,13 @@ export function share(part: number, whole: number): string {
 
 // ── Searches ──
 /**
- * The filters of a recorded search, without its keywords and result count. On the live site the visitor's own country
- * code (two capital letters, from the host) is stored under the same name as the search's country filter and replaces
- * it, so a two-letter code is never read as a filter; a filter is a country's slug ("kenya").
+ * A recorded search's country filter. The site stores it as `place`; `country` is the visitor's own country code
+ * (two capital letters, from the host). Searches recorded before that kept the filter in `country`, where the
+ * visitor's code replaced it whenever the host knew the country: there, only a value that isn't such a code is a filter.
  */
-const SEARCH_FILTERS = sql`jsonb_strip_nulls((case when props->>'country' ~ '^[A-Z]{2}$' then props - 'country'::text else props end) - 'q'::text - 'results'::text - 'match'::text)`;
+const PLACE = (alias = "") => sql`coalesce(${sql.unsafe(alias)}props->>'place', case when ${sql.unsafe(alias)}props->>'country' !~ '^[A-Z]{2}$' then ${sql.unsafe(alias)}props->>'country' end)`;
+/** The filters of a recorded search, without its keywords and result count, the country filter always under `country`. */
+const SEARCH_FILTERS = sql`jsonb_strip_nulls((props - 'q'::text - 'results'::text - 'match'::text - 'country'::text - 'place'::text) || jsonb_build_object('country', ${PLACE()}))`;
 
 const FILTER_NAMES: Record<string, string> = {
   org: "Organization", xorg: "Not at", country: "Country", region: "Region", grade: "Grade", category: "Category", type: "Contract",
@@ -178,7 +228,8 @@ const FLAG_NAMES: Record<string, string> = {
 /** One filter value in plain words: a country's or region's name, a grade as shown on the site, an organization's name when known. */
 export function filterValueName(kind: string, value: string, orgNames: Map<string, string> = new Map()): string {
   if (kind === "org" || kind === "xorg") return orgNames.get(value) ?? value;
-  if (kind === "country") return countryBySlug(value)?.name ?? value;
+  if (kind === "country") return countryBySlug(value)?.name ?? countryByCode(value)?.name ?? value;
+  if (kind === "orgtype") return ORG_TYPES.find((o) => o.value === value)?.name ?? value;
   if (kind === "region") return regionBySlug(value)?.name ?? value;
   if (kind === "grade") return gradeShortName(value);
   if (kind === "category") return categoryName(value);
@@ -200,7 +251,7 @@ export function describeSearchFilters(filters: Record<string, unknown> | null, o
   return out;
 }
 
-async function organizationNames(slugs: string[]): Promise<Map<string, string>> {
+export async function organizationNames(slugs: string[]): Promise<Map<string, string>> {
   const wanted = [...new Set(slugs.filter((s) => /^[a-z0-9-]{1,80}$/.test(s)))];
   if (!wanted.length) return new Map();
   const rows = await sql<{ slug: string; name: string }[]>`select slug, name from organizations where slug = any(${wanted})`;
@@ -224,29 +275,49 @@ export async function zeroResultSearches(range: Range, limit = 15): Promise<Zero
 
 export type KeywordSearch = { q: string; n: number; empty: number };
 export type FilterUse = { kind: string; label: string; value: string; n: number };
+export type SearchInsights = {
+  keywords: KeywordSearch[];
+  filters: FilterUse[];
+  /**
+   * When the site began to record every filter of a search (the country filter under its own name, and the filters
+   * that take several values: category, contract, employer type, language, experience, education). Searches before
+   * it only have keywords, organization, region and grade. Null: no search has been recorded that way yet.
+   */
+  allFiltersSince: Date | null;
+};
 
-/** The most searched keywords (with how many of those searches found nothing) and the most used organization, country, region and grade filters. */
-export async function searchInsights(range: Range): Promise<{ keywords: KeywordSearch[]; filters: FilterUse[] }> {
-  const [keywords, used] = await Promise.all([
+/** The filters that can be counted one value at a time, in the order they are named. */
+const COUNTED_FILTERS = ["org", "region", "grade", "category", "type", "orgtype", "lang", "exp", "edu", "xorg"] as const;
+
+/** The most searched keywords (with how many of those searches found nothing) and the most used filter values. */
+export async function searchInsights(range: Range): Promise<SearchInsights> {
+  const [keywords, used, [since]] = await Promise.all([
     sql<KeywordSearch[]>`
       select lower(btrim(props->>'q')) as q, count(*)::int as n, count(*) filter (where props->>'results' = '0')::int as empty
       from events
       where type = 'search' and nullif(btrim(props->>'q'), '') is not null and ${range("created_at")}
       group by 1 order by n desc, 1 limit 10`,
     sql<{ kind: string; value: string; n: number }[]>`
-      select f.kind, v.value, count(*)::int as n
+      select f.kind, btrim(v.value) as value, count(*)::int as n
       from events e
-      cross join lateral (values
-        ('org', e.props->>'org'),
-        ('country', case when e.props->>'country' ~ '^[A-Z]{2}$' then null else e.props->>'country' end),
-        ('region', e.props->>'region'),
-        ('grade', e.props->>'grade')) f(kind, raw)
+      cross join lateral (
+        select 'country' as kind, ${PLACE("e.")} as raw
+        union all
+        select k, e.props->>k from unnest(${COUNTED_FILTERS as unknown as string[]}::text[]) k
+      ) f
       cross join lateral unnest(string_to_array(f.raw, ',')) v(value)
-      where e.type = 'search' and ${range("e.created_at")} and f.raw is not null and v.value <> ''
+      where e.type = 'search' and ${range("e.created_at")} and f.raw is not null and btrim(v.value) <> ''
       group by 1, 2 order by n desc, 1, 2 limit 12`,
+    sql<{ at: Date | null }[]>`
+      select min(created_at) as at from events
+      where type = 'search' and (props ? 'place' or (props ? 'category' and props->>'category' is not null))`,
   ]);
-  const names = await organizationNames(used.filter((u) => u.kind === "org").map((u) => u.value));
-  return { keywords, filters: used.map((u) => ({ kind: u.kind, label: FILTER_NAMES[u.kind] ?? u.kind, value: filterValueName(u.kind, u.value, names), n: u.n })) };
+  const names = await organizationNames(used.filter((u) => u.kind === "org" || u.kind === "xorg").map((u) => u.value));
+  return {
+    keywords,
+    filters: used.map((u) => ({ kind: u.kind, label: FILTER_NAMES[u.kind] ?? u.kind, value: filterValueName(u.kind, u.value, names), n: u.n })),
+    allFiltersSince: since?.at ?? null,
+  };
 }
 
 export type SavedSearchSummary = {
@@ -271,8 +342,9 @@ export async function savedSearchSummary(describe: (search: string) => Promise<s
     from saved_searches ss join subscribers s on s.id = ss.subscriber_id
     where s.status = 'confirmed'
     group by 1 order by n desc, 1 limit 500`;
-  const [{ subscribers }] = await sql<{ subscribers: number }[]>`
-    select count(distinct ss.subscriber_id)::int as subscribers
+  // Counted on their own: the list above stops at 500 different searches.
+  const [{ total, subscribers }] = await sql<{ total: number; subscribers: number }[]>`
+    select count(*)::int as total, count(distinct ss.subscriber_id)::int as subscribers
     from saved_searches ss join subscribers s on s.id = ss.subscriber_id where s.status = 'confirmed'`;
   const tally = new Map<string, { kind: string; value: string; n: number }>();
   for (const r of rows) {
@@ -292,7 +364,7 @@ export async function savedSearchSummary(describe: (search: string) => Promise<s
   const described: { text: string; n: number }[] = [];
   for (const r of rows.slice(0, top)) described.push({ text: (r.search ? await describe(r.search).catch(() => null) : null) ?? "Every new vacancy", n: r.n });
   return {
-    total: rows.reduce((n, r) => n + r.n, 0),
+    total,
     subscribers,
     top: described,
     parts: parts.map((p) => ({ label: p.kind === "q" ? "Keyword" : FILTER_NAMES[p.kind] ?? p.kind, value: p.kind === "q" ? `“${p.value}”` : filterValueName(p.kind, p.value, names), n: p.n })),

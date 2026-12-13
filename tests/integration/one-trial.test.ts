@@ -139,7 +139,8 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) {
       await sql.unsafe(readFileSync(path.join(dir, f), "utf8"));
     }
-    await sql.unsafe(`truncate subscribers, saved_searches, paddle_checkouts, paddle_events, events, rate_limits, billing_flags, checkout_links, trial_markers restart identity cascade`);
+    // ops_events too: the "recorded once per message" test below counts the open ones, so rows left by an earlier run or by sample data would fail it.
+    await sql.unsafe(`truncate subscribers, saved_searches, paddle_checkouts, paddle_events, events, rate_limits, billing_flags, checkout_links, trial_markers, ops_events restart identity cascade`);
     billing = await import("@/lib/billing/subscriptions");
     links = await import("@/lib/billing/checkout-links");
     paddle = await import("@/lib/billing/paddle");

@@ -4,6 +4,7 @@ import { logoutAction, syncNowAction } from "./actions";
 import { feedbackUnread } from "./feedback-seen";
 
 export { inputCls } from "./styles";
+export { triggerWords, weekWords } from "./words";
 
 /**
  * Every link in the admin. Never prefetched: each prefetch is a billed request to the host, and a prefetch of
@@ -12,6 +13,9 @@ export { inputCls } from "./styles";
 export function A(props: ComponentProps<typeof Link>) {
   return <Link {...props} prefetch={false} />;
 }
+
+/** On a phone, anything to tap is at least 44px high (links are given the height, and their text centred in it). */
+export const tap = "max-sm:inline-flex max-sm:min-h-11 max-sm:items-center";
 
 const TABS = [
   { href: "/admin", label: "Overview" },
@@ -44,7 +48,7 @@ export function AdminShell({ title, active, children, actions }: { title: string
               key={t.href}
               href={t.href}
               aria-current={active === t.href ? "page" : undefined}
-              className={`rounded-md px-3 py-1.5 text-sm ${active === t.href ? "bg-brand text-white" : "text-slate hover:bg-paper hover:text-ink"}`}
+              className={`rounded-md px-3 py-1.5 text-sm ${tap} ${active === t.href ? "bg-brand text-white" : "text-slate hover:bg-paper hover:text-ink"}`}
             >
               {t.label}
               {t.href === "/admin/feedback" && active !== t.href ? <Suspense fallback={null}><UnreadFeedback /></Suspense> : null}
@@ -53,9 +57,9 @@ export function AdminShell({ title, active, children, actions }: { title: string
         </nav>
         <div className="flex items-center gap-4">
           {/* The admin has no public header or footer (src/app/admin/layout.tsx): this is the way back to the site. */}
-          <A href="/" className="text-sm text-slate hover:text-ink">View site</A>
+          <A href="/" className={`text-sm text-slate hover:text-ink ${tap}`}>View site</A>
           <form action={logoutAction}>
-            <button className="text-sm text-slate hover:text-ink">Sign out</button>
+            <button className={`text-sm text-slate hover:text-ink ${tap}`}>Sign out</button>
           </form>
         </div>
       </div>
@@ -72,23 +76,33 @@ export function Card({ children, className = "" }: { children: React.ReactNode; 
   return <div className={`rounded-xl border border-rule bg-paper p-5 ${className}`}>{children}</div>;
 }
 
-export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
+/** `className`: e.g. "max-sm:col-span-2" for a figure too long for half a phone's width (money). */
+export function Stat({ label, value, hint, className = "" }: { label: string; value: React.ReactNode; hint?: React.ReactNode; className?: string }) {
   return (
-    <Card>
+    <Card className={`min-w-0 max-sm:p-4 ${className}`}>
       <div className="text-sm text-slate">{label}</div>
-      <div className="mt-1 font-display text-3xl font-semibold tabular-nums text-ink">{value}</div>
+      <div className="mt-1 font-display text-[1.7rem] font-semibold leading-tight tabular-nums text-ink [overflow-wrap:anywhere] sm:text-3xl">{value}</div>
       {hint ? <div className="mt-1 text-xs text-slate">{hint}</div> : null}
     </Card>
   );
 }
 
-export function StatusPill({ status }: { status: string }) {
+/** The words shown for a stored status where the stored word is a developer's ("success", "created"). */
+const STATUS_WORDS: Record<string, string> = { success: "done", created: "new", feed_error: "feed error", ok: "ok" };
+
+/**
+ * Green: went well. Red: failed, and only that. Amber: worth a look but not a failure (partly done, a duplicate,
+ * waiting). Grey: nothing to do. `label`: other words for the same status (e.g. "awaiting confirmation").
+ */
+export function StatusPill({ status, label }: { status: string; label?: string }) {
+  const good = "bg-remote-bg text-remote", amber = "bg-[#fdf1d3] text-[#7a4a00]", grey = "bg-mist text-slate", bad = "bg-[#fde8e8] text-[#9b1c1c]";
   const tone: Record<string, string> = {
-    success: "bg-remote-bg text-remote", ok: "bg-remote-bg text-remote", active: "bg-remote-bg text-remote", confirmed: "bg-remote-bg text-remote", created: "bg-remote-bg text-remote", done: "bg-remote-bg text-remote",
-    partial: "bg-signal-bg text-signal", duplicate: "bg-signal-bg text-signal", pending: "bg-signal-bg text-signal", expired: "bg-mist text-slate", archived: "bg-mist text-slate", skipped: "bg-mist text-slate", running: "bg-mist text-slate", updated: "bg-mist text-ink",
-    failed: "bg-[#fde8e8] text-[#9b1c1c]", error: "bg-[#fde8e8] text-[#9b1c1c]", feed_error: "bg-[#fde8e8] text-[#9b1c1c]", removed: "bg-[#fde8e8] text-[#9b1c1c]", unsubscribed: "bg-mist text-slate",
+    success: good, ok: good, active: good, confirmed: good, created: good, done: good,
+    partial: amber, duplicate: amber, pending: amber, quiet: amber,
+    expired: grey, archived: grey, skipped: grey, running: grey, unsubscribed: grey, updated: "bg-mist text-ink",
+    failed: bad, error: bad, feed_error: bad, removed: bad,
   };
-  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tone[status] ?? "bg-mist text-slate"}`}>{status.replace("_", " ")}</span>;
+  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tone[status] ?? grey}`}>{label ?? STATUS_WORDS[status] ?? status.replace("_", " ")}</span>;
 }
 
 /**
@@ -97,7 +111,7 @@ export function StatusPill({ status }: { status: string }) {
  */
 export function Table({ head, children, stack = false }: { head: string[]; children: React.ReactNode; stack?: boolean }) {
   return (
-    <div className={`overflow-x-auto rounded-xl border border-rule bg-paper ${stack ? "admin-stack" : ""}`}>
+    <div className={`min-w-0 overflow-x-auto rounded-xl border border-rule bg-paper ${stack ? "admin-stack" : ""}`}>
       <table className="w-full text-left text-sm">
         <thead className="border-b border-rule bg-mist text-slate">
           <tr>{head.map((h, i) => <th key={`${h}${i}`} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
@@ -114,7 +128,7 @@ export function Table({ head, children, stack = false }: { head: string[]; child
  */
 export function Fold({ title, hint, children, open = false, className = "mt-3 sm:mt-8" }: { title: string; hint?: React.ReactNode; children: React.ReactNode; open?: boolean; className?: string }) {
   return (
-    <details className={`admin-fold ${className}`} open={open}>
+    <details className={`admin-fold min-w-0 ${className}`} open={open}>
       <summary className="rounded-lg text-xl font-semibold text-ink max-sm:border max-sm:border-rule max-sm:bg-paper max-sm:px-4 max-sm:py-3 max-sm:text-base">{title}</summary>
       {hint ? <p className="mt-1 text-sm text-slate">{hint}</p> : null}
       <div className="mt-4">{children}</div>
@@ -128,18 +142,22 @@ export function Fold({ title, hint, children, open = false, className = "mt-3 sm
  */
 export function ConfirmTick({ children, disabled = false, className = "" }: { children: React.ReactNode; disabled?: boolean; className?: string }) {
   return (
-    <label className={`flex items-center gap-1.5 text-sm text-ink ${className}`}>
-      <input type="checkbox" name="confirm" required disabled={disabled} className="h-4 w-4 shrink-0" /> {children}
+    // On a phone the whole label is the tap area (44px high) and the box itself is larger.
+    <label className={`flex items-center gap-2 text-sm text-ink max-sm:min-h-11 ${className}`}>
+      <input type="checkbox" name="confirm" required disabled={disabled} className="h-4 w-4 shrink-0 max-sm:h-6 max-sm:w-6" /> {children}
     </label>
   );
 }
 
-/** "Sync now" with its tick box (Overview, Feeds, Import history). */
+/** A small button that stands beside a tick box or ends a row: "Remove", "Cancel plan". 44px high on a phone. */
+export const smallBtn = "rounded-lg border border-rule bg-paper px-3 py-1.5 font-medium text-ink max-sm:min-h-11 max-sm:px-4";
+
+/** "Import now" with its tick box (Overview, Feeds, Import history). */
 export function SyncNowForm() {
   return (
     <form action={syncNowAction} className="flex flex-wrap items-center gap-2">
-      <ConfirmTick>Start an import</ConfirmTick>
-      <button className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent">Sync now</button>
+      <ConfirmTick>Yes, start an import</ConfirmTick>
+      <button className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent max-sm:min-h-11">Import now</button>
     </form>
   );
 }

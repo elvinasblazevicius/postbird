@@ -10,12 +10,13 @@ import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { readOpenOpsEvents, type OpsEvent } from "@/lib/ops-events";
 import { vacancyBreakdown } from "@/lib/jobs";
-import { aiStatus, DEEPSEEK_EMPTY, DEEPSEEK_LOW, netlifyStatus } from "@/lib/ai-credit";
+import { DEEPSEEK_EMPTY, DEEPSEEK_LOW, netlifyStatus } from "@/lib/ai-credit";
 import { metaAdInsights } from "@/lib/meta-ads";
 import { withAdNames, type CampaignRow } from "@/lib/campaign-view";
 import { DAILY_JOB_STALE_HOURS, dailyJobFresh, readDailyJob, type DailyJobStatus } from "@/lib/heartbeat";
 import { describeSearch } from "@/lib/saved-searches";
 import { resolveBillingFlagAction, resolveOpsEventAction, sendTestEmailAction } from "./actions";
+import { aiSpendStrict, NO_AI_SPEND } from "./ai-spend";
 import { BillingSelfCheck } from "./billing-check";
 import { attempt, attentionState, type CheckFailure } from "./checks";
 import { staleFeeds, type StaleFeed } from "./feeds-health";
@@ -24,7 +25,8 @@ import { MetaCheck } from "./meta-check";
 import { recentCapiEvents } from "@/lib/meta-capi";
 import { requireAdmin } from "./guard";
 import { ADMIN_TZ, PERIODS, periodOf, type Range } from "./period";
-import { A, AdminShell, Card, Fold, fmtDateTime, olderThanHours, Stat, StatusPill, SyncNowForm, Table } from "./ui";
+import { planEmailProblems } from "./subscriber-list";
+import { A, AdminShell, Card, Fold, fmtDateTime, olderThanHours, Stat, StatusPill, SyncNowForm, Table, tap, triggerWords, weekWords } from "./ui";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +74,7 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where type = 'waitlist_signup')::int as waitlist_signups
       from events where ${period.range("created_at")}`,
     // Day by day (hour by hour for today or yesterday), in the admin's time zone.
-    sql<{ day: string; visitors: number; visitors_new: number; visitors_returning: number; organic: number; ads: number; countries: [string, number][] | null; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
+    sql<{ day: string; future: boolean; visitors: number; visitors_new: number; visitors_returning: number; organic: number; ads: number; countries: [string, number][] | null; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
       with b as (
         select g as start, g + ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`} as stop
         from generate_series(${period.from}, ${period.hourly ? sql`${period.from} + interval '23 hours'` : sql`${period.until} - interval '1 second'`},
@@ -96,6 +98,7 @@ export default async function AdminHome({ searchParams }: Props) {
         group by start
       )
       select to_char(b.start at time zone ${ADMIN_TZ}, ${period.hourly ? "HH24:00" : "YYYY-MM-DD"}) as day,
+             b.start > now() as future,
              count(distinct e.visitor) filter (where e.type = 'pageview')::int as visitors,
              count(distinct e.visitor) filter (where e.type = 'pageview' and e.props->>'returning' = 'false')::int as visitors_new,
              count(distinct e.visitor) filter (where e.type = 'pageview' and e.props->>'returning' = 'true')::int as visitors_returning,
@@ -114,7 +117,7 @@ export default async function AdminHome({ searchParams }: Props) {
   ]);
   // funnelFigures runs two queries itself.
   const [funnel, topCats, topOrgs, topJobs, referrers] = await Promise.all([
-    funnelFigures(period.range),
+    funnelFigures(period),
     sql<{ category: string; views: number; applies: number }[]>`
       select j.category, count(*) filter (where e.type = 'job_view')::int as views, count(*) filter (where e.type = 'apply_click')::int as applies
       from events e join jobs j on j.id = e.job_id
@@ -239,15 +242,20 @@ export default async function AdminHome({ searchParams }: Props) {
     attempt(failures, "the last weekly email", () => sql<LastDigest[]>`
       select period_key, status, failed, sent, started_at, message from digests order by id desc limit 1`, [] as LastDigest[]),
   ]);
-  const [ai, netlify, vac] = await Promise.all([
-    // The paid AI services: this month's Claude spend against the budget, and DeepSeek's balance (src/lib/ai-credit.ts).
-    aiStatus(),
+  const [ai, netlify, vac, emailProblems] = await Promise.all([
+    // The paid AI services: this month's Claude spend against the budget, and DeepSeek's balance. Read so that a
+    // failure shows (./ai-spend.ts): zeros from a failed read would hide a budget that has run out.
+    attempt(failures, "this month's AI spend", () => aiSpendStrict(), NO_AI_SPEND()),
     // Netlify credits spent on deploys this billing period (the balance itself isn't readable from Netlify).
     netlifyStatus(),
     // The number visitors see, and why the other active rows aren't listed (src/lib/jobs.ts).
     vacancyBreakdown(),
+    // People on a plan whose address bounced or reported our email as spam (the Resend webhook; migration 055).
+    attempt(failures, "plans whose emails no longer arrive", () => planEmailProblems(), 0),
   ]);
   if (netlify.deploys === null) failures.push({ what: "this month's Netlify deploys", error: "the count couldn't be read" });
+  // "unknown": the scheduled clean-up hasn't stored its secret's fingerprint yet, so the two can't be compared.
+  if (markerKey.status === "unknown") failures.push({ what: "whether the scheduled jobs and the site share the one-free-trial secret", error: "the scheduled clean-up hasn't run since this was added" });
 
   const now = funnel.now;
   const revenue = monthlyRevenue(now);
@@ -272,20 +280,23 @@ export default async function AdminHome({ searchParams }: Props) {
   const link = "underline";
   // Money first: a payment that failed, then emails that didn't go out.
   if (now.overdue) {
-    warnings.push(<>{now.overdue} {now.overdue === 1 ? "plan has" : "plans have"} a failed or paused payment. <A href="/admin/subscribers?plan=overdue" className={link}>See who</A>; Paddle shows why, and retries a failed card itself.</>);
+    warnings.push(<>{now.overdue} {now.overdue === 1 ? "plan has" : "plans have"} a failed or paused payment. <A href="/admin/subscribers?plan=overdue#list" className={link}>See who</A>; Paddle shows why, and retries a failed card itself.</>);
+  }
+  if (emailProblems) {
+    warnings.push(<>{emailProblems} {emailProblems === 1 ? "person on a plan has" : "people on a plan have"} an address that bounced or reported our email as spam, so their alerts no longer arrive. <A href="/admin/subscribers?status=problem#list" className={link}>See who</A>, and write to them another way or cancel the plan.</>);
   }
   const digest = lastDigest[0];
   if (digest && (digest.status === "failed" || digest.failed > 0)) {
-    warnings.push(<>The free weekly email for {digest.period_key} {digest.failed ? <>didn&apos;t reach {digest.failed} {digest.failed === 1 ? "subscriber" : "subscribers"} ({digest.sent} sent)</> : <>failed</>}{digest.message ? <>: {digest.message.slice(0, 160)}</> : null}. <A href="/admin/subscribers#weekly" className={link}>See the weekly emails</A>; the next daily run tries those again.</>);
+    warnings.push(<>The free weekly email for the {weekWords(digest.period_key)} {digest.failed ? <>didn&apos;t reach {digest.failed} {digest.failed === 1 ? "subscriber" : "subscribers"} ({digest.sent} sent)</> : <>failed</>}{digest.message ? <>: {digest.message.slice(0, 160)}</> : null}. <A href="/admin/subscribers#weekly" className={link}>See the weekly emails</A>; the next daily run tries those again.</>);
   } else if (digest && digest.status === "running" && olderThanHours(digest.started_at, 3)) {
-    warnings.push(<>The free weekly email for {digest.period_key} started {fmtDateTime(digest.started_at)} and hasn&apos;t finished. <A href="/admin/subscribers#weekly" className={link}>See the weekly emails</A>.</>);
+    warnings.push(<>The free weekly email for the {weekWords(digest.period_key)} started {fmtDateTime(digest.started_at)} and hasn&apos;t finished. <A href="/admin/subscribers#weekly" className={link}>See the weekly emails</A>.</>);
   }
   // AI credit: amber when close, red (the "Errors to look at" list) once a service has refused for lack of credit.
   const usd = (x: number) => money(x, "USD");
   if (ai.claudeMonthUsd >= ai.budget) {
-    warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, the whole {usd(ai.budget)} budget. Matching stops when your credit or the Console&apos;s spend limit runs out: top up or raise the limit in the Claude Console.</>);
+    warnings.push(<>Claude (CV matching): this month has cost {usd(ai.claudeMonthUsd)}, the whole {usd(ai.budget)} budget, so CV matching has stopped until next month. To let it go on, raise the budget (see &quot;Paid services&quot; below) and check your credit in the Claude Console.</>);
   } else if (ai.claudeMonthUsd >= ai.budget * 0.8) {
-    warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, {Math.round((ai.claudeMonthUsd / ai.budget) * 100)}% of the {usd(ai.budget)} budget. Check your credit and spend limit in the Claude Console.</>);
+    warnings.push(<>Claude (CV matching): this month has cost {usd(ai.claudeMonthUsd)}, {Math.round((ai.claudeMonthUsd / ai.budget) * 100)}% of the {usd(ai.budget)} budget. CV matching stops for the month when the budget is reached (see &quot;Paid services&quot; below).</>);
   }
   if (netlify.deployCredits !== null && netlify.deployCredits >= netlify.monthly * 0.5) {
     warnings.push(<>Netlify: {netlify.deploys} production deploys since {formatDate(netlify.since)} have used about {netlify.deployCredits} of your {netlify.monthly.toLocaleString("en-US")} monthly credits, before traffic. Hold further deploys until the credits reset, and check Netlify&apos;s usage page.</>);
@@ -308,7 +319,7 @@ export default async function AdminHome({ searchParams }: Props) {
       </>,
     );
   }
-  if (!lastOk) warnings.push(<>No successful import yet. Use &quot;Sync now&quot; to run the first one.</>);
+  if (!lastOk) warnings.push(<>No successful import yet. Use &quot;Import now&quot; to run the first one.</>);
   else if (olderThanHours(lastOk.started_at, 8)) warnings.push(<>The last successful import was over 8 hours ago. Check that the scheduled sync (GitHub Actions) is running.</>);
   if (dailyJob && !dailyJobFresh(dailyJob.at)) {
     warnings.push(dailyJob.at
@@ -319,15 +330,18 @@ export default async function AdminHome({ searchParams }: Props) {
   if (billingRun && (billingRun.unconfirmed.failed || billingRun.cancelRetries.failed || billingRun.customers.mismatch)) {
     warnings.push(<>The last daily billing check had problems: {billingRun.unconfirmed.failed + billingRun.cancelRetries.failed} cancel(s) failed, {billingRun.customers.mismatch} customer mismatch(es). Open &quot;Tools&quot; at the bottom of this page for details.</>);
   }
-  if (!isEmailConfigured()) warnings.push(<>Email isn&apos;t set up (RESEND_API_KEY missing). Sign-ups are saved but no confirmation or alert emails are sent.</>);
-  if (!process.env.CRON_SECRET) warnings.push(<>CRON_SECRET is missing, so the /api/cron addresses are switched off.</>);
+  // What to do first, in plain words; the setting's own name follows in brackets, for where it has to be typed.
+  if (!isEmailConfigured()) warnings.push(<>The site can&apos;t send email: sign-ups are saved, but no confirmation or alert emails go out. Add the email service&apos;s key to the site&apos;s settings on Netlify (RESEND_API_KEY).</>);
+  if (!process.env.CRON_SECRET) warnings.push(<>The password the scheduled jobs use to call the site isn&apos;t set, so the site refuses those calls. Add it to the site&apos;s settings on Netlify (CRON_SECRET), with the same value as in GitHub.</>);
   if (markerKey.status === "missing") {
-    warnings.push(<>Neither ANALYTICS_SALT nor CRON_SECRET is set on this site, so the one-free-trial check can&apos;t read trial markers. Set them, using exactly the same values on Netlify and in GitHub.</>);
+    warnings.push(<>The site has no secret for remembering who already had a free trial, so the one-free-trial rule can&apos;t be checked. Set one on Netlify and the same value in GitHub (ANALYTICS_SALT, or CRON_SECRET).</>);
   } else if (markerKey.status === "mismatch") {
-    warnings.push(<>The scheduled jobs (GitHub Actions) use a different ANALYTICS_SALT or CRON_SECRET from this site (last seen {fmtDateTime(markerKey.storedAt)}). Trial markers they write won&apos;t match here, so a deleted address could start a second free trial. Use exactly the same values on Netlify and in GitHub.</>);
+    warnings.push(<>The scheduled jobs (GitHub) and this site (Netlify) use different secrets for remembering who already had a free trial (last seen {fmtDateTime(markerKey.storedAt)}), so a deleted address could start a second free trial. Use exactly the same value in both places (ANALYTICS_SALT, or CRON_SECRET).</>);
   }
-  if (jobs.demo) warnings.push(<>{jobs.demo} demo listings are in the database. Remove them with <code>npm run demo:clear</code> before launch.</>);
+  if (jobs.demo) warnings.push(<>{jobs.demo} demo listings are in the database. Remove them before launch (a developer runs <code>npm run demo:clear</code>).</>);
   const attention = attentionState({ warnings: warnings.length, errors: opsEvents.length, flags: flags.length }, failures);
+  // One total for the box: the warnings above, the recorded errors and the payments to check.
+  const attentionCount = warnings.length + opsEvents.length + flags.length;
 
   // Newest first; hours with no activity are left out. Only the last 7 rows unless asked for all.
   const dayRows = [...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0);
@@ -343,7 +357,7 @@ export default async function AdminHome({ searchParams }: Props) {
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <form action={sendTestEmailAction}>
-            <button className="rounded-lg border border-rule px-4 py-2 text-sm font-semibold text-ink hover:bg-mist">Send test email</button>
+            <button className="rounded-lg border border-rule px-4 py-2 text-sm font-semibold text-ink hover:bg-mist max-sm:min-h-11">Send test email</button>
           </form>
           <SyncNowForm />
         </div>
@@ -354,128 +368,127 @@ export default async function AdminHome({ searchParams }: Props) {
           <p className="text-sm text-ink">Test email {emailResult}</p>
         </Card>
       ) : null}
-      {warnings.length || failures.length ? (
-        <Card className="mb-6 border-[#f0d9b5] bg-signal-bg">
-          {warnings.length ? (
-            <>
-              <div className="mb-2 text-sm font-semibold text-ink">Needs attention ({warnings.length})</div>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-ink">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-            </>
+      {attentionCount || failures.length ? (
+        // One box for everything that needs the owner: the warnings, the recorded errors and the payments to check.
+        <Card className="mb-6 border-[#f0d9b5] bg-signal-bg max-sm:p-4">
+          {attentionCount ? <h2 className="mb-2 text-sm font-semibold text-ink">Needs attention ({attentionCount})</h2> : null}
+          {warnings.length ? <ul className="list-disc space-y-1 pl-5 text-sm text-ink">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul> : null}
+          {opsEvents.length ? (
+            <div className={warnings.length ? "mt-4" : ""}>
+              <h3 className="mb-2 text-sm font-semibold text-ink">Errors to look at ({opsEvents.length})</h3>
+              <Table stack head={["Last seen", "Where", "What happened", "Times", ""]}>
+                {opsEvents.map((o) => (
+                  <tr key={o.id}>
+                    <td data-label="Last seen" className="px-4 py-2 whitespace-nowrap">{fmtDateTime(o.last_at)}</td>
+                    <td data-label="Where" className="px-4 py-2">{OPS_LABELS[o.source] ?? o.source}</td>
+                    <td data-label="What happened" className="px-4 py-2">{o.message}</td>
+                    <td data-label="Times" className="px-4 py-2">{o.count}{o.count > 1 ? <span className="text-slate">, since {fmtDateTime(o.first_at)}</span> : null}</td>
+                    <td className="px-4 py-2">
+                      <form action={resolveOpsEventAction}>
+                        <input type="hidden" name="id" value={o.id} />
+                        <button className={DEALT_WITH}>Mark dealt with</button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            </div>
+          ) : null}
+          {flags.length ? (
+            <div className={warnings.length || opsEvents.length ? "mt-4" : ""}>
+              <h3 className="mb-2 text-sm font-semibold text-ink">Payments to check ({flags.length})</h3>
+              <Table stack head={["When", "What", "Subscriber", "Paddle subscription", "Details", ""]}>
+                {flags.map((f) => (
+                  <tr key={`${f.subscription_id}|${f.kind}`}>
+                    <td data-label="When" className="px-4 py-2 whitespace-nowrap">{fmtDateTime(f.updated_at)}</td>
+                    <td data-label="What" className="px-4 py-2">{FLAG_LABELS[f.kind] ?? f.kind}</td>
+                    <td data-label="Subscriber" className="px-4 py-2">{f.email ?? "—"}</td>
+                    <td data-label="Paddle subscription" className="px-4 py-2 font-mono text-xs">{f.subscription_id}{f.customer_id ? <><br />{f.customer_id}</> : null}</td>
+                    <td data-label={f.detail ? "Details" : undefined} className="px-4 py-2">{f.detail}</td>
+                    <td className="px-4 py-2">
+                      {pendingKeys.has(`${f.subscription_id}|${f.kind}`) ? (
+                        <span className="whitespace-nowrap text-slate">Cancel still pending</span>
+                      ) : (
+                        <form action={resolveBillingFlagAction}>
+                          <input type="hidden" name="subscription_id" value={f.subscription_id} />
+                          <input type="hidden" name="kind" value={f.kind} />
+                          <button className={DEALT_WITH}>Mark dealt with</button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            </div>
           ) : null}
           {failures.length ? (
-            <p className={`text-sm text-ink ${warnings.length ? "mt-3 border-t border-[#f0d9b5] pt-3" : ""}`} role="status">
-              <span className="font-semibold">Couldn&apos;t check:</span>{" "}
-              {failures.map((f, i) => <span key={f.what}>{i ? "; " : ""}{f.what} <span className="text-slate">({f.error})</span></span>)}.
-              {" "}So this page can&apos;t say that all is well. Reload it in a minute; if this stays, the database may be unreachable or a migration hasn&apos;t run.
-            </p>
+            <div className={`text-sm text-ink ${attentionCount ? "mt-4 border-t border-[#f0d9b5] pt-3" : ""}`} role="status">
+              <p>
+                <span className="font-semibold">Couldn&apos;t check:</span> {failures.map((f) => f.what).join("; ")}.
+                {" "}So this page can&apos;t say that all is well. Reload it in a minute; if this stays, ask a developer to look.
+              </p>
+              <p className="mt-1 text-xs text-slate">For the developer: {failures.map((f) => `${f.what}: ${f.error}`).join("; ")}.</p>
+            </div>
           ) : null}
         </Card>
       ) : attention === "clear" ? (
         <Card className="mb-6 bg-remote-bg">
-          <p className="text-sm font-medium text-remote">No warnings, errors or billing flags. Every check ran.</p>
+          <p className="text-sm font-medium text-remote">Nothing needs attention: no warnings, no errors, no payments to check. Every check ran.</p>
         </Card>
       ) : null}
 
-      {opsEvents.length ? (
-        <div className="mb-6">
-          <h3 className="mb-2 text-base font-semibold text-ink">Errors to look at ({opsEvents.length})</h3>
-          <Table stack head={["Last seen", "Where", "What happened", "Times", ""]}>
-            {opsEvents.map((o) => (
-              <tr key={o.id}>
-                <td data-label="Last seen" className="px-4 py-2 whitespace-nowrap">{fmtDateTime(o.last_at)}</td>
-                <td data-label="Where" className="px-4 py-2">{OPS_LABELS[o.source] ?? o.source}</td>
-                <td data-label="What happened" className="px-4 py-2">{o.message}</td>
-                <td data-label="Times" className="px-4 py-2">{o.count}{o.count > 1 ? <span className="text-slate">, since {fmtDateTime(o.first_at)}</span> : null}</td>
-                <td className="px-4 py-2">
-                  <form action={resolveOpsEventAction}>
-                    <input type="hidden" name="id" value={o.id} />
-                    <button className="whitespace-nowrap text-accent hover:underline max-sm:mt-1 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5">Mark dealt with</button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        </div>
-      ) : null}
-      {flags.length ? (
-        <div className="mb-6">
-          <h3 className="mb-2 text-base font-semibold text-ink">Billing flags ({flags.length})</h3>
-          <Table stack head={["When", "What", "Subscriber", "Paddle subscription", "Details", ""]}>
-            {flags.map((f) => (
-              <tr key={`${f.subscription_id}|${f.kind}`}>
-                <td data-label="When" className="px-4 py-2 whitespace-nowrap">{fmtDateTime(f.updated_at)}</td>
-                <td data-label="What" className="px-4 py-2">{FLAG_LABELS[f.kind] ?? f.kind}</td>
-                <td data-label="Subscriber" className="px-4 py-2">{f.email ?? "—"}</td>
-                <td data-label="Paddle subscription" className="px-4 py-2 font-mono text-xs">{f.subscription_id}{f.customer_id ? <><br />{f.customer_id}</> : null}</td>
-                <td data-label={f.detail ? "Details" : undefined} className="px-4 py-2">{f.detail}</td>
-                <td className="px-4 py-2">
-                  {pendingKeys.has(`${f.subscription_id}|${f.kind}`) ? (
-                    <span className="whitespace-nowrap text-slate">Cancel still pending</span>
-                  ) : (
-                    <form action={resolveBillingFlagAction}>
-                      <input type="hidden" name="subscription_id" value={f.subscription_id} />
-                      <input type="hidden" name="kind" value={f.kind} />
-                      <button className="whitespace-nowrap text-accent hover:underline max-sm:mt-1 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5">Mark dealt with</button>
-                    </form>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </Table>
-        </div>
-      ) : null}
-
       <h2 className="text-xl font-semibold text-ink">Now</h2>
-      <p className="mt-1 text-sm text-slate">How things stand at this moment, whatever period is chosen below. Paid alerts: {BILLING_LIVE ? `Paddle ${PADDLE_ENV}` : "billing not switched on"}.</p>
+      <p className="mt-1 text-sm text-slate">How things stand at this moment, whatever period is chosen below. Paid plans: {BILLING_LIVE ? `Paddle (${PADDLE_ENV})` : "payments not switched on"}.</p>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="Alert subscribers" value={now.subscribers} hint={`confirmed; ${now.pending} more awaiting confirmation`} />
+        <Stat label="Alert subscribers" value={now.subscribers} hint={`confirmed; ${now.pending} more awaiting confirmation; ${now.unsubscribed} unsubscribed (an unsubscribed address is deleted after 30 days)`} />
         <Stat label="In free trial" value={now.trialing} hint="card on file, not charged yet" />
-        <Stat label="Paying" value={now.paying} hint={`${now.payingMonth} monthly, ${now.payingQuarter} on 3 months${now.ending ? `; ${now.ending} plan${now.ending === 1 ? "" : "s"} (trials included) set to end` : ""}${now.overdue ? `; ${now.overdue} more with a failed or paused payment` : ""}${now.gifted ? `; plus ${now.gifted} free (given by you)` : ""}`} />
         <Stat
-          label="Monthly recurring revenue"
-          value={money(revenue.mrr, revenue.currency)}
-          hint={`a month, in US dollars, from the ${now.paying} paying ${now.paying === 1 ? "plan" : "plans"}: monthly price, 3-month price ÷ 3; before Paddle's fees and tax${revenue.ifTrialsConvert ? `. ${money(revenue.ifTrialsConvert, revenue.currency)} more if today's trials all convert` : ""}`}
+          label="Paying"
+          value={now.paying}
+          hint={`${now.payingMonth} monthly, ${now.payingQuarter} on 3 months${now.payingUnknown ? ` (${now.payingUnknown} with unknown interval, counted as monthly)` : ""}${now.ending ? `; ${now.ending} plan${now.ending === 1 ? "" : "s"} (trials included) set to end` : ""}${now.overdue ? `; ${now.overdue} more with a failed or paused payment` : ""}${now.gifted ? `; plus ${now.gifted} free (given by you)` : ""}. ${now.endedAllTime} ${now.endedAllTime === 1 ? "plan has" : "plans have"} been canceled in all, trials included`}
         />
-        <Stat label="Trial to paid" value={share(funnel.trialOutcome.paid, funnel.trialOutcome.finished)} hint={`${funnel.trialOutcome.paid} of ${funnel.trialOutcome.finished} free trials that have finished so far (all time) became a paid plan`} />
-        <Stat label="Churn, last 30 days" value={share(funnel.churn30.lost, funnel.churn30.base)} hint={`${funnel.churn30.lost} paid ${funnel.churn30.lost === 1 ? "plan" : "plans"} ended in the last 30 days, of ${funnel.churn30.base} paying in that time`} />
-        <Stat label="Listed vacancies" value={vac.listed} hint={`As on the site. ${vac.active} active in the database: ${[vac.duplicates ? `${vac.duplicates} duplicate copies` : "", vac.held ? `${vac.held} waiting for details` : "", vac.pastDeadline ? `${vac.pastDeadline} past the closing date (closed at the next import)` : ""].filter(Boolean).join(", ") || "all listed"}. ${jobs.new7} new this week; ${jobs.closed} closed; ${jobs.removed} removed.`} />
-        <Stat label="Feeds" value={`${feeds.active}/${feeds.total}`} hint={lastOk ? `Last import ${fmtDateTime(lastOk.started_at)}` : "Never imported"} />
+        <Stat
+          className="max-sm:col-span-2"
+          label="Income per month from paid plans"
+          value={money(revenue.mrr, revenue.currency)}
+          hint={`in US dollars, from the ${now.paying} paying ${now.paying === 1 ? "plan" : "plans"}: the monthly price, and a third of the 3-month price; before Paddle's fees and tax${revenue.ifTrialsConvert ? `. ${money(revenue.ifTrialsConvert, revenue.currency)} more if today's trials all become paid` : ""}`}
+        />
+        <Stat label="Trials that became paid" value={share(funnel.trialOutcome.paid, funnel.trialOutcome.finished)} hint={trialOutcomeWords(funnel)} />
+        <Stat label="Paid plans lost, last 30 days" value={share(funnel.churn30.lost, funnel.churn30.base)} hint={churnWords(funnel)} />
+        <Stat label="Listed vacancies" value={vac.listed} hint={`As on the site. ${vac.active} open in all: ${[vac.duplicates ? `${vac.duplicates} duplicate copies` : "", vac.held ? `${vac.held} waiting for details` : "", vac.pastDeadline ? `${vac.pastDeadline} past the closing date (closed at the next import)` : ""].filter(Boolean).join(", ") || "all listed"}. ${jobs.new7} new this week; ${jobs.closed} closed; ${jobs.removed} removed.`} />
+        <Stat label="Feeds" value={`${feeds.active} of ${feeds.total}`} hint={`switched on. ${lastOk ? `Last import ${fmtDateTime(lastOk.started_at)}` : "Never imported"}`} />
       </div>
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold text-ink">{period.when[0].toUpperCase() + period.when.slice(1)}</h2>
         <div className="flex flex-wrap gap-1 text-sm" role="group" aria-label="Period">
           {PERIODS.map((p) => (
-            <A key={p.key} href={`/admin?period=${p.key}`} aria-current={p.key === period.key ? "true" : undefined} className={`rounded-md px-3 py-1 ${p.key === period.key ? "bg-brand text-white" : "text-slate hover:bg-paper"}`}>{p.label}</A>
+            <A key={p.key} href={`/admin?period=${p.key}`} aria-current={p.key === period.key ? "true" : undefined} className={`rounded-md px-3 py-1 ${tap} ${p.key === period.key ? "bg-brand text-white" : "text-slate hover:bg-paper"}`}>{p.label}</A>
           ))}
         </div>
       </div>
-      <FunnelRow funnel={funnel} when={period.when} oneDay={oneDay} signupsBefore={prev.alert_signups} visitsBefore={prev.visitors} />
+      <FunnelRow funnel={funnel} when={period.when} oneDay={oneDay} signupsBefore={prev.alert_signups} visitsBefore={prev.visitors} visits={{ fresh: ev.visitors_new, returning: ev.visitors_returning }} />
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat
-          label={oneDay ? "Visitors" : "Visits by day"}
-          value={<>{ev.visitors}<Change now={ev.visitors} before={prev.visitors} /></>}
-          hint={`${oneDay ? "" : "each day's visitors added up: a person who came on three days counts three times (people are told apart only within a day). "}▲▼ compare with the ${oneDay ? "day" : `${period.days} days`} before. ${ev.visitors_new} new, ${ev.visitors_returning} returning; ${ev.pageviews} page views`}
-        />
-        <Stat label={oneDay ? "Organic visitors" : "Organic visits by day"} value={<>{ev.visitors - ev.ads}<Change now={ev.visitors - ev.ads} before={prev.visitors - prev.ads} /></>} hint={`not from ads (search engines, direct visits, other sites); ${ev.ads} came from ads`} />
-        <Stat label="Apply clicks" value={<>{ev.apply}<Change now={ev.apply} before={prev.apply} /></>} hint={`${rate(ev.apply - ev.apply_email, ev.job_views_site)} of job views on the site; ${ev.apply_email} more from emails`} />
-        <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} filtered searches`} />
+        <Stat label={oneDay ? "Visitors not from ads" : "Visits not from ads"} value={<>{ev.visitors - ev.ads}<Change now={ev.visitors - ev.ads} before={prev.visitors - prev.ads} /></>} hint={`search engines, direct visits, other sites; ${ev.ads} more came from ads. ▲▼ compare with the ${oneDay ? "day" : `${period.days} days`} before`} />
+        <Stat label="Page views" value={ev.pageviews} hint="every page opened, by anyone" />
+        <Stat label="Apply clicks" value={<>{ev.apply}<Change now={ev.apply} before={prev.apply} /></>} hint={`${ev.apply_email} of them from emails; on the site, ${rate(ev.apply - ev.apply_email, ev.job_views_site)} of job views led to one`} />
+        <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} searches`} />
       </div>
 
-      <Card className="mt-4">
+      <Card className="mt-4 max-sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div className="text-sm text-slate">{period.hourly ? "Organic visitors by hour" : "Organic visitors by day"}</div>
+          <div className="text-sm text-slate">{period.hourly ? "Visitors not from ads, by hour" : "Visitors not from ads, by day"}</div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate">
-            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-brand" />Organic ({ev.visitors - ev.ads} in all)</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-brand" />Not from ads ({ev.visitors - ev.ads} in all)</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-0 w-5 border-t-2 border-dashed border-[#e05a47]" />From ads ({ev.ads} in all)</span>
           </div>
         </div>
-        <VisitsLine points={daily.map((d) => ({ label: period.hourly ? d.day : dayLabel(d.day), organic: d.organic, ads: d.ads }))} />
+        <VisitsLine points={daily.map((d) => ({ label: period.hourly ? d.day : dayLabel(d.day), organic: d.organic, ads: d.ads, future: d.future }))} />
       </Card>
 
       <Fold title={period.hourly ? "Hour by hour" : "Day by day"}>
-        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Organic", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
+        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Not from ads", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
           {(showAllDays ? dayRows : dayRows.slice(0, 7)).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
@@ -487,21 +500,21 @@ export default async function AdminHome({ searchParams }: Props) {
           {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={12} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
         </Table>
         {!showAllDays && dayRows.length > 7 ? (
-          <A href={`/admin?period=${period.key}&rows=all`} className="mt-2 inline-block text-sm font-medium text-accent hover:underline">
+          <A href={`/admin?period=${period.key}&rows=all`} className={`mt-2 inline-block text-sm font-medium text-accent hover:underline ${tap}`}>
             Show all {dayRows.length} {period.hourly ? "hours" : "days"}
           </A>
         ) : null}
         <p className="mt-2 text-sm text-slate">
           Days run from midnight to midnight Vietnam time (UTC+7). New and returning: whether the browser had visited on an earlier
-          day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Organic: not brought by an ad
-          (search engines, direct visits, other sites). {AD_MEANING} Your own visits aren&apos;t counted from any browser where you
+          day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Not from ads: search engines,
+          direct visits and other sites. {AD_MEANING} Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
           Visits from the internet connection you open this page on are also left out for the rest of that day, including other people on the same Wi-Fi.
         </p>
       </Fold>
 
       <Fold title="Visitors by country">
-        <Table head={["Country", "Visitors", "Organic", "From ads", "Returning", "Job views", "Apply clicks"]}>
+        <Table head={["Country", "Visitors", "Not from ads", "From ads", "Returning", "Job views", "Apply clicks"]}>
           {countries.map((c) => (
             <tr key={c.cc ?? "unknown"}>
               <td className="px-4 py-2">{c.cc ? <span className="inline-flex items-center gap-2"><Flag code={c.cc} />{countryByCode(c.cc)?.name ?? c.cc}</span> : <span className="text-slate">Not known</span>}</td>
@@ -514,7 +527,7 @@ export default async function AdminHome({ searchParams }: Props) {
       </Fold>
 
       <Fold title="What visitors look at">
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-6 lg:grid-cols-2">
           <Table head={["Category", "Job views", "Apply clicks"]}>
             {topCats.map((c) => <tr key={c.category}><td className="px-4 py-2">{categoryName(c.category)}</td><td className="px-4 py-2 tabular-nums">{c.views}</td><td className="px-4 py-2 tabular-nums">{c.applies}</td></tr>)}
             {topCats.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
@@ -540,8 +553,9 @@ export default async function AdminHome({ searchParams }: Props) {
       </Fold>
 
       <Fold title="Searches" hint="What visitors type and filter by on the site, and what subscribers asked to be emailed about. A search is counted when someone uses the keyword box or a filter.">
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="lg:col-span-2">
+        {/* min-w-0: a grid cell is otherwise as wide as its table, which pushed the whole page sideways on a phone. */}
+        <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+          <div className="min-w-0 lg:col-span-2">
             <Table head={["Searches that found nothing", "Filters", "Searches", "Last"]}>
               {noResults.map((z, i) => (
                 <tr key={i} className="align-top">
@@ -553,20 +567,22 @@ export default async function AdminHome({ searchParams }: Props) {
               ))}
               {noResults.length === 0 ? <tr><td colSpan={4} className="px-4 py-3 text-slate">No search came back empty in this period.</td></tr> : null}
             </Table>
-            <p className="mt-2 text-sm text-slate">Vacancies visitors wanted and the site didn&apos;t have, or words the search didn&apos;t understand: the most repeated first.</p>
+            <p className="mt-2 text-sm text-slate">Vacancies visitors wanted and the site didn&apos;t have, or words the search didn&apos;t understand: the most repeated first. {filtersSinceWords(searches.allFiltersSince)}</p>
           </div>
-          <Table head={["Top keyword searches", "Searches", "Found nothing"]}>
-            {searches.keywords.map((s) => <tr key={s.q}><td className="px-4 py-2">{s.q}</td><td className="px-4 py-2 tabular-nums">{s.n}</td><td className="px-4 py-2 tabular-nums">{s.empty || ""}</td></tr>)}
-            {searches.keywords.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
-          </Table>
-          <div>
+          <div className="min-w-0">
+            <Table head={["Top keyword searches", "Searches", "Found nothing"]}>
+              {searches.keywords.map((s) => <tr key={s.q}><td className="px-4 py-2">{s.q}</td><td className="px-4 py-2 tabular-nums">{s.n}</td><td className="px-4 py-2 tabular-nums">{s.empty || ""}</td></tr>)}
+              {searches.keywords.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
+            </Table>
+          </div>
+          <div className="min-w-0">
             <Table head={["Most-used filters", "Searches"]}>
               {searches.filters.map((f) => <tr key={`${f.kind}|${f.value}`}><td className="px-4 py-2"><span className="text-slate">{f.label}:</span> {f.value}</td><td className="px-4 py-2 tabular-nums">{f.n}</td></tr>)}
               {searches.filters.length === 0 ? <tr><td colSpan={2} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
             </Table>
-            <p className="mt-2 text-sm text-slate">Organization, country, region and grade filters. A country filter is only counted where the visitor&apos;s own country wasn&apos;t recorded in its place.</p>
+            <p className="mt-2 text-sm text-slate">Each value chosen in a filter, counted once per search. {filtersSinceWords(searches.allFiltersSince)}</p>
           </div>
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             <Table head={["Most-saved searches (now)", "Subscribers"]}>
               {saved.top.map((s, i) => <tr key={i}><td className="px-4 py-2">{s.text}</td><td className="px-4 py-2 tabular-nums">{s.n}</td></tr>)}
               {saved.top.length === 0 ? <tr><td colSpan={2} className="px-4 py-3 text-slate">No saved searches yet</td></tr> : null}
@@ -579,7 +595,7 @@ export default async function AdminHome({ searchParams }: Props) {
         </div>
       </Fold>
 
-      <Fold title="Clicks from emails" hint="Clicks on vacancy links in the emails the site sends, by the kind of email. They are also in “Apply clicks” above.">
+      <Fold title="Clicks from emails" hint="Clicks on vacancy links in the emails the site sends, by the kind of email. The clicks to the employer are part of “Apply clicks” above.">
         <Table head={["Email", "To the employer's vacancy", "To the vacancy's page here", "All clicks"]}>
           {mailClicks.map((m) => (
             <tr key={m.key}>
@@ -592,7 +608,7 @@ export default async function AdminHome({ searchParams }: Props) {
         </Table>
       </Fold>
 
-      <Fold title="Campaigns (ads and tagged links)" hint="Visitors who arrived through an ad (Meta adds its click ID) or a link with utm_ tags. Sign-ups are alert and early-access sign-ups; free trials started are counted separately.">
+      <Fold title="Campaigns (ads and tagged links)" hint="Visitors who arrived through an ad, or through a link you tagged for a campaign. Sign-ups are alert and early-access sign-ups; free trials started are counted separately.">
         <Table head={["Campaign", "Ad", "Visitors", "Sign-ups", "Sign-up rate", "Trials started", `Spend${spendUnit}`, `Cost per sign-up${spendUnit}`]}>
           {campaigns.map((c) => (
             <tr key={`${c.campaign}|${c.content}`}>
@@ -619,7 +635,7 @@ export default async function AdminHome({ searchParams }: Props) {
           {adInsights.ok
             ? <>Names and spend come from Meta for {period.title}, in {adInsights.currency}, the ad account&apos;s currency.</>
             : adInsights.reason === "not-configured"
-              ? <>To see the campaigns&apos; and ads&apos; names and their spend here, add META_ADS_TOKEN (a Meta token with the ads_read permission only) and META_AD_ACCOUNT_ID on Netlify.</>
+              ? <>To see the campaigns&apos; and ads&apos; names and their spend here, let the site read your Meta ad account: in the site&apos;s settings on Netlify add a Meta token that may only read ads (META_ADS_TOKEN) and the ad account&apos;s number (META_AD_ACCOUNT_ID).</>
               : <>Meta didn&apos;t send names and spend this time{adInsights.message ? ` (${adInsights.message})` : ""}.</>}
         </p>
       </Fold>
@@ -639,22 +655,26 @@ export default async function AdminHome({ searchParams }: Props) {
       </Fold>
 
       <Fold title="Paid services">
-        <Card>
-          <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <Card className="max-sm:p-4">
+          <div className="grid gap-4 text-sm sm:grid-cols-3">
             <p className="text-ink">
               <span className="font-semibold">Netlify</span> (hosting):{" "}
-              {netlify.deploys === null ? <>deploy count not available (database not reachable or migration 051 not applied).</> : <>{netlify.deploys} production {netlify.deploys === 1 ? "deploy" : "deploys"} since {formatDate(netlify.since)}, about{" "}
+              {netlify.deploys === null ? <>the number of deploys couldn&apos;t be read this time.</> : <>{netlify.deploys} production {netlify.deploys === 1 ? "deploy" : "deploys"} since {formatDate(netlify.since)}, about{" "}
               {netlify.deployCredits} of {netlify.monthly.toLocaleString("en-US")} credits.</>}
               <span className="block text-xs text-slate">Traffic credits (requests, bandwidth, server time) show only on Netlify&apos;s Usage page, which also emails you at 50%, 75% and 100%.</span>
             </p>
             <p className="text-ink">
               <span className="font-semibold">Claude</span> (CV matching): {usd(ai.claudeMonthUsd)} this month of a {usd(ai.budget)} budget
-              {ai.claudeCalls ? <span className="text-slate"> ({ai.claudeCalls} calls)</span> : null}.
-              <span className="block text-xs text-slate">Your remaining credit shows only in the Claude Console. Set AI_MONTHLY_BUDGET_USD on Netlify to your spend limit.</span>
+              {ai.claudeCalls ? <span className="text-slate"> ({ai.claudeCalls} calls)</span> : null}
+              {ai.freeChecksUsd !== null ? <>, of which free CV checks: {usd(ai.freeChecksUsd)}</> : null}.
+              <span className="block text-xs text-slate">
+                CV matching stops for the rest of the month when the budget is reached. The budget is set in two places, and both must hold the same amount:
+                a repository variable on GitHub and a setting on Netlify (both named AI_MONTHLY_BUDGET_USD). Your remaining credit shows only in the Claude Console.
+              </span>
             </p>
             <p className="text-ink">
               <span className="font-semibold">DeepSeek</span> (vacancy details): {ai.deepseek ? <>{money(ai.deepseek.amount, ai.deepseek.currency)} left</> : "balance not read yet"}
-              {ai.deepseek ? <span className="block text-xs text-slate">Checked {fmtDateTime(new Date(ai.deepseek.at))}, at each scheduled import.</span> : <span className="block text-xs text-slate">Read at each scheduled import from the next deploy.</span>}
+              {ai.deepseek ? <span className="block text-xs text-slate">Checked {fmtDateTime(new Date(ai.deepseek.at))}, at each scheduled import.</span> : <span className="block text-xs text-slate">Read at each scheduled import.</span>}
             </p>
           </div>
         </Card>
@@ -664,7 +684,7 @@ export default async function AdminHome({ searchParams }: Props) {
         <Table head={["Run", "Started", "Status", "New", "Updated", "Duplicates", "Problems"]}>
           {lastRuns.map((r) => (
             <tr key={r.id}>
-              <td className="px-4 py-2"><A href={`/admin/imports/${r.id}`} className="text-accent hover:underline">#{r.id}</A> <span className="text-slate">{r.trigger}</span></td>
+              <td className="px-4 py-2"><A href={`/admin/imports/${r.id}`} className="text-accent hover:underline">#{r.id}</A> <span className="text-slate">{triggerWords(r.trigger)}</span></td>
               <td className="px-4 py-2 whitespace-nowrap">{fmtDateTime(r.started_at)}</td>
               <td className="px-4 py-2"><StatusPill status={r.status} /></td>
               <td className="px-4 py-2 tabular-nums">{r.jobs_created}</td>
@@ -678,12 +698,12 @@ export default async function AdminHome({ searchParams }: Props) {
       </Fold>
 
       <details className="mt-10 rounded-xl border border-rule bg-paper p-5">
-        <summary className="cursor-pointer text-base font-semibold text-ink">Tools: concept test, billing self-check and Meta check</summary>
+        <summary className="cursor-pointer text-base font-semibold text-ink max-sm:flex max-sm:min-h-11 max-sm:items-center">Tools: concept test, billing self-check and Meta check</summary>
         <div className={`mt-4 rounded-xl p-4 ${verdict.tone}`}>
           <div className="text-sm font-medium">Concept test (all time): {verdict.title}</div>
           <div className="mt-1 text-sm">{verdict.text}</div>
           <div className="mt-1 text-xs opacity-80">
-            Rule set before launch: pass at {pct(test.successRate)} or more, fail below {pct(test.failRate)}, from at least {test.minVisitors} visitors arriving from ads. Change it in site.config.ts.
+            Rule set before launch: pass at {pct(test.successRate)} or more, fail below {pct(test.failRate)}, from at least {test.minVisitors} visitors arriving from ads (the rule is in the site&apos;s settings file, site.config.ts).
             {BILLING_LIVE ? " Billing is live, so a conversion is a free trial started by someone who came from an ad (card required)." : " A conversion is joining early access."}
             {" "}{AD_MEANING} {AD_SIGNUP_MEANING}
           </div>
@@ -712,57 +732,99 @@ export default async function AdminHome({ searchParams }: Props) {
 }
 
 /** What "from ads" means on this page, in one place, so every count says the same. */
-const AD_MEANING = "From ads: a visit with an ad click ID or a paid campaign tag, or one that came from Facebook or Instagram.";
+const AD_MEANING = "From ads: a visit the ad platform marked as a click on an ad, one with a paid campaign tag on its link, or one that came from Facebook or Instagram.";
 /** Sign-ups and trials keep the first visit's campaign tags but not the site it came from, so only the first half can be asked of them. */
-const AD_SIGNUP_MEANING = "A sign-up or trial counts as from an ad when that person's first visit carried an ad click ID or a paid tag (the referring site isn't kept with sign-ups).";
+const AD_SIGNUP_MEANING = "A sign-up or trial counts as from an ad when that person's first visit was marked as a click on an ad or had a paid campaign tag (the site they came from isn't kept with sign-ups).";
 
 /** A campaign's spend or cost per sign-up, with its currency ("12.40 USD"); the bare number when the currency isn't known. */
 function spendText(amount: number, currency: string | null): string {
   return currency ? `${amount.toFixed(2)} ${currency}` : amount.toFixed(2);
 }
 
+/** "Mark dealt with": a plain link in a table row, a button of full tap height in a phone's stacked card. */
+const DEALT_WITH = "whitespace-nowrap text-accent hover:underline max-sm:mt-1 max-sm:min-h-11 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:bg-paper max-sm:px-4";
+
+const dayWords = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: ADMIN_TZ });
+
+/** What "Trials that became paid" counted, and from when (see TrialOutcome in ./insights.ts). */
+function trialOutcomeWords(f: Funnel): string {
+  const t = f.trialOutcome;
+  if (t.basis === "payments") {
+    return `${t.paid} of the ${t.finished} free trials that finished since ${t.since ? dayWords(t.since) : "payments were first recorded"} were paid for; the rest ended without a payment. Counted from payment records, which are kept`;
+  }
+  return `of the ${t.finished} free ${t.finished === 1 ? "trial" : "trials"} that ended in the last 30 days, ${t.paid} ${t.paid === 1 ? "is" : "are"} paying now. Only the last 30 days for now: ${f.recordedFrom ? `every trial is counted from ${dayWords(new Date(f.recordedFrom.getTime() + 30 * 86_400_000))}, once payments have been recorded for 30 days` : "every trial is counted once payments have been recorded for 30 days (addresses of ended plans are deleted after 30 days, so older trials can't be counted)"}`;
+}
+
+/** What "Paid plans lost" divides by, stated, and from when it is complete. */
+function churnWords(f: Funnel): string {
+  const c = f.churn30;
+  const base = `${c.lost} paid ${c.lost === 1 ? "plan" : "plans"} ended in the last 30 days, out of the ${c.base} paid ${c.base === 1 ? "plan" : "plans"} there were in that time (paying now, payment failed or paused, or ended)`;
+  if (c.complete) return base;
+  return `${base}. ${f.recordedFrom ? `Counted since ${dayWords(f.recordedFrom)}, when payments began to be recorded: a full 30 days from ${dayWords(new Date(f.recordedFrom.getTime() + 30 * 86_400_000))}` : "Ended plans count from the first one this version records as paid or unpaid; earlier ones aren't known"}`;
+}
+
+/** Under the search tables: from when every filter of a search has been recorded. */
+function filtersSinceWords(since: Date | null): string {
+  return since
+    ? `Country, category, contract, employer type, language, experience and education filters are recorded since ${dayWords(since)}, when this version went live; earlier searches show only their keywords, organization, region and grade.`
+    : "Country, category, contract, employer type, language, experience and education filters will be recorded once this version is live; until then searches show only their keywords, organization, region and grade.";
+}
+
 /**
  * The funnel for the chosen period, one row: visits → alert sign-ups → confirmed → trials started → became paying →
- * plans ended. Under each number, its share of the step before. Every number here counts what happened in the period;
- * the "Now" cards above are the standing figures.
+ * plans ended. Under the first four, their share of the step before; the last two have none: first payments mostly
+ * belong to trials from an earlier period, and "Trials that became paid" under Now is the one rate for that.
+ * Every number here counts what happened in the period; the "Now" cards above are the standing figures.
  */
-function FunnelRow({ funnel, when, oneDay, signupsBefore, visitsBefore }: { funnel: Funnel; when: string; oneDay: boolean; signupsBefore: number; visitsBefore: number }) {
+function FunnelRow({ funnel, when, oneDay, signupsBefore, visitsBefore, visits }: { funnel: Funnel; when: string; oneDay: boolean; signupsBefore: number; visitsBefore: number; visits: { fresh: number; returning: number } }) {
   // "12.5% of sign-ups", or nothing to compare with yet.
   const of = (part: number, whole: number, what: string) => (whole ? `${share(part, whole)} of ${what}` : `no ${what} to compare with`);
   const p = funnel.period;
-  const steps: { label: string; value: number; step: string; note?: string; change?: number }[] = [
-    { label: oneDay ? "Visitors" : "Visits by day", value: p.visits, step: "start", change: visitsBefore },
+  const since = funnel.recordedFrom ? dayWords(funnel.recordedFrom) : null;
+  const steps: { label: string; value: number; step?: string; note?: string; change?: number }[] = [
+    {
+      label: oneDay ? "Visitors" : "Visits", value: p.visits, change: visitsBefore,
+      note: `${oneDay ? "people who opened the site" : "each day's visitors added up: someone who came on three days counts three times"}; ${visits.fresh} new, ${visits.returning} returning`,
+    },
     { label: "Alert sign-ups", value: p.signups, step: of(p.signups, p.visits, oneDay ? "visitors" : "visits"), change: signupsBefore },
     { label: "Confirmed", value: p.confirmed, step: of(p.confirmed, p.signups, "sign-ups") },
     { label: "Trials started", value: p.trials, step: of(p.trials, p.confirmed, "confirmations"), note: `${p.premiumClicks} Premium button clicks` },
-    { label: "Became paying", value: p.paying, step: of(p.paying, p.trials, "trials started"), note: "first payment in this period" },
-    { label: "Plans ended", value: p.canceled, step: of(p.canceled, p.trials, "trials started"), note: `${p.canceledPaid} after paying, ${Math.max(0, p.canceled - p.canceledPaid)} during the trial` },
+    {
+      label: "Became paying", value: p.paying,
+      note: p.payingComplete
+        ? "first payments in this period"
+        : `first payments in this period${since ? `; before ${since} only plans still paying could be counted` : "; only plans still paying can be counted until a first payment is recorded"}`,
+    },
+    {
+      label: "Plans ended", value: p.ended,
+      note: [`${p.endedPaid} after paying`, `${p.endedUnpaid} without ever paying`, p.endedUnknown ? `${p.endedUnknown} not known (they ended before this was recorded)` : ""].filter(Boolean).join(", "),
+    },
   ];
   return (
-    <Card className="mt-4">
+    <Card className="mt-4 max-sm:p-4">
       <div className="text-sm text-slate">Funnel: what happened {when}</div>
       <ol className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
         {steps.map((s, i) => (
-          <li key={s.label} className={i ? "lg:border-l lg:border-rule lg:pl-4" : ""}>
+          <li key={s.label} className={`min-w-0 ${i ? "lg:border-l lg:border-rule lg:pl-4" : ""}`}>
             <div className="text-sm text-ink">{s.label}</div>
-            <div className="mt-0.5 font-display text-3xl font-semibold tabular-nums text-ink">
+            <div className="mt-0.5 font-display text-[1.7rem] font-semibold leading-tight tabular-nums text-ink sm:text-3xl">
               {s.value}{s.change !== undefined ? <Change now={s.value} before={s.change} /> : null}
             </div>
-            <div className="mt-0.5 text-xs font-medium text-ink">{i ? <><span aria-hidden="true">→ </span>{s.step}</> : <span className="font-normal text-slate">{oneDay ? "people who opened the site" : "each day's visitors added up"}</span>}</div>
+            {s.step ? <div className="mt-0.5 text-xs font-medium text-ink"><span aria-hidden="true">→ </span>{s.step}</div> : null}
             {s.note ? <div className="mt-0.5 text-xs text-slate">{s.note}</div> : null}
           </li>
         ))}
       </ol>
       <p className="mt-4 border-t border-rule pt-3 text-xs text-slate">
         All six numbers count what happened {when}, not the same people followed through: a trial that starts now is paid 14 days later, so
-        &ldquo;became paying&rdquo; mostly comes from earlier trials, and a share can pass 100%. For how trials turn out, see &ldquo;Trial to paid&rdquo; under Now.
+        the first payments here mostly belong to earlier trials. For how trials turn out, see &ldquo;Trials that became paid&rdquo; under Now.
       </p>
     </Card>
   );
 }
 
 const OPS_LABELS: Record<string, string> = {
-  webhook: "Paddle webhook",
+  webhook: "Messages from Paddle",
   ai: "AI services",
   sync: "Scheduled import",
   emails: "Scheduled emails",
@@ -781,8 +843,10 @@ const FLAG_LABELS: Record<string, string> = {
  * Organic visitors over time as a line, with visitors from ads as a dashed line for comparison
  * (the same counts as the table's Organic and From ads columns). Plain SVG, drawn on the server.
  */
-function VisitsLine({ points }: { points: { label: string; organic: number; ads: number }[] }) {
+function VisitsLine({ points }: { points: { label: string; organic: number; ads: number; future?: boolean }[] }) {
   if (!points.length) return null;
+  // Hours that haven't come yet (today's view) keep their place on the scale but aren't drawn: a line down to 0 there would read as "nobody came".
+  const drawn = points.filter((p) => !p.future);
   // T leaves room for the number above the highest point.
   const W = 720, H = 180, L = 28, R = 8, T = 22, B = 24;
   const showDots = points.length <= 40;
@@ -791,12 +855,13 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
   const top = high % 2 ? high + 1 : high;
   const x = (i: number) => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
   const y = (v: number) => T + (H - T - B) * (1 - v / top);
-  const line = (k: "organic" | "ads") => points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join("");
+  const line = (k: "organic" | "ads") => drawn.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join("");
   const ticks = [0, Math.round(points.length / 2) - 1, points.length - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
   return (
-    // On a phone the chart keeps a readable size and scrolls sideways inside its card.
-    <div className="overflow-x-auto">
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full min-w-[34rem]" role="img" aria-label={`Organic visitors: ${points.map((p) => `${p.label} ${p.organic}`).join(", ")}`}>
+    // On a phone the chart keeps a readable size and scrolls sideways inside its card. The scroller runs right to
+    // left, so it opens at its right-hand end, on the newest day, without any script (the chart itself reads left to right).
+    <div className="overflow-x-auto [direction:rtl]">
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full min-w-[34rem] [direction:ltr]" role="img" aria-label={`Visitors not from ads: ${drawn.map((p) => `${p.label} ${p.organic}`).join(", ")}`}>
       {[0, top / 2, top].map((v) => (
         <g key={v}>
           <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-rule" strokeWidth="1" />
@@ -805,14 +870,14 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
       ))}
       <path d={line("ads")} fill="none" stroke="#e05a47" strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" />
       <path d={line("organic")} fill="none" stroke="var(--brand)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      {points.map((p, i) => (
-        <circle key={i} cx={x(i)} cy={y(p.organic)} r={showDots ? 3 : 0} fill="var(--brand)"><title>{`${p.label}: ${p.organic} organic, ${p.ads} from ads`}</title></circle>
+      {drawn.map((p, i) => (
+        <circle key={i} cx={x(i)} cy={y(p.organic)} r={showDots ? 3 : 0} fill="var(--brand)"><title>{`${p.label}: ${p.organic} not from ads, ${p.ads} from ads`}</title></circle>
       ))}
       {/* Each day's organic visitors above its point (left out on long ranges, where they would crowd). */}
       {showDots
-        ? points.map((p, i) => (
+        ? drawn.map((p, i) => (
             // Below the point in a dip, where the line comes down to it from both sides, unless that would reach the dates; above it elsewhere.
-            <text key={`n${i}`} x={x(i)} y={y(p.organic) + (i > 0 && i < points.length - 1 && p.organic < points[i - 1].organic && p.organic <= points[i + 1].organic && y(p.organic) + 20 < H - B - 2 ? 17 : -8)} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fontWeight="600" fill="var(--brand)" aria-hidden="true">{p.organic}</text>
+            <text key={`n${i}`} x={x(i)} y={y(p.organic) + (i > 0 && i < drawn.length - 1 && p.organic < drawn[i - 1].organic && p.organic <= drawn[i + 1].organic && y(p.organic) + 20 < H - B - 2 ? 17 : -8)} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fontWeight="600" fill="var(--brand)" aria-hidden="true">{p.organic}</text>
           ))
         : null}
       {ticks.map((i) => (
@@ -848,7 +913,7 @@ function Countries({ list }: { list: [string, number][] | null }) {
           <Flag code={cc} /><span className="text-slate">{cc}</span> {n}
         </span>
       ))}
-      {rest ? <span className="whitespace-nowrap text-slate">+{rest} more</span> : null}
+      {rest ? <span className="whitespace-nowrap text-slate">+{rest} from other countries</span> : null}
     </span>
   );
 }

@@ -17,7 +17,7 @@ export function AddFeedForm() {
           <option value="excerpt">Plus a short summary</option>
           <option value="full">Plus the full description</option>
         </select>
-        <button disabled={pending} className="shrink-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent disabled:opacity-60">
+        <button disabled={pending} className="shrink-0 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-accent disabled:opacity-60 max-sm:min-h-11">
           {pending ? "Checking…" : "Add feed"}
         </button>
       </div>

@@ -1,7 +1,7 @@
 import { sql } from "@/lib/db";
 import { isUnitCode, knownOrgByName } from "@/lib/feeds/extract";
 import { requireAdmin } from "../guard";
-import { A, AdminShell, fmtDateTime, Table } from "../ui";
+import { A, AdminShell, fmtDateTime, Table, tap } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -50,19 +50,19 @@ export default async function AdminOrganizationsPage({ searchParams }: Props) {
   return (
     <AdminShell title="Organizations" active="/admin/organizations">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show">
-        <A href={link(null)} aria-current={!only ? "true" : undefined} className={`rounded-full border px-3 py-1 text-sm ${!only ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
+        <A href={link(null)} aria-current={!only ? "true" : undefined} className={`rounded-full border px-3 py-1 text-sm ${tap} ${!only ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
           All {all.length}
         </A>
         {ORDER.map((h) => (
           <A key={h} href={link(h)} aria-current={only === h ? "true" : undefined}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${only === h ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm max-sm:min-h-11 ${only === h ? "border-ink text-ink" : "border-rule text-slate hover:text-ink"}`}>
             <span className={`h-2.5 w-2.5 rounded-full ${HEALTH[h].dot}`} aria-hidden="true" />
             {HEALTH[h].label} {counts[h]}
           </A>
         ))}
         <form method="get" className="ml-auto flex gap-2">
           {only ? <input type="hidden" name="health" value={only} /> : null}
-          <input name="q" defaultValue={q} placeholder="Find an organization" className="w-56 rounded-md border border-rule bg-paper px-3 py-1.5 text-sm text-ink" />
+          <input name="q" defaultValue={q} placeholder="Find an organization" className="w-56 rounded-md border border-rule bg-paper px-3 py-1.5 text-sm text-ink max-sm:min-h-11" />
         </form>
       </div>
       <p className="mt-3 text-sm text-slate">

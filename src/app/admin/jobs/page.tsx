@@ -3,13 +3,15 @@ import { sql } from "@/lib/db";
 import { formatDate, jobPath, locationLabel } from "@/lib/site";
 import { setJobCategoryAction, setJobStatusAction } from "../actions";
 import { requireAdmin } from "../guard";
-import { A, AdminShell, ConfirmTick, inputCls, StatusPill, Table } from "../ui";
+import { A, AdminShell, ConfirmTick, inputCls, smallBtn, StatusPill, Table, tap } from "../ui";
 
 export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<{ q?: string; status?: string; page?: string }> };
 
 const STATUSES = ["active", "expired", "archived", "removed"];
+/** A text button that becomes a bordered, 44px-high button on a phone. */
+const tapBtn = "max-sm:min-h-11 max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:bg-paper max-sm:px-4";
 
 export default async function AdminJobsPage({ searchParams }: Props) {
   await requireAdmin();
@@ -40,7 +42,7 @@ export default async function AdminJobsPage({ searchParams }: Props) {
           <option value="">Any status</option>
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <button className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white">Filter</button>
+        <button className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white max-sm:min-h-11">Filter</button>
       </form>
       <p className="mt-3 text-sm text-slate">Removing a listing hides it everywhere and stops future imports from bringing it back: tick its box, then press Remove. Changing a category locks it against automatic changes.</p>
 
@@ -60,10 +62,10 @@ export default async function AdminJobsPage({ searchParams }: Props) {
                 <form action={setJobCategoryAction} className="flex items-center gap-2">
                   <input type="hidden" name="id" value={j.id} />
                   {/* Never narrower than its longest useful part: beside a long title it used to shrink to about 30px on a phone. */}
-                  <select name="category" defaultValue={j.category} className={`${inputCls} min-w-[11rem] py-1`} aria-label="Category">
+                  <select name="category" defaultValue={j.category} className={`${inputCls} min-w-[11rem] py-1 max-sm:min-h-11`} aria-label="Category">
                     {ALL_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                   </select>
-                  <button className="shrink-0 text-xs text-accent hover:underline max-sm:rounded-lg max-sm:border max-sm:border-rule max-sm:px-3 max-sm:py-1.5 max-sm:text-sm">Set</button>
+                  <button className={`shrink-0 text-xs text-accent hover:underline ${tapBtn} max-sm:text-sm`}>Set</button>
                 </form>
                 {j.category_locked ? <div className="mt-1 text-xs text-slate">set by admin</div> : null}
               </td>
@@ -71,12 +73,12 @@ export default async function AdminJobsPage({ searchParams }: Props) {
                 <form action={setJobStatusAction} className="flex min-w-[9rem] flex-col items-start gap-1.5">
                   <input type="hidden" name="id" value={j.id} />
                   {j.status === "removed" ? (
-                    <><input type="hidden" name="op" value="restore" /><button className="text-sm text-accent hover:underline">Restore</button></>
+                    <><input type="hidden" name="op" value="restore" /><button className={`text-sm text-accent hover:underline ${tapBtn}`}>Restore</button></>
                   ) : (
                     <>
                       <input type="hidden" name="op" value="remove" />
-                      <ConfirmTick className="text-xs">Hide it for good</ConfirmTick>
-                      <button className="rounded-lg border border-rule bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-red-700 hover:text-red-700">Remove</button>
+                      <ConfirmTick className="text-xs max-sm:text-sm">Yes, remove this listing</ConfirmTick>
+                      <button className={`${smallBtn} text-xs hover:border-red-700 hover:text-red-700 max-sm:text-sm`}>Remove</button>
                     </>
                   )}
                 </form>
@@ -87,8 +89,8 @@ export default async function AdminJobsPage({ searchParams }: Props) {
         </Table>
       </div>
       <div className="mt-4 flex gap-3 text-sm">
-        {page > 1 ? <A className="text-accent hover:underline" href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page - 1) })}`}>Previous</A> : null}
-        {rows.length === 50 ? <A className="text-accent hover:underline" href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page + 1) })}`}>Next</A> : null}
+        {page > 1 ? <A className={`text-accent hover:underline ${tap}`} href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page - 1) })}`}>Previous</A> : null}
+        {rows.length === 50 ? <A className={`text-accent hover:underline ${tap}`} href={`/admin/jobs?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), page: String(page + 1) })}`}>Next</A> : null}
       </div>
     </AdminShell>
   );

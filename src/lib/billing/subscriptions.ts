@@ -12,6 +12,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { recordEvent } from "@/lib/analytics";
+import { recordFirstPayment, recordPlanEnded } from "@/lib/billing/payment-events";
 import { notifyOwner } from "@/lib/owner-notify";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { ALERT_STATUSES, BILLING_FLAG_KINDS, LIVE_STATUSES, type BillingFlagKind, type BillingStatus } from "@/lib/billing/statuses";
@@ -312,7 +313,7 @@ export type HandleResult = {
 };
 
 /** Analytics recorded after the transaction commits. */
-type Effects = { trialStarted: boolean; canceled: boolean; firstPayment: boolean; email: string; plan: string | null; source: string | null; visitor: string | null; props: Record<string, unknown> };
+type Effects = { trialStarted: boolean; canceled: boolean; firstPayment: boolean; email: string; plan: string | null; source: string | null; visitor: string | null; props: Record<string, unknown>; subscriptionId: string; prevStatus: BillingStatus };
 
 const SUBSCRIPTION_EVENTS = new Set([
   "subscription.created", "subscription.updated", "subscription.activated", "subscription.trialing",
@@ -355,7 +356,9 @@ export async function handlePaddleEvent(event: PaddleEvent): Promise<HandleResul
   // Committed. Analytics failures are only logged: the event is applied.
   const fx = res.effects;
   if (fx?.trialStarted) await recordEvent({ type: "trial_started", visitor: fx.visitor, props: fx.props });
-  if (fx?.canceled) await recordEvent({ type: "subscription_canceled", props: fx.props });
+  // Both only count for the admin's figures and never throw (payment-events.ts): the event is applied either way.
+  if (fx?.firstPayment) await recordFirstPayment(fx.subscriptionId, fx.plan);
+  if (fx?.canceled) await recordPlanEnded(fx.subscriptionId, fx.prevStatus, fx.props);
   if (fx) {
     const who = { email: fx.email, plan: fx.plan, source: fx.source };
     if (fx.trialStarted) await notifyOwner({ kind: "trial_started", ...who });
@@ -805,6 +808,7 @@ async function applySubscription(tx: Tx, sub: PaddleSubscription, occurredAt: st
       trialStarted: fx.trialStarted, canceled: fx.canceled, firstPayment: fx.firstPayment,
       email: row.email, plan: row.plan_interval ?? null, source: attributionSource(row.attribution),
       visitor: target.checkout?.visitor ?? null, props,
+      subscriptionId: sub.id, prevStatus: row.prev_status,
     },
   };
 }

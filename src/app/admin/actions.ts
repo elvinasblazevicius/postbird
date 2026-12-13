@@ -110,7 +110,7 @@ export async function addFeedAction(_prev: AdminState, form: FormData): Promise<
     on conflict (url) do nothing returning id`;
   revalidatePath("/admin/feeds");
   if (!rows.length) return { ok: false, message: "That feed is already in the list." };
-  return { ok: true, message: `Feed added.${note} Run a sync to import it now.` };
+  return { ok: true, message: `Feed added.${note} Press "Import now" to bring its vacancies in.` };
 }
 
 export async function updateFeedAction(form: FormData) {

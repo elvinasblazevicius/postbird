@@ -44,7 +44,7 @@ export default async function AdminFeedbackPage() {
                       <form action={approveTestimonialAction} className="mt-2">
                         <input type="hidden" name="id" value={r.id} />
                         <input type="hidden" name="show" value={r.approved_at ? "0" : "1"} />
-                        <button className={`rounded-md px-3 py-1.5 text-sm font-semibold ${r.approved_at ? "border border-rule text-ink hover:bg-mist" : "bg-brand text-white hover:bg-accent"}`}>
+                        <button className={`rounded-md px-3 py-1.5 text-sm font-semibold max-sm:min-h-11 ${r.approved_at ? "border border-rule text-ink hover:bg-mist" : "bg-brand text-white hover:bg-accent"}`}>
                           {r.approved_at ? "Shown on site: hide" : "Show on site"}
                         </button>
                       </form>

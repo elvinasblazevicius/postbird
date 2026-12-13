@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 import { attempt, attentionState, failureReason, type CheckFailure } from "@/app/admin/checks";
 import { EMPTY_HOURS, feedProblem, feedProblemText, QUIET_CAP_DAYS, QUIET_DEFAULT_DAYS, QUIET_FLOOR_DAYS, quietDaysAllowed, type FeedHistory } from "@/app/admin/feeds-health";
 import { describeSearchFilters, money, monthlyRevenue, share } from "@/app/admin/insights";
+import { triggerWords, weekWords } from "@/app/admin/words";
+import { isoWeekKey } from "@/lib/digest";
 import { readOpenOpsEvents } from "@/lib/ops-events";
 
 const NOW = new Date("2026-12-13T12:00:00Z");
@@ -113,7 +115,17 @@ describe("Admin → figures", () => {
   it("puts a search's filters in plain words", () => {
     expect(describeSearchFilters({ org: "unicef,who", country: "kenya", grade: "P-3", remote: true, results: 0, hideintern: false }, new Map([["unicef", "UNICEF"]])))
       .toEqual(["Organization: UNICEF, who", "Country: Kenya", "Grade: P-3", "Remote only"]);
+    // A country given by its code, and the filters that hold several values.
+    expect(describeSearchFilters({ country: "KE,UG", lang: "French,Spanish", xorg: "who" })).toEqual(["Not at: who", "Country: Kenya, Uganda", "Language: French, Spanish"]);
     expect(describeSearchFilters(null)).toEqual([]);
+  });
+
+  it("says a weekly email's week and an import's start in the owner's words", () => {
+    expect(weekWords("2026-W50")).toBe("week of 7 Dec");
+    expect(weekWords("2026-W01")).toBe("week of 29 Dec 2025");
+    expect(weekWords(isoWeekKey(new Date("2026-12-09T10:00:00Z")))).toBe("week of 7 Dec");
+    expect(weekWords("something else")).toBe("something else");
+    expect([triggerWords("cli"), triggerWords("cron"), triggerWords("manual")]).toEqual(["automatic", "automatic", "started by you"]);
   });
 });
 
@@ -152,7 +164,7 @@ describe("Admin → source rules", () => {
     expect(form(read("subscribers/page.tsx"), "sendDigestNowAction")).toContain("<ConfirmTick");
     expect(form(read("ui.tsx"), "syncNowAction")).toContain("<ConfirmTick");
     expect(read("ui.tsx")).toMatch(/name="confirm" required/);
-    // "Sync now" appears only as the shared form.
+    // "Import now" appears only as the shared form.
     for (const f of ["page.tsx", "feeds/page.tsx", "imports/page.tsx"]) expect(read(f), f).not.toContain("syncNowAction");
   });
 
@@ -163,5 +175,25 @@ describe("Admin → source rules", () => {
     const page = read("page.tsx");
     expect(page).not.toMatch(/FROM_AD|PAID_TAG|facebook\|instagram/);
     expect(read("insights.ts").match(/facebook\|instagram/g)).toHaveLength(1);
+  });
+
+  it("answers a mistyped admin address with the admin's own page, and uses the owner's words", () => {
+    expect(read("[...missing]/page.tsx")).toMatch(/requireAdmin\(\);\s+notFound\(\);/);
+    expect(read("not-found.tsx")).toContain("Back to the overview");
+    const shown = ["page.tsx", "ui.tsx", "feeds/page.tsx", "imports/page.tsx", "jobs/page.tsx", "subscribers/page.tsx"].map(read).join("\n");
+    for (const old of ["Sync now", "Start an import<", "Hide it for good", "Billing flags", "Paddle webhook", "Churn, last", "Monthly recurring revenue", ">Trial to paid", "filtered searches", "active in the database", "migration 051"]) {
+      expect(shown, old).not.toContain(old);
+    }
+    // The paid-plan figures say what they divide by and since when (no figure from rows that are deleted later).
+    expect(read("insights.ts")).not.toMatch(/ENDED_PAID|HAS_PAID/);
+  });
+
+  it("keeps wide tables from widening the page on a phone, and taps at least 44px high", () => {
+    const ui = read("ui.tsx");
+    expect(ui).toMatch(/min-w-0 overflow-x-auto/); // Table
+    expect(ui).toMatch(/tap = "max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"/);
+    expect(ui).toMatch(/max-sm:h-6 max-sm:w-6/); // the tick box
+    const searches = read("page.tsx").split('<Fold title="Searches"')[1].split("</Fold>")[0];
+    expect(searches.match(/className="(grid )?min-w-0/g)!.length).toBeGreaterThanOrEqual(5);
   });
 });

@@ -2,11 +2,13 @@ import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
 import { jobPath, parseId } from "@/lib/site";
 import { requireAdmin } from "../../guard";
-import { A, AdminShell, Card, fmtDateTime, StatusPill, Table } from "../../ui";
+import { A, AdminShell, Card, fmtDateTime, StatusPill, Table, tap, triggerWords } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
 const OUTCOMES = ["feed_error", "failed", "skipped", "duplicate", "created", "updated"];
+/** The same words as the pills in the list below. */
+const OUTCOME_WORDS: Record<string, string> = { created: "new", feed_error: "feed error" };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ outcome?: string }> };
 
@@ -32,7 +34,7 @@ export default async function ImportRunPage({ params, searchParams }: Props) {
       <Card>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <StatusPill status={run.status} />
-          <span>{run.trigger}</span>
+          <span>{triggerWords(run.trigger)}</span>
           <span className="text-slate">{fmtDateTime(run.started_at)} → {fmtDateTime(run.finished_at)}</span>
         </div>
         <p className="mt-3 text-sm text-ink">
@@ -42,12 +44,12 @@ export default async function ImportRunPage({ params, searchParams }: Props) {
       </Card>
 
       <div className="mt-6 flex flex-wrap gap-2 text-sm">
-        <A href={`/admin/imports/${id}`} className={`rounded-md px-3 py-1 ${!outcome ? "bg-brand text-white" : "bg-paper text-slate"}`}>All</A>
+        <A href={`/admin/imports/${id}`} className={`rounded-md px-3 py-1 ${tap} ${!outcome ? "bg-brand text-white" : "bg-paper text-slate"}`}>All</A>
         {OUTCOMES.map((o) => {
           const n = counts.find((c) => c.outcome === o)?.n ?? 0;
           return (
-            <A key={o} href={`/admin/imports/${id}?outcome=${o}`} className={`rounded-md px-3 py-1 ${outcome === o ? "bg-brand text-white" : "bg-paper text-slate"}`}>
-              {o.replace("_", " ")} ({n})
+            <A key={o} href={`/admin/imports/${id}?outcome=${o}`} className={`rounded-md px-3 py-1 ${tap} ${outcome === o ? "bg-brand text-white" : "bg-paper text-slate"}`}>
+              {OUTCOME_WORDS[o] ?? o.replace("_", " ")} ({n})
             </A>
           );
         })}
