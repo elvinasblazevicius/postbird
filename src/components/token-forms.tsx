@@ -122,14 +122,17 @@ export function StopSearchForm({ token, id, label = "Stop this search", primary 
  * "Cancel my plan" on the unsubscribe page: emails the account link, worded for
  * cancelling (the unsubscribe link never changes, so it doesn't open billing).
  */
-export function CancelPlanForm({ token }: { token: string }) {
+/** `quiet`: an outlined button beside another (the alerts page), saying it emails a link. */
+export function CancelPlanForm({ token, quiet = false }: { token: string; quiet?: boolean }) {
   const [state, action, pending] = useActionState(unsubscribeCancelLinkAction, initial);
   if (state.status === "success") return <Result state={state} />;
   return (
     <form action={action}>
       <input type="hidden" name="token" value={token} />
-      <button disabled={pending} className="rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
-        {pending ? "Sending…" : "Cancel my plan"}
+      <button disabled={pending} className={quiet
+        ? "rounded-lg border border-rule bg-paper px-5 py-2.5 text-[0.95rem] font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"
+        : "rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60"}>
+        {pending ? "Sending…" : quiet ? "Email me a link to cancel" : "Cancel my plan"}
       </button>
       {state.status === "error" ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{state.message}</p> : null}
     </form>

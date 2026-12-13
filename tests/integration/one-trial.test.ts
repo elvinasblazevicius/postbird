@@ -636,6 +636,27 @@ describe("pressing the continue button", () => {
 
   // ── Errors shown on Admin → Overview ───────────────────────
 
+  it("the alerts page (an alert email's link) changes daily or weekly and emails a sign-in link, with only the unsubscribe token", async () => {
+    await sql`delete from rate_limits`;
+    const email = "alerts-page@example.org";
+    const [s] = await sql<{ id: number; manage_token: string }[]>`
+      insert into subscribers (email, status, confirmed_at, billing_status, frequency, unsubscribe_token)
+      values (${email}, 'confirmed', now(), 'active', 'daily', ${tok(email)}) returning id::int as id, manage_token`;
+    const fd = (f: Record<string, string>) => { const d = new FormData(); for (const [k, v] of Object.entries(f)) d.set(k, v); return d; };
+    const idle = { status: "idle" as const, message: "" };
+    expect((await actions.frequencyAction(idle, fd({ token: tok(email), frequency: "weekly" }))).status).toBe("success");
+    expect((await sql`select frequency from subscribers where id = ${s.id}`)[0].frequency).toBe("weekly");
+    expect((await actions.frequencyAction(idle, fd({ token: "not-a-token", frequency: "daily" }))).status).toBe("error");
+    sent.length = 0;
+    expect((await actions.unsubscribeSignInLinkAction(idle, fd({ token: tok(email) }))).status).toBe("success");
+    await settle();
+    const m = sent.find((x) => x.to === email)!;
+    expect(m.subject).toBe("Your 193 Flags sign-in link");
+    const { redeemSignInLink } = await import("@/lib/account");
+    expect(await redeemSignInLink(signInKey(m.text))).toBe(s.manage_token);
+    expect((await actions.unsubscribeSignInLinkAction(idle, fd({ token: "not-a-token" }))).status).toBe("error");
+  });
+
   it("a webhook event that fails unexpectedly is recorded once per message, counted, and can be marked as dealt with", async () => {
     const ops = await import("@/lib/ops-events");
     await sql.unsafe(`

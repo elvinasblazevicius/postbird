@@ -120,6 +120,9 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     expect(mail.indexOf("Fraud Investigator")).toBeGreaterThan(mail.indexOf("Best fits for your CV"));
     expect(mail).toContain("Partly: Asks for fluent Arabic");
     expect(mail).not.toContain("Closing soon");
+    // The CV link needs a signed-in browser: never a link that signs in (alert emails get forwarded).
+    expect(mail).toContain("See all your CV matches: http://localhost:3000/account/matches\n");
+    expect(mail).not.toMatch(/\/account(\/matches)?\?t=/);
     // Listed once, ever: the next alert can't list them again.
     expect((await sql`select count(*)::int as n from alert_jobs_sent where subscriber_id = ${subId}`)[0].n).toBe(2);
   });

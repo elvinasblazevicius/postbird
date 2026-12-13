@@ -383,7 +383,9 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
         };
   // A sign-in link (sendAccountLink): it works for 24 hours, on as many devices as needed; each stays signed in.
   const later = "After that, ask for a new one on the Sign in page.";
-  const note = purpose === "already"
+  const note = purpose === "gift"
+    ? { html: "Keep this email: the button is your private link to your account. Please don't forward it.", text: "Keep this email: the link is your private link to your account. Please don't forward it." }
+    : purpose === "already"
     ? { html: `The button signs you in and works for 24 hours. ${later} If you didn't start a checkout, you can ignore this email: nothing changes.`, text: `The link signs you in and works for 24 hours. ${later} If you didn't start a checkout, ignore this email: nothing changes.` }
     : { html: `The button signs you in and works for 24 hours, on each device you use: they all stay signed in to the same account. ${later} If you didn't ask for this, you can ignore this email.`, text: `The link signs you in and works for 24 hours, on each device you use: they all stay signed in to the same account. ${later} If you didn't ask for this, ignore this email.` };
   const html = layout(

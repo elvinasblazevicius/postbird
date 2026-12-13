@@ -651,8 +651,14 @@ describe("webhook → subscriber", () => {
       expect(await account.redeemSignInLink(key)).toBe(same);
       expect(await account.redeemSignInLink("0".repeat(64))).toBeNull();
       expect(await account.redeemSignInLink(same)).toBeNull(); // the account link itself isn't a sign-in link
+      expect(await account.signInLinkEmail(key)).toBe("rotate@example.org");
       await sql`update sign_in_links set expires_at = now() - interval '1 minute' where subscriber_id = ${acct.id}`;
       expect(await account.redeemSignInLink(key)).toBeNull();
+      expect(await account.signInLinkEmail(key)).toBeNull();
+      // Expired links are cleared a day after they expire.
+      await sql`update sign_in_links set expires_at = now() - interval '2 days' where subscriber_id = ${acct.id}`;
+      await account.forgetExpiredSignInLinks();
+      expect(await sql`select 1 from sign_in_links where subscriber_id = ${acct.id}`).toHaveLength(0);
       expect(sent[0].text).not.toContain(`/account?t=`);
       expect(sent[0].key).toMatch(new RegExp(`^account-link:${acct.id}:[0-9a-f]{16}$`));
       // A stranger asking again for the same address changes nothing either.
@@ -661,7 +667,12 @@ describe("webhook → subscriber", () => {
 
       // "Sign out on all devices": a new link; the old one, in every browser and email, stops working.
       expect(await account.replaceAccountLink("not-a-token")).toBe(false);
+      // A sign-in link not yet used stops working too.
+      expect(await account.sendAccountLink("rotate@example.org")).toBe(true);
+      const unused = signInKey(sent.at(-1)?.text);
+      expect(await account.redeemSignInLink(unused)).toBe(acct.manage_token);
       expect(await account.replaceAccountLink(acct.manage_token)).toBe(true);
+      expect(await account.redeemSignInLink(unused)).toBeNull();
       const [{ manage_token: fresh }] = await sql`select manage_token from subscribers where id = ${acct.id}`;
       expect(fresh).not.toBe(acct.manage_token);
       expect(account.isManageToken(fresh)).toBe(true);

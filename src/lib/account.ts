@@ -89,11 +89,12 @@ export async function sendAccountLink(email: string, purpose: AccountLinkPurpose
     console.info("account link: no subscriber with that address"); // the address itself is never logged
     return true; // nothing to send; callers reply the same either way
   }
-  const link = await createSignInLink(row.id);
+  // A gift is a billing email (the plan is theirs to keep, nothing asked for): the lasting account link.
+  const url = purpose === "gift" ? accountUrl(row.manage_token) : absoluteUrl(`/account/signin?k=${await createSignInLink(row.id)}`);
   const oneClick = absoluteUrl(`/api/unsubscribe?token=${row.unsubscribe_token}`);
   const res = await sendEmail({
     to: email,
-    ...accountLinkEmail({ accountUrl: absoluteUrl(`/account/signin?k=${link}`), unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${row.unsubscribe_token}`), purpose }),
+    ...accountLinkEmail({ accountUrl: url, unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${row.unsubscribe_token}`), purpose }),
     headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     // Its own key per send, so Resend doesn't take a second request for a repeat.
     idempotencyKey: `account-link:${row.id}:${randomBytes(8).toString("hex")}`,
@@ -105,6 +106,15 @@ export async function sendAccountLink(email: string, purpose: AccountLinkPurpose
 export const SIGN_IN_LINK_HOURS = 24;
 const SIGN_IN_LINK = /^[0-9a-f]{64}$/;
 const linkHash = (raw: string) => createHash("sha256").update(raw).digest("hex");
+
+/** Peeks at a sign-in link without using it: the address it signs in, or null (old, unknown, malformed). */
+export async function signInLinkEmail(raw: unknown): Promise<string | null> {
+  if (typeof raw !== "string" || !SIGN_IN_LINK.test(raw)) return null;
+  const [row] = await sql<{ email: string }[]>`
+    select s.email from sign_in_links l join subscribers s on s.id = l.subscriber_id
+    where l.hash = ${linkHash(raw)} and l.expires_at > now()`;
+  return row?.email ?? null;
+}
 
 /** A new sign-in link for the subscriber (only its hash is stored); their expired ones are cleared. */
 export async function createSignInLink(subscriberId: number): Promise<string> {
@@ -141,6 +151,10 @@ export async function forgetExpiredSignInLinks(): Promise<void> {
  */
 export async function replaceAccountLink(currentLink: string): Promise<boolean> {
   if (!isManageToken(currentLink)) return false;
-  const rows = await sql`update subscribers set manage_token = ${newManageToken()} where manage_token = ${currentLink} returning id`;
+  // Sign-in links not yet used go too: otherwise one could sign a browser back in for up to 24 hours.
+  const rows = await sql`
+    with u as (update subscribers set manage_token = ${newManageToken()} where manage_token = ${currentLink} returning id),
+    gone as (delete from sign_in_links where subscriber_id in (select id from u))
+    select id from u`;
   return rows.length === 1;
 }

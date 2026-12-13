@@ -4,13 +4,16 @@ import { rememberAccount } from "@/lib/account-session";
 import { RETURN_COOKIE, safeReturnPath } from "@/lib/return-to";
 
 /**
- * The emailed sign-in link (sendAccountLink): for 24 hours it signs in whichever browser opens it, which
- * then remembers the account as before. It goes back to the page the visitor asked from (pb_return, set
- * by the sign-in form), or to the account page. An old or unknown link goes to the sign-in page, which
- * says so. The link itself never reaches another site: this answers with a redirect only.
+ * "Continue" on the sign-in page (/account/signin, from the emailed link): signs this browser in. A form
+ * POST from this site only, so opening the link (mail scanners do) signs nothing in, and another site
+ * can't sign a visitor into someone else's account. It goes back to the page the visitor asked from
+ * (pb_return, set by the sign-in form) or to the account page; an old link goes to the sign-in page.
  */
-export async function GET(request: NextRequest) {
-  const link = await redeemSignInLink(request.nextUrl.searchParams.get("k")).catch((e: Error) => {
+export async function POST(request: NextRequest) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return new NextResponse("Forbidden", { status: 403 });
+  const form = await request.formData().catch(() => null);
+  const link = await redeemSignInLink(form?.get("k")).catch((e: Error) => {
     console.error("sign-in link failed", e.message);
     return undefined;
   });
@@ -21,6 +24,5 @@ export async function GET(request: NextRequest) {
   rememberAccount(res.cookies, link, request.nextUrl.protocol === "https:");
   if (back) res.cookies.delete(RETURN_COOKIE);
   res.headers.set("cache-control", "no-store");
-  res.headers.set("referrer-policy", "no-referrer");
   return res;
 }

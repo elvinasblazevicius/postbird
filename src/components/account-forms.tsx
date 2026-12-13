@@ -59,6 +59,8 @@ export function SaveSearchButton({ search }: { search: string }) {
 /** `t`: the account link (account page); `token`: the unsubscribe token (the alerts page from an alert email). */
 export function FrequencyForm({ t, token, current }: { t?: string; token?: string; current: "daily" | "weekly" }) {
   const [state, action, pending] = useActionState(frequencyAction, initial);
+  // Shown at once (the alerts page isn't drawn again after a change).
+  const [choice, setChoice] = useState(current);
   return (
     <form action={action}>
       {t ? <input type="hidden" name="t" value={t} /> : <input type="hidden" name="token" value={token ?? ""} />}
@@ -69,8 +71,9 @@ export function FrequencyForm({ t, token, current }: { t?: string; token?: strin
             name="frequency"
             value={f}
             disabled={pending}
-            aria-pressed={current === f}
-            className={`rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-60 ${current === f ? "border-brand bg-brand text-white" : "border-rule bg-paper text-ink hover:border-accent hover:text-accent"}`}
+            onClick={() => setChoice(f)}
+            aria-pressed={choice === f}
+            className={`rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-60 ${choice === f ? "border-brand bg-brand text-white" : "border-rule bg-paper text-ink hover:border-accent hover:text-accent"}`}
           >
             {f === "daily" ? "Daily" : "Weekly"}
           </button>

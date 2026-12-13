@@ -66,6 +66,7 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
         ) : (
           <p className="mt-2 text-slate">No searches yet.</p>
         )}
+        {searches.length === 1 && !off ? <p className="mt-3 text-sm text-slate">This is your only search: to stop it, unsubscribe below.</p> : null}
         <p className="mt-3 text-sm text-slate">
           To add a search, <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">search the jobs</Link> and choose &quot;Get alerts for this search&quot;.
         </p>
@@ -85,7 +86,7 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
         </p>
         <div className="mt-4 flex flex-wrap items-start gap-3">
           <SignInLinkForm token={token} />
-          {planRenewal(sub)?.canCancel ? <CancelPlanForm token={token} /> : null}
+          {planRenewal(sub)?.canCancel ? <CancelPlanForm token={token} quiet /> : null}
         </div>
       </section>
 

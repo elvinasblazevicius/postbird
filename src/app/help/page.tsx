@@ -55,7 +55,7 @@ export default function HelpPage() {
         },
         {
           q: "Can I forward an alert email?",
-          a: <>Yes. Links in alert emails don&apos;t sign in: &quot;Manage your alerts&quot; only changes your searches and emails. Your saved jobs, CV and plan need a sign-in link, which we email only when you ask for one.</>,
+          a: <>Yes. Links in alert emails don&apos;t sign in: &quot;Manage your alerts&quot; only changes your searches and emails. Your saved jobs, CV and plan need a sign-in link, which we email only to you.</>,
         },
         {
           q: "I signed in on someone else's device.",
