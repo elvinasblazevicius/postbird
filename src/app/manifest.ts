@@ -3,7 +3,7 @@ import { siteConfig } from "@/lib/site";
 
 /**
  * Lets phones install the site from the browser ("Add to Home Screen"): the logo on the home
- * screen, opening full screen like an app. No app store. Icons are drawn from src/app/icon.svg
+ * screen, opening full screen like an app. No app store. Icons are drawn from public/logo.svg
  * (public/icon-*.png; src/app/apple-icon.png for iPhones, square, as iOS rounds the corners).
  */
 export default function manifest(): MetadataRoute.Manifest {

@@ -179,15 +179,31 @@ export default async function AdminHome({ searchParams }: Props) {
       where type = 'pageview' and referrer is not null and ${period.range("created_at")}
       group by referrer order by visitors desc limit 10`,
     // Visitors by country (recorded from 29 November 2026: the host's geolocation, two-letter code only).
-    sql<{ cc: string | null; visitors: number; returning: number; job_views: number; applies: number }[]>`
-      select props->>'country' as cc,
-             count(distinct visitor) filter (where type = 'pageview')::int as visitors,
-             count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as returning,
-             count(*) filter (where type = 'job_view')::int as job_views,
-             count(*) filter (where type = 'apply_click')::int as applies
-      from events
-      where type in ('pageview', 'job_view', 'apply_click') and ${period.range("created_at")}
-      group by 1 order by visitors desc, job_views desc limit 20`,
+    // Organic and from ads: each visitor once per country, from an ad when any of their page views was (FROM_AD).
+    sql<{ cc: string | null; visitors: number; organic: number; ads: number; returning: number; job_views: number; applies: number }[]>`
+      with v as (
+        select props->>'country' as cc, visitor, bool_or(${FROM_AD}) as from_ad
+        from events
+        where type = 'pageview' and visitor is not null and ${period.range("created_at")}
+        group by 1, 2
+      ),
+      src as (
+        select cc, count(*) filter (where not from_ad)::int as organic, count(*) filter (where from_ad)::int as ads
+        from v group by cc
+      ),
+      t as (
+        select props->>'country' as cc,
+               count(distinct visitor) filter (where type = 'pageview')::int as visitors,
+               count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as returning,
+               count(*) filter (where type = 'job_view')::int as job_views,
+               count(*) filter (where type = 'apply_click')::int as applies
+        from events
+        where type in ('pageview', 'job_view', 'apply_click') and ${period.range("created_at")}
+        group by 1
+      )
+      select t.*, coalesce(src.organic, 0)::int as organic, coalesce(src.ads, 0)::int as ads
+      from t left join src on src.cc is not distinct from t.cc
+      order by t.visitors desc, t.job_views desc limit 20`,
   ]);
 
   // campaignStats runs two queries itself, so it goes first (at most 6 queries at once).
@@ -436,6 +452,17 @@ export default async function AdminHome({ searchParams }: Props) {
         </Card>
       </div>
 
+      <Card className="mt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="text-sm text-slate">{period.hourly ? "Organic visitors by hour" : "Organic visitors by day"}</div>
+          <div className="flex items-center gap-4 text-xs text-slate">
+            <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-brand" />Organic ({daily.reduce((n, d) => n + d.organic, 0)})</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-0 w-5 border-t-2 border-dashed border-[#e05a47]" />From ads ({daily.reduce((n, d) => n + d.ads, 0)})</span>
+          </div>
+        </div>
+        <VisitsLine points={daily.map((d) => ({ label: period.hourly ? d.day : dayLabel(d.day), organic: d.organic, ads: d.ads }))} />
+      </Card>
+
       <div className="mt-6">
         <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Organic", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
           {[...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0).map((d) => (
@@ -457,14 +484,14 @@ export default async function AdminHome({ searchParams }: Props) {
       </div>
 
       <div className="mt-6">
-        <Table head={["Country", "Visitors", "Returning", "Job views", "Apply clicks"]}>
+        <Table head={["Country", "Visitors", "Organic", "From ads", "Returning", "Job views", "Apply clicks"]}>
           {countries.map((c) => (
             <tr key={c.cc ?? "unknown"}>
               <td className="px-4 py-2">{c.cc ? <span className="inline-flex items-center gap-2"><Flag code={c.cc} />{countryByCode(c.cc)?.name ?? c.cc}</span> : <span className="text-slate">Not known</span>}</td>
-              {[c.visitors, c.returning, c.job_views, c.applies].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {[c.visitors, c.organic, c.ads, c.returning, c.job_views, c.applies].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
             </tr>
           ))}
-          {countries.length === 0 ? <tr><td colSpan={5} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
+          {countries.length === 0 ? <tr><td colSpan={7} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
         </Table>
         <p className="mt-2 text-sm text-slate">The 20 countries with the most visitors. Countries are recorded from 29 November 2026; earlier visits show as &quot;Not known&quot;.</p>
       </div>
@@ -550,6 +577,40 @@ const FLAG_LABELS: Record<string, string> = {
 };
 
 /** "Sun 29 Nov" from "2026-11-29". */
+/**
+ * Organic visitors over time as a line, with visitors from ads as a dashed line for comparison
+ * (the same counts as the table's Organic and From ads columns). Plain SVG, drawn on the server.
+ */
+function VisitsLine({ points }: { points: { label: string; organic: number; ads: number }[] }) {
+  if (!points.length) return null;
+  const W = 720, H = 170, L = 28, R = 8, T = 10, B = 24;
+  // An even top, so the middle grid line is a whole number too.
+  const high = Math.max(2, ...points.map((p) => Math.max(p.organic, p.ads)));
+  const top = high % 2 ? high + 1 : high;
+  const x = (i: number) => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
+  const y = (v: number) => T + (H - T - B) * (1 - v / top);
+  const line = (k: "organic" | "ads") => points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join("");
+  const ticks = [0, Math.round(points.length / 2) - 1, points.length - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label={`Organic visitors: ${points.map((p) => `${p.label} ${p.organic}`).join(", ")}`}>
+      {[0, top / 2, top].map((v) => (
+        <g key={v}>
+          <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-rule" strokeWidth="1" />
+          <text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="currentColor" className="text-slate">{v}</text>
+        </g>
+      ))}
+      <path d={line("ads")} fill="none" stroke="#e05a47" strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" />
+      <path d={line("organic")} fill="none" stroke="var(--brand)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {points.map((p, i) => (
+        <circle key={i} cx={x(i)} cy={y(p.organic)} r={points.length > 40 ? 0 : 3} fill="var(--brand)"><title>{`${p.label}: ${p.organic} organic, ${p.ads} from ads`}</title></circle>
+      ))}
+      {ticks.map((i) => (
+        <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fill="currentColor" className="text-slate">{points[i].label}</text>
+      ))}
+    </svg>
+  );
+}
+
 /** A day's visitors by country at a glance: flags with counts, most first; the rest summed up. */
 function Countries({ list }: { list: [string, number][] | null }) {
   if (!list?.length) return <span className="text-slate">–</span>;

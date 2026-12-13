@@ -1,12 +1,12 @@
 /**
  * Share images (Open Graph) for the site and for each vacancy, drawn with next/og in the site's
- * look: the sky field, the bird mark and the wordmark in Bricolage Grotesque, a white card with the
+ * look: the sky field, the flags mark and the wordmark in Bricolage Grotesque, a white card with the
  * headline, and the closing date in a soft panel as on the vacancy cards (yellow when it closes
  * within days). No organization logos and no UN or EU emblems.
  *
  * Fonts: next/og reads TTF, OTF and WOFF, not WOFF2, so src/lib/og-assets holds static WOFF files:
  * Bricolage Grotesque 700 (from @fontsource/bricolage-grotesque) and Public Sans 400, latin and
- * latin-ext subsets, with their SIL Open Font License. The mark is src/app/icon.svg, read as is.
+ * latin-ext subsets, with their SIL Open Font License. The mark is public/logo.svg, read as is.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ function loadAssets(): Promise<Assets> {
       readFile(join(dir, "bricolage-grotesque-latin-ext-700-normal.woff")),
       readFile(join(dir, "public-sans-latin-400.woff")),
       readFile(join(dir, "public-sans-latin-ext-400.woff")),
-      readFile(join(process.cwd(), "src/app/icon.svg")),
+      readFile(join(process.cwd(), "public/logo.svg")),
     ]);
     return {
       fonts: [
@@ -93,7 +93,7 @@ export async function shareImage({ eyebrow, title, lines = [], footer, stamp }: 
         <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
           {mark ? (
             // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/og draws images from <img>; the PNG has its own alt text.
-            <img src={mark} width={60} height={60} style={{ borderRadius: 15 }} />
+            <img src={mark} width={84} height={84} />
           ) : null}
           <div style={{ fontSize: 44, fontFamily: "Bricolage Grotesque", fontWeight: 700, letterSpacing: -0.5 }}>{siteConfig.name}</div>
         </div>
