@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { PREMIUM_MARK } from "@/lib/premium-mark";
 
 /**
  * Remembers, in this browser only, that its owner has Premium: opening the account page with a
@@ -9,8 +10,6 @@ import { useEffect } from "react";
  * data-premium-promo) for them: an inline script in the root layout sets <html data-premium>
  * before the page paints, so a member never sees the card flash. Nothing is sent anywhere.
  */
-export const PREMIUM_MARK = "pb_premium";
-
 export function RememberPremium({ premium }: { premium: boolean }) {
   useEffect(() => {
     try {
@@ -21,6 +20,3 @@ export function RememberPremium({ premium }: { premium: boolean }) {
   }, [premium]);
   return null;
 }
-
-/** The inline script for <head>: marks <html> while the stored mark is in date. */
-export const PREMIUM_MARK_SCRIPT = `try{var v=+localStorage.getItem("${PREMIUM_MARK}");if(v>Date.now())document.documentElement.setAttribute("data-premium","")}catch(e){}`;

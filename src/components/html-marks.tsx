@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect } from "react";
-import { PREMIUM_MARK } from "@/components/premium-member";
+import { PREMIUM_MARK } from "@/lib/premium-mark";
 import { SIGNED_IN_MARK } from "@/lib/account-session";
 
 /**

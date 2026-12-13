@@ -1,5 +1,5 @@
 import { FeedbackButton } from "@/components/feedback-button";
-import { PREMIUM_MARK_SCRIPT } from "@/components/premium-member";
+import { PREMIUM_MARK_SCRIPT } from "@/lib/premium-mark";
 import { SIGNED_IN_SCRIPT } from "@/lib/account-session";
 import { Suspense } from "react";
 import { HtmlMarks } from "@/components/html-marks";
