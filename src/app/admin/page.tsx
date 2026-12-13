@@ -1,6 +1,6 @@
 import siteConfig from "@site-config";
 import Link from "next/link";
-import { categoryName } from "@/lib/site";
+import { categoryName, formatDate } from "@/lib/site";
 import { countryByCode } from "@/config/countries";
 import { Flag } from "@/components/flag";
 import { sql } from "@/lib/db";
@@ -11,7 +11,7 @@ import { planPriceNumber } from "@/lib/early-access-copy";
 import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { openOpsEvents } from "@/lib/ops-events";
-import { aiStatus, DEEPSEEK_EMPTY, DEEPSEEK_LOW } from "@/lib/ai-credit";
+import { aiStatus, DEEPSEEK_EMPTY, DEEPSEEK_LOW, netlifyStatus } from "@/lib/ai-credit";
 import { DAILY_JOB_STALE_HOURS, dailyJobFresh, readDailyJob, type DailyJobStatus } from "@/lib/heartbeat";
 import { resolveBillingFlagAction, resolveOpsEventAction, sendTestEmailAction, syncNowAction } from "./actions";
 import { BillingSelfCheck } from "./billing-check";
@@ -256,12 +256,14 @@ export default async function AdminHome({ searchParams }: Props) {
   // Unexpected errors from the webhook and the scheduled jobs, and whether the scheduled jobs
   // use the same trial-marker secret as this site (see src/lib/billing/trial-markers.ts).
   // The daily job's heartbeat (src/lib/heartbeat.ts): stored at the end of each successful run.
-  const [opsEvents, markerKey, dailyJob, ai] = await Promise.all([
+  const [opsEvents, markerKey, dailyJob, ai, netlify] = await Promise.all([
     openOpsEvents(),
     checkMarkerKey().catch(() => ({ status: "unknown" as const })),
     readDailyJob().catch((): DailyJobStatus => ({ at: null, billing: null })),
     // The paid AI services: this month's Claude spend against the budget, and DeepSeek's balance (src/lib/ai-credit.ts).
     aiStatus(),
+    // Netlify credits spent on deploys this billing period (the balance itself isn't readable from Netlify).
+    netlifyStatus(),
   ]);
   // Monthly recurring revenue estimate: paying subscribers only (not trials), 3-month plans counted at a third. Before Paddle's fees and taxes.
   const mrr = bill.active_month * planPriceNumber("month") + (bill.active_quarter * planPriceNumber("quarter")) / 3;
@@ -290,6 +292,9 @@ export default async function AdminHome({ searchParams }: Props) {
     warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, the whole {usd(ai.budget)} budget. Matching stops when your credit or the Console&apos;s spend limit runs out: top up or raise the limit in the Claude Console.</>);
   } else if (ai.claudeMonthUsd >= ai.budget * 0.8) {
     warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, {Math.round((ai.claudeMonthUsd / ai.budget) * 100)}% of the {usd(ai.budget)} budget. Check your credit and spend limit in the Claude Console.</>);
+  }
+  if (netlify.deployCredits >= netlify.monthly * 0.5) {
+    warnings.push(<>Netlify: {netlify.deploys} production deploys since {formatDate(netlify.since)} have used about {netlify.deployCredits} of your {netlify.monthly.toLocaleString("en-US")} monthly credits, before traffic. Hold further deploys until the credits reset, and check Netlify&apos;s usage page.</>);
   }
   // Thresholds in US dollars; a balance held in another currency is only shown.
   const dsUsd = ai.deepseek?.currency === "USD";
@@ -346,8 +351,13 @@ export default async function AdminHome({ searchParams }: Props) {
       ) : null}
 
       <Card className="mb-6">
-        <div className="text-sm text-slate">AI services</div>
-        <div className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+        <div className="text-sm text-slate">Paid services</div>
+        <div className="mt-2 grid gap-3 text-sm sm:grid-cols-3">
+          <p className="text-ink">
+            <span className="font-semibold">Netlify</span> (hosting): {netlify.deploys} production {netlify.deploys === 1 ? "deploy" : "deploys"} since {formatDate(netlify.since)}, about{" "}
+            {netlify.deployCredits} of {netlify.monthly.toLocaleString("en-US")} credits.
+            <span className="block text-xs text-slate">Traffic credits (requests, bandwidth, server time) show only on Netlify&apos;s Usage page, which also emails you at 50%, 75% and 100%.</span>
+          </p>
           <p className="text-ink">
             <span className="font-semibold">Claude</span> (CV matching): {usd(ai.claudeMonthUsd)} this month of a {usd(ai.budget)} budget
             {ai.claudeCalls ? <span className="text-slate"> ({ai.claudeCalls} calls)</span> : null}.

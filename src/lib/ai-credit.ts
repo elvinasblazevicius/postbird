@@ -95,3 +95,33 @@ export async function aiStatus(): Promise<AiStatus> {
   }
   return { claudeMonthUsd: Number(spend[0]?.usd ?? 0), claudeCalls: spend[0]?.calls ?? 0, budget: aiMonthlyBudget(), deepseek };
 }
+
+/**
+ * Netlify credits (Personal plan: NETLIFY_MONTHLY_CREDITS, default 1,000, reset on NETLIFY_BILLING_DAY, default the
+ * 12th). Netlify has no API for the balance, so this counts what is known here: production deploys recorded by the
+ * build (scripts/record-deploy.mjs) at NETLIFY_CREDITS_PER_DEPLOY each (default 15). Traffic (requests, bandwidth,
+ * server time) is on Netlify's usage page only.
+ */
+export type NetlifyStatus = { since: Date; deploys: number; perDeploy: number; deployCredits: number; monthly: number };
+
+const envNumber = (v: string | undefined, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+/** The start of the current billing period: the last billing day, at midnight UTC. */
+export function billingPeriodStart(now = new Date(), day = envNumber(process.env.NETLIFY_BILLING_DAY, 12)): Date {
+  const d = Math.min(28, Math.max(1, Math.round(day)));
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), d));
+  if (start > now) start.setUTCMonth(start.getUTCMonth() - 1);
+  return start;
+}
+
+export async function netlifyStatus(): Promise<NetlifyStatus> {
+  const since = billingPeriodStart();
+  const perDeploy = envNumber(process.env.NETLIFY_CREDITS_PER_DEPLOY, 15);
+  const monthly = envNumber(process.env.NETLIFY_MONTHLY_CREDITS, 1000);
+  const [row] = await sql<{ n: number }[]>`select count(*)::int as n from netlify_deploys where at >= ${since}`.catch(() => [{ n: 0 }]);
+  const deploys = row?.n ?? 0;
+  return { since, deploys, perDeploy, deployCredits: deploys * perDeploy, monthly };
+}

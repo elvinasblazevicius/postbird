@@ -15,3 +15,12 @@ describe("spotting an AI service out of credit", () => {
     expect(isCreditError("deepseek", 400, "credit balance")).toBe(false);
   });
 });
+
+describe("Netlify's billing period", () => {
+  it("starts on the last billing day, at midnight UTC", async () => {
+    const { billingPeriodStart } = await import("@/lib/ai-credit");
+    expect(billingPeriodStart(new Date("2026-12-13T10:00:00Z"), 12).toISOString()).toBe("2026-12-12T00:00:00.000Z");
+    expect(billingPeriodStart(new Date("2026-12-11T23:00:00Z"), 12).toISOString()).toBe("2026-11-12T00:00:00.000Z");
+    expect(billingPeriodStart(new Date("2027-01-05T00:00:00Z"), 12).toISOString()).toBe("2026-12-12T00:00:00.000Z");
+  });
+});

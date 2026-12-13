@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/copy-flags.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-flags.mjs",
+    "prebuild": "node scripts/copy-flags.mjs && node scripts/record-deploy.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
