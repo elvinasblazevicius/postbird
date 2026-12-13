@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { EpsoBook, isEuInstitution } from "./epso-book";
 import Link from "next/link";
-import type { JobListItem } from "@/lib/jobs";
+import { sameVacancyKey, type JobListItem } from "@/lib/jobs";
 import { countryByCode } from "@/config/countries";
 import { displayGrade, gradeHint, localOnlyLabel } from "@/lib/grades";
 import { titleLanguage } from "@/lib/title-language";
@@ -75,10 +75,7 @@ export function postedMarker(job: { published_at: Date | null; first_seen_at: Da
   return days <= 30 ? { text: `${days}d ago`, fresh: false } : null;
 }
 
-/** The same vacancy posted more than once (identical title, organization, place and closing date). */
-export function sameVacancyKey(j: Pick<JobListItem, "title" | "org_name" | "country_code" | "city" | "location_text" | "deadline">): string {
-  return [j.title.trim().toLowerCase(), j.org_name ?? "", j.country_code ?? "", (j.city ?? j.location_text ?? "").toLowerCase(), j.deadline ?? ""].join("|");
-}
+export { sameVacancyKey };
 
 /** One card per vacancy: later identical posts are folded into the first, which counts them. */
 export function foldSameVacancies<T extends Parameters<typeof sameVacancyKey>[0]>(jobs: T[]): { job: T; posts: number }[] {

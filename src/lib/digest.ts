@@ -23,12 +23,12 @@ import { ALERT_STATUSES, LIVE_STATUSES } from "@/lib/billing/statuses";
 import { hadTrialBefore, runBillingSafety, type BillingSafetyResult, type PlanHistory } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhereIds } from "@/lib/billing/trial-markers";
 import { sql, transaction } from "@/lib/db";
-import { batchKey, isEmailConfigured, sendBatch, type OutgoingEmail } from "@/lib/email";
+import { batchKey, isEmailConfigured, sendBatch, sendEmail, type OutgoingEmail } from "@/lib/email";
 import { recordDailyJob } from "@/lib/heartbeat";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { alertEmail, alertListing, CV_MATCHES_LISTED, SAVED_REMINDER_DAYS, savedReminderEmail, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
-import { cvMatchedJobs, filtersFromQuery, jobsUrl, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
+import { closedMatchIds, cvMatchedJobs, filtersFromQuery, jobsUrl, sameVacancyKey, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
 import { STRONG } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
@@ -61,6 +61,12 @@ export const WEEKLY_LAST_START_DAY = 3;
 const WEEKLY_JOBS_PER_SEARCH = 10;
 /** The weekly email covers vacancies first seen in this many days before the week's first run. */
 const WEEK_HOURS = 7 * 24;
+/**
+ * Someone emailed before gets everything listed since that email, up to this much further back than
+ * the week: a run that starts later than last week's (minutes on a Monday, days when Monday's run was
+ * missed), or a first email sent early on a Monday, would otherwise leave a gap nobody is ever sent.
+ */
+const WEEKLY_CATCH_UP_HOURS = 3 * 24;
 
 export type DigestResult = {
   status: "sent" | "skipped" | "failed";
@@ -86,7 +92,69 @@ type WeeklyRow = {
 };
 
 /** One subscriber's weekly email: `row` is their first search (their address and plan); `rows`, all their searches. */
-type WeeklyOut = { row: WeeklyRow; rows: WeeklyRow[]; groups: AlertGroup[]; trialUrl: string };
+type WeeklyOut = { row: WeeklyRow; rows: WeeklyRow[]; groups: AlertGroup[]; trialUrl: string; closedBefore: number };
+
+/** Many free subscribers share a search (often ""): each window, label and closed count is looked up once per run. */
+type WeeklyLookups = {
+  cache: Map<string, Promise<{ items: JobListItem[]; total: number }>>;
+  labels: Map<string, Promise<string | null>>;
+  closed: Map<string, Promise<number[]>>;
+};
+const weeklyLookups = (): WeeklyLookups => ({ cache: new Map(), labels: new Map(), closed: new Map() });
+
+/**
+ * One subscriber's sections of the weekly email (one per saved search with something new), and how
+ * many of their matches of the past week closed before it (`countClosed`; 0 when that lookup fails,
+ * which never holds the email back). Throws when a search lookup fails.
+ */
+async function weeklyGroups(rows: WeeklyRow[], from: Date, until: Date, look: WeeklyLookups, countClosed: boolean): Promise<{ groups: AlertGroup[]; closedBefore: number }> {
+  const groups: AlertGroup[] = [];
+  const closedIds = new Set<number>();
+  for (const r of rows) {
+    // Only what wasn't in an earlier email (weekly, or paid alerts before a plan ended): a week back
+    // for someone never emailed, and since their last email otherwise (WEEKLY_CATCH_UP_HOURS).
+    const last = Math.max(r.last_digest_at ? new Date(r.last_digest_at).getTime() : 0, r.last_sent_at ? new Date(r.last_sent_at).getTime() : 0);
+    const since = new Date(last ? Math.max(from.getTime() - WEEKLY_CATCH_UP_HOURS * 3_600_000, last) : from.getTime());
+    const filters = filtersFromQuery(r.search);
+    const key = `${r.search}|${since.getTime()}`;
+    if (countClosed) {
+      // "Within the past week" in the email: never further back than the week, whatever `since` is.
+      if (!look.closed.has(key)) {
+        look.closed.set(key, closedMatchIds({ ...filters, page: undefined, posted: undefined }, new Date(Math.max(since.getTime(), from.getTime())), until).catch((e: Error) => {
+          console.error("closed matches lookup failed", e.message);
+          return [];
+        }));
+      }
+      for (const id of await look.closed.get(key)!) closedIds.add(id);
+    }
+    if (!look.cache.has(key)) {
+      const p = searchJobs({ ...filters, page: undefined, posted: undefined, sort: filters.q ? "relevance" : "newest", listedAfter: since, listedUntil: until, excludeDemo: true }, WEEKLY_JOBS_PER_SEARCH);
+      p.catch(() => {}); // awaited below (and by later subscribers with the same search)
+      look.cache.set(key, p);
+    }
+    const res = await look.cache.get(key)!;
+    if (res.total === 0) continue;
+    if (!look.labels.has(r.search)) {
+      const l = r.search ? describeSearch(r.search) : Promise.resolve(null);
+      l.catch(() => {});
+      look.labels.set(r.search, l);
+    }
+    const label = r.search ? (r.label || (await look.labels.get(r.search)!) || "Your search") : "All new vacancies";
+    groups.push({
+      label,
+      searchId: r.search_id,
+      // "See all" opens the search on the site, limited to the past week (close to, not exactly, the email's window).
+      url: absoluteUrl(jobsUrl({ ...filters, page: undefined, sort: undefined, posted: "7" })) + "&utm_source=digest&utm_medium=email",
+      jobs: res.items,
+      total: res.total,
+    });
+  }
+  return { groups, closedBefore: closedIds.size };
+}
+
+/** The public trial form, for when no straight-to-checkout link could be made. */
+const weeklyTrialUrl = (rows: WeeklyRow[]) =>
+  absoluteUrl(`/pricing/trial?${rows.length === 1 && rows[0].search ? `search=${encodeURIComponent(rows[0].search)}&` : ""}utm_source=digest&utm_medium=email`);
 
 /**
  * The free weekly email. Runs from the daily scheduled job and starts on
@@ -148,9 +216,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];
     const outbox: WeeklyOut[] = [];
-    // Many free subscribers share a search (often ""): look each window up once.
-    const cache = new Map<string, Promise<{ items: JobListItem[]; total: number }>>();
-    const labels = new Map<string, Promise<string | null>>();
+    const look = weeklyLookups();
 
     const flush = async () => {
       if (!outbox.length) return;
@@ -179,6 +245,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
             trialUrl: checkout.has(c.id) ? continueUrl(checkout.get(c.id)!) : o.trialUrl,
             // One free trial per person: someone who had a plan isn't offered another trial.
             hadTrial: hadTrialBefore(c, elsewhere.has(c.id)),
+            closedBefore: o.closedBefore,
             accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`),
             unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${c.unsubscribe_token}`),
           }),
@@ -207,56 +274,19 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
     };
 
     for (const rows of recipients) {
-      const groups: AlertGroup[] = [];
-      let lookupFailed = false;
-      for (const r of rows) {
-        // Only what wasn't in an earlier email (weekly, or paid alerts before a plan ended), and at most a week back.
-        const since = new Date(Math.max(
-          from.getTime(),
-          r.last_digest_at ? new Date(r.last_digest_at).getTime() : 0,
-          r.last_sent_at ? new Date(r.last_sent_at).getTime() : 0,
-        ));
-        try {
-          const filters = filtersFromQuery(r.search);
-          const key = `${r.search}|${since.getTime()}`;
-          if (!cache.has(key)) {
-            const p = searchJobs({ ...filters, page: undefined, posted: undefined, sort: filters.q ? "relevance" : "newest", listedAfter: since, listedUntil: until, excludeDemo: true }, WEEKLY_JOBS_PER_SEARCH);
-            p.catch(() => {}); // awaited below (and by later subscribers with the same search)
-            cache.set(key, p);
-          }
-          const res = await cache.get(key)!;
-          if (res.total === 0) continue;
-          if (!labels.has(r.search)) {
-            const l = r.search ? describeSearch(r.search) : Promise.resolve(null);
-            l.catch(() => {});
-            labels.set(r.search, l);
-          }
-          const label = r.search ? (r.label || (await labels.get(r.search)!) || "Your search") : "All new vacancies";
-          groups.push({
-            label,
-            searchId: r.search_id,
-            // "See all" opens the search on the site, limited to the past week (close to, not exactly, the email's window).
-            url: absoluteUrl(jobsUrl({ ...filters, page: undefined, sort: undefined, posted: "7" })) + "&utm_source=digest&utm_medium=email",
-            jobs: res.items,
-            total: res.total,
-          });
-        } catch (e) {
-          // This subscriber's search failed: not sent and still due (the week stays open for the
-          // next run); everyone else's email goes out as usual.
-          lookupFailed = true;
-          errors.push(`Search lookup failed: ${(e as Error).message}`);
-          break;
-        }
+      let made: Awaited<ReturnType<typeof weeklyGroups>>;
+      try {
+        // The closed count is only said in the line that offers the plan.
+        made = await weeklyGroups(rows, from, until, look, BILLING_LIVE);
+      } catch (e) {
+        // This subscriber's search failed: not sent and still due (the week stays open for the
+        // next run); everyone else's email goes out as usual.
+        failed++;
+        errors.push(`Search lookup failed: ${(e as Error).message}`);
+        continue;
       }
-      if (lookupFailed) { failed++; continue; }
-      if (!groups.length) { empty++; continue; }
-      const first = rows[0];
-      outbox.push({
-        row: first,
-        rows,
-        groups,
-        trialUrl: absoluteUrl(`/pricing/trial?${rows.length === 1 && first.search ? `search=${encodeURIComponent(first.search)}&` : ""}utm_source=digest&utm_medium=email`),
-      });
+      if (!made.groups.length) { empty++; continue; }
+      outbox.push({ row: rows[0], rows, groups: made.groups, trialUrl: weeklyTrialUrl(rows), closedBefore: made.closedBefore });
       if (outbox.length >= 100) await flush();
     }
     await flush();
@@ -270,6 +300,73 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
     return { status: failed && !sent ? "failed" : "sent", periodKey, recipients: recipients.length - empty, sent, failed, empty, jobs: total, message };
   } finally {
     await releaseLock("digest", holder);
+  }
+}
+
+/**
+ * The first free email, right after a sign-up is confirmed (confirmAction in src/app/actions.ts):
+ * the vacancies of the past week that match the new subscriber's search and are still open, so the
+ * first thing they get isn't a wait until Monday. Only for someone never sent a weekly email, on the
+ * free email (no plan), and only once: the subscriber is claimed in one statement (last_digest_at),
+ * so a second confirmation or a double click sends nothing. With no match, or when sending fails,
+ * the claim is undone and Monday's email covers the week as it always did. The searches' last_sent_at
+ * is set, so Monday's email lists only what came after this one.
+ */
+export async function sendFirstMatches(subscriberId: number): Promise<"sent" | "empty" | "skipped" | "failed"> {
+  if (!siteConfig.freeWeeklyEmail || !isEmailConfigured()) return "skipped";
+  // Milliseconds, so the same instant can be matched again from here (release below).
+  const [c] = await sql<(PlanHistory & { email: string; unsubscribe_token: string; until: Date })[]>`
+    update subscribers set last_digest_at = date_trunc('milliseconds', now())
+    where id = ${subscriberId} and status = 'confirmed' and weekly_email and billing_status <> all(${LIVE_STATUSES}) and last_digest_at is null
+    returning email, unsubscribe_token, confirmed_at, paddle_subscription_id, billing_status, trial_ends_at, canceled_at, unconfirmed_trial_sub, last_digest_at as until`;
+  if (!c) return "skipped";
+  const until = new Date(c.until);
+  const release = async () => {
+    await sql`update subscribers set last_digest_at = null where id = ${subscriberId} and last_digest_at = ${until}`.catch((e: Error) => console.error("first matches: release failed", e.message));
+  };
+  try {
+    const rows = await sql<WeeklyRow[]>`
+      select s.id::int as id, s.email, null::timestamptz as last_digest_at,
+             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.last_sent_at
+      from subscribers s
+      left join saved_searches ss on ss.subscriber_id = s.id
+      where s.id = ${subscriberId}
+      order by ss.created_at, ss.id`;
+    const from = new Date(until.getTime() - WEEK_HOURS * 3_600_000);
+    const { groups } = await weeklyGroups(rows, from, until, weeklyLookups(), false);
+    if (!groups.length) {
+      await release();
+      return "empty";
+    }
+    const elsewhere = await trialUsedElsewhereIds([{ id: subscriberId, email: c.email }]);
+    const checkout = BILLING_LIVE ? await weeklyCheckoutLinks("first", [{ subscriberId, search: rows[0].search || null }]) : new Map<number, string>();
+    const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
+    const res = await sendEmail({
+      to: c.email,
+      ...weeklyEmail({
+        groups: withStopLinks(groups, c.unsubscribe_token),
+        search: rows[0].search,
+        trialUrl: checkout.has(subscriberId) ? continueUrl(checkout.get(subscriberId)!) : weeklyTrialUrl(rows),
+        hadTrial: hadTrialBefore(c, elsewhere.has(subscriberId)),
+        first: true,
+        accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`),
+        unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${c.unsubscribe_token}`),
+      }),
+      headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+      idempotencyKey: `first-weekly:${subscriberId}`,
+    });
+    if (!res.ok) {
+      console.error("first matches: send failed", res.error);
+      await release();
+      return "failed";
+    }
+    const searchIds = rows.map((r) => r.search_id).filter((x): x is number => x !== null);
+    if (searchIds.length) await sql`update saved_searches set last_sent_at = ${until} where id = any(${searchIds}) and (last_sent_at is null or last_sent_at < ${until})`;
+    return "sent";
+  } catch (e) {
+    console.error("first matches failed", (e as Error).message);
+    await release();
+    return "failed";
   }
 }
 
@@ -404,7 +501,19 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
       if (!sentBefore.has(r.s)) sentBefore.set(r.s, new Set());
       sentBefore.get(r.s)!.add(r.j);
     }
-    const unsent = (subId: number, jobs: JobListItem[]) => jobs.filter((j) => !sentBefore.get(subId)?.has(Number(j.id)));
+    // Nor a later copy of one: employers post the same vacancy again (same title, organization, place
+    // and closing date), and the newest copy is the one listed. Only vacancies still open can have one.
+    const sentCopies = new Map<number, Set<string>>();
+    for (const r of await sql<(Parameters<typeof sameVacancyKey>[0] & { s: number })[]>`
+      select a.subscriber_id::int as s, j.title, o.name as org_name, j.country_code, j.city, j.location_text, j.deadline::text as deadline
+      from alert_jobs_sent a join jobs j on j.id = a.job_id left join organizations o on o.id = j.organization_id
+      where a.subscriber_id = any(${due.map((d) => d.id)}) and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)
+        and a.sent_at > now() - interval '120 days'`) {
+      if (!sentCopies.has(r.s)) sentCopies.set(r.s, new Set());
+      sentCopies.get(r.s)!.add(sameVacancyKey(r));
+    }
+    const unsent = <T extends JobListItem>(subId: number, jobs: T[]) =>
+      jobs.filter((j) => !sentBefore.get(subId)?.has(Number(j.id)) && !sentCopies.get(subId)?.has(sameVacancyKey(j)));
 
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];

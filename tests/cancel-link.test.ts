@@ -14,11 +14,13 @@ const OVERVIEW = "https://customer-portal.paddle.com/cpl_01/overview";
 const CANCEL = `https://customer-portal.paddle.com/cpl_01/subscriptions/${SUB}/cancel`;
 
 const mocks = vi.hoisted(() => ({
-  account: null as null | { paddle_subscription_id: string | null },
+  account: null as null | { paddle_subscription_id: string | null; id?: number; billing_status?: string },
   lookupFails: false,
   limit: "ok" as "ok" | "limited" | "error",
   customer: "ctm_01hv6y1jedq4p1n0yqn5ba3kd4" as string | null,
   redirectedTo: null as string | null,
+  stored: [] as unknown[][],
+  storeFails: false,
 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -27,6 +29,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/account", () => ({
   findByManageToken: async () => { if (mocks.lookupFails) throw new Error("db down"); return mocks.account; },
+}));
+// The only query cancelPlanAction makes itself: the insert of the chosen reason.
+vi.mock("@/lib/db", () => ({
+  sql: async (_strings: TemplateStringsArray, ...values: unknown[]) => { if (mocks.storeFails) throw new Error("db down"); mocks.stored.push(values); return []; },
 }));
 vi.mock("@/lib/billing/subscriptions", () => ({ verifiedCustomerFor: async () => mocks.customer }));
 vi.mock("@/lib/rate-limit", () => ({ clientIp: () => "203.0.113.9", safeRateLimit: async () => mocks.limit }));
@@ -45,6 +51,8 @@ describe("cancel deep link", () => {
     mocks.limit = "ok";
     mocks.customer = CUSTOMER;
     mocks.redirectedTo = null;
+    mocks.stored = [];
+    mocks.storeFails = false;
     reply = () => Response.json({ data: { urls: { general: { overview: OVERVIEW }, subscriptions: [{ id: SUB, cancel_subscription: CANCEL }] } } });
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
@@ -104,6 +112,35 @@ describe("cancel deep link", () => {
       expect(await run()).toBe("redirected");
       expect(mocks.redirectedTo).toBe(CANCEL);
       expect(calls).toHaveLength(1);
+    });
+
+    it("keeps the chosen reason without the address, and only a reason from the list", async () => {
+      mocks.account = { paddle_subscription_id: SUB, id: 7, billing_status: "trialing" };
+      const f = form();
+      f.set("reason", "price");
+      expect(await run(f)).toBe("redirected");
+      expect(mocks.stored).toEqual([["It costs too much", "Free trial"]]);
+      mocks.account = { paddle_subscription_id: SUB, id: 7, billing_status: "active" };
+      f.set("reason", "found");
+      await run(f);
+      expect(mocks.stored[1]).toEqual(["I found a job", "Paid plan"]);
+      // No choice, or something typed into the request by hand: nothing is stored.
+      mocks.stored = [];
+      await run(form());
+      f.set("reason", "<script>alert(1)</script>");
+      await run(f);
+      expect(mocks.stored).toEqual([]);
+    });
+
+    it("still opens Paddle when the reason can't be stored, and stores nothing when Paddle couldn't be opened", async () => {
+      const f = form();
+      f.set("reason", "few");
+      mocks.storeFails = true;
+      expect(await run(f)).toBe("redirected");
+      mocks.storeFails = false;
+      reply = () => Response.json({ error: { code: "internal_error" } }, { status: 500 });
+      expect(await run(f)).toMatchObject({ status: "error" });
+      expect(mocks.stored).toEqual([]);
     });
 
     it("opens the overview when Paddle gives no cancel link", async () => {

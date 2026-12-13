@@ -939,6 +939,43 @@ export async function searchJobs(input: JobFilters, pageSize: number = LISTING_S
 }
 
 /**
+ * The same vacancy posted more than once (identical title, organization, place and closing date):
+ * the cards fold such copies into one (src/components/job-card.tsx), isListed above lists only the
+ * newest, and an alert never sends a copy of a vacancy it sent before (runAlerts in src/lib/digest.ts).
+ */
+export function sameVacancyKey(j: Pick<JobListItem, "title" | "org_name" | "country_code" | "city" | "location_text" | "deadline">): string {
+  return [j.title.trim().toLowerCase(), j.org_name ?? "", j.country_code ?? "", (j.city ?? j.location_text ?? "").toLowerCase(), j.deadline ?? ""].join("|");
+}
+
+/**
+ * Vacancies these filters matched that were listed in the window and have closed since (the weekly
+ * email's "N closed before this email"). Counted carefully, so the email never overstates: only
+ * vacancies that were shown on the site (listed_at) while still open, whose published closing date
+ * has passed, one per title, organization and closing date, and not one that is open again as a
+ * new copy. Returns their ids (at most 200), so several searches can be counted without repeats.
+ */
+export async function closedMatchIds(input: JobFilters, listedAfter: Date, listedUntil: Date): Promise<number[]> {
+  const f = withSearchIntent(input);
+  const today = sql`(now() at time zone 'utc')::date`;
+  const where = Object.values(filterConditions(f, "all")).reduce<Frag>((w, c) => sql`${w} and ${c}`, sql`
+    j.status in ('active', 'expired') and not j.held and not j.is_demo
+    and j.listed_at > ${listedAfter} and j.listed_at <= ${listedUntil}
+    and j.deadline is not null and j.deadline < ${today} and j.deadline >= (j.listed_at at time zone 'utc')::date
+    and not exists (
+      select 1 from jobs d
+      where d.id <> j.id and d.status = 'active' and not d.held and (d.deadline is null or d.deadline >= ${today})
+        and lower(btrim(d.title)) = lower(btrim(j.title))
+        and d.organization_id is not distinct from j.organization_id)`);
+  const rows = await transaction(async (tx) => await tx<{ id: number }[]>`
+    select min(j.id)::int as id
+    from jobs j left join organizations o on o.id = j.organization_id
+    where ${where}
+    group by lower(btrim(j.title)), j.organization_id, j.deadline
+    limit 200`);
+  return rows.map((r) => r.id);
+}
+
+/**
  * How many listings these filters match, with the match mode the results used (see searchJobs).
  * For "{N} more don't state one": the same filters with `unstated`, less the results shown.
  */

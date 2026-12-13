@@ -4,6 +4,7 @@
 import { useActionState, useEffect, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
+import { CANCEL_REASONS } from "@/lib/cancel-reasons";
 import {
   accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, restartPlanAction, resubscribeAction,
 } from "@/app/billing-actions";
@@ -101,6 +102,12 @@ export function CancelPlanButton({ t }: { t: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="t" value={t} />
+      <label htmlFor="cancel-reason" className="block text-sm font-medium text-ink">Why are you canceling? <span className="font-normal text-slate">(optional)</span></label>
+      <select id="cancel-reason" name="reason" defaultValue="" className={`${field} mb-3 mt-1 max-w-sm`}>
+        <option value="">Prefer not to say</option>
+        {CANCEL_REASONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      <p className="mb-3 text-sm text-slate">We keep your answer without your address, to improve the plan.</p>
       <button disabled={pending} className={secondary}>{pending ? "Opening Paddle…" : "Cancel plan"}</button>
       <Message state={state} />
     </form>

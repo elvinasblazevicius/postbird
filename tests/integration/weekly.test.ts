@@ -157,6 +157,117 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
     });
   });
 
+  describe("first email, right after confirming", () => {
+    it("sends the past week's open matches once, and Monday's email lists only what came after", async () => {
+      const id = await freeSub("first@example.org", "q=nurse");
+      await addJob("Nurse coordinator", 2);
+      await addJob("Nurse old", 24 * 9);
+      await addJob("Accountant", 1);
+      expect(await digest.sendFirstMatches(id)).toBe("sent");
+      expect(sent).toHaveLength(1);
+      const m = sent[0];
+      expect(m.to).toBe("first@example.org");
+      expect(m.subject).toBe("Your first matches: 1 vacancy for your search");
+      expect(m.key).toBe(`first-weekly:${id}`);
+      expect(m.text).toContain("Your first matches on");
+      expect(m.text).toContain("Listed in the past week and still open, for your search: q=nurse. From now on, your email comes on Mondays, when there are new matches.");
+      expect(m.text).toContain("Nurse coordinator");
+      expect(m.text).not.toMatch(/Nurse old|Accountant|closed within the past week/);
+      expect(m.text).toContain("/alerts/manage?token=unsub-first@example.org");
+      expect(m.headers?.["List-Unsubscribe"]).toContain("/api/unsubscribe?token=");
+      // Once only: a second confirmation, or a double click, sends nothing.
+      expect(await digest.sendFirstMatches(id)).toBe("skipped");
+      expect(sent).toHaveLength(1);
+      // This week's email is the first one; the next lists only what was listed after it.
+      await digest.runDigest({ at: monday });
+      expect(sent).toHaveLength(1);
+      await addJob("Nurse later", 0);
+      await sql`update subscribers set last_digest_at = last_digest_at - interval '8 days' where id = ${id}`;
+      await sql`truncate digests restart identity`;
+      await digest.runDigest({ at: monday });
+      expect(sent).toHaveLength(2);
+      expect(sent[1].text).toContain("Nurse later");
+      expect(sent[1].text).not.toContain("Nurse coordinator");
+    });
+
+    it("sends nothing without a match, or to someone with a plan or an earlier weekly email, and leaves Monday's email as it was", async () => {
+      const none = await freeSub("none@example.org", "q=pilot");
+      await addJob("Nurse coordinator", 2);
+      expect(await digest.sendFirstMatches(none)).toBe("empty");
+      expect((await sql`select last_digest_at from subscribers where id = ${none}`)[0].last_digest_at).toBeNull();
+      const paid = await freeSub("paid@example.org", "q=nurse", "active");
+      expect(await digest.sendFirstMatches(paid)).toBe("skipped");
+      const before = await freeSub("before@example.org", "q=nurse");
+      await sql`update subscribers set last_digest_at = now() - interval '30 days' where id = ${before}`;
+      expect(await digest.sendFirstMatches(before)).toBe("skipped");
+      expect(sent).toHaveLength(0);
+    });
+
+    it("a failed send is undone, so Monday's email still covers the week", async () => {
+      const id = await freeSub("fail@example.org", "q=nurse");
+      await addJob("Nurse coordinator", 2);
+      const spy = vi.spyOn(email, "sendEmail").mockResolvedValueOnce({ ok: false, error: "boom" });
+      expect(await digest.sendFirstMatches(id)).toBe("failed");
+      spy.mockRestore();
+      expect((await sql`select last_digest_at from subscribers where id = ${id}`)[0].last_digest_at).toBeNull();
+      expect((await sql`select last_sent_at from saved_searches where subscriber_id = ${id}`)[0].last_sent_at).toBeNull();
+    });
+  });
+
+  describe("matches that closed before the weekly email", () => {
+    /** A vacancy that was listed on the site `listedHoursAgo` hours ago and whose closing date passed yesterday. */
+    async function addClosed(title: string, listedHoursAgo: number, extra: { listed?: boolean; status?: string } = {}) {
+      const slug = `${title.toLowerCase().replace(/\W+/g, "-")}-${++seq}`;
+      await sql`
+        insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, deadline, first_seen_at, published_at, listed_at)
+        values (${slug}, ${title}, (select id from organizations where slug = 'weekly-agency'), ${`https://example.org/${slug}`}, 'example.org',
+                ${`hash-${slug}`}, ${extra.status ?? "expired"}, ((now() at time zone 'utc')::date - 1),
+                now() - make_interval(hours => ${listedHoursAgo}), now() - make_interval(hours => ${listedHoursAgo}),
+                ${extra.listed === false ? null : sql`now() - make_interval(hours => ${listedHoursAgo})`})`;
+    }
+
+    it("says how many, counted once each and never one that is open again or was never shown", async () => {
+      await freeSub("closed@example.org", "q=nurse");
+      await addJob("Nurse coordinator", 2);
+      await addClosed("Nurse advisor", 72);
+      await addClosed("Nurse advisor", 70); // the employer's second copy of the same vacancy
+      await addClosed("Nurse midwife", 60, { status: "active" }); // closing date passed, not yet marked by the import
+      await addClosed("Nurse reposted", 72);
+      await addJob("Nurse reposted", 5); // open again as a new copy
+      await addClosed("Nurse never shown", 72, { listed: false });
+      await addClosed("Nurse long ago", 24 * 9);
+      await addClosed("Accountant", 72);
+      await digest.runDigest({ at: monday });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].text).toContain("2 vacancies that matched your search were listed and closed within the past week, before this email. Premium sends new matches every day");
+      expect(sent[0].text).not.toContain("Some vacancies close within days");
+    });
+
+    it("keeps the usual line when none closed", async () => {
+      await freeSub("open@example.org", "q=nurse");
+      await addJob("Nurse coordinator", 2);
+      await digest.runDigest({ at: monday });
+      expect(sent[0].text).toContain("Some vacancies close within days of being posted, before the next weekly email.");
+    });
+  });
+
+  describe("catching up", () => {
+    it("someone emailed before gets what was listed since that email, even a little over a week back; a new subscriber gets one week", async () => {
+      const earlier = await freeSub("earlier@example.org", "q=nurse");
+      await sql`update subscribers set last_digest_at = now() - interval '7 days 6 hours' where id = ${earlier}`;
+      await freeSub("new@example.org", "q=nurse");
+      await addJob("Nurse in the gap", 24 * 7 + 3);
+      await addJob("Nurse coordinator", 2);
+      await addJob("Nurse before that email", 24 * 7 + 9);
+      await digest.runDigest({ at: monday });
+      const to = (addr: string) => sent.find((m) => m.to === addr)!;
+      expect(to("earlier@example.org").text).toContain("Nurse in the gap");
+      expect(to("earlier@example.org").text).not.toContain("Nurse before that email");
+      expect(to("new@example.org").text).toContain("Nurse coordinator");
+      expect(to("new@example.org").text).not.toMatch(/Nurse in the gap|Nurse before that email/);
+    });
+  });
+
   describe("Monday send", () => {
     it("a free subscriber with several saved searches gets one email with a section for each", async () => {
       const id = await freeSub("many@example.org", "q=nurse");

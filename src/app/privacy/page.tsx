@@ -193,6 +193,9 @@ export default function PrivacyPage() {
           it and, if you asked, reply. We delete them when you ask us to.
         </p>
         <p>
+          If you choose a reason when you cancel a plan, we keep that reason and whether it was a free trial or a paid plan, without your email address.
+        </p>
+        <p>
           An experience you share is shown on the site only if you ticked that we may quote it, and only with the name you chose to show, never your email
           address. We don&apos;t edit the words. To have it taken down, write to us and we remove it.
         </p>

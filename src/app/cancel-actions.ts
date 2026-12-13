@@ -6,10 +6,14 @@
  * "Manage billing" opens. The same checks as "Manage billing" (openPortal in ./billing-actions.ts):
  * the private account link, a rate limit per connection, and the Paddle customer verified against
  * this subscriber's address before anything is opened.
+ * The optional "Why are you canceling?" choice is kept once Paddle's page is about to open: the
+ * reason and whether it was a trial or a paid plan, never the address (Admin → Feedback).
  */
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { findByManageToken } from "@/lib/account";
+import { cancelReasonLabel } from "@/lib/cancel-reasons";
+import { sql } from "@/lib/db";
 import { createCancelSession, isPaddleApiConfigured, userPaddleBudget } from "@/lib/billing/paddle";
 import { verifiedCustomerFor } from "@/lib/billing/subscriptions";
 import { clientIp, safeRateLimit } from "@/lib/rate-limit";
@@ -47,5 +51,18 @@ export async function cancelPlanAction(_prev: FormState, form: FormData): Promis
     console.error("cancel session failed", (e as Error).message);
     return TRY_AGAIN;
   }
+  await keepReason(acct, form.get("reason"));
   redirect(url); // outside try: redirect() works by throwing
+}
+
+/** Stores the chosen reason, at most once a day per subscriber; never holds the cancellation back. */
+async function keepReason(acct: { id?: number | string; billing_status?: string | null }, value: unknown): Promise<void> {
+  const reason = cancelReasonLabel(value);
+  if (!reason) return;
+  try {
+    if ((await safeRateLimit(`cancel-reason:${acct.id}`, 1, 86_400)) !== "ok") return;
+    await sql`insert into feedback (kind, message, page) values ('cancel', ${reason}, ${acct.billing_status === "trialing" ? "Free trial" : "Paid plan"})`;
+  } catch (e) {
+    console.error("cancel reason not stored", (e as Error).message);
+  }
 }

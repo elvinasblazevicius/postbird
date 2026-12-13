@@ -390,6 +390,21 @@ describe("webhook → subscriber", () => {
       expect(sent[0].text).not.toContain("Nurse coordinator");
     });
 
+    it("a later copy of a vacancy an alert already listed is not sent as new", async () => {
+      await sql`update saved_searches set last_sent_at = last_sent_at - interval '25 hours'`;
+      await sql`update jobs set first_seen_at = first_seen_at - interval '25 hours', published_at = published_at - interval '25 hours'`;
+      // The employer posts "Nurse adviser" again (same title, organization, place and closing date): the newer copy is the one listed.
+      await sql`
+        insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at)
+        values ('nurse-adviser-copy', 'Nurse adviser', (select id from organizations where slug = 'alert-agency'), 'https://example.org/nurse-adviser-copy', 'example.org', 'hash-nurse-adviser-copy', 'active', now(), now())`;
+      await addJob("Nurse trainer", 0);
+      const res = await digest.runAlerts();
+      expect(res).toMatchObject({ due: 1, sent: 1 });
+      expect(sent[0].text).toContain("Nurse trainer");
+      expect(sent[0].text).not.toContain("Nurse adviser");
+      await sql`delete from jobs where slug = 'nurse-adviser-copy'`; // the later tests count vacancies one by one
+    });
+
     it("a due subscriber with no new matches gets nothing and stays due", async () => {
       await sql`update saved_searches set last_sent_at = now() - interval '7 days' where subscriber_id = ${weeklyId}`;
       await sql`update jobs set first_seen_at = now() - interval '30 days' where title like 'Nurse%' or title = 'Senior nurse'`;

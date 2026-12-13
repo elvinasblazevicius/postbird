@@ -5,7 +5,7 @@ import { AdminShell, fmtDateTime, Table } from "../ui";
 
 export const dynamic = "force-dynamic";
 
-const KIND: Record<string, string> = { feature: "Feature", problem: "Problem", other: "Other", contact: "Contact form", testimonial: "Experience" };
+const KIND: Record<string, string> = { feature: "Feature", problem: "Problem", other: "Other", contact: "Contact form", testimonial: "Experience", cancel: "Cancel reason" };
 
 /** Messages from /feedback, newest first. */
 export default async function AdminFeedbackPage() {

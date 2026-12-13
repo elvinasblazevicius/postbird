@@ -2,6 +2,7 @@ import { isBot } from "@/lib/analytics";
 import { parseMetaMatch, sendCapiEvent } from "@/lib/meta-capi";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { readCapped } from "@/lib/read-capped";
+import { isSameSitePost } from "@/lib/same-site";
 import { cleanTrackedPath } from "../track/clean-path";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +12,12 @@ export const dynamic = "force-dynamic";
  * Meta's script (src/components/ads.tsx sends it, with the pixel's own event id, only when
  * advertising measurement is allowed). Only "PageView"; conversions are sent where they happen.
  * Never a private page (account, admin, alert links). Answers once Meta has (at most a few seconds).
+ * Only from this site's own pages: another site's page, or a script, can't have events sent in our name.
  */
 export async function POST(req: Request) {
   const ua = req.headers.get("user-agent");
   if (isBot(ua)) return new Response(null, { status: 204 });
+  if (!isSameSitePost(req.headers)) return new Response(null, { status: 403 });
   let body: { event?: unknown; meta?: unknown };
   try {
     const text = await readCapped(req, 2000);

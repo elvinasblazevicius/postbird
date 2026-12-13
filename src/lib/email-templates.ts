@@ -244,16 +244,24 @@ const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing", 
  * caller lists at most 10), with "See all" when there are more. One calm line
  * offers daily alerts (the free trial once billing is live, early access before;
  * no trial to an address that has had a plan: hadTrial).
+ * `first`: the email sent right after a free sign-up is confirmed (sendFirstMatches in
+ * src/lib/digest.ts): the same list, for the past week, worded as the first matches.
+ * `closedBefore`: matches of the past week that closed before this email (closedMatchIds in
+ * src/lib/jobs.ts); said in the line that offers daily alerts, never in the first email.
  */
-export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean }) {
+export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean; first?: boolean; closedBefore?: number }) {
   // One search: one list, as always. Several saved searches: a section for each (the daily alerts' layout).
   const multi = opts.groups.length > 1;
   const all = !multi && opts.search === "";
   const groups = capGroups(opts.groups);
   const total = newVacancyCount(opts.groups);
-  const subject = all
-    ? `${total} new international ${total === 1 ? "vacancy" : "vacancies"} this week`
-    : `${total} new ${total === 1 ? "vacancy matches" : "vacancies match"} your ${multi ? "searches" : "search"} this week`;
+  const subject = opts.first
+    ? all
+      ? `Your first email: ${total} international ${total === 1 ? "vacancy" : "vacancies"} from the past week`
+      : `Your first matches: ${total} ${total === 1 ? "vacancy" : "vacancies"} for your ${multi ? "searches" : "search"}`
+    : all
+      ? `${total} new international ${total === 1 ? "vacancy" : "vacancies"} this week`
+      : `${total} new ${total === 1 ? "vacancy matches" : "vacancies match"} your ${multi ? "searches" : "search"} this week`;
   const listed = new Set(groups.flatMap((g) => g.jobs.map((j) => j.id)));
   const sections = groups.map((g, i) => {
     const more = opts.groups[i].total > g.jobs.filter((j) => listed.has(j.id)).length
@@ -263,13 +271,20 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     return `${multi ? sectionHead(g.label, `${g.total} new`) : ""}${rows}${more}${stopHtml(g)}`;
   }).join("");
   const p = siteConfig.premium;
+  const closed = opts.first ? 0 : Math.max(0, Math.floor(opts.closedBefore ?? 0));
+  const why = closed
+    ? `${closed} ${closed === 1 ? "vacancy" : "vacancies"} that matched your ${multi ? "searches" : "search"} ${closed === 1 ? "was" : "were"} listed and closed within the past week, before this email.`
+    : "Some vacancies close within days of being posted, before the next weekly email.";
   const upsell = BILLING_LIVE
-    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before vacancies you saved close and uses AI to check each vacancy's requirements against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
+    ? { lead: `${why} Premium sends new matches every day, reminds you before vacancies you saved close and uses AI to check each vacancy's requirements against your CV.`, link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
     : { lead: "Daily alerts and AI matching to your CV are coming.", link: "Join early access" };
-  const intro = all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
+  const intro = opts.first
+    ? `${all ? "Vacancies listed in the past week that are still open." : multi ? "Listed in the past week and still open, for your saved searches." : `Listed in the past week and still open, for your search: ${opts.groups[0].label}.`} From now on, your email comes on Mondays, when there are new matches.`
+    : all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
+  const heading = opts.first ? "Your first matches" : "This week's new vacancies";
   const html = layout(
     subject,
-    `<h1 style="font-family:${FONT};font-size:24px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;margin:0 0 8px">This week's new vacancies</h1>
+    `<h1 style="font-family:${FONT};font-size:24px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;margin:0 0 8px">${heading}</h1>
      <p style="font-size:15px;color:#566476;margin:0 0 10px">${esc(intro)} Apply on each employer's own website.</p>
      ${sections}
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`,
@@ -279,7 +294,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
   );
   const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}${stopText(g)}`).join("\n\n");
   const text =
-    `This week's new vacancies on ${siteConfig.name}\n${intro}\n\n` +
+    `${heading} on ${siteConfig.name}\n${intro}\n\n` +
     textSections +
     `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
