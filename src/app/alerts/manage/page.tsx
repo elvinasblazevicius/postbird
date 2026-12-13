@@ -81,7 +81,7 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
       <section className={`${card} mt-6`} aria-labelledby="account-h">
         <h2 id="account-h" className="text-lg font-semibold text-ink">Your account</h2>
         <p className="mt-2 text-slate">
-          Saved vacancies, CV matching and your {siteConfig.premium.name} plan are in your account. Links in alert emails don&apos;t sign in, so they&apos;re safe to forward: we&apos;ll email you a sign-in link.
+          Saved jobs, CV matching and your {siteConfig.premium.name} plan are in your account. Links in alert emails don&apos;t sign in, so they&apos;re safe to forward: we&apos;ll email you a sign-in link.
         </p>
         <div className="mt-4 flex flex-wrap items-start gap-3">
           <SignInLinkForm token={token} />
