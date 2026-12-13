@@ -71,7 +71,7 @@ export async function SiteHeader() {
               {ALERTS_LABEL}
             </AlertsButton>
           </span>
-          <PremiumPill />
+          <PremiumPill gradId="pill-gold-wide" />
         </nav>
 
         <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:hidden">
@@ -86,7 +86,7 @@ export async function SiteHeader() {
               <span className="max-[359.98px]:sr-only">{ALERTS_LABEL}</span>
             </AlertsButton>
           </span>
-          <PremiumPill />
+          <PremiumPill gradId="pill-gold-phone" />
           <MobileMenu
             main={[{ href: "/jobs", label: "Find jobs" }, ...NAV, { href: "/account/login", label: "Sign in", only: "out" }, { href: "/account", label: "Your account", only: "in" }]}
             employers={employers}
@@ -103,18 +103,26 @@ export async function SiteHeader() {
 }
 
 /** In a member's browser, in place of "Get job alerts": shows they have Premium and opens their account. */
-function PremiumPill() {
+/** `gradId`: unique per copy (the header draws one for wide screens and one for phones; a hidden copy's gradient would not paint the other). */
+function PremiumPill({ gradId }: { gradId: string }) {
+  // Deep navy with a fine gold edge, a gold crown and warm gold lettering: the member's mark, quiet rather than loud.
   return (
     <Link
       href="/account"
       data-premium-only=""
-            className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0A2566] py-1.5 px-3 min-[360px]:pl-2.5 min-[360px]:pr-3.5 text-sm font-semibold text-white no-underline hover:bg-brand md:min-h-0 md:text-[0.95rem]"
+      className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,#0A2566,#16357a)] py-1.5 px-3 text-sm font-semibold tracking-[0.01em] text-[#F4E2B0] no-underline shadow-[inset_0_0_0_1px_rgb(214_178_92/0.75),0_1px_2px_rgb(10_37_102/0.25)] hover:text-white min-[360px]:pl-2.5 min-[360px]:pr-3.5 md:min-h-0 md:text-[0.95rem]"
     >
-      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] text-highlight" aria-hidden="true">
-        <circle cx="10" cy="10" r="7" fill="currentColor" />
-        <path d="M6.8 10.2l2.2 2.2 4.2-4.6" fill="none" stroke="#0A2566" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#F6D77B" />
+            <stop offset="1" stopColor="#C9973A" />
+          </linearGradient>
+        </defs>
+        <path d="M3.2 7.2l3.6 2.9L10 4.6l3.2 5.5 3.6-2.9-1.3 7.6H4.5z" fill={`url(#${gradId})`} />
+        <rect x="4.5" y="15.4" width="11" height="1.6" rx="0.6" fill={`url(#${gradId})`} />
       </svg>
-      {/* Below 360px wide just the gold tick, like the envelope on "Get job alerts", so the header never scrolls sideways. */}
+      {/* Below 360px wide just the crown, like the envelope on "Get job alerts", so the header never scrolls sideways. */}
       <span className="max-[359.98px]:sr-only">{siteConfig.premium.name}</span>
     </Link>
   );

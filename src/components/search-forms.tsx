@@ -330,34 +330,35 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
   const selects = part !== "checks";
   return (
     <>
-      {checks && facets.types ? (
-        <CheckList name="type" label="Contract type" selected={filters.type}
-          options={JOB_TYPES.map((t) => ({ value: t, label: t, count: facets.types!.find((x) => x.job_type === t)?.count ?? 0 }))} />
-      ) : null}
+      {/* By importance: experience and contract first; type of organization last. */}
       {checks && facets.exps ? (
         <CheckList name="exp" label="Experience required" selected={filters.exp}
           options={facets.exps.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
       ) : null}
-      {checks && facets.edus && (facets.edus.some((e) => e.count) || filters.edu?.length) ? (
-        <CheckList name="edu" label="Degree required" selected={filters.edu}
-          options={facets.edus.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
+      {checks && facets.types ? (
+        <CheckList name="type" label="Contract type" selected={filters.type}
+          options={JOB_TYPES.map((t) => ({ value: t, label: t, count: facets.types!.find((x) => x.job_type === t)?.count ?? 0 }))} />
       ) : null}
       {checks && facets.langs && (facets.langs.some((l) => l.count) || filters.lang?.length) ? (
         <CheckList name="lang" label="Language required besides English" selected={filters.lang} visible={6}
           options={[...facets.langs, ...(filters.lang ?? []).filter((x) => !facets.langs!.some((l) => l.lang === x)).map((x) => ({ lang: x, count: 0 }))]
             .map((l) => ({ value: l.lang, label: l.lang, count: l.count }))} />
       ) : null}
-      {checks && !hideOrgType && facets.orgTypes ? (
-        <CheckList name="orgtype" label="Type of organization" selected={filters.orgtype}
-          options={facets.orgTypes.map((o) => ({ value: o.value, label: o.name, count: o.count }))} />
+      {checks && facets.edus && (facets.edus.some((e) => e.count) || filters.edu?.length) ? (
+        <CheckList name="edu" label="Degree required" selected={filters.edu}
+          options={facets.edus.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
       ) : null}
       {selects ? (
         <>
-          <Select idPrefix={idPrefix} name="closing" label="Deadline" value={filters.closing} all="Any deadline"
-            options={[{ value: "7", label: "Closing within 7 days" }, { value: "30", label: "Closing within 30 days" }]} />
           <Select idPrefix={idPrefix} name="posted" label="Posted" value={filters.posted} all="Any time"
             options={[{ value: "1", label: "Last 24 hours" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }]} />
+          <Select idPrefix={idPrefix} name="closing" label="Deadline" value={filters.closing} all="Any deadline"
+            options={[{ value: "7", label: "Closing within 7 days" }, { value: "30", label: "Closing within 30 days" }]} />
         </>
+      ) : null}
+      {checks && !hideOrgType && facets.orgTypes ? (
+        <CheckList name="orgtype" label="Type of organization" selected={filters.orgtype}
+          options={facets.orgTypes.map((o) => ({ value: o.value, label: o.name, count: o.count }))} />
       ) : null}
     </>
   );
@@ -381,7 +382,7 @@ function MoreToggle() {
   );
 }
 
-const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.orgtype?.length);
+const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.edu?.length || f.orgtype?.length || f.xorg?.length);
 
 /**
  * "Also show vacancies that don't state a grade": with a filter read from the posting's text in
@@ -535,17 +536,18 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           </span>
         </label>
       </fieldset>
-      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} /> : null}
-      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
+      {/* By importance: field of work and grade, then the employer; rarer filters sit under "More filters". */}
       {!("category" in hidden) ? (
         <CheckList name="category" label="Category" selected={filters.category} visible={5}
           options={facets.categories.map((c) => ({ value: c.slug, label: c.name, count: c.count }))} />
       ) : null}
       <GradeChecks facets={facets} filters={filters} />
+      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} /> : null}
       <details data-fold="more" className="group/more" open={moreIsOpen(filters)}>
         <MoreToggle />
         <div className="mt-3 space-y-4">
           <MoreFilterFields idPrefix={P} filters={filters} facets={facets} hideOrgType={"orgtype" in hidden} />
+          {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
         </div>
       </details>
       {/* Outside "More filters": it also applies to the grade boxes above. */}
