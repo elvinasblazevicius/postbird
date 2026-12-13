@@ -67,7 +67,7 @@ export function FeedbackButton() {
     // A vacancy's page has a sticky Apply bar at the bottom on smaller screens: sit above it there.
     <div
       data-feedback-button=""
-      className={`group/fb fixed bottom-4 right-2 z-40 flex flex-col items-end transition-[transform,opacity] duration-200 print:hidden lg:right-0 min-[1376px]:right-4 ${/^\/jobs\/[^/]+$/.test(path) ? "max-lg:bottom-20" : ""} ${shown || open ? "" : "max-lg:pointer-events-none max-lg:translate-y-16 max-lg:opacity-0 max-lg:focus-within:pointer-events-auto max-lg:focus-within:translate-y-0 max-lg:focus-within:opacity-100"}`}
+      className={`group/fb fixed bottom-4 z-40 flex flex-col items-end transition-[transform,opacity] duration-200 print:hidden max-lg:right-2 lg:max-[1375.98px]:right-0 min-[1376px]:right-4 ${/^\/jobs\/[^/]+$/.test(path) ? "max-lg:bottom-20" : ""} ${shown || open ? "" : "max-lg:pointer-events-none max-lg:translate-y-16 max-lg:opacity-0 max-lg:focus-within:pointer-events-auto max-lg:focus-within:translate-y-0 max-lg:focus-within:opacity-100"}`}
     >
       {open ? (
         <div ref={box} role="dialog" aria-label="Send feedback" className="mb-2 w-[min(22rem,calc(100vw-1.5rem))] lg:max-[1375.98px]:mr-2 rounded-xl border border-rule bg-paper p-4 shadow-xl">

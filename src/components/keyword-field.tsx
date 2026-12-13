@@ -139,7 +139,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} data-autosubmit="true" />
       {chipsBelow ? chipList : null}
       {/* Directly under the box: how to give several keywords; then "In job titles only". */}
-      <p id={hintId} className={hintClassName}>
+      {/* The short hint stays on one line (the home search's column is exactly its width on small laptops). */}
+      <p id={hintId} className={`${hintClassName} ${chips.length > 1 ? "" : "whitespace-nowrap"}`}>
         {chips.length > 1 ? "Vacancies matching any of these are shown." : KEYWORD_HINT}
       </p>
       {titleOnly !== undefined ? (
