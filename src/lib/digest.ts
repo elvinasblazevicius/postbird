@@ -341,14 +341,14 @@ export async function sendFirstMatches(subscriberId: number): Promise<"sent" | "
       return "empty";
     }
     const elsewhere = await trialUsedElsewhereIds([{ id: subscriberId, email: c.email }]);
-    const checkout = BILLING_LIVE ? await weeklyCheckoutLinks("first", [{ subscriberId, search: rows[0].search || null }]) : new Map<number, string>();
     const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
     const res = await sendEmail({
       to: c.email,
       ...weeklyEmail({
         groups: withStopLinks(groups, c.unsubscribe_token),
         search: rows[0].search,
-        trialUrl: checkout.has(subscriberId) ? continueUrl(checkout.get(subscriberId)!) : weeklyTrialUrl(rows),
+        // The first email offers the free CV check, not the trial (weeklyEmail's `first`): no checkout link is made for it.
+        trialUrl: weeklyTrialUrl(rows),
         hadTrial: hadTrialBefore(c, elsewhere.has(subscriberId)),
         first: true,
         accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`),

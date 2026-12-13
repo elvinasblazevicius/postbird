@@ -255,7 +255,7 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
       expect(await cvMatchedJobs(id, { limit: 5, minScore: 0 })).toHaveLength(2);
       const mail = sent.find((m) => m.to === "free-check@example.org")!;
       expect(mail.text).toContain("Your CV check is ready");
-      expect(mail.text).toContain("We compared your CV with 3 open vacancies for your search. These 2 fit best.");
+      expect(mail.text).toContain("We compared your CV with 3 open vacancies for your search. These 2 fit best, with the requirements you meet and what's missing.");
       expect(mail.text).toContain("Fraud Investigator");
       expect(mail.text).toContain("http://localhost:3000/account/matches");
       expect(mail.text).not.toMatch(/account\?t=|signin\?k=/);
