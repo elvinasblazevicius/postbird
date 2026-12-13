@@ -115,8 +115,11 @@ export function contactedHost(applyUrl: string, applyHost: string): string {
   try { return new URL(systemApiUrl(applyUrl)?.api ?? applyUrl).host; } catch { return applyHost; }
 }
 
-/** Words of a "checking your browser" page (as in rendered-page.ts): a wall is left alone. */
-const WALL = /checking your browser|verify you are human|enable javascript and cookies|attention required|just a moment|captcha/i;
+/**
+ * Words of a "checking your browser" page served where robots.txt should be: a wall, left alone.
+ * Only the walls' own phrases (not "captcha", which an ordinary app page may load a script for).
+ */
+const WALL = /checking your browser|verify(?:ing)? (?:that )?you are (?:a )?human|enable javascript and cookies|attention required|just a moment\.\.\./i;
 
 /** Why a host's robots.txt couldn't be read this run (for the run summary). */
 const robotsWhy = new Map<string, string>();

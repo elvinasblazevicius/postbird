@@ -993,6 +993,13 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // "Martinique (France)", "Greenland (Denmark)": the territory, not the administering country
   const fromLabels = stripAdministeringCountry([locLabel, countryLabel].filter(Boolean).join(" ; "));
   let countries = fromLabels ? findCountries(fromLabels) : [];
+  // The labelled place itself, when it is certain, settles the country: "Port of Spain, Trinidad and Tobago"
+  // is not also Spain, and "Location: Nairobi" is Kenya whatever countries the title lists (tidy.ts reads a
+  // stored place the same way).
+  if (countries.length !== 1 && locLabel) {
+    const sure = certainPlace(locLabel);
+    if (sure) countries = [sure.countryCode];
+  }
   if (countries.length === 0) {
     // A feed tag counts only when the whole tag is a country name ("Kenya", not "Jordan Smith").
     const tagCountries = raw.categories

@@ -408,6 +408,22 @@ describe("5. duty stations", () => {
   });
 });
 
+describe("review, low 12: the import fills a place by the rules tidy uses, so neither undoes the other", () => {
+  it("a certain labelled place settles the country", () => {
+    expect(normalizeItem(item("Project Manager, Digitalization of Land Services", "https://jobs.example.org/job/6001", "<p>Location: Port of Spain, Trinidad and Tobago</p>"), feed)).toMatchObject({ countryCode: "TT", city: "Port of Spain" });
+    expect(normalizeItem(item("Ecosystem Lead – Jobtech Alliance (based in Kenya or Nigeria)", "https://jobs.example.org/job/6002", "<p>Location: Nairobi</p>"), feed)).toMatchObject({ countryCode: "KE", city: "Nairobi" });
+  });
+  it("a country and no town: the town the title names, or the one in the Workday address; never a placeholder", () => {
+    expect(normalizeItem(item("IT Operations Assistant G5, Dushanbe", "https://wd3.myworkdaysite.com/recruiting/wfp/job_openings/job/Dushanbe-Tajikistan-Republic-Of/IT-Operations-Assistant-G5---Dushanbe_JR128823-2"), feed)).toMatchObject({ countryCode: "TJ", city: "Dushanbe" });
+    expect(normalizeItem(item("Community Facilitator", "https://worldvision.wd1.myworkdayjobs.com/en-US/WorldVisionInternational/job/Kralanh/Community-Facilitator_JR53869", "<p>Country: Cambodia</p>"), feed)).toMatchObject({ countryCode: "KH", city: "Kralanh" });
+    expect(normalizeItem(item("Climate and Health Consultant", "https://paho.wd5.myworkdayjobs.com/pahocareers/job/Off-Site/PAHO-Consultant---Climate-and-Health_Req-06211", "<p>Location: Off Site</p><p>Country: United States</p>"), feed)).toMatchObject({ countryCode: "US", city: null, locationText: "United States" });
+  });
+  it("an organization on one site: a listing with no place is there, unless it is remote", () => {
+    expect(normalizeItem(item("Kite Mechanics Engineer", "https://careers.cern/jobs/ab-cd-efg-2026-190-grap/"), feed)).toMatchObject({ countryCode: "CH", city: "Geneva", locationText: null });
+    expect(normalizeItem(item("Kite Mechanics Engineer (remote)", "https://careers.cern/jobs/ab-cd-efg-2026-191-grap/"), feed)).toMatchObject({ countryCode: null, city: null, isRemote: true });
+  });
+});
+
 describe("6. languages: an asset or a language to learn is not required", () => {
   const d = (t: string) => detectLanguageRequirements(t);
   it("CERN: 'Spoken and written English, with a commitment to learn French.'", () => {
