@@ -297,8 +297,15 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
  * The email lists at most MAX_JOBS_PER_EMAIL (50) in all, shared evenly between the searches (capGroups).
  */
 const JOBS_PER_SEARCH = 20;
-/** A daily subscriber gets at most one email in this many hours; a weekly one in 6.5 days. Runs drift by minutes, so not 24h / 7d. */
-const MIN_HOURS_BETWEEN = { daily: 20, weekly: 156 } as const;
+/**
+ * When a subscriber is due. Daily: once per calendar day (UTC), and not within 6 hours of the last email.
+ * GitHub starts the scheduled email runs anywhere from on time to many hours late, so a fixed "20 hours
+ * since the last one" skipped a day whenever one day's run was late and the next day's less late; by the
+ * calendar day, the first run of each day sends. The 6 hours keep a run that slipped past midnight and the
+ * new day's first run from sending twice in a row. Weekly: 6 days, so a late run last week can't push
+ * this week's email to tomorrow.
+ */
+const MIN_HOURS_BETWEEN = { daily: 6, weekly: 144 } as const;
 /** At most this many alert searches run at once (each takes up to two of the pool's connections, see src/lib/db.ts). */
 const ALERT_SEARCH_CONCURRENCY = 4;
 /** First email for a search: vacancies first seen in the last day or week. */
@@ -347,7 +354,7 @@ type SearchRow = { id: number; subscriber_id: number; search: string; label: str
  * when someone asks for it by email), and anyone who unsubscribed or stopped
  * paying during the run is skipped.
  */
-export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsResult> {
+export async function runAlerts(opts: { limit?: number; /** The run's clock, for tests (default: the database's now()). */ now?: Date } = {}): Promise<AlertsResult> {
   const base: AlertsResult = { status: "skipped", due: 0, sent: 0, failed: 0, empty: 0, message: null };
   if (!isEmailConfigured()) return { ...base, message: "Email sending is not configured (RESEND_API_KEY missing)." };
 
@@ -355,7 +362,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
   if (!(await acquireLock("digest", holder, 15))) return { ...base, message: "Emails are already being sent." };
   try {
     // One clock for the whole run: the database's.
-    const [{ now }] = await sql<{ now: Date }[]>`select now() as now`;
+    const now = opts.now ?? (await sql<{ now: Date }[]>`select now() as now`)[0].now;
     // A plan that went live since the last email is due at once: the free weekly email may have set
     // last_sent_at this morning, and the first paid alert shouldn't wait a day for it.
     const due = await sql<DueRow[]>`
@@ -363,8 +370,13 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
       from subscribers s
       where s.status = 'confirmed' and s.billing_status = any(${ALERT_STATUSES})
         and exists (select 1 from saved_searches ss where ss.subscriber_id = s.id)
-        and (coalesce((select max(ss.last_sent_at) from saved_searches ss where ss.subscriber_id = s.id), '-infinity'::timestamptz)
-               <= ${now}::timestamptz - make_interval(hours => case when s.frequency = 'daily' then ${MIN_HOURS_BETWEEN.daily}::int else ${MIN_HOURS_BETWEEN.weekly}::int end)
+        and ((select case
+                 when l.last is null then true
+                 when s.frequency = 'daily' then (l.last at time zone 'utc')::date < (${now}::timestamptz at time zone 'utc')::date
+                                              and l.last <= ${now}::timestamptz - make_interval(hours => ${MIN_HOURS_BETWEEN.daily}::int)
+                 else l.last <= ${now}::timestamptz - make_interval(hours => ${MIN_HOURS_BETWEEN.weekly}::int)
+               end
+               from (select max(ss.last_sent_at) as last from saved_searches ss where ss.subscriber_id = s.id) l)
              or (s.plan_started_at is not null
                  and not exists (select 1 from saved_searches ss where ss.subscriber_id = s.id and ss.last_sent_at >= s.plan_started_at)))
       order by s.id
