@@ -51,7 +51,7 @@ export async function SiteHeader() {
           <span className="whitespace-nowrap font-display text-[1.12rem] font-semibold leading-none tracking-[-0.015em] min-[390px]:text-[1.3rem]">{siteConfig.name}</span>
         </HomeLink>
 
-        <nav aria-label="Main" className="hidden items-center gap-4 whitespace-nowrap md:flex lg:gap-6">
+        <nav aria-label="Main" className="hidden items-center gap-4 whitespace-nowrap md:flex xl:gap-6">
           <FindJobsMenu employers={employers} />
           {NAV.map((n) => (
             // Tablet widths: "Remote jobs" and "Resources" give way (both are in the footer and the phone menu), so the
@@ -77,7 +77,7 @@ export async function SiteHeader() {
         <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:hidden">
           {/* Narrow phones: the saved-jobs link is in the menu, so the header never grows wider than the screen. */}
           <span className="max-[419.98px]:hidden"><SavedCount className="px-1.5" /></span>
-          {/* Below 375px wide (e.g. 360px Android phones), and below 420px once signed in (the account button needs the room), an envelope with the same name for screen readers, so the header never scrolls sideways. */}
+          {/* Below 375px wide (e.g. 360px Android phones), and below 500px once signed in (the account button needs the room), an envelope with the same name for screen readers, so the header never scrolls sideways. */}
           <span data-premium-promo="">
             <AlertsButton className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-highlight px-2.5 py-2 text-sm font-semibold text-ink hover:brightness-95 min-[375px]:px-3">
               <svg data-alerts-icon="" viewBox="0 0 20 20" className="h-5 w-5 min-[375px]:hidden" aria-hidden="true">
@@ -132,7 +132,7 @@ function AccountButton({ gradId, labelled = false }: { gradId: string; labelled?
           <path d="M3.2 7.2l3.6 2.9L10 4.6l3.2 5.5 3.6-2.9-1.3 7.6H4.5z" fill={`url(#${gradId})`} stroke="#fff" strokeWidth="1" strokeLinejoin="round" />
         </svg>
       </span>
-      {labelled ? <span className="max-lg:sr-only">Account</span> : <span className="sr-only">Your account</span>}
+      {labelled ? <span className="max-xl:sr-only">Account</span> : <span className="sr-only">Your account</span>}
       <span data-premium-only="" className="sr-only"> (Premium member)</span>
       {/* The hover note for members, below the button. */}
       <span

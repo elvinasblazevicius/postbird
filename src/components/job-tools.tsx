@@ -184,7 +184,7 @@ export function SavedCount({ className = "px-2", label = false }: { className?: 
       className={`inline-flex items-center gap-1 rounded-lg py-2 text-sm font-semibold text-accent hover:bg-tint ${className}`}
     >
       <Bookmark filled={n > 0} />
-      {label ? <span className="max-lg:hidden">Saved</span> : null}
+      {label ? <span className="max-xl:hidden">Saved</span> : null}
       <span className="inline-block min-w-[2ch] tabular-nums">{n || ""}</span>
     </Link>
   );
