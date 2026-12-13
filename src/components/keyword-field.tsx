@@ -1,8 +1,14 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { splitKeywords } from "@/lib/keywords";
 
+
+/**
+ * A field that searched while the cursor was in it: the jobs page then rebuilds its filter form from the new
+ * address, which replaces this field, so the new one takes the cursor back, with whatever was typed meanwhile.
+ */
+let refocus: { id: string; text: string; until: number } | null = null;
 
 /**
  * The "What" field with several keywords: type one and press comma or Add, and it becomes a chip
@@ -32,14 +38,25 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   const start = splitKeywords(defaultValue);
   // Every keyword is a chip, also a single one, so the field is always free for the next.
   const [chips, setChips] = useState<string[]>(start);
-  const [text, setText] = useState("");
+  // What was typed while the search this field started was loading (see `refocus`).
+  const [text, setText] = useState(() => (refocus && refocus.id === id && Date.now() <= refocus.until ? refocus.text : ""));
   const hintId = useId();
   const value = [...chips, text.trim()].filter(Boolean).join(", ");
 
+  // Takes the cursor back after the search it started rebuilt the form (see `refocus`).
+  useEffect(() => {
+    if (!refocus || refocus.id !== id) return;
+    const { until } = refocus;
+    refocus = null;
+    if (Date.now() <= until) (document.getElementById(id) as HTMLInputElement | null)?.focus();
+  }, [id]);
+
   function notify() {
+    const typing = document.activeElement?.id === id;
     // After React has written the new value, let the form know it changed. A field outside its form
     // (the phone keyword box) sends that form itself: the change event can't reach it.
     requestAnimationFrame(() => {
+      if (typing) refocus = { id, text: (document.getElementById(id) as HTMLInputElement | null)?.value ?? "", until: Date.now() + 15_000 };
       document.getElementById(`${id}-value`)?.dispatchEvent(new Event("change", { bubbles: true }));
       if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit();
     });
@@ -93,6 +110,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
               }
               setText(last.trimStart());
             } else setText(text ? v : v.trimStart());
+            // Typing on while the results load: the new field gets it too.
+            if (refocus?.id === id) refocus.text = (e.target as HTMLInputElement).value;
           }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(); }

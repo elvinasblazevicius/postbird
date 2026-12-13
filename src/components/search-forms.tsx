@@ -75,7 +75,7 @@ function placeChoices(facets: FacetData): ComboGroup[] {
       label: "Countries",
       options: facets.countries.map((c) => {
         const country = countryBySlug(c.slug);
-        return { value: c.slug, name: c.name, count: c.count, keys: [...(country?.aliases ?? []), ...(country ? CITIES_BY_COUNTRY[country.code] ?? [] : [])] };
+        return { value: c.slug, name: c.name, count: c.count, flag: country?.code, keys: [...(country?.aliases ?? []), ...(country ? CITIES_BY_COUNTRY[country.code] ?? [] : [])] };
       }),
     },
   ];
@@ -458,6 +458,13 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
               <input id="hero-hidevol" type="checkbox" name="hidevol" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
               Hide volunteer posts
             </label>
+            <label htmlFor="hero-hidesecond" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
+              <input id="hero-hidesecond" type="checkbox" name="hidesecond" value="1" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              <span>
+                Hide secondments
+                <span className="block text-xs text-slate">Posts filled by staff their government or employer puts forward</span>
+              </span>
+            </label>
           </div>
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
@@ -520,6 +527,13 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
         <input type="checkbox" name="hidevol" value="1" defaultChecked={!!filters.hidevol} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
         Hide volunteer posts
+      </label>
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
+        <input type="checkbox" name="hidesecond" value="1" defaultChecked={!!filters.hidesecond} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
+        <span>
+          Hide secondments
+          <span className="block text-xs text-slate">Posts filled by staff their government or employer puts forward</span>
+        </span>
       </label>
       <details data-fold="more" className="group/more" open={moreIsOpen(filters)}>
         <MoreToggle />

@@ -152,6 +152,16 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     expect(await titles({ country: ["fiji"], hidevol: true })).not.toContain("UN Volunteer Communications Officer");
     expect(jobs.jobsUrl({ hideconsult: true, hidevol: true })).toBe("/jobs?hideconsult=1&hidevol=1");
     expect(jobs.parseFilters({ hideintern: "1" }).hideintern).toBe(true);
+    // Secondments, by the word in the title; "Second Officer" and "Secondary" stay.
+    await sql`update jobs set title = 'SECONDMENT – Policy Advisor' where slug = 'fj-1'`;
+    await sql`update jobs set title = 'Seconded National Experts 2026-2028' where slug = 'fj-2'`;
+    await sql`update jobs set title = 'Second Officer, Secondary Education' where slug = 'fj-3'`;
+    const noSecond = await titles({ country: ["fiji"], hidesecond: true });
+    expect(noSecond).not.toContain("SECONDMENT – Policy Advisor");
+    expect(noSecond).not.toContain("Seconded National Experts 2026-2028");
+    expect(noSecond).toContain("Second Officer, Secondary Education");
+    expect(jobs.jobsUrl({ hidesecond: true })).toBe("/jobs?hidesecond=1");
+    expect(jobs.parseFilters({ hidesecond: "1" }).hidesecond).toBe(true);
     await sql`delete from jobs where slug like 'fj-%'`;
   });
 

@@ -120,6 +120,8 @@ export type JobFilters = {
   hideconsult?: boolean;
   /** Leave out volunteer posts (contract type or title word). */
   hidevol?: boolean;
+  /** Leave out secondments (by the word in the title): posts filled by people their government or employer puts forward. */
+  hidesecond?: boolean;
   /** The keywords only in job titles, not in the vacancy's text. */
   intitle?: boolean;
   /**
@@ -222,6 +224,7 @@ export function parseFilters(sp: SP): JobFilters {
   if (first(sp.hideintern) === "1") f.hideintern = true;
   if (first(sp.hideconsult) === "1") f.hideconsult = true;
   if (first(sp.hidevol) === "1") f.hidevol = true;
+  if (first(sp.hidesecond) === "1") f.hidesecond = true;
   if (first(sp.intitle) === "1") f.intitle = true;
   if (first(sp.unstated) === "1" && derivedFilters(f).length) f.unstated = true;
   const sort = first(sp.sort);
@@ -253,6 +256,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
   if (f.hideintern) p.set("hideintern", "1");
   if (f.hideconsult) p.set("hideconsult", "1");
   if (f.hidevol) p.set("hidevol", "1");
+  if (f.hidesecond) p.set("hidesecond", "1");
   if (f.intitle && f.q) p.set("intitle", "1");
   if (f.unstated && derivedFilters(f).length) p.set("unstated", "1");
   // With keywords "Best match" is the default order, so "Newest" has to be in the URL then.
@@ -265,7 +269,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
 /** How many filters are in use; each place, grade and organization of a multiple choice counts once. */
 export function activeFilterCount(f: JobFilters): number {
   const multi = [f.country, f.region, f.grade, f.org, f.orgtype, f.category, f.type, f.lang, f.exp, f.edu, f.xorg].reduce((n, l) => n + (l?.length ?? 0), 0);
-  return multi + [f.q, f.remote, f.posted, f.closing, f.hidelocal, f.hideintern, f.hideconsult, f.hidevol, f.intitle && f.q].filter(Boolean).length;
+  return multi + [f.q, f.remote, f.posted, f.closing, f.hidelocal, f.hideintern, f.hideconsult, f.hidevol, f.hidesecond, f.intitle && f.q].filter(Boolean).length;
 }
 
 /** A listing is shown while active and not past its published closing date (checked at query time, between syncs). */
@@ -372,7 +376,7 @@ export function derivedFilters(f: JobFilters): DerivedFilter[] {
 }
 
 /** The filters a visitor can set (and remove one at a time). */
-export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "edu", "xorg", "intitle"] as const;
+export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond", "edu", "xorg", "intitle"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 /** "all": every search word must match (the normal search). "any": at least one word (the fallback when nothing matches all). */
@@ -801,11 +805,14 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   if (f.hideintern) c.hideintern = sql`(coalesce(j.job_type, '') not in ('Internship', 'Traineeship') and pb_fold(j.title) !~ ${INTERN_TITLE})`;
   if (f.hideconsult) c.hideconsult = sql`(coalesce(j.job_type, '') <> 'Consultancy' and pb_fold(j.title) !~ ${CONSULT_TITLE})`;
   if (f.hidevol) c.hidevol = sql`(coalesce(j.job_type, '') <> 'Volunteer' and pb_fold(j.title) !~ ${VOLUNTEER_TITLE})`;
+  if (f.hidesecond) c.hidesecond = sql`(pb_fold(j.title) !~ ${SECONDMENT_TITLE})`;
   return c;
 }
 
 /** Title words of an internship or traineeship (folded: lower case, no accents). */
 /** Consultancy words in titles (folded): Consultant, Consultancy, Consultor(a), Consultoría, individual contractor, IC. Not "Consular". */
+/** Secondments in a (folded) title: "SECONDMENT – …", "Seconded National Experts", "SNE", French "détachement". */
+export const SECONDMENT_TITLE = "\\m(secondments?|seconded|snes?|detachements?)\\M";
 export const CONSULT_TITLE = "\\m(consultante?s?|consultancy|consultancies|consultor[ae]?s?|consultoria|individual contractors?|individual contract|ic)\\M";
 /** Volunteer posts in titles (folded): UN Volunteer, UNV, national or international volunteer, volontaire, voluntario/a. */
 export const VOLUNTEER_TITLE = "\\m(unv|un volunteers?|united nations volunteers?|national volunteers?|international volunteers?|volunteers?|volontaires?|voluntari[oa]s?)\\M";
@@ -1441,7 +1448,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
   // Static column names for each filter's yes/no flag.
   const col: Record<FilterKey, Frag> = {
     q: sql`c_q`, org: sql`c_org`, where: sql`c_where`, grade: sql`c_grade`, orgtype: sql`c_orgtype`, lang: sql`c_lang`, exp: sql`c_exp`,
-    category: sql`c_category`, remote: sql`c_remote`, type: sql`c_type`, posted: sql`c_posted`, closing: sql`c_closing`, hidelocal: sql`c_hidelocal`, hideintern: sql`c_hideintern`, hideconsult: sql`c_hideconsult`, hidevol: sql`c_hidevol`,
+    category: sql`c_category`, remote: sql`c_remote`, type: sql`c_type`, posted: sql`c_posted`, closing: sql`c_closing`, hidelocal: sql`c_hidelocal`, hideintern: sql`c_hideintern`, hideconsult: sql`c_hideconsult`, hidevol: sql`c_hidevol`, hidesecond: sql`c_hidesecond`,
     edu: sql`c_edu`, xorg: sql`c_xorg`, intitle: sql`c_intitle`,
   };
   const except = (skip?: FilterKey) => active.filter((k) => k !== skip).reduce<Frag>((a, k) => sql`${a} and ${col[k]}`, sql`true`);
@@ -1460,7 +1467,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
              (${flag("q")}) as c_q, (${flag("org")}) as c_org, (${flag("where")}) as c_where, (${flag("grade")}) as c_grade,
              (${flag("orgtype")}) as c_orgtype, (${flag("lang")}) as c_lang, (${flag("exp")}) as c_exp, (${flag("category")}) as c_category,
              (${flag("remote")}) as c_remote, (${flag("type")}) as c_type, (${flag("posted")}) as c_posted, (${flag("closing")}) as c_closing,
-             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern, (${flag("hideconsult")}) as c_hideconsult, (${flag("hidevol")}) as c_hidevol, (${flag("edu")}) as c_edu, (${flag("xorg")}) as c_xorg,
+             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern, (${flag("hideconsult")}) as c_hideconsult, (${flag("hidevol")}) as c_hidevol, (${flag("hidesecond")}) as c_hidesecond, (${flag("edu")}) as c_edu, (${flag("xorg")}) as c_xorg,
              (${flag("intitle")}) as c_intitle
       from jobs j left join organizations o on o.id = j.organization_id
       where ${baseCondition(f)}

@@ -124,6 +124,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   if (own.hideintern) single("hideintern", "Internships and traineeships hidden", { hideintern: undefined });
   if (own.hideconsult) single("hideconsult", "Consultancies hidden", { hideconsult: undefined });
   if (own.hidevol) single("hidevol", "Volunteer posts hidden", { hidevol: undefined });
+  if (own.hidesecond) single("hidesecond", "Secondments hidden", { hidesecond: undefined });
   if (own.intitle && own.q) single("intitle", "Keywords in titles only", { intitle: undefined });
   multiChips("lang", "Language", (v) => `${v} mentioned`, fromSearch("lang"));
   multiChips("exp", "Experience", (v) => EXPERIENCE_BANDS.find((b) => b.value === v)?.name ?? v);

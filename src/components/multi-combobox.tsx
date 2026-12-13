@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Flag } from "./flag";
 
 /** `keys`: other names the option is found by when typing (acronyms and aliases: "IOM", "USA", "DRC"). */
-export type ComboOption = { value: string; name: string; count?: number; keys?: string[] };
+/** `flag`: a country code, shown as a small flag before the name (countries in the Where field). */
+export type ComboOption = { value: string; name: string; count?: number; keys?: string[]; flag?: string };
 export type ComboGroup = { label: string; options: ComboOption[] };
 
 /** Most options listed at once; typing narrows the rest down. */
@@ -204,7 +206,7 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
         <ul className={`${chipsBelow ? "mt-2" : "mb-2"} flex flex-wrap gap-1.5`} aria-label={`Chosen ${itemsNoun}`}>
           {chosen.map((v) => (
             <li key={v} className="inline-flex max-w-full items-center rounded-md border border-rule bg-tint text-sm text-ink">
-              <span className="min-w-0 truncate py-1 pl-2.5">{nameOf(v)}</span>
+              <span className="inline-flex min-w-0 items-center gap-1.5 py-1 pl-2.5"><Flag code={byValue.get(v)?.flag} /><span className="truncate">{nameOf(v)}</span></span>
               <button
                 type="button"
                 onClick={() => remove(v)}
@@ -289,6 +291,7 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
                       <span className="flex min-w-0 items-center gap-2.5">
                         {/* A tick box, so the list reads as "choose one or more". */}
                         <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-[4px] border ${isActive ? "border-accent" : "border-field"} bg-paper`} />
+                        <Flag code={o.flag} />
                         <span className="min-w-0">{o.name}</span>
                       </span>
                       {o.count !== undefined ? <span className="shrink-0 text-sm tabular-nums text-slate">{o.count}</span> : null}
