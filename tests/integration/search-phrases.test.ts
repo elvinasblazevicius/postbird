@@ -32,6 +32,9 @@ describe.skipIf(!TEST_DB)("keyword phrases (database)", () => {
       ["AI Policy Specialist", "Advise on artificial intelligence governance and ethics."],
       ["Data Scientist", "Build models using artificial intelligence. Present results to senior management."],
       ["Programme Officer", "Support open source intelligence (OSINT) training for analysts."],
+      ["Data Analysis Specialist", "Clean and model survey data."],
+      ["Data Analytics Officer", "Build dashboards."],
+      ["Data Entry Clerk", `Enter forms into the database.${filler}The reporting analyst checks the work.`],
     ];
     for (const [i, [title, text]] of rows.entries()) {
       await sql`
@@ -49,9 +52,21 @@ describe.skipIf(!TEST_DB)("keyword phrases (database)", () => {
     expect(await titles("intelligence analysis")).toEqual(["Criminal Intelligence Officer"]);
   });
 
+  it("finds close forms of a word (analyst, analysis, analytics), in phrases and in titles", async () => {
+    expect(await titles("data analyst")).toEqual(["Data Analysis Specialist", "Data Analytics Officer"]);
+    expect(await titles("data analysis")).toEqual(["Data Analysis Specialist", "Data Analytics Officer"]);
+    // A single word: its family in titles only ("analysis" in a title), never through running text alone.
+    expect(await titles("analyst")).toEqual(expect.arrayContaining(["Data Analysis Specialist", "Data Analytics Officer", "Information Analyst"]));
+    // "management" in a text is not a manager post.
+    expect(await titles("manager")).not.toContain("Data Scientist");
+    expect(jobs.wordFamily("analyst")).toContain("analytics");
+    expect(jobs.wordFamily("developer")).toEqual(["developer"]);
+  });
+
   it("doesn't take artificial intelligence for intelligence work", async () => {
     expect(await titles("intelligence")).toEqual(["Criminal Intelligence Officer", "Programme Officer"]);
     // Several keywords: any of them, each as above.
-    expect(await titles("intelligence analyst, osint")).toEqual(["Programme Officer"]);
+    // "intelligence analyst" also finds "intelligence analysis" (one family); osint finds the OSINT training.
+    expect(await titles("intelligence analyst, osint")).toEqual(["Criminal Intelligence Officer", "Programme Officer"]);
   });
 });
