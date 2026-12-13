@@ -197,4 +197,12 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
       await sql`delete from jobs where slug in ('bd-old', 'bd-new', 'bd-held', 'bd-demo')`;
     }
   });
+  it("a search with no Latin letters or digits (Cyrillic, Arabic, Chinese, symbols) returns no error, by relevance too", async () => {
+    for (const q of ["бухгалтер", "محاسب", "中文", "';--", ".;--"]) {
+      for (const sort of ["relevance", "newest"] as const) {
+        const r = await jobs.searchJobs({ q, sort });
+        expect(r.total).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
 });

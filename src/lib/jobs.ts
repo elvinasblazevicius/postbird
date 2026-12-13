@@ -571,14 +571,15 @@ function titleBoost(q: string): Frag {
   const folded = foldText(q).trim();
   const orgNames = orgNamesForTerm(q);
   const org = orgNames.length ? sql`when pb_fold(o.name) = any(${orgNames}) or pb_fold(o.short_name) = any(${orgNames}) then 3` : sql``;
-  if (!/[a-z0-9]/.test(folded)) return sql`0`;
+  // 0::int, not a bare 0: Postgres reads a bare number in ORDER BY as a column position and rejects 0.
+  if (!/[a-z0-9]/.test(folded)) return sql`0::int`;
   return sql`(case ${org} when pb_fold(j.title) = ${folded} then 2 when pb_fold(j.title) ~ ${phrasePattern(folded)} then 1 else 0 end)`;
 }
 
 /** How many of the search's words the title holds: a title naming the job ranks above a text that only mentions it. */
 function titleWordHits(q: string): Frag {
   const terms = [...new Set(searchWords(interpretQuery(q).text ?? q).map(foldText).filter((t) => /[a-z0-9]/.test(t)))].slice(0, 8);
-  if (!terms.length) return sql`0`;
+  if (!terms.length) return sql`0::int`;
   // A duty station's name counts when the vacancy is there ("finance geneva": Geneva posts with finance in the title first).
   return terms.map((t) => {
     const place = placeTsQuery([t]);
