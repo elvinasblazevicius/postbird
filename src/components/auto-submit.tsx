@@ -42,7 +42,10 @@ export function AutoSubmit({ formId, onChange: submitOnChange = true, keepScroll
   useEffect(() => {
     const root = document.documentElement;
     if (pending) root.setAttribute("data-filtering", "");
-    else root.removeAttribute("data-filtering");
+    else {
+      root.removeAttribute("data-filtering");
+      for (const el of Array.from(document.querySelectorAll("[data-busy]"))) el.removeAttribute("data-busy");
+    }
     return () => root.removeAttribute("data-filtering");
   }, [pending]);
 
@@ -80,6 +83,8 @@ export function AutoSubmit({ formId, onChange: submitOnChange = true, keepScroll
     };
     const onSubmit = (e: SubmitEvent) => {
       e.preventDefault();
+      // The button pressed shows a spinner until the results are in (globals.css), on phones too, where the results are below the fold.
+      e.submitter?.setAttribute("data-busy", "");
       restore = {
         formId,
         scroll: keepScroll,

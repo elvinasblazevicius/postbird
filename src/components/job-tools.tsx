@@ -84,11 +84,15 @@ async function loadAccount() {
     let jobs = (await send({}))!;
     let pending = "[]";
     try { pending = window.localStorage.getItem(PENDING) ?? "[]"; } catch { /* storage blocked */ }
-    const local = [...parse(pending), ...parse(readLocal())].filter((l, i, all) => !jobs.some((j) => j.id === l.id) && all.findIndex((x) => x.id === l.id) === i);
+    // Only a save asked for within the hour before signing in (the return link lasts as long).
+    const wanted = parse(pending).filter((p) => Date.now() - Date.parse(p.savedAt) < 3_600_000);
+    const local = [...wanted, ...parse(readLocal())].filter((l, i, all) => !jobs.some((j) => j.id === l.id) && all.findIndex((x) => x.id === l.id) === i);
     if (local.length) jobs = (await send({ upsert: local }))!;
     try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(PENDING); } catch { /* storage blocked: nothing to move next time either */ }
+    // The list was full (100): the vacancy they came back for couldn't be added. Say so rather than show it unsaved.
+    if (wanted.some((w) => !jobs.some((j) => j.id === w.id))) savedError = true;
+    else savedError = false;
     accountRaw = JSON.stringify(jobs);
-    savedError = false;
   } catch {
     savedError = true;
     accountRaw = accountRaw ?? "[]";

@@ -242,10 +242,9 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
       {folded.map(({ job: j, posts }, i) => (
         <Fragment key={j.id}>
           {i === mentionAt && mentionLine ? (
-            <li className="mt-2 flex items-center gap-3 text-[0.9rem] text-slate" data-mentioned-only>
-              <span className="h-px flex-1 bg-rule" aria-hidden="true" />
+            <li className="mt-2 flex items-start gap-2 rounded-lg bg-mist px-3 py-2 text-[0.9rem] text-slate" data-mentioned-only>
+              <svg viewBox="0 0 16 16" className="mt-[3px] h-4 w-4 shrink-0 text-accent" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M8 7v4M8 4.8v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
               <span>{i === 0 ? (folded.length === 1 ? "Your words aren't in its title: this vacancy mentions them in the description" : "No title holds your words: these vacancies mention them in the description") : "Also mentioned in the description"}</span>
-              <span className="h-px flex-1 bg-rule" aria-hidden="true" />
             </li>
           ) : null}
           {i === extraAt ? <li className="sm:hidden">{phoneExtra!.node}</li> : null}

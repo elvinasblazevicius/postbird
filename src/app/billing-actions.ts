@@ -352,8 +352,11 @@ export async function accountLinkAction(_prev: FormState, form: FormData): Promi
   const purpose = form.get("intent") === "cancel" ? "cancel" : "manage";
   // Back to the page they signed in from, when they open the emailed link in this browser.
   const back = purpose === "manage" ? safeReturnPath(form.get("next")) : null;
+  // A newer request replaces an older one; a cancel link or the plain sign-in page goes to the account page.
   if (back) {
     (await cookies()).set(RETURN_COOKIE, back, { maxAge: RETURN_MAX_AGE, path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
+  } else {
+    (await cookies()).delete(RETURN_COOKIE);
   }
   try {
     // Per address too, so nobody can flood someone's inbox from many connections.

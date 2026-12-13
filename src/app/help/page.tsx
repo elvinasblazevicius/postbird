@@ -4,6 +4,12 @@ import { PageHeader } from "@/components/page-header";
 import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
 import { siteConfig } from "@/lib/site";
 
+/**
+ * Built at deploy without the database, so the header and footer list only the employer types that
+ * always have vacancies; rendered again at most hourly after that, with the real counts.
+ */
+export const revalidate = 3600;
+
 const TITLE = "Help";
 const DESCRIPTION = `Answers about signing in, job alerts, saved vacancies, CV matching and ${siteConfig.premium.name} on ${siteConfig.name}.`;
 
@@ -30,7 +36,7 @@ export default function HelpPage() {
           a: (
             <>
               Right, there isn&apos;t one. On the <Link href="/account/login" className={link}>Sign in</Link> page, enter the address you get our emails at, and we email you a
-              private link to your account. Open it and this browser stays signed in. The link in any of our alert emails signs you in too.
+              private link to your account. Open it and this browser stays signed in. The account link in our newest email signs you in too.
             </>
           ),
         },
@@ -39,17 +45,17 @@ export default function HelpPage() {
           a: (
             <>
               Give it a minute and check your spam or promotions folder. We only send it to addresses that have signed up for alerts or {p.name}, so use the same address.
-              A few links an hour can be sent to one address; after that, wait an hour and try again.
+              Up to 3 links an hour and 5 a day can be sent to one address; after that, try again later.
             </>
           ),
         },
         {
           q: "How do I sign in on my phone as well?",
-          a: <>Do the same on the phone: open the Sign in page there, or open the link in one of our emails on the phone. Each browser remembers you once you&apos;ve opened a link in it.</>,
+          a: <>Open the account link from our newest email on the phone. Each browser remembers you once you&apos;ve opened a link in it. Asking for a new sign-in link replaces the old one, so your other browsers are then signed out.</>,
         },
         {
           q: "I signed in, but I'm signed out again.",
-          a: <>Private windows, and browsers set to clear cookies, forget the sign-in when they close. Opening a link in your email app can also use that app&apos;s own browser. Sign in again in the browser you normally use.</>,
+          a: <>Private windows, and browsers set to clear cookies, forget the sign-in when they close. Opening a link in your email app can also use that app&apos;s own browser, and a newer sign-in link signs older ones out. Sign in again in the browser you normally use.</>,
         },
       ],
     },
@@ -121,7 +127,7 @@ export default function HelpPage() {
         },
         {
           q: "Can I get a refund?",
-          a: <>Yes, see the <Link href="/refunds" className={link}>refund policy</Link>.</>,
+          a: <>Yes, within 14 days of any charge: email us and we refund it in full. See the <Link href="/refunds" className={link}>refund policy</Link>.</>,
         },
       ],
     },

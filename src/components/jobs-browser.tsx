@@ -177,7 +177,7 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
  */
 function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: string }) {
   return (
-    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 lg:hidden">
+    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:hidden">
       <div className="min-w-0 flex-1">
         <KeywordField
           id="mobile-q"
@@ -185,6 +185,8 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
           searchOnChange
           titleOnly={!!filters.intitle}
           defaultValue={filters.q ?? ""}
+          placeholder="Keywords, separated by commas"
+          hintClassName="sr-only"
           inputClassName="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
         />
       </div>
@@ -207,7 +209,7 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
   const p = siteConfig.premium;
   return (
     <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
-      <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
+      <summary className={`-my-1 cursor-pointer list-none justify-center max-sm:w-full [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
         {hasFilters ? "Get alerts for this search" : "Get alerts for new vacancies"}
       </summary>
       {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
@@ -303,6 +305,7 @@ export async function JobsBrowser({
   const fallback = result.total === 0 ? await latestJobs(6) : [];
   const userFilters = activeFilterCount(filters);
   const { chips, removals: removalList } = filterChips(filters, fixed, base, facets);
+  const panelChips = chips.filter((c) => c.key !== "q" && c.key !== "intitle");
   const from = (result.page - 1) * result.pageSize + 1;
   // The overall total is always shown on /jobs and on filtered results; elsewhere (landing pages
   // without filters) only once the site has enough listings. The homepage has its own rule.
@@ -357,7 +360,9 @@ export async function JobsBrowser({
       <aside>
         <MobileKeyword key={`k:${formKey}`} filters={filters} formId="filters-mobile" />
         {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list. */}
-        <details data-mobile-filters="" className="group/panel rounded-xl border-2 border-accent/50 bg-tint lg:hidden open:border-rule open:bg-paper" open={false}>
+        {/* One card on phones: the Filters panel, with the filters in use as chips under it (the keyword is in the box above). */}
+        <div className="rounded-xl border-2 border-accent/50 bg-tint lg:hidden has-[>details[open]]:border-rule has-[>details[open]]:bg-paper">
+        <details data-mobile-filters="" className="group/panel" open={false}>
           <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 px-4 py-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
             <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-accent" aria-hidden="true">
               <path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -377,6 +382,15 @@ export async function JobsBrowser({
             <FilterForm key={`m:${formKey}`} formId="filters-mobile" filters={filters} facets={facets} action={base} hidden={formHidden} submitOnChange={false} keyword={false} />
           </div>
         </details>
+        {panelChips.length ? (
+          <ul className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3" aria-label="Filters in use">
+            {panelChips.map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}
+            {panelChips.length > 1 ? (
+              <li><Link href={jobsUrl(filters.q ? { q: filters.q, intitle: filters.intitle } : {}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
+            ) : null}
+          </ul>
+        ) : null}
+        </div>
         <div className="filter-scroll sticky top-24 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain pb-1 pr-2 lg:block">
           <FilterForm key={`d:${formKey}`} formId="filters-desktop" filters={filters} facets={facets} action={base} hidden={formHidden} />
         </div>
@@ -384,10 +398,10 @@ export async function JobsBrowser({
 
       {/* The search on this page, for the header's "Get job alerts" button (src/components/site-nav.tsx). */}
       <div hidden data-alert-search={generalAlert ? "" : alertSearch} />
-      <section aria-labelledby="results-heading">
+      <section aria-labelledby="results-heading" className="max-lg:border-t max-lg:border-rule max-lg:pt-5">
         {chips.length ? (
           // On phones the keyword is already in the search box above: its chip is left out there (and the row, when it is the only one).
-          <div className={`mb-4 ${chips.every((c) => c.key === "q") ? "max-lg:hidden" : ""}`}>
+          <div className="mb-4 max-lg:hidden">
             <ul className="flex flex-wrap items-center gap-2" aria-label="Filters in use">
               <li className="text-sm font-semibold text-slate">Filters:</li>
               {chips.map((c) => (

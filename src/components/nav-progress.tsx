@@ -17,6 +17,7 @@ export function NavProgress() {
   // The address changed: the page asked for is showing.
   useEffect(() => {
     document.documentElement.removeAttribute("data-navigating");
+    for (const el of Array.from(document.querySelectorAll("[data-busy]"))) el.removeAttribute("data-busy");
   }, [pathname, search]);
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export function NavProgress() {
       const params = new URLSearchParams();
       new FormData(form, e.submitter).forEach((v, k) => { if (typeof v === "string") params.append(k, v); });
       if (to.pathname === location.pathname && params.toString() === location.search.slice(1)) return;
+      e.submitter?.setAttribute("data-busy", "");
       document.documentElement.setAttribute("data-navigating", "");
       clearTimeout(timer);
       timer = setTimeout(() => document.documentElement.removeAttribute("data-navigating"), 12_000);

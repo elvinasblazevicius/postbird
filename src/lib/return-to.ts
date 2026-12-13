@@ -17,7 +17,18 @@ export function safeReturnPath(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 300) return null;
   if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return null;
   if (/[\u0000-\u001f\u007f]/.test(raw)) return null;
-  const path = raw.split(/[?#]/)[0];
-  if (/^\/(account|admin|api)(\/|$)/.test(path)) return null;
-  return raw;
+  // Checked as the browser will follow it: dot-segments resolved ("/jobs/../account" is /account) and
+  // percent-encoding undone ("/%2e%2e/admin"), so no route back into the account, admin or API pages.
+  const base = "https://x.invalid";
+  let u: URL;
+  let path: string;
+  try {
+    u = new URL(raw, base);
+    path = decodeURIComponent(u.pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (u.origin !== base || path.includes("\\") || path.startsWith("//")) return null;
+  if (/^\/(account|admin|api)(\/|$)/.test(path) || u.searchParams.has("t")) return null;
+  return u.pathname + u.search + u.hash;
 }

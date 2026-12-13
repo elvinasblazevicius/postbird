@@ -19,7 +19,11 @@ vi.mock("next/server", async (importOriginal) => ({
   after: (task: () => unknown) => { afterTasks.push(Promise.resolve().then(task)); },
 }));
 // The server actions read the request's headers (rate limits per connection).
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7", "user-agent": "Mozilla/5.0 test" }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7", "user-agent": "Mozilla/5.0 test" }),
+  // The sign-in action sets or clears the "return to this page" cookie.
+  cookies: async () => ({ get: () => undefined, has: () => false, set: () => undefined, delete: () => undefined }),
+}));
 const settle = async () => { await Promise.all(afterTasks.splice(0)); };
 
 const TEST_DB = process.env.TEST_DATABASE_URL;

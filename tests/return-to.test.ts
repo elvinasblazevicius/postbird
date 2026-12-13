@@ -16,4 +16,9 @@ describe("where sign-in sends someone back", () => {
     for (const bad of ["/account", "/account/login?next=/x", "/admin", "/api/saved-jobs"]) expect(safeReturnPath(bad)).toBeNull();
     expect(safeReturnPath("/accountants")).toBe("/accountants");
   });
+  it("sees through dot-segments and encoding, as the browser will", () => {
+    for (const bad of ["/jobs/../account?t=" + "a".repeat(64), "/%2e%2e/account", "/./account", "/.%2E/account", "/jobs/%2e%2e/admin", "/%2Fevil.example", "/jobs?t=abc"]) {
+      expect(safeReturnPath(bad)).toBeNull();
+    }
+  });
 });

@@ -293,6 +293,19 @@ html:is([data-navigating], [data-filtering]) { cursor: progress; }
   html:is([data-navigating], [data-filtering]) .nav-progress { animation: none; background-size: 100% 100%; background-position: 0 0; }
 }
 
+/* The search button pressed turns into a spinner while the results load (data-busy: auto-submit.tsx,
+   nav-progress.tsx), so a tap is answered where the finger is, even when the results are off screen. */
+html:is([data-navigating], [data-filtering]) [data-busy] { position: relative; color: transparent !important; pointer-events: none; }
+html:is([data-navigating], [data-filtering]) [data-busy]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1.15rem; height: 1.15rem;
+  border: 2px solid rgb(255 255 255 / 0.45); border-top-color: #fff; border-radius: 50%;
+  animation: busy-spin 0.7s linear infinite;
+}
+@keyframes busy-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  html:is([data-navigating], [data-filtering]) [data-busy]::after { animation-duration: 2s; }
+}
+
 /* The desktop filter column scrolls inside the window: a thin, quiet scrollbar. */
 .filter-scroll { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; scrollbar-gutter: stable; }
 .filter-scroll::-webkit-scrollbar { width: 6px; }

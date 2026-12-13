@@ -18,7 +18,7 @@ let refocus: { id: string; text: string; until: number } | null = null;
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false }: {
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate" }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -34,6 +34,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   chipsBelow?: boolean;
   label?: string;
   labelClassName?: string;
+  /** The "separate with commas" hint ("sr-only" on the phone, where the box's placeholder says it). */
+  hintClassName?: string;
 }) {
   const start = splitKeywords(defaultValue);
   // Every keyword is a chip, also a single one, so the field is always free for the next.
@@ -148,7 +150,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           In job titles only
         </label>
       ) : null}
-      <p id={hintId} className="mt-1 text-xs text-slate">
+      <p id={hintId} className={hintClassName}>
         {chips.length > 1 ? "Vacancies matching any of these are shown." : "Separate keywords with commas, or press Enter after each."}
       </p>
     </div>

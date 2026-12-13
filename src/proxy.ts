@@ -48,7 +48,7 @@ export function proxy(request: NextRequest) {
       if (back) headers.set(RETURN_HEADER, back);
       const res = NextResponse.next({ request: { headers } });
       rememberAccount(res.cookies, t, request.nextUrl.protocol === "https:");
-      if (request.cookies.has(RETURN_COOKIE)) res.cookies.delete(RETURN_COOKIE);
+      if (back) res.cookies.delete(RETURN_COOKIE);
       return res;
     }
     // "Your account" in the header: opens with the remembered link.
