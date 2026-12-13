@@ -429,7 +429,8 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
           label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
           globals.css shows them while it is ticked. Works without JavaScript. */}
-      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-more-panel" />
+      {/* A fixed name: from the label it would read "Fewer filters, checked" once open. */}
+      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-more-panel" aria-label="More filters" />
       <div data-hero-org="" className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
         <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow placeholder="Any organization (choose several)" />
         <div>

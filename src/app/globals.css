@@ -320,7 +320,11 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 }
 
 /* Home search, "More filters": a tick box and its label (src/components/search-forms.tsx HeroSearch). */
-#hero-more-panel, [data-more-open] { display: none; }
+[data-more-open] { display: none; }
+/* Browsers without :has() (Safari before 15.4, Firefox before 121) couldn't open it, so there the filters
+   simply stay open and the toggle is left out. */
+@supports selector(:has(*)) { #hero-more-panel { display: none; } }
+@supports not selector(:has(*)) { label[for="hero-more"] { display: none; } }
 #hero-search:has(#hero-more:checked) #hero-more-panel { display: block; }
 #hero-search:has(#hero-more:checked) [data-more-open] { display: inline; }
 #hero-search:has(#hero-more:checked) [data-more-closed] { display: none; }
