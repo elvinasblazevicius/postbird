@@ -88,6 +88,8 @@ export async function registerOwnerNetwork(): Promise<void> {
 /** The connection codes are needed for a day only: cleared after 2 days (the scheduled clean-up). */
 export async function forgetOldNetworks(): Promise<void> {
   await sql`update events set net = null where net is not null and created_at < now() - interval '2 days'`;
+  // The owner's own connection codes go too, even when the owner hasn't visited since (as the privacy policy says).
+  await sql`delete from owner_networks where seen_at < now() - interval '2 days'`;
 }
 
 export async function recordEvent(e: { type: EventType; path?: string | null; jobId?: number | null; visitor?: string | null; referrer?: string | null; props?: Record<string, unknown> | null }) {

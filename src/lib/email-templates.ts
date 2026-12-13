@@ -24,7 +24,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page};padding:24px 10px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid ${C.rule};border-top:4px solid ${C.brand};border-radius:12px">
 <tr><td style="padding:20px 28px 16px;border-bottom:1px solid ${C.rule}">
-  <a href="${esc(absoluteUrl("/"))}" style="text-decoration:none;color:${C.ink}"><img src="${esc(absoluteUrl("/email-logo.png?v=3"))}" width="32" height="32" alt="" style="vertical-align:middle;border:0"><span style="vertical-align:middle;margin-left:10px;font-size:20px;font-weight:700;letter-spacing:-0.2px;color:${C.ink}">${esc(siteConfig.name)}</span></a>
+  <a href="${esc(absoluteUrl("/"))}" style="text-decoration:none;color:${C.ink}"><img src="${esc(absoluteUrl("/email-logo.png?v=4"))}" width="32" height="32" alt="" style="vertical-align:middle;border:0"><span style="vertical-align:middle;margin-left:10px;font-size:20px;font-weight:700;letter-spacing:-0.2px;color:${C.ink}">${esc(siteConfig.name)}</span></a>
 </td></tr>
 <tr><td style="padding:26px 28px 28px">${bodyHtml}</td></tr>
 <tr><td style="padding:18px 28px 22px;background:#fafbfc;border-top:1px solid ${C.rule};border-radius:0 0 12px 12px;font-size:12px;line-height:1.6;color:${C.slate}">${footerHtml}<br><br>${esc(footerHtml.includes(esc(siteConfig.disclaimer)) ? operatorLine() : postal())}</td></tr>
@@ -274,7 +274,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`,
     `${esc(siteConfig.disclaimer)}<br><br>${shareLine()}<br><br>You get this free weekly email because you signed up on ${esc(siteConfig.name)}.
     <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>
-    <br>These links sign in to your account: if you forward this email, delete them first.`,
+    <br>These links are personal (the account link signs you in): delete them before forwarding this email.`,
   );
   const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}${stopText(g)}`).join("\n\n");
   const text =
@@ -282,7 +282,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     textSections +
     `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
-    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\nThese links sign in to your account: if you forward this email, delete them first.\n\n${postal()}`;
+    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\nThese links are personal (the account link signs you in): delete them before forwarding this email.\n\n${postal()}`;
   return { subject, html, text };
 }
 
@@ -298,11 +298,11 @@ function shareLine(): string {
 function accountFooter(accountUrl: string, unsubscribeUrl: string): string {
   return `<a href="${esc(accountUrl)}" style="color:${C.ink};font-weight:600">Your account</a> (saved searches, daily or weekly, plan)
     &nbsp;&middot;&nbsp; <a href="${esc(unsubscribeUrl)}" style="color:${C.ink};font-weight:600">Unsubscribe</a><br>
-    These links sign in to your account: if you forward this email, delete them first.<br><br>${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
+    These links are personal (the account link signs you in): delete them before forwarding this email.<br><br>${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
 }
 
 const accountFooterText = (accountUrl: string, unsubscribeUrl: string) =>
-  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\nYour account (saved searches, frequency, billing): ${accountUrl}\nUnsubscribe: ${unsubscribeUrl}\nThese links sign in to your account: if you forward this email, delete them first.\n\n${postal()}`;
+  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\nYour account (saved searches, frequency, billing): ${accountUrl}\nUnsubscribe: ${unsubscribeUrl}\nThese links are personal (the account link signs you in): delete them before forwarding this email.\n\n${postal()}`;
 
 /**
  * What the subscriber will be charged: their plan's price when `plan` is one of the plan

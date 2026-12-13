@@ -6,7 +6,7 @@ import { BrandMark } from "./brand-mark";
 import { employerNav } from "./site-header";
 
 /** The footer band's flags: countries with large duty stations, spread across regions. */
-const BAND = ["ke", "ch", "us", "et", "th", "br", "jo", "sn", "in", "at", "co", "ph"];
+const BAND = ["ke", "ch", "us", "et", "th", "br", "jo", "sn", "in", "at", "co", "ph"]; // keep in step with scripts/build-flag-band.py
 export async function SiteFooter() {
   const year = new Date().getFullYear();
   const employers = await employerNav();
@@ -19,9 +19,11 @@ export async function SiteFooter() {
         <div key={code} className={`relative h-[58px] w-[30px] sm:h-[74px] sm:w-[38px] ${i >= 8 ? "max-sm:hidden" : ""}`}>
           <span className="absolute -top-[3px] left-[-1.5px] h-[5px] w-[5px] rounded-full bg-[#c9a44c]" />
           <span className="absolute inset-y-0 left-0 w-[2px] bg-gradient-to-r from-[#d5dbe4] to-[#7f8ba0]" />
-          <span className="absolute left-[2px] top-[2px] block h-[20px] w-[28px] overflow-hidden rounded-[1px] shadow-[0_1px_2px_rgba(11,31,58,0.18)] sm:h-[24px] sm:w-[34px]">
-            {/* eslint-disable-next-line @next/next/no-img-element -- small static flags; next/image adds nothing here. */}
-            <img src={`/flags/${code}.svg`} alt="" width={34} height={24} loading="lazy" decoding="async" className="block h-full w-full object-cover" />
+          {/* All 12 flags are one image (public/flag-band.svg, scripts/build-flag-band.py): one request, each showing its part. */}
+          <span
+            className="absolute left-[2px] top-[2px] block h-[20px] w-[28px] overflow-hidden rounded-[1px] bg-no-repeat shadow-[0_1px_2px_rgba(11,31,58,0.18)] sm:h-[24px] sm:w-[34px]"
+            style={{ backgroundImage: "url(/flag-band.svg)", backgroundSize: `${BAND.length * 100}% 100%`, backgroundPosition: `${(i / (BAND.length - 1)) * 100}% 0` }}
+          >
             {/* A soft fold of light and shade, so the flag reads as cloth rather than a sticker. */}
             <span className="absolute inset-0 bg-[linear-gradient(100deg,rgba(255,255,255,0.22)_0%,transparent_28%,rgba(11,31,58,0.10)_55%,transparent_78%,rgba(255,255,255,0.12)_100%)]" />
           </span>
