@@ -1,8 +1,12 @@
-/** The subscriber's account page (/account?t=<manage_token>): lookups and the "email me my link" message. */
+/**
+ * The subscriber's account: lookups, sign-in links and the "email me a sign-in link" message.
+ * A browser is signed in by a cookie holding the account's token (src/lib/account-session.ts); the token
+ * never appears in an address or in an email. Emails carry sign-in links (below) that expire.
+ */
 import { createHash, randomBytes } from "node:crypto";
 import { sql } from "@/lib/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
-import { accountLinkEmail } from "@/lib/email-templates";
+import { accountLinkEmail, PLAN_LINK_DAYS } from "@/lib/email-templates";
 import { takeDailyQuota } from "@/lib/rate-limit";
 import { absoluteUrl } from "@/lib/site";
 import type { BillingStatus, PlanInterval } from "@/lib/billing/subscriptions";
@@ -47,7 +51,16 @@ export async function findByManageToken(t: unknown): Promise<Account | null> {
   return row ?? null;
 }
 
-export const accountUrl = (manageToken: string) => absoluteUrl(`/account?t=${manageToken}`);
+/**
+ * The sign-in link for an email about the plan itself (welcome, confirm your address, trial ending, plan
+ * still active, a gift): it works for PLAN_EMAIL_LINK_DAYS, so "cancel" in a reminder sent a few days before
+ * a charge still opens on the charge date. Like every sign-in link it only signs in after "Continue" on the
+ * page it opens, expires, and stops working after "Sign out on all devices".
+ */
+export const PLAN_EMAIL_LINK_DAYS = PLAN_LINK_DAYS;
+export async function planEmailSignInUrl(subscriberId: number): Promise<string> {
+  return absoluteUrl(`/account/signin?k=${await createSignInLink(subscriberId, PLAN_EMAIL_LINK_DAYS * 24)}`);
+}
 
 /** A new account token: 64 hex characters, like the database default (see isManageToken). */
 const newManageToken = () => randomBytes(32).toString("hex");
@@ -69,10 +82,11 @@ export type AccountLinkPurpose = "manage" | "cancel" | "already" | "gift";
 
 /**
  * Emails a sign-in link to the address (only ever to the address itself): /account/signin, working for
- * 24 hours on any number of devices; each browser that opens it stays signed in (it remembers the
- * account link, which never changes when emailed, so no other device is signed out). Alert emails don't
- * carry it: theirs only manage searches and emails. "Sign out on all devices" (replaceAccountLink
- * below) signs every browser out. Returns false if sending failed. Over the daily cap nothing is sent,
+ * 24 hours (a gift's for PLAN_EMAIL_LINK_DAYS) on any number of devices; each browser that continues from
+ * it stays signed in, and no other device is signed out. Alert emails don't carry it: theirs only manage
+ * searches and emails. "Sign out on all devices" (replaceAccountLink below) signs every browser out.
+ * No one-click unsubscribe header: the email is one the person asked for, and Gmail's Unsubscribe button
+ * on it would silently stop their alerts. Returns false if sending failed. Over the daily cap nothing is sent,
  * and it returns true like a send, so callers reply the same either way (nothing about the address is
  * revealed). Callers on public forms run it after the response (after() in src/app/billing-actions.ts),
  * so the time the reply takes reveals nothing either. The purpose only changes the email's wording.
@@ -89,20 +103,18 @@ export async function sendAccountLink(email: string, purpose: AccountLinkPurpose
     console.info("account link: no subscriber with that address"); // the address itself is never logged
     return true; // nothing to send; callers reply the same either way
   }
-  // A gift is a billing email (the plan is theirs to keep, nothing asked for): the lasting account link.
-  const url = purpose === "gift" ? accountUrl(row.manage_token) : absoluteUrl(`/account/signin?k=${await createSignInLink(row.id)}`);
-  const oneClick = absoluteUrl(`/api/unsubscribe?token=${row.unsubscribe_token}`);
+  // A gift arrives unasked and may be opened days later: its link lasts as long as the plan emails' do.
+  const url = purpose === "gift" ? await planEmailSignInUrl(row.id) : absoluteUrl(`/account/signin?k=${await createSignInLink(row.id)}`);
   const res = await sendEmail({
     to: email,
     ...accountLinkEmail({ accountUrl: url, unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${row.unsubscribe_token}`), purpose }),
-    headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     // Its own key per send, so Resend doesn't take a second request for a repeat.
     idempotencyKey: `account-link:${row.id}:${randomBytes(8).toString("hex")}`,
   });
   return res.ok || Boolean(res.skipped);
 }
 
-/** How long an emailed sign-in link works. */
+/** How long a sign-in link someone asked for works. */
 export const SIGN_IN_LINK_HOURS = 24;
 const SIGN_IN_LINK = /^[0-9a-f]{64}$/;
 const linkHash = (raw: string) => createHash("sha256").update(raw).digest("hex");
@@ -116,13 +128,13 @@ export async function signInLinkEmail(raw: unknown): Promise<string | null> {
   return row?.email ?? null;
 }
 
-/** A new sign-in link for the subscriber (only its hash is stored); their expired ones are cleared. */
-export async function createSignInLink(subscriberId: number): Promise<string> {
+/** A new sign-in link for the subscriber (only its hash is stored), working for `hours`; their expired ones are cleared. */
+export async function createSignInLink(subscriberId: number, hours: number = SIGN_IN_LINK_HOURS): Promise<string> {
   const raw = randomBytes(32).toString("hex");
   await sql`delete from sign_in_links where subscriber_id = ${subscriberId} and expires_at < now()`;
   await sql`
     insert into sign_in_links (hash, subscriber_id, expires_at)
-    values (${linkHash(raw)}, ${subscriberId}, now() + make_interval(hours => ${SIGN_IN_LINK_HOURS}))`;
+    values (${linkHash(raw)}, ${subscriberId}, now() + make_interval(hours => ${hours}::int))`;
   return raw;
 }
 
@@ -139,7 +151,7 @@ export async function redeemSignInLink(raw: unknown): Promise<string | null> {
   return row?.manage_token ?? null;
 }
 
-/** Old sign-in links go (the daily clean-up): nothing is kept past its 24 hours plus a day. */
+/** Old sign-in links go (the daily clean-up): nothing is kept past its expiry plus a day. */
 export async function forgetExpiredSignInLinks(): Promise<void> {
   await sql`delete from sign_in_links where expires_at < now() - interval '1 day'`;
 }

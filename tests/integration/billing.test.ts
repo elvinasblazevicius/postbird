@@ -209,7 +209,8 @@ describe("webhook → subscriber", () => {
       expect(sent[0].text).toContain(`Your trial ends on ${emailDate(TRIAL_END)}; then $19.99 every 3 months, renewing automatically until you cancel.`);
       expect(sent[0].text).toContain(`If you don't confirm by ${emailDate(new Date(TRIAL_END.getTime() - 2 * 86_400_000))}, we cancel the trial and nothing is charged.`);
       expect(sent[0].text).toContain("Didn't start this? Ignore this email and nothing will be charged.");
-      expect(sent[0].text).toMatch(/Your account: http:\/\/localhost:3000\/account\?t=[0-9a-f]{64}/);
+      expect(sent[0].text).toMatch(/Your account: http:\/\/localhost:3000\/account\/signin\?k=[0-9a-f]{64}/);
+      expect(sent[0].text).not.toContain("/account?t=");
       const [ev] = await sql`select type, visitor, props from events where type = 'trial_started'`;
       expect(ev).toMatchObject({ visitor: "visitor-hash", props: { plan: "quarter", campaign: { msclkid: "abc123", utm_medium: "cpc" } } });
       // The browser that paid gets no account link: it comes with the welcome email, after confirming.
@@ -226,7 +227,8 @@ describe("webhook → subscriber", () => {
       expect(c.confirmed_at).not.toBeNull();
       expect(await notices.runWelcomeRetries(1, s.id)).toEqual({ sent: 1, failed: 0 });
       expect(sent[0]).toMatchObject({ to: "new.person@example.org", key: `welcome:${s.id}:${SUB_ID}` });
-      expect(sent[0].text).toContain(`/account?t=${c.manage_token}`);
+      expect(sent[0].text).toMatch(/\/account\/signin\?k=[0-9a-f]{64}/);
+      expect(sent[0].text).not.toContain(c.manage_token);
       expect(await notices.runWelcomeRetries()).toEqual({ sent: 0, failed: 0 });
     });
 
@@ -505,7 +507,7 @@ describe("webhook → subscriber", () => {
       expect(sent[0]).toMatchObject({ to: "gone-away@example.org", key: `paid-confirm:${s.id}:${subId}`, replyTo: "info@nuevanova.com" });
       expect(sent[0].subject).toMatch(/^Confirm your email/);
       expect(sent[0].text).toContain(`/alerts/confirm?token=${s.confirm_token}`);
-      expect(sent[0].text).toMatch(/\/account\?t=[0-9a-f]{64}/);
+      expect(sent[0].text).toMatch(/\/account\/signin\?k=[0-9a-f]{64}/);
 
       // Not confirmed: no welcome from the daily job, no alerts.
       expect(await notices.runWelcomeRetries()).toEqual({ sent: 0, failed: 0 });
@@ -517,7 +519,7 @@ describe("webhook → subscriber", () => {
       sent.length = 0;
       expect(await notices.runWelcomeRetries()).toEqual({ sent: 1, failed: 0 });
       expect(sent[0]).toMatchObject({ to: "gone-away@example.org", key: `welcome:${s.id}:${subId}` });
-      expect(sent[0].text).toContain("/account?t=");
+      expect(sent[0].text).toContain("/account/signin?k=");
       expect(await notices.runWelcomeRetries()).toEqual({ sent: 0, failed: 0 });
     });
 
@@ -558,10 +560,12 @@ describe("webhook → subscriber", () => {
       const m = byTo["trial-ends@example.org"];
       expect(m.subject).toMatch(/free trial ends on/);
       expect(m.text).toContain("$19.99");
-      expect(m.text).toContain(`/account?t=${due.manage_token}`);
+      expect(m.text).toMatch(/\/account\/signin\?k=[0-9a-f]{64}/);
+      expect(m.text).not.toContain(due.manage_token);
       expect(m.key).toMatch(new RegExp(`^trial-reminder:${due.id}:`));
       expect(byTo["trial-quiet@example.org"].text).toContain("$9.99");
-      expect(byTo["trial-quiet@example.org"].text).toContain(`/account?t=${quiet.manage_token}`);
+      expect(byTo["trial-quiet@example.org"].text).toContain("/account/signin?k=");
+      expect(byTo["trial-quiet@example.org"].text).not.toContain(quiet.manage_token);
       sent.length = 0;
       expect(await notices.runTrialReminders()).toEqual({ sent: 0, failed: 0 });
     });
@@ -647,7 +651,8 @@ describe("webhook → subscriber", () => {
       expect(sent).toHaveLength(1);
       expect(sent[0].subject).toBe("You've unsubscribed from 193 Flags alerts");
       expect(sent[0].text).toMatch(/You've unsubscribed from 193 Flags alerts\. Your plan is still active and renews on .+ for \$9\.99\./);
-      expect(sent[0].text).toContain(`To stop being charged, cancel here: http://localhost:3000/account?t=${acct.manage_token}`);
+      expect(sent[0].text).toMatch(/To stop being charged, cancel here: http:\/\/localhost:3000\/account\/signin\?k=[0-9a-f]{64}/);
+      expect(sent[0].text).not.toContain(acct.manage_token);
       expect(sent[0].key).toMatch(new RegExp(`^unsubscribed-plan:${acct.id}:`));
       // A second click changes nothing and sends nothing.
       expect((await post()).status).toBe(200);
@@ -665,6 +670,21 @@ describe("webhook → subscriber", () => {
       await settle();
       expect(sent).toHaveLength(0);
       expect((await sql`select status from subscribers where email = 'free@example.org'`)[0].status).toBe("unsubscribed");
+    });
+
+    it("a plan email's sign-in link works for 7 days, a requested one for 24 hours; neither email has a one-click unsubscribe header", async () => {
+      const acct = await mk("planlink@example.org", { billing: "active", periodEndInDays: 20 });
+      const url = await account.planEmailSignInUrl(acct.id);
+      expect(url).toMatch(/\/account\/signin\?k=[0-9a-f]{64}$/);
+      expect(await account.redeemSignInLink(url.split("k=")[1])).toBe(acct.manage_token);
+      expect(await account.sendAccountLink("planlink@example.org")).toBe(true);
+      const hours = (await sql<{ h: number }[]>`select round(extract(epoch from expires_at - now()) / 3600)::int as h from sign_in_links where subscriber_id = ${acct.id} order by expires_at`).map((r) => r.h);
+      expect(hours).toEqual([24, 168]);
+      const mail = sent.find((m) => m.to === "planlink@example.org")!;
+      expect(mail.headers?.["List-Unsubscribe"]).toBeUndefined();
+      // "Sign out on all devices" cancels both.
+      expect(await account.replaceAccountLink(acct.manage_token)).toBe(true);
+      expect((await sql`select 1 from sign_in_links where subscriber_id = ${acct.id}`).length).toBe(0);
     });
 
     it("emailing the account link keeps it (no other device is signed out); signing out everywhere replaces it", async () => {
@@ -896,7 +916,8 @@ describe("webhook → subscriber", () => {
       sent.length = 0;
       expect(await notices.runWelcomeRetries()).toEqual({ sent: 1, failed: 0 });
       expect(sent[0]).toMatchObject({ to: "twice@example.org", key: `welcome:${s.id}:${subId}` });
-      expect(sent[0].text).toContain(`/account?t=${s.manage_token}`);
+      expect(sent[0].text).toMatch(/\/account\/signin\?k=[0-9a-f]{64}/);
+      expect(sent[0].text).not.toContain(s.manage_token);
     });
 
     it("an address its owner touched in between (a sign-up) is not confirmed by paying", async () => {

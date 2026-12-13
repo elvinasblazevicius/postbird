@@ -412,7 +412,8 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       expect(sent[0]).toMatchObject({ to: "resend@example.org", key: `paid-confirm:${r.id}:sub_01hv8x29kz0t586xy6zn1a7u21:day3` });
       expect(sent[0].subject).toMatch(/^Confirm your email/);
       expect(sent[0].text).toContain("If you don't confirm by");
-      expect(sent[0].text).toContain(`/account?t=${r.manage_token}`);
+      expect(sent[0].text).toMatch(/\/account\/signin\?k=[0-9a-f]{64}/);
+      expect(sent[0].text).not.toContain(r.manage_token);
       sent.length = 0;
       expect(await notices.runConfirmationRetries()).toEqual({ sent: 0, failed: 0 });
 

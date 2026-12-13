@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JobCard } from "@/components/job-card";
 import { MatchReasons } from "@/components/match-reasons";
+import { cookies } from "next/headers";
 import { findByManageToken } from "@/lib/account";
+import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { cvMatchedJobs } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
@@ -14,20 +16,17 @@ export const dynamic = "force-dynamic";
 // Private page, like /account: never indexed, cached or tracked; the account link is in the address.
 export const metadata: Metadata = { title: "Your CV matches", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-type Props = { searchParams: Promise<{ t?: string | string[] }> };
 
 /** Every open vacancy that fits the subscriber's CV well, best first, each with what fits and what's missing. */
-export default async function MatchesPage({ searchParams }: Props) {
-  const raw = (await searchParams).t;
-  const t = typeof raw === "string" ? raw : "";
-  const acct = await findByManageToken(t);
-  const back = `/account?t=${encodeURIComponent(t)}`;
+export default async function MatchesPage() {
+  const acct = await findByManageToken((await cookies()).get(ACCOUNT_COOKIE)?.value);
+  const back = "/account";
   if (!acct) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
         <h1 className="text-[2rem] font-semibold text-ink">Your CV matches</h1>
-        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid any more (perhaps &quot;Sign out on all devices&quot; was chosen). Ask for a new one.</p>
-        <p className="mt-6"><Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link></p>
+        <p className="mt-3 text-lg text-slate">This browser is no longer signed in (perhaps &quot;Sign out on all devices&quot; was chosen). Sign in again.</p>
+        <p className="mt-6"><Link href="/account/login?next=/account/matches" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link></p>
       </div>
     );
   }

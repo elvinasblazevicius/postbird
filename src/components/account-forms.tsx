@@ -188,7 +188,7 @@ export function SignedOutAllNote() {
   if (state !== "all") return null;
   return (
     <p role="status" className="mt-4 rounded-xl bg-remote-bg p-4 text-ink">
-      You&apos;re signed out on all devices, and the account links in your older emails no longer work. Ask for a new link below to sign in again.
+      You&apos;re signed out on all devices, and sign-in links from your older emails no longer work. Ask for a new sign-in link below.
     </p>
   );
 }

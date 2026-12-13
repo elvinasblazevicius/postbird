@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { replaceAccountLink } from "@/lib/account";
 import { ACCOUNT_COOKIE, forgetAccount } from "@/lib/account-session";
+import { isSameSitePost } from "@/lib/same-site";
 
 /**
  * The account page's sign-out buttons (form POSTs). "Sign out" forgets the account in this browser.
@@ -10,9 +11,8 @@ import { ACCOUNT_COOKIE, forgetAccount } from "@/lib/account-session";
  * have the link, and the cookie is SameSite=Lax.
  */
 export async function POST(request: NextRequest) {
-  // Only this site's own buttons: a form on another site can't sign anyone out (browsers that don't send the header still can, harmlessly).
-  const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin") return new NextResponse("Forbidden", { status: 403 });
+  // Only this site's own buttons: a form on another site can't sign anyone out.
+  if (!isSameSitePost(request.headers)) return new NextResponse("Forbidden", { status: 403 });
   const form = await request.formData().catch(() => null);
   if (form?.get("everywhere") === "1") {
     const link = String(form.get("t") ?? "") || (request.cookies.get(ACCOUNT_COOKIE)?.value ?? "");

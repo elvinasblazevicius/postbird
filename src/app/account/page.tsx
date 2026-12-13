@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
 import { findByManageToken, type Account } from "@/lib/account";
+import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
@@ -15,7 +15,6 @@ import { cvMatchedJobs } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
 import { GOOD, matchLabel } from "@/lib/matching/score";
-import { RETURN_HEADER, safeReturnPath } from "@/lib/return-to";
 import { listSavedJobs } from "@/lib/saved-jobs";
 import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
@@ -23,11 +22,10 @@ import { formatDate, jobPath, siteConfig } from "@/lib/site";
 export const dynamic = "force-dynamic";
 
 // Private page: never indexed (the X-Robots-Tag header in next.config.ts says the same) and never tracked (see isPrivatePath).
-// The account link (?t=) is in the address, so no referrer goes to any other site. The token stays in the
-// address: the account forms refresh this page, which reads it from there.
+// The account comes from this browser's sign-in cookie, never from the address (src/proxy.ts sends a
+// browser without it to the sign-in page). No referrer goes to any other site.
 export const metadata: Metadata = { title: "Your account", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-type Props = { searchParams: Promise<{ t?: string | string[] }> };
 
 const STATUS_TEXT: Record<Account["billing_status"], string> = {
   none: "No paid plan",
@@ -56,18 +54,14 @@ function planLines(a: Account): string[] {
   return lines;
 }
 
-export default async function AccountPage({ searchParams }: Props) {
-  const t = (await searchParams).t ?? "";
-  const acct = await findByManageToken(t);
-  // Signed in from another page (the proxy passes it on once, from the sign-in form's cookie): back there.
-  const back = acct ? safeReturnPath((await headers()).get(RETURN_HEADER)) : null;
-  if (back) redirect(back);
+export default async function AccountPage() {
+  const acct = await findByManageToken((await cookies()).get(ACCOUNT_COOKIE)?.value);
   if (!acct) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
         <ForgetAccount />
         <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
-        <p className="mt-3 text-lg text-slate">This account link isn&apos;t valid any more (perhaps &quot;Sign out on all devices&quot; was chosen). Ask for a new one.</p>
+        <p className="mt-3 text-lg text-slate">This browser is no longer signed in (perhaps &quot;Sign out on all devices&quot; was chosen). Sign in again.</p>
         <p className="mt-6">
           <Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link>
         </p>
@@ -88,7 +82,7 @@ export default async function AccountPage({ searchParams }: Props) {
   // The CV and its best matches (Premium).
   const cv = paying ? await getCv(acct.id).catch(() => null) : null;
   const topMatches = cv?.matched_at ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => []) : [];
-  const matchesUrl = `/account/matches?t=${encodeURIComponent(acct.manage_token)}`;
+  const matchesUrl = "/account/matches";
   const card = "rounded-xl border border-rule bg-paper p-6";
 
   const how = acct.frequency === "weekly" ? "Weekly" : "Daily";

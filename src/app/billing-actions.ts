@@ -11,8 +11,8 @@ import { after } from "next/server";
 import { cleanCampaign, visitorFromHeaders } from "@/lib/analytics";
 import { parseMetaMatch, sendCapiEvent } from "@/lib/meta-capi";
 import { planPriceNumber } from "@/lib/early-access-copy";
-import { accountUrl, findByManageToken, sendAccountLink } from "@/lib/account";
-import { ACCOUNT_COOKIE } from "@/lib/account-session";
+import { findByManageToken, sendAccountLink } from "@/lib/account";
+import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { checkoutReply, continueCheckout, createCheckoutLink, sendCheckoutLink, type CheckoutState } from "@/lib/billing/checkout-links";
 import { planRenewal } from "@/lib/billing/notices";
@@ -110,16 +110,19 @@ export async function continueCheckoutAction(_prev: CheckoutState, form: FormDat
 }
 
 /**
- * Called by the browser after Paddle reports the checkout complete. Returns
- * the account link once the webhook has linked the subscription, and only for
- * a checkout that created the account; otherwise null (the link is emailed).
+ * Called by the browser after Paddle reports the checkout complete. Once the
+ * webhook has linked the subscription, and only for a checkout that created
+ * the account, it signs this browser in (the one that just paid) and returns
+ * the account page's address; otherwise null (a sign-in link is emailed).
  */
 export async function checkoutDoneAction(ref: string): Promise<{ linked: boolean; accountUrl: string | null }> {
   if (typeof ref !== "string") return { linked: false, accountUrl: null };
   const h = await headers();
   if ((await safeRateLimit(`checkout-done:${clientIp(h)}`, 40, 3600)) !== "ok") return { linked: false, accountUrl: null };
   const res = await checkoutAccountToken(ref).catch(() => ({ linked: false, manageToken: null }));
-  return { linked: res.linked, accountUrl: res.manageToken ? accountUrl(res.manageToken) : null };
+  if (!res.manageToken) return { linked: res.linked, accountUrl: null };
+  rememberAccount(await cookies(), res.manageToken, process.env.NODE_ENV === "production");
+  return { linked: res.linked, accountUrl: "/account" };
 }
 
 /**
@@ -146,7 +149,7 @@ export async function metaCheckoutAction(ref: string, trial: boolean, meta: stri
 
 // ── Account page ─────────────────────────────────────────────
 
-const INVALID_LINK: FormState = { status: "error", message: "This account link isn't valid any more. Ask for a new one below." };
+const INVALID_LINK: FormState = { status: "error", message: "This browser is no longer signed in. Sign in again to continue." };
 
 async function accountFrom(form: FormData) {
   return findByManageToken(String(form.get("t") ?? ""));
@@ -169,7 +172,7 @@ export async function saveSearchFromJobsAction(_prev: FormState, form: FormData)
   return guarded("save search from jobs", async () => {
     const token = (await cookies()).get(ACCOUNT_COOKIE)?.value ?? "";
     const acct = token ? await findByManageToken(token) : null;
-    if (!acct || acct.status !== "confirmed") return { status: "error", message: "Sign in on this browser first: open the account link we email you." };
+    if (!acct || acct.status !== "confirmed") return { status: "error", message: "Sign in on this browser first: open the sign-in link we email you." };
     const search = normalizeSearch(String(form.get("search") ?? ""));
     if (search === null) return { status: "error", message: "This search can't be saved. Change a filter and try again." };
     const res = await addSavedSearch(acct.id, search);

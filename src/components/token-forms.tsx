@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { confirmAction, stopSearchAction, unsubscribeAction, type FormState } from "@/app/actions";
 import { alertSignupAction } from "@/app/alert-actions";
@@ -113,6 +113,50 @@ export function StopSearchForm({ token, id, label = "Stop this search", primary 
           : "min-h-11 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"}
       >
         {pending ? "Stopping…" : label}
+      </button>
+    </form>
+  );
+}
+
+/**
+ * The searches on "Manage your alerts": each with "Remove" while more than one is left. A removed search
+ * leaves the list at once (the page's own address no longer has the link in it, so it can't be reloaded),
+ * and the last one left has no button: stopping it is "Unsubscribe".
+ */
+export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string }[] }) {
+  const [gone, setGone] = useState<number[]>([]);
+  const left = searches.filter((s) => !gone.includes(s.id));
+  return (
+    <>
+      <ul className="mt-3 divide-y divide-rule border-t border-rule">
+        {left.map((s) => (
+          <li key={s.id} className="flex items-center justify-between gap-3 py-3">
+            <span className="min-w-0 flex-1 text-ink">{s.label}</span>
+            {left.length > 1 ? <RemoveSearchRow token={token} id={s.id} onDone={() => setGone((g) => [...g, s.id])} /> : null}
+          </li>
+        ))}
+      </ul>
+      <p role="status" className="mt-3 text-sm text-slate">
+        {gone.length ? "Removed. " : ""}
+        {left.length === 1 ? "This is your only search: to stop it, unsubscribe below." : ""}
+      </p>
+    </>
+  );
+}
+
+function RemoveSearchRow({ token, id, onDone }: { token: string; id: number; onDone: () => void }) {
+  const [state, action, pending] = useActionState(stopSearchAction, initial);
+  useEffect(() => {
+    if (state.status === "success") onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when this row's removal succeeded.
+  }, [state.status]);
+  if (state.status === "error") return <Result state={state} />;
+  return (
+    <form action={action}>
+      <input type="hidden" name="token" value={token} />
+      <input type="hidden" name="id" value={id} />
+      <button disabled={pending || state.status === "success"} className="min-h-11 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60">
+        {pending ? "Removing…" : "Remove"}
       </button>
     </form>
   );

@@ -6,7 +6,7 @@
  * same idempotency key, so an email that did go out isn't sent twice.
  */
 import siteConfig from "@site-config";
-import { accountUrl } from "@/lib/account";
+import { planEmailSignInUrl } from "@/lib/account";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { trialUsedElsewhereIds } from "@/lib/billing/trial-markers";
 import {
@@ -100,7 +100,7 @@ export async function sendWelcomeEmail(w: WelcomeInfo): Promise<SendResult> {
   return sendEmail({
     to: w.email,
     ...welcomeEmail({
-      accountUrl: accountUrl(w.manageToken),
+      accountUrl: await planEmailSignInUrl(w.subscriberId),
       unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${w.unsubscribeToken}`),
       trialEndsAt: w.trialEndsAt,
       plan: planDescription(w.planInterval),
@@ -162,7 +162,7 @@ export async function sendPaidConfirmation(c: ConfirmInfo): Promise<SendResult> 
     to: c.email,
     ...paidConfirmationEmail({
       confirmUrl: absoluteUrl(`/alerts/confirm?token=${encodeURIComponent(c.confirmToken)}`),
-      accountUrl: accountUrl(c.manageToken),
+      accountUrl: await planEmailSignInUrl(c.subscriberId),
       trialEndsAt: c.trialEndsAt,
       confirmBy: c.trialEndsAt ? confirmDeadline(c.trialEndsAt) : null,
       price: planPrice(c.planInterval),
@@ -266,7 +266,7 @@ export async function runTrialReminders(limit = 500): Promise<{ sent: number; fa
     const chargeDate = new Date(r.trial_ends_at).toISOString();
     const res = await sendEmail({
       to: r.email,
-      ...trialReminderEmail({ plan: planDescription(r.plan_interval), price: planPrice(r.plan_interval), chargeDate, accountUrl: accountUrl(r.manage_token) }),
+      ...trialReminderEmail({ plan: planDescription(r.plan_interval), price: planPrice(r.plan_interval), chargeDate, accountUrl: await planEmailSignInUrl(r.id) }),
       idempotencyKey: `trial-reminder:${r.id}:${chargeDate}`,
     });
     if (res.ok) {
@@ -295,7 +295,7 @@ export async function sendPlanStillActiveNotice(subscriberId: number): Promise<S
   if (!s || !renewal?.chargesAhead) return null;
   return sendEmail({
     to: s.email,
-    ...planStillActiveEmail({ renewal: renewal.sentence, accountUrl: accountUrl(s.manage_token) }),
+    ...planStillActiveEmail({ renewal: renewal.sentence, accountUrl: await planEmailSignInUrl(subscriberId) }),
     idempotencyKey: `unsubscribed-plan:${subscriberId}:${s.unsubscribed_at ? new Date(s.unsubscribed_at).toISOString() : "now"}`,
   });
 }

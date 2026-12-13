@@ -155,7 +155,7 @@ function DoneBox({ phase, dark }: { phase: Extract<Phase, { step: "done" }>; dar
           <a href={phase.accountUrl} className={`font-semibold underline ${dark ? "text-white" : "text-accent"}`}>Open your account</a> to add searches or choose daily or weekly emails.
         </p>
       ) : (
-        <p className="mt-2">We&apos;ve emailed you the link to your account, where you can add searches, choose daily or weekly emails and manage billing. Your first alert arrives with the next round of new vacancies.</p>
+        <p className="mt-2">We&apos;ve emailed you a link to sign in to your account, where you can add searches, choose daily or weekly emails and manage billing. Your first alert arrives with the next round of new vacancies.</p>
       )}
       <p className="mt-3">
         <Link href="/jobs" className={`font-semibold underline ${dark ? "text-white" : "text-accent"}`}>Keep browsing jobs</Link>

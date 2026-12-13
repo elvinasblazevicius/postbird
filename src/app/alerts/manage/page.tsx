@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FrequencyForm } from "@/components/account-forms";
 import { StripUrlToken } from "@/components/strip-url-token";
-import { CancelPlanForm, SignInLinkForm, StopSearchForm } from "@/components/token-forms";
+import { CancelPlanForm, ManageSearchList, SignInLinkForm } from "@/components/token-forms";
 import { planRenewal } from "@/lib/billing/notices";
 import { LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { sql } from "@/lib/db";
@@ -55,18 +55,10 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
         {off ? (
           <p className="mt-2 text-slate">You&apos;re unsubscribed, so no alerts are sent.</p>
         ) : searches.length ? (
-          <ul className="mt-3 divide-y divide-rule border-t border-rule">
-            {searches.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0 flex-1 text-ink">{s.label}</span>
-                {searches.length > 1 ? <StopSearchForm token={token} id={s.id} label="Remove" /> : null}
-              </li>
-            ))}
-          </ul>
+          <ManageSearchList token={token} searches={searches} />
         ) : (
-          <p className="mt-2 text-slate">No searches yet.</p>
+          <p className="mt-2 text-slate">{premium ? "No searches yet." : "All new vacancies: you get the newest vacancies each week."}</p>
         )}
-        {searches.length === 1 && !off ? <p className="mt-3 text-sm text-slate">This is your only search: to stop it, unsubscribe below.</p> : null}
         <p className="mt-3 text-sm text-slate">
           To add a search, <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">search the jobs</Link> and choose &quot;Get alerts for this search&quot;.
         </p>

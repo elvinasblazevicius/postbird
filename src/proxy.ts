@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_COOKIE, verifySessionValue } from "@/lib/admin-auth";
 import { OWNER_COOKIE, OWNER_COOKIE_MAX_AGE } from "@/lib/owner";
 import { signedOwnerValue } from "@/lib/owner-sign";
-import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
-import { RETURN_COOKIE, RETURN_HEADER, safeReturnPath } from "@/lib/return-to";
+import { ACCOUNT_COOKIE } from "@/lib/account-session";
 
 const ACCOUNT_PAGES = ["/account", "/account/matches"];
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -23,7 +22,7 @@ export function isDecodablePath(pathname: string): boolean {
 }
 
 /**
- * Remembers a subscriber's account in this browser (src/lib/account-session.ts), keeps /admin behind the admin login (and marks a signed-in browser as the owner's, so its
+ * Sends a browser that isn't signed in from the account pages to the sign-in page (src/lib/account-session.ts), keeps /admin behind the admin login (and marks a signed-in browser as the owner's, so its
  * visits aren't counted), and answers 400 for a path with
  * malformed percent-encoding. The matcher below only sends it /admin and
  * paths that contain a "%", so ordinary pages (including the CDN-cached
@@ -38,34 +37,21 @@ export function proxy(request: NextRequest) {
     });
   }
   if (ACCOUNT_PAGES.includes(pathname)) {
-    const t = request.nextUrl.searchParams.get("t") ?? "";
-    // The emailed link: this browser remembers the account (the page itself checks the token).
-    if (TOKEN.test(t)) {
-      // Signed in from another page in this browser: the account page sends them back there (once).
-      const headers = new Headers(request.headers);
-      headers.delete(RETURN_HEADER);
-      const back = pathname === "/account" ? safeReturnPath(request.cookies.get(RETURN_COOKIE)?.value) : null;
-      if (back) headers.set(RETURN_HEADER, back);
-      const res = NextResponse.next({ request: { headers } });
-      rememberAccount(res.cookies, t, request.nextUrl.protocol === "https:");
-      if (back) res.cookies.delete(RETURN_COOKIE);
-      return res;
-    }
-    // "Your account" in the header: opens with the remembered link.
-    const saved = request.cookies.get(ACCOUNT_COOKIE)?.value ?? "";
-    if (!t && TOKEN.test(saved)) {
+    // A token in the address never signs a browser in (only "Continue" on a sign-in link does, a form POST
+    // from this site: src/app/account/signin/go/route.ts). Addresses from emails sent before sign-in links,
+    // or made up by another site, lose it here and get the answer any signed-out browser gets.
+    if (request.nextUrl.searchParams.has("t")) {
       const url = request.nextUrl.clone();
-      url.searchParams.set("t", saved);
+      url.searchParams.delete("t");
       return NextResponse.redirect(url);
     }
-    // Not signed in on this browser (no link, none remembered): the sign-in page, not "this link isn't valid".
-    if (!t) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/account/login";
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
-    return NextResponse.next();
+    // Signed in on this browser: the page reads the account from the cookie.
+    if (TOKEN.test(request.cookies.get(ACCOUNT_COOKIE)?.value ?? "")) return NextResponse.next();
+    // Not signed in: the sign-in page, which brings them back to the CV matches when that is where they were going.
+    const url = request.nextUrl.clone();
+    url.pathname = "/account/login";
+    url.search = pathname === "/account/matches" ? "?next=/account/matches" : "";
+    return NextResponse.redirect(url);
   }
   if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return NextResponse.next();
   if (pathname === "/admin/login") return NextResponse.next();
