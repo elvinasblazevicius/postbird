@@ -1,0 +1,25 @@
+{
+ "jobPostingInfo": {
+  "title": "Survey Support Contractor",
+  "location": "Amman, Jordan",
+  "postedOn": "Posted 2 Days Ago",
+  "startDate": "2026-12-11",
+  "timeType": "Full time",
+  "jobReqId": "JR000001",
+  "country": {
+   "descriptor": "Jordan"
+  },
+  "canApply": true,
+  "posted": true,
+  "jobRequisitionLocation": {
+   "descriptor": "Amman, Jordan",
+   "country": {
+    "descriptor": "Jordan",
+    "alpha2Code": "JO"
+   }
+  },
+  "externalUrl": "https://employer.wd1.example.org/Careers/job/Place/Title_JR000001",
+  "endDate": "2026-12-17",
+  "jobDescription": "<p>The contractor helps the survey team enter its forms.</p>"
+ }
+}

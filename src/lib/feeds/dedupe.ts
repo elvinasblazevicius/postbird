@@ -127,11 +127,31 @@ const refsOf = (r: DedupeRow): string[] => {
     // The job a link passes ("?job=2604422"; IAEA's "?job=2026/0453 (010322)", compared by its letters and digits).
     for (const k of ["job", "jobid", "jobId", "id", "req", "vacancy"]) add(x.searchParams.get(k)?.replace(/[\s/()._]+/g, "-").replace(/^-+|-+$/g, "").match(/^(?=.*\d)[A-Za-z0-9-]{6,40}$/)?.[0]);
     // A vacancy notice as a PDF named by its number ("…/pdf/261891 Staff Officer (…).pdf", NATO).
-    add(decodeURIComponent(x.pathname).match(/\/(\d{5,8})[ _-][^/]*\.pdf$/i)?.[1]);
+    add(pdfNumber(u));
     // An opaque posting id at the end of a recruitment-system link ("jobvite.com/…/job/oP86Afwn").
     add(x.pathname.match(/\/jobs?\/([A-Za-z0-9]{8,12})\/?$/)?.[1]?.match(/^(?=.*\d)(?=.*[A-Za-z])/) ? x.pathname.match(/\/jobs?\/([A-Za-z0-9]{8,12})\/?$/)![1] : null);
   } catch { /* not a link */ }
   return [...out];
+};
+
+/**
+ * The vacancy number a PDF notice's file name starts with ("…/pdf/261891 Staff Officer (…).pdf"): five
+ * to seven digits, never a date ("20261201 VN 2026-14 ….pdf" starts with the day it was issued).
+ */
+const pdfNumber = (u: string | null): string | null => {
+  try { return decodeURIComponent(new URL(u ?? "").pathname).match(/\/(\d{5,7})[ _-][^/]*\.pdf$/i)?.[1] ?? null; } catch { return null; }
+};
+/**
+ * Reference numbers a title carries: words with a digit that are long or mixed enough to be one
+ * ("2026-14", "261891", "20261201", "VN2026"), not a duration ("11 months") or a grade ("P3", "G-5").
+ */
+const titleNumbers = (t: string) => new Set((t.toLowerCase().match(/[a-z]*\d[\w./-]*/g) ?? [])
+  .map((x) => x.replace(/[./-]+$/, ""))
+  .filter((x) => x.replace(/\D/g, "").length >= 4 && !/^(?:p|d|g|gs|no|sc|sb|fs|ics|lica|iica|npsa|ipsa|ad|ast|fg)-?\d{1,2}$/.test(x)));
+/** Two titles that each carry a reference number the other lacks ("… VN 2026-14 …" and "… VN 2026-15 …"): two vacancies. */
+const numbersDiffer = (a: string, b: string) => {
+  const [x, y] = [titleNumbers(a), titleNumbers(b)];
+  return [...x].some((n) => !y.has(n)) && [...y].some((n) => !x.has(n));
 };
 
 /** For each duplicate, the listing it repeats (exported for the tests). */
@@ -167,7 +187,8 @@ export function findDuplicates(rows: DedupeRow[]): Map<number, number> {
       ...(host ? linkRefs(r).map((ref) => `@${host}|${ref}`) : []),
     ];
     // The same number: the same vacancy even when the copies' closing dates differ (the employer's copy's date is kept).
-    const kept = keys.map((k) => byRef.get(k)).find((k) => k && fits(k.country_code, r.country_code));
+    // Never the same vacancy when each title carries a reference number the other lacks.
+    const kept = keys.map((k) => byRef.get(k)).find((k) => k && fits(k.country_code, r.country_code) && !numbersDiffer(k.title, r.title));
     if (kept) {
       out.set(r.id, kept.id);
       if (!kept.deadline && r.deadline) kept.deadline = r.deadline;
@@ -253,12 +274,20 @@ export async function removeDuplicateListings(): Promise<number> {
       continue;
     }
     taken++;
-    // The kept listing takes what only the removed copy had: its closing date, place and grade.
+    // The kept listing takes what only the removed copy had: its closing date, place and grade. They are
+    // kept as page facts too (what the import falls back on when the feed gives none), so the kept
+    // listing's next import doesn't empty them again.
     await sql`update jobs k set deadline = coalesce(k.deadline, d.deadline),
         country_code = case when k.country_code is null and coalesce(k.city, '') = '' and coalesce(k.location_text, '') = '' then d.country_code else k.country_code end,
         city = case when k.country_code is null and coalesce(k.city, '') = '' and coalesce(k.location_text, '') = '' then d.city else k.city end,
         location_text = case when k.country_code is null and coalesce(k.city, '') = '' and coalesce(k.location_text, '') = '' then d.location_text else k.location_text end,
-        grade = coalesce(k.grade, d.grade), updated_at = now()
+        grade = coalesce(k.grade, d.grade),
+        page_deadline = coalesce(k.page_deadline, case when k.deadline is null then d.deadline end),
+        page_country_code = case when k.country_code is null and coalesce(k.city, '') = '' and coalesce(k.location_text, '') = '' and k.page_country_code is null and coalesce(k.page_location_text, '') = '' then d.country_code else k.page_country_code end,
+        page_city = case when k.country_code is null and coalesce(k.city, '') = '' and coalesce(k.location_text, '') = '' and k.page_country_code is null and coalesce(k.page_location_text, '') = '' then d.city else k.page_city end,
+        page_location_text = case when k.country_code is null and coalesce(k.city, '') = '' and coalesce(k.location_text, '') = '' and k.page_country_code is null and coalesce(k.page_location_text, '') = '' then d.location_text else k.page_location_text end,
+        page_grade = coalesce(k.page_grade, case when k.grade is null then d.grade end),
+        updated_at = now()
       from jobs d where d.id = ${id} and k.id = ${of}`;
     await sql`update jobs set status = 'removed', removed_reason = ${`Same vacancy as #${of}`}, updated_at = now() where id = ${id} and status = 'active'`;
   }

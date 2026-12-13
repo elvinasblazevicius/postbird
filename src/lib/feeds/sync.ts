@@ -506,7 +506,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
             const newStatus =
               ex.status === "removed" ? "removed" :
               // The employer's page said it is closed (recheckUndatedJobs): the feed carrying it again doesn't reopen it.
-              ex.live_result === "closed" && ex.status !== "active" ? ex.status :
+              (ex.live_result === "closed" || ex.live_result === "stated") && ex.status !== "active" ? ex.status :
               ex.status === "active" ? statusFor(j.deadline, today) :
               (j.deadline === null || j.deadline >= today) ? "active" : ex.status;
             const category = ex.category_locked ? ex.category : j.category;
@@ -593,12 +593,15 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
                    where status = 'active' and not is_demo
                      and (deadline is null or (country_code is null and coalesce(location_text, '') = ''))
                      and page_checked_at < '2026-11-16T03:00:00Z'`;
-        // Once: open listings still without a closing date or a place are read again with the readers of
-        // 13 Dec 2026 (Workday's shared address, CERN's "Before …", a value on the line after its label,
-        // places labelled further down the page). The AI is not asked again (ai_checked_at stays).
+        // Once: open listings still without a closing date or a place, whose page could be read before, are
+        // read again with the readers of 13 Dec 2026 (CERN's "Before …", a value on the line after its label,
+        // places labelled further down the page). What an earlier reading found is kept (save in enrich.ts),
+        // and the AI is not asked again (ai_checked_at stays). Listings whose website refused or could not be
+        // reached ('error', 'blocked') are not given new rounds: they keep their own retry count.
         await sql`update jobs set page_checked_at = null, page_attempts = 0
                    where status = 'active' and not is_demo
                      and (deadline is null or (country_code is null and coalesce(location_text, '') = ''))
+                     and coalesce(page_result, '') in ('ok', 'none')
                      and page_checked_at < '2026-12-13T16:00:00Z'`;
         const e = await enrichFromVacancyPages();
         if (e.checked) {
@@ -612,7 +615,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     if (isCli && !stoppedEarly) {
       try {
         const c = await recheckUndatedJobs();
-        if (c.checked) notes.push(`Still open? ${c.checked} undated jobs checked on the employer's page: ${c.closed} closed and hidden, ${c.open} still open, ${c.unknown} couldn't be checked.`);
+        if (c.checked) notes.push(`Still open? ${c.checked} jobs checked on the employer's page: ${c.closed} closed and hidden, ${c.open} still open, ${c.unknown} couldn't be checked${c.reopened ? `, ${c.reopened} listed again (the page no longer says the vacancy is filled or withdrawn)` : ""}.`);
       } catch (e) {
         notes.push(`Undated jobs were not re-checked: ${(e as Error).message}`);
       }

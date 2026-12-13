@@ -33,12 +33,12 @@ describe("recruitment systems", () => {
   it("builds the public job-data addresses", () => {
     expect(oracleApiUrl("https://fa-evlj-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/24002/?keyword=data")).toContain("finder=ById;Id=%2224002%22,siteNumber=CX_1001");
     expect(smartRecruitersApiUrl("https://jobs.smartrecruiters.com/OECD/744000159633919-auditeur-interne")).toBe("https://api.smartrecruiters.com/v1/companies/OECD/postings/744000159633919");
-    // An employer's own Workday address is read from Workday's shared address (IMPORT_SETTINGS.vacancyPages.workdaySharedAddress)…
-    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970")).toBe("https://wd1.myworkdaysite.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
-    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1")).toBe("https://wd1.myworkdaysite.com/wday/cxs/theirc/External_Careers/job/A/B_1");
-    // …or, with the setting off, from the employer's own address as before.
-    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970", false)).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
-    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1", false)).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/A/B_1");
+    // An employer's own Workday address is asked (IMPORT_SETTINGS.vacancyPages.workdaySharedAddress is off)…
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970")).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1")).toBe("https://theirc.wd1.myworkdayjobs.com/wday/cxs/theirc/External_Careers/job/A/B_1");
+    // …and Workday's shared address only with the setting on.
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970", true)).toBe("https://wd1.myworkdaysite.com/wday/cxs/theirc/External_Careers/job/Louisville-KY-USA/PIR-Caseworker_JR00005970");
+    expect(workdayApiUrl("https://theirc.wd1.myworkdayjobs.com/en-US/External_Careers/job/A/B_1", true)).toBe("https://wd1.myworkdaysite.com/wday/cxs/theirc/External_Careers/job/A/B_1");
     // Workday's other address (WFP).
     expect(workdayApiUrl("https://wd3.myworkdaysite.com/recruiting/wfp/job_openings/job/Cairo-Egypt-Republic-of/Consultant-Programme-Policy--Desk-Officer-_JR128865"))
       .toBe("https://wd3.myworkdaysite.com/wday/cxs/wfp/job_openings/job/Cairo-Egypt-Republic-of/Consultant-Programme-Policy--Desk-Officer-_JR128865");

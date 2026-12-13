@@ -20,13 +20,12 @@
  */
 import { sql } from "@/lib/db";
 import { countryByCode } from "@/config/countries";
-import { DUTY_STATIONS, HEADQUARTERS_LINKS } from "@/config/cities";
 import { IMPORT_SETTINGS } from "@/config/import";
 import { htmlToText } from "@/lib/text";
 import { stripBoardText } from "@/lib/board-text";
 import { factsFromPage } from "./vacancy-page";
 import { endsWithHost, isGuideLink, isVacancyLink } from "./employer-link";
-import { countryFromStoredPlace, detectGrade, detectLanguageRequirements, findCity, isPageChangeNotice, isPlaceText, isPlaceholderPlace, isUnitCode, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, stripEmptyFields, toOrgRef, unicefLinkPlace, withoutTrailingPlace } from "./extract";
+import { AMBIGUOUS_CITIES, certainPlace, detectGrade, detectLanguageRequirements, headquartersFromLink, isUnitCode, tidiedPlace, townFromWorkdayUrl, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, stripEmptyFields, toOrgRef, unicefLinkPlace, withoutTrailingPlace } from "./extract";
 import { cleanTitle, completeCutTitle, stripOrgFromTitle } from "./title";
 
 export type TidyResult = {
@@ -79,20 +78,29 @@ export async function tidyListings({ dryRun = false }: { dryRun?: boolean } = {}
   return out;
 }
 
-/** Is this the title of a standing roster or talent pool (IMPORT_SETTINGS.standingPoolTitlePatterns)? */
+/**
+ * Is this the title of a standing roster or talent pool? Only when the title says the listing IS one
+ * (IMPORT_SETTINGS.standingPoolTitlePatterns: at its head, at its end or in brackets), never when a
+ * job word follows the word ("Talent Pool Manager", "Roster Capacity Officer", "Programme Officer,
+ * Roster of Experts Unit" are vacancies).
+ */
 export function isStandingPoolTitle(title: string): boolean {
+  if (IMPORT_SETTINGS.standingPoolNotBefore.test(title)) return false;
   return IMPORT_SETTINGS.standingPoolTitlePatterns.some((re) => re.test(title));
 }
 
+type Listed = { title: string; apply_url: string | null; apply_host: string | null; notice: boolean; deadline: string | null; settled: boolean };
+
 /**
  * Why an open listing is not a vacancy the site should list, or null. Pure, so it is unit-tested.
- * `settled`: the employer's page has been looked at (or can't be), so a missing closing date is final.
+ * `notice`: its text starts with the feed reader's page-change notice. `settled`: the employer's
+ * page has been looked at (or can't be), so a missing closing date is final.
  */
-export function notAVacancy(j: { title: string; apply_url: string | null; apply_host: string | null; description_html: string | null; deadline: string | null; settled: boolean }, today = new Date()): string | null {
+export function notAVacancy(j: Listed, today = new Date()): string | null {
   if (IMPORT_SETTINGS.skipTitlePatterns.some((re) => re.test(j.title))) return REMOVED.tender;
-  if (isPageChangeNotice(htmlToText((j.description_html ?? "").slice(0, 2000)))) return REMOVED.notice;
+  if (j.notice) return REMOVED.notice;
   if (IMPORT_SETTINGS.excludedEmployerHosts.some((h) => endsWithHost((j.apply_host ?? "").toLowerCase().replace(/^www\./, ""), [h]))) return REMOVED.scope;
-  if (!isVacancyLink(j.apply_url) || isGuideLink(j.apply_url ?? "")) return REMOVED.link;
+  if (!isVacancyLink(j.apply_url)) return REMOVED.link;
   if (isStandingPoolTitle(j.title) && j.settled) {
     const far = new Date(today.getTime() + IMPORT_SETTINGS.standingPoolMaxDays * 86_400_000).toISOString().slice(0, 10);
     if (!j.deadline || j.deadline > far) return REMOVED.pool;
@@ -100,17 +108,31 @@ export function notAVacancy(j: { title: string; apply_url: string | null; apply_
   return null;
 }
 
+/** Bumped when a tidy rule changes, so the passes that look only at rows changed since their last run look at every row once more. */
+const TIDY_RULES = "2026-12-14";
+type Marker = { rules: string; at: string };
+async function markerOf(key: string): Promise<Marker | null> {
+  const [row] = await sql<{ value: string }[]>`select value from settings where key = ${key}`;
+  try { const m = row ? (JSON.parse(row.value) as Marker) : null; return m && m.rules === TIDY_RULES ? m : null; } catch { return null; }
+}
+async function setMarker(key: string, at: string): Promise<void> {
+  await sql`insert into settings (key, value, updated_at) values (${key}, ${JSON.stringify({ rules: TIDY_RULES, at })}, now())
+    on conflict (key) do update set value = excluded.value, updated_at = now()`;
+}
+
 /**
  * Open listings that are not vacancies, or that have no link to the vacancy itself, are taken down:
  * rules added after a listing was imported reach it here (the import skips such items, but never
- * looked again at what it had already listed). A listing taken down for its link is listed again
- * once its link opens a vacancy.
+ * looked again at what it had already listed). A listing taken down for its link or as a standing
+ * roster is listed again once the rule no longer applies to it (a better link, a nearer closing
+ * date, a rule made narrower).
  */
 async function tidyNonJobs(out: TidyResult, dryRun: boolean) {
-  const rows = await sql<{ id: number; title: string; apply_url: string | null; apply_host: string | null; description_html: string | null; deadline: string | null; settled: boolean }[]>`
-    select id::int, title, apply_url, apply_host, left(description_html, 2000) as description_html, deadline::text as deadline,
-           (page_checked_at is not null and (coalesce(page_result, '') not in ('error', 'blocked') or page_attempts >= ${IMPORT_SETTINGS.vacancyPages.maxAttempts})) as settled
-      from jobs where status = 'active' and not is_demo`;
+  const settled = sql`(page_checked_at is not null and (coalesce(page_result, '') not in ('error', 'blocked') or page_attempts >= ${IMPORT_SETTINGS.vacancyPages.maxAttempts}))`;
+  // Only the columns the rules read; whether the text starts with the feed reader's notice is asked of the database.
+  const columns = sql`id::int, title, apply_url, apply_host, deadline::text as deadline, ${settled} as settled,
+    coalesce(left(description_html, 400) ~* '^([[:space:]]|<[^>]+>)*Inoreader has detected a change', false) as notice`;
+  const rows = await sql<({ id: number } & Listed)[]>`select ${columns} from jobs where status = 'active' and not is_demo`;
   for (const r of rows) {
     const why = notAVacancy(r);
     if (!why) continue;
@@ -118,68 +140,71 @@ async function tidyNonJobs(out: TidyResult, dryRun: boolean) {
     out.lines.push(`#${r.id}: taken down (${why}): "${r.title}"`);
     if (!dryRun) await sql`update jobs set status = 'removed', removed_reason = ${why}, updated_at = now() where id = ${r.id} and status = 'active'`;
   }
-  // Listed again: taken down for its link, and the link now opens a vacancy (the feed gave a better one).
-  const back = await sql<{ id: number; title: string; apply_url: string | null }[]>`
-    select id::int, title, apply_url from jobs
-     where status = 'removed' and removed_reason = ${REMOVED.link} and not is_demo
+  // Listed again: taken down for its link or as a roster, and the rule no longer applies.
+  const back = await sql<({ id: number } & Listed)[]>`
+    select ${columns} from jobs
+     where status = 'removed' and removed_reason = any(${[REMOVED.link, REMOVED.pool]}) and not is_demo
        and (deadline is null or deadline >= (now() at time zone 'utc')::date)`;
   for (const r of back) {
-    if (!isVacancyLink(r.apply_url) || isGuideLink(r.apply_url ?? "")) continue;
+    if (notAVacancy(r)) continue;
     out.relisted++;
-    out.lines.push(`#${r.id}: listed again (its link now opens the vacancy): "${r.title}"`);
+    out.lines.push(`#${r.id}: listed again (the reason it was taken down no longer applies): "${r.title}"`);
     if (!dryRun) await sql`update jobs set status = 'active', removed_reason = null, updated_at = now() where id = ${r.id}`;
   }
-  // The feed reader's own notice is never shown, whatever the listing's state.
-  if (!dryRun) await sql`
-    update jobs set description_html = nullif(btrim(regexp_replace(description_html, '(<p[^>]*>)?[[:space:]]*Inoreader has detected a change[^<.]*[.]?[[:space:]]*(</p>)?', '', 'gi')), ''),
-           summary = nullif(btrim(regexp_replace(coalesce(summary, ''), 'Inoreader has detected a change[^.]*[.]?[[:space:]]*', '', 'gi')), '')
-     where description_html ~* 'Inoreader has detected a change' or summary ~* 'Inoreader has detected a change'`;
+  // The feed reader's own notice is never shown, whatever the listing's state. Once: the import no longer lets it in.
+  if (!dryRun && !(await markerOf("tidy_notice_cleaned"))) {
+    await sql`
+      update jobs set description_html = nullif(btrim(regexp_replace(description_html, '(<p[^>]*>)?[[:space:]]*Inoreader has detected a change[^<.]*[.]?[[:space:]]*(</p>)?', '', 'gi')), ''),
+             summary = nullif(btrim(regexp_replace(coalesce(summary, ''), 'Inoreader has detected a change[^.]*[.]?[[:space:]]*', '', 'gi')), '')
+       where description_html ~* 'Inoreader has detected a change' or summary ~* 'Inoreader has detected a change'`;
+    await setMarker("tidy_notice_cleaned", new Date().toISOString());
+  }
 }
 
 /**
  * Places that are not places: "Off Site" (PAHO), "Multiple Duty Station" (INTERPOL), "Various
- * Locations" (FAO), a unit's name ("Business Analysis Team, SGIS", IAEA). The place is emptied (the
- * card then says the duty station is not stated), with the country that came with a placeholder
- * ("Off Site, United States" is not in the United States). The page's own copy of the place is
- * emptied too, so a later import doesn't bring it back.
+ * Locations" (FAO), a unit's name ("Business Analysis Team, SGIS", IAEA): see tidiedPlace. The
+ * page's own copy of the place is emptied with it, so a later import doesn't bring it back.
  */
 async function tidyNotPlaces(out: TidyResult, dryRun: boolean) {
-  const rows = await sql<{ id: number; apply_url: string | null; country_code: string | null; city: string | null; location_text: string | null; is_remote: boolean | null }[]>`
-    select id::int, apply_url, country_code, city, location_text, is_remote from jobs
-     where status = 'active' and not is_demo and (coalesce(city, '') <> '' or coalesce(location_text, '') <> '' or apply_url like 'https://jobs.unicef.org/%')`;
+  type Row = { id: number; apply_url: string | null; country_code: string | null; city: string | null; location_text: string | null; is_remote: boolean | null; page_country_code: string | null; page_city: string | null; page_location_text: string | null };
+  const rows = await sql<Row[]>`
+    select id::int, apply_url, country_code, city, location_text, is_remote, page_country_code, page_city, page_location_text from jobs
+     where status = 'active' and not is_demo
+       and (coalesce(city, '') <> '' or coalesce(location_text, '') <> '' or coalesce(page_city, '') <> '' or coalesce(page_location_text, '') <> '' or apply_url like 'https://jobs.unicef.org/%')`;
   for (const r of rows) {
-    const badCity = Boolean(r.city) && !isPlaceText(r.city);
-    const placeholderCity = isPlaceholderPlace(r.city);
-    // "Off Site, United States": the stored text with the country's name taken off.
-    const country = r.country_code ? countryByCode(r.country_code)?.name ?? "" : "";
-    const bare = (r.location_text ?? "").replace(country ? new RegExp(`[,\\s]+${country.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i") : /$^/, "").trim();
-    const placeholderText = isPlaceholderPlace(r.location_text) || (bare !== r.location_text && isPlaceholderPlace(bare));
-    const badText = Boolean(r.location_text) && (!isPlaceText(r.location_text) || placeholderText);
-    // UNICEF: remote work for one country posted by an office in another (see unicefLinkPlace).
+    // UNICEF: remote work for one country posted by an office in another (see unicefLinkPlace; the import does the same).
     const unicef = unicefLinkPlace(r.apply_url);
     const wrongOffice = Boolean(unicef?.remote && unicef.conflict && r.country_code && unicef.officeCountries.includes(r.country_code));
-    if (!badCity && !badText && !wrongOffice) {
+    const none = { city: null, location_text: null, country_code: null, emptied: true };
+    const fix = wrongOffice ? none : tidiedPlace(r);
+    // The page's own copy (it fills the place when the feed gives none) by the same rule.
+    const pageNow = { city: r.page_city, location_text: r.page_location_text, country_code: r.page_country_code };
+    const pageFix = wrongOffice && (r.page_city || r.page_location_text || r.page_country_code) ? none : tidiedPlace(pageNow);
+    if (!fix && !pageFix) {
       if (unicef?.remote && r.is_remote !== true && !dryRun) await sql`update jobs set is_remote = true, updated_at = now() where id = ${r.id}`;
       continue;
     }
-    out.places++;
-    out.lines.push(`#${r.id}: not a place, emptied: "${[r.city, r.location_text, r.country_code].filter(Boolean).join(" | ")}"`);
+    const to = fix ?? { city: r.city, location_text: r.location_text, country_code: r.country_code };
+    const pageTo = pageFix ?? pageNow;
+    if (fix) {
+      out.places++;
+      out.lines.push(`#${r.id}: not a place: "${[r.city, r.location_text, r.country_code].filter(Boolean).join(" | ")}" → "${[to.city, to.location_text, to.country_code].filter(Boolean).join(" | ") || "not stated"}"`);
+    }
     if (dryRun) continue;
     await sql`
-      update jobs set city = null, location_text = null,
-             -- The country goes only with a placeholder or the wrong office: a unit's name came with none.
-             country_code = case when ${placeholderCity || placeholderText || wrongOffice} then null else country_code end,
-             page_city = null, page_location_text = null,
-             page_country_code = case when ${placeholderCity || placeholderText || wrongOffice} then null else page_country_code end,
+      update jobs set city = ${to.city}, location_text = ${to.location_text}, country_code = ${to.country_code},
+             page_city = ${pageTo.city}, page_location_text = ${pageTo.location_text}, page_country_code = ${pageTo.country_code},
              is_remote = case when ${wrongOffice} then true else is_remote end, updated_at = now()
        where id = ${r.id}`;
   }
 }
 
 /**
- * A town the listing names without its country ("Naqoura", "Trieste"): the country of a duty station
- * we know (src/config/cities.ts), or the one country the stored place names. And an address its
- * employer places at headquarters (HEADQUARTERS_LINKS), for a listing whose page gave no place.
+ * A town the listing names without its country ("Naqoura", "Trieste"): the country, when the stored
+ * place is certain (certainPlace: whole place names, one country, no town several countries share).
+ * And an address its employer places at headquarters (HEADQUARTERS_LINKS; the import does the same),
+ * for a listing with no place.
  */
 async function tidyCountries(out: TidyResult, dryRun: boolean) {
   const rows = await sql<{ id: number; title: string; city: string | null; location_text: string | null }[]>`
@@ -187,20 +212,16 @@ async function tidyCountries(out: TidyResult, dryRun: boolean) {
      where status = 'active' and not is_demo and country_code is null and (coalesce(city, '') <> '' or coalesce(location_text, '') <> '')`;
   for (const r of rows) {
     const stored = r.location_text || r.city || "";
-    if (!isPlaceText(stored)) continue;
-    // Only what the stored place itself names: never the title's (an empty title is passed on purpose).
-    const code = countryFromStoredPlace("", stored);
-    if (!code) continue;
-    const city = r.city || findCity(stored);
-    if (city && AMBIGUOUS_CITIES.test(city)) continue;
+    const place = certainPlace(stored);
+    if (!place) continue;
     out.places++;
-    out.lines.push(`#${r.id}: country ${code} for "${stored}"`);
-    if (!dryRun) await sql`update jobs set country_code = ${code}, city = coalesce(nullif(city, ''), ${city}), updated_at = now() where id = ${r.id}`;
+    out.lines.push(`#${r.id}: country ${place.countryCode} for "${stored}"`);
+    if (!dryRun) await sql`update jobs set country_code = ${place.countryCode}, city = coalesce(nullif(city, ''), ${place.city}), updated_at = now() where id = ${r.id}`;
   }
   const unplaced = await sql<{ id: number; apply_url: string }[]>`
     select id::int, apply_url from jobs
      where status = 'active' and not is_demo and country_code is null and coalesce(city, '') = '' and coalesce(location_text, '') = ''
-       and coalesce(is_remote, false) = false and page_checked_at is not null and apply_url is not null`;
+       and coalesce(is_remote, false) = false and apply_url is not null`;
   for (const r of unplaced) {
     const hq = headquartersFromLink(r.apply_url);
     if (!hq) continue;
@@ -210,24 +231,13 @@ async function tidyCountries(out: TidyResult, dryRun: boolean) {
   }
 }
 
-/** The headquarters a vacancy's own address names (HEADQUARTERS_LINKS), or null. */
-export function headquartersFromLink(url: string): { city: string; country: string } | null {
-  try {
-    const u = new URL(url);
-    const host = u.hostname.toLowerCase().replace(/^www\./, "");
-    const rule = HEADQUARTERS_LINKS.find((h) => (host === h.host || host.endsWith(`.${h.host}`)) && h.path.test(u.pathname));
-    return rule && DUTY_STATIONS[rule.city] === rule.country ? { city: rule.city, country: rule.country } : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * The employer a listing should be filed under when its link is on another employer's recruitment
- * account than the one it is filed under: World Vision's "Global Fund Grant Finance Manager" (a post
- * on a Global Fund grant) on worldvision.wd1.myworkdayjobs.com, filed under The Global Fund because
- * its title starts with that name. The account wins; the title gets its first words back when the
- * address spells them. Null when the link names no known employer, or the same one. Pure.
+ * The employer a listing should be filed under when it is filed under the employer its title names
+ * while its link is on another employer's recruitment account: World Vision's "Global Fund Grant
+ * Finance Manager" (a post on a Global Fund grant) on worldvision.wd1.myworkdayjobs.com, filed under
+ * The Global Fund. Only with that evidence: the address's own title must start or end with the name
+ * of the employer the listing is filed under. The title gets its first words back when the address
+ * spells them. Null otherwise (a feed's own employer, or a label, is not second-guessed). Pure.
  */
 export function employerFromAccount(title: string, applyUrl: string | null, orgName: string | null, orgShort: string | null): { org: string; title: string } | null {
   const account = knownOrgByAtsPath(applyUrl ?? "");
@@ -238,15 +248,24 @@ export function employerFromAccount(title: string, applyUrl: string | null, orgN
     .replace(/_[A-Za-z]*-?\d[\w-]*$/, "").replace(/-+/g, " ").trim();
   const fold = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const names = [current.name, current.short, ...(current.aliases ?? [])].filter((n): n is string => !!n).sort((a, b) => b.length - a.length);
+  const s = ` ${fold(slug)} `;
+  const named = names.find((n) => s.startsWith(` ${fold(n)} `) || s.endsWith(` ${fold(n)} `));
+  if (!named) return null;
   const lead = names.find((n) => fold(slug) === `${fold(n)} ${fold(title)}`);
   return { org: account.name, title: lead && !fold(title).startsWith(fold(lead)) ? `${lead.replace(/^The\s+/i, "")} ${title}` : title };
 }
 
+/**
+ * Listings the import no longer refreshes (their item has left the feed): the import itself files a
+ * listing under its recruitment account before the name its title starts with, so one still in a
+ * feed is corrected there, and the two never undo each other.
+ */
 async function tidyMisfiledEmployers(out: TidyResult, dryRun: boolean) {
   const rows = await sql<{ id: number; title: string; apply_url: string | null; org_name: string | null; org_short: string | null }[]>`
     select j.id::int, j.title, j.apply_url, o.name as org_name, o.short_name as org_short
       from jobs j join organizations o on o.id = j.organization_id
-     where j.status = 'active' and not j.is_demo and j.apply_url ~* '(myworkdayjobs|myworkdaysite|smartrecruiters|workable|jobvite)[.]com/'`;
+     where j.status = 'active' and not j.is_demo and j.last_seen_at < now() - interval '1 day'
+       and j.apply_url ~* '(myworkdayjobs|myworkdaysite|smartrecruiters|workable|jobvite)[.]com/'`;
   for (const r of rows) {
     const fix = employerFromAccount(r.title, r.apply_url, r.org_name, r.org_short);
     if (!fix) continue;
@@ -261,21 +280,32 @@ async function tidyMisfiledEmployers(out: TidyResult, dryRun: boolean) {
 }
 
 /**
- * Languages the listing's own stored text (its description and the employer's page text) calls an
- * asset, desirable or "to learn", stored as required by an earlier rule: moved to the desirable ones,
- * here and in the page's own copy. A language the text doesn't mention is left as it is.
+ * The languages of `stored` that the listing's own texts call desirable (an asset, an advantage, "to
+ * learn") and none of them calls required. A language the texts don't mention is not in the answer:
+ * what is stored as required stays required unless the advert itself says otherwise of THAT language.
+ */
+export function languagesToDowngrade(stored: string[], texts: string[]): string[] {
+  const read = texts.filter((t) => t.trim()).map((t) => detectLanguageRequirements(t));
+  const required = new Set(read.flatMap((x) => x.required ?? []));
+  const desirable = new Set(read.flatMap((x) => x.desirable ?? []));
+  return stored.filter((l) => desirable.has(l) && !required.has(l));
+}
+
+/**
+ * Languages stored as required that the listing's own stored text (its description and the employer's
+ * page text) calls an asset, desirable or "to learn": moved to the desirable ones, here and in the
+ * page's own copy. Only listings changed since this pass last ran are read (their texts are large).
  */
 async function tidyLanguages(out: TidyResult, dryRun: boolean) {
+  const marker = await markerOf("tidy_languages");
+  const [{ now }] = await sql<{ now: Date }[]>`select now() as now`;
   const rows = await sql<{ id: number; languages: string[]; desirable_languages: string[] | null; page_languages: string[] | null; description_html: string | null; page_text: string | null }[]>`
     select id::int, languages, desirable_languages, page_languages, description_html, page_text from jobs
      where status = 'active' and not is_demo and coalesce(cardinality(languages), 0) > 0
-       and (description_html is not null or page_text is not null)`;
+       and (description_html is not null or page_text is not null)
+       ${marker ? sql`and updated_at > ${marker.at}` : sql``}`;
   for (const r of rows) {
-    const texts = [htmlToText(r.description_html ?? ""), r.page_text ?? ""].filter((t) => t.trim());
-    const read = texts.map((t) => detectLanguageRequirements(t));
-    const required = new Set(read.flatMap((x) => x.required ?? []));
-    const desirable = new Set(read.flatMap((x) => x.desirable ?? []));
-    const moved = r.languages.filter((l) => desirable.has(l) && !required.has(l));
+    const moved = languagesToDowngrade(r.languages, [htmlToText(r.description_html ?? ""), r.page_text ?? ""]);
     if (!moved.length) continue;
     const languages = r.languages.filter((l) => !moved.includes(l));
     const desirableNow = [...new Set([...(r.desirable_languages ?? []), ...moved])].sort();
@@ -285,6 +315,7 @@ async function tidyLanguages(out: TidyResult, dryRun: boolean) {
     if (!dryRun) await sql`update jobs set languages = ${languages.length ? languages : null}, desirable_languages = ${desirableNow},
       page_languages = ${pageLanguages.length ? pageLanguages : null}, updated_at = now() where id = ${r.id}`;
   }
+  if (!dryRun) await setMarker("tidy_languages", now.toISOString());
 }
 
 /** Employers named at the start of their own titles, whatever site the listing came from. */
@@ -420,13 +451,9 @@ async function tidyTowns(out: TidyResult, dryRun: boolean) {
      where status = 'active' and not is_demo and country_code is not null and coalesce(city, '') = ''
        and apply_url ~* 'myworkdayjobs[.]com/.*/job/'`;
   for (const r of rows) {
-    const seg = decodeURIComponent(r.apply_url.match(/\/job\/([^/?#]+)\/[^/?#]+/)?.[1] ?? "");
-    const country = countryByCode(r.country_code)?.name ?? "";
-    let town = seg.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
-    if (country) town = town.replace(new RegExp(`\\s*${country.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"), "").trim();
-    town = town.replace(/\s+(?:USA|US|UK|Vietnam|DRC)$/i, "").replace(/\s+[A-Z]{2}$/, "").replace(/\s+(?:AP|GMD|Operations Office|Office|Zone)$/i, "").trim();
-    // Only a plain town name: no country left over, no remote or regional wording, not too long.
-    if (!town || town.length > 30 || /\d|remote|cluster|region|national|country|multiple/i.test(town) || /^(nord|sud|north|south|east|west|centre|center)\b/i.test(town) || town.toLowerCase() === country.toLowerCase()) continue;
+    // The same rule the import applies (townFromWorkdayUrl): a plain town name only.
+    const town = townFromWorkdayUrl(r.apply_url, r.country_code);
+    if (!town) continue;
     out.places++;
     out.lines.push(`#${r.id}: town "${town}"`);
     if (!dryRun) await sql`update jobs set city = ${town}, updated_at = now() where id = ${r.id}`;
@@ -446,12 +473,10 @@ async function tidyDeadlines(out: TidyResult, dryRun: boolean) {
     if (!d || d < today || d > yearOut) continue;
     out.deadlines++;
     out.lines.push(`#${r.id}: closing date ${d}`);
-    if (!dryRun) await sql`update jobs set deadline = ${d}, updated_at = now() where id = ${r.id}`;
+    // Kept as a page fact too, which the import falls back on, so the next import doesn't empty it again.
+    if (!dryRun) await sql`update jobs set deadline = ${d}, page_deadline = coalesce(page_deadline, ${d}), updated_at = now() where id = ${r.id}`;
   }
 }
-
-/** Duty-station names shared by places in different countries. */
-const AMBIGUOUS_CITIES = /^(valencia|san jos[eé]|santiago|c[oó]rdoba|m[eé]rida|le[oó]n|san juan|victoria|kingston|georgetown|hamilton|tripoli|santa cruz|la paz|barcelona|cartagena|granada|toledo|alexandria|san fernando|trinidad|concepci[oó]n|salamanca)\b/i;
 
 async function tidyPlaces(out: TidyResult, dryRun: boolean) {
   const rows = await sql<{ id: number; title: string; apply_url: string | null; description_html: string | null }[]>`

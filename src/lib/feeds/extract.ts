@@ -6,13 +6,13 @@
  */
 import { CATEGORIES, OTHER_CATEGORY } from "@/config/categories";
 import { COUNTRIES, countryByCode } from "@/config/countries";
-import { DUTY_STATIONS } from "@/config/cities";
+import { DUTY_STATIONS, HEADQUARTERS_LINKS } from "@/config/cities";
 import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 import { LANGUAGE_ALIASES, LANGUAGES } from "@/config/regions";
 import { IMPORT_SETTINGS } from "@/config/import";
 import { stripBoardText } from "@/lib/board-text";
 import { escapeRegExp, excerpt, htmlToText, normalizeForCompare, oneLine, sanitizeDescriptionMax, slugify } from "@/lib/text";
-import { extractDeadline, numericOrderFor, parseFeedDate } from "./dates";
+import { extractDeadline, notBeforePublished, numericOrderFor, parseFeedDate } from "./dates";
 import type { RawItem } from "./parse";
 import { cleanTitle, stripOrgFromTitle, titleForSlug } from "./title";
 import { canonicalizeUrl, hostOf, isListingSite, pickApplyUrl, sha256 } from "./url";
@@ -181,7 +181,11 @@ const NOT_A_TOWN = /\d|remote|cluster|region|national|nacional|country|multiple|
  * address's length: "Congo-The-Democratic-Republic-Of-The", "Haiti-The-Republic-Of",
  * "Nigeria-The-Federal-RepO", "Congo-The-Dem-RepOf", "Sudan-Republic-of-South".
  */
-const FORMAL_NAME_WORD = /^(?:the|of|democratic|dem|federal|united|islamic|arab|bolivarian|federated|plurinational|people'?s|republic|rep|repo|repof|state|states|south)$/i;
+const FORMAL_NAME_WORD = /^(?:the|of|democratic|dem|federal|united|islamic|arab|bolivarian|people'?s|republic|rep|repo|repof|south)$/i;
+/** "United States", "USA" or a US state's two-letter code among the words: a US address, where "Georgia", "New Jersey" and "New Mexico" are states. */
+const US_CONTEXT = /\b(?:united states|usa|u s a)\b/i;
+/** Countries whose names are also US states or parts of their names: read from a Workday address only with a town we know there. */
+const ALSO_A_US_STATE = new Set(["GE", "JE", "MX"]);
 
 /**
  * "Kinshasa Congo" + "The Democratic Republic Of The": the town and the country from Workday's long
@@ -193,7 +197,7 @@ function workdayLongCountry(words: string[]): { code: string; rest: string[] } |
   while (k > 0 && FORMAL_NAME_WORD.test(words[k - 1])) k--;
   if (k === words.length || k === 0) return null;
   const tail = words.slice(k).join(" ").toLowerCase();
-  if (!/\b(?:republic|rep|repo|repof|state|states)\b/.test(tail) && !/\bthe (?:democratic|federal|united|islamic)$/.test(tail)) return null;
+  if (!/\b(?:republic|rep|repo|repof)\b/.test(tail) && !/\bthe (?:democratic|federal|united|islamic)$/.test(tail)) return null;
   const head = words.slice(0, k);
   for (let n = Math.min(4, head.length); n >= 1; n--) {
     const name = head.slice(head.length - n).join(" ");
@@ -220,21 +224,31 @@ export function placeFromWorkdayUrl(url: string): { countryCode: string; city: s
   const words = raw.replace(/[-_+]+/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   let code: string;
   let rest: string[] | null = null;
-  const long = workdayLongCountry(words);
+  const joined = words.join(" ");
+  const long = US_CONTEXT.test(joined) ? null : workdayLongCountry(words);
   if (long) { code = long.code; rest = long.rest; }
   else {
-    const all = findCountries(words.join(" "));
+    const all = findCountries(joined);
+    // More than one country's name ("Atlanta Georgia United States", "Newark New Jersey United States"): none, not a guess.
     if (all.length !== 1) return null;
     code = all[0];
-    // The country is at one end, written in full ("Democratic Republic of the Congo", "USA"; Workday's
-    // "Egypt Republic of" without its tail): what is left is the place within it.
+    // The country is the address's LAST words, as a whole name ("Democratic Republic of the Congo", "USA";
+    // Workday's "Egypt Republic of" without its tail), or "USA" first ("USA-Washington-DC"): what is left
+    // is the place within it. A country's name anywhere else in the address settles nothing.
     const ws = words.length > 2 && /^republic$/i.test(words[words.length - 2]) && /^of$/i.test(words[words.length - 1]) ? words.slice(0, -2) : words;
     const isCountry = (part: string[]) => part.length > 0 && COUNTRY_NAMES.get(normalizeForCompare(part.join(" "))) === code;
     for (let n = ws.length; n >= 1 && !rest; n--) {
       if (isCountry(ws.slice(ws.length - n))) rest = ws.slice(0, ws.length - n);
-      else if (isCountry(ws.slice(0, n))) rest = ws.slice(n);
+      else if (code === "US" && isCountry(ws.slice(0, n))) rest = ws.slice(n);
     }
     if (!rest) return null;
+  }
+  // "New Mexico", "New Jersey": the word before the country's name makes it another place.
+  if (rest.length && /^new$/i.test(rest[rest.length - 1])) return null;
+  // "Atlanta-Georgia": Georgia the country only with a town we know there ("Tbilisi-Georgia").
+  if (ALSO_A_US_STATE.has(code)) {
+    const town = findCity(rest.join(" "));
+    if (!town || DUTY_STATIONS[town] !== code) return null;
   }
   const country = countryByCode(code)?.name ?? code;
   // "Denver CO": a US state or province code after the town.
@@ -243,7 +257,7 @@ export function placeFromWorkdayUrl(url: string): { countryCode: string; city: s
   // A duty station we know is written our way ("Port au Prince" → "Port-au-Prince").
   const known = place ? findCity(place) : null;
   const town = known && normalizeForCompare(known) === normalizeForCompare(place) ? known : place;
-  const city = state === "DC" && /^washington$/i.test(place) ? "Washington DC" : town && town.length <= 30 && !NOT_A_TOWN.test(town) && !findCountries(town).length ? town : null;
+  const city = state === "DC" && /^washington$/i.test(place) ? "Washington DC" : town && town.length <= 30 && !NOT_A_TOWN.test(town) && (town === known || !findCountries(town).length) ? town : null;
   return { countryCode: code, city, locationText: [town, state, country].filter(Boolean).join(", ") };
 }
 
@@ -418,9 +432,14 @@ const NOT_A_LANGUAGE_AFTER = "(?! Polynesia| Guiana| Southern| Republic| Refugee
 const ANY_OF_MARK = /\b(?:(?:one|any) of the following|(?:one|any) of|either)\b/gi;
 const LANG_CONTEXT = /\b(maitrise\w*|connaissances?|courant|exigences? linguistiques|competences? linguistiques|dominio|fluid[eo]z?\w*|conocimientos?|requisitos? (?:de )?idiomas?|fluencia|conhecimentos?|parl[ée]e?|bilingue|langues?\s*[:：]|idiomas?\s*[:：]|linguas?\s*[:：]|fluen\w*|proficien\w*|knowledge of|command of|written and (?:oral|spoken)|spoken and written|oral and written|bilingual|mother tongue|native speaker|language (?:skills?|requirements?|proficiency)|required|essential|mandatory|obligatory|must\s+(?:be\s+able\s+to\s+)?(?:speak|read|write|understand|communicate|be fluent|be proficient|have)|speak|speaks|speaking|spoken|desirable|an asset|advantage|preferred|to learn|learning)\b|\blanguages?\s*[:：]/i;
 /** Words that make a language a plus rather than a requirement ("… is an advantage", "Desirable: French"). */
-const DESIRABLE_MARK = /\b(?:atouts?|souhait\w*|apprecie\w*|un plus|deseabl\w*|valorar\w*|valorad\w*|se valora|desejave\w*|diferencial|valorizad\w*|advantage\w*|advantageous|desirable|desired|assets?|preferred|preferabl[ey]|a plus|added value|nice to have|beneficial|(?:commitment|willing(?:ness)?|readiness|ready|prepared|motivat\w+|interest(?:ed)?|opportunity|eager(?:ness)?|keen(?:ness)?) to (?:learn|acquire|study)|commitment to learning)\b/gi;
-/** "…, with a commitment to learn French": a language to be learnt is not one the post requires, whatever else its sentence says. */
-const TO_BE_LEARNT_BEFORE = /\b(?:to (?:learn|acquire|study)|learning|acquiring)\s+(?:(?:the|some|basic)\s+)?$/i;
+const DESIRABLE_MARK = /\b(?:atouts?|souhait\w*|apprecie\w*|un plus|deseabl\w*|valorar\w*|valorad\w*|se valora|desejave\w*|diferencial|valorizad\w*|advantage\w*|advantageous|desirable|desired|assets?|preferred|preferabl[ey]|a plus|added value|nice to have|beneficial)\b/gi;
+/**
+ * "…, with a commitment to learn French": a language to be learnt is not one the post requires. It
+ * applies only to the language (or the languages joined to it: "to learn French or German") that
+ * follows "to learn", never to others in the sentence ("Fluency in French and willingness to learn
+ * English are required" requires French).
+ */
+const TO_BE_LEARNT_BEFORE = new RegExp(`\\b(?:to (?:learn|acquire|study)|learning|acquiring)\\s+(?:(?:the|some|basic)\\s+)?(?:(?:English|${ALL_LANGUAGE_NAMES.join("|")})(?:\\s*,\\s*|\\s+(?:and|or|and\\/or)\\s+))*$`, "i");
 /** A line that ends a list by saying what its items are: "will be considered as strong assets.", "would be an advantage". */
 const LIST_VERDICT = /^\s*(?:(?:these|those|all of these)\s+)?(?:will|would|shall|are|is|may)\b[^:：]{0,100}\b(?:assets?|advantages?|advantageous|a plus|desirable|preferred|beneficial|required|essential|mandatory)\W*$/i;
 /** Words that make it a requirement ("… is required", "Essential: French"). */
@@ -472,7 +491,8 @@ export function detectLanguageRequirements(text: string): LanguageRequirements {
   /**
    * What a list's own frame says of its items, when an item says nothing itself (EEAS: "Furthermore:"
    * … "knowledge of Spanish." and then, after the list, "will be considered as strong assets."): the
-   * line after the list's last item, or the heading the list stands under ("Desirable:", "Assets").
+   * line right after the list's items that says what they are. Nothing else frames a language: a
+   * heading above ("Desirable:") is not read, since what stands under it is not certain.
    */
   const frameOf = (lineIndex: number): boolean | null => {
     const verdictOf = (l: string) => {
@@ -486,11 +506,6 @@ export function detectLanguageRequirements(text: string): LanguageRequirements {
       // The first line after the list that is not an item: a verdict on the list, or the end of the frame.
       if (LIST_VERDICT.test(l)) return verdictOf(l);
       if (/[:：]$/.test(l) || l.length > 400) break;
-    }
-    for (let i = lineIndex - 1; i >= Math.max(0, lineIndex - 12); i--) {
-      const l = lines[i].trim();
-      // The heading the list stands under: a short line ending with a colon, or one that is only a few words.
-      if (l && l.length <= 80 && (/[:：]$/.test(l) || (l.split(/\s+/).length <= 4 && !/[.;,]$/.test(l)))) return verdictOf(l);
     }
     return null;
   };
@@ -554,7 +569,8 @@ export function detectExperienceYears(text: string): number | null {
   return n !== undefined && n >= 0 && n <= 30 ? n : null;
 }
 
-const REMOTE_RE = /\b(remote|home[- ]?based|work from home|working from home|telework(ing)?|telecommut(e|ing)|t[ée]l[ée]travail|teletrabajo)\b/i;
+/** Remote as a way of working; never "remote sensing", "remote monitoring", "remote areas", "remotely piloted". */
+const REMOTE_RE = /\b(remote(?![- ](?:sensing|monitoring|areas?|communit\w*|locations?|sites?|regions?|islands?|access|control|villages?|districts?|rural))|home[- ]?based|work from home|working from home|telework(ing)?|telecommut(e|ing)|t[ée]l[ée]travail|teletrabajo)\b/i;
 
 /** Names that are also common words, US states or personal names: trusted only in labelled fields. */
 const AMBIGUOUS_PLACES = new Set(["georgia", "jordan", "chad", "guinea", "niger", "mali", "turkey", "panama", "lebanon"]);
@@ -573,6 +589,127 @@ const UNIT_WORD_RE = /\b(?:team|section|division|unit|department|branch|director
 export function isPlaceholderPlace(value: string | null | undefined): boolean {
   const parts = (value ?? "").trim().split(/\s*[,;/|]\s*/).filter(Boolean);
   return parts.length > 0 && (parts.every((p) => NO_PLACE_RE.test(p) || /^multiple duty stations?/i.test(p)) || NO_PLACE_RE.test((value ?? "").trim()));
+}
+
+/** A place text without its placeholder parts ("Various locations, Kenya" → "Kenya"); null when nothing is left; unchanged when it has none. */
+export function withoutPlaceholderParts(value: string | null | undefined): string | null {
+  const v = (value ?? "").trim();
+  if (!v) return null;
+  const parts = v.split(/\s*[,;]\s*/).filter(Boolean);
+  const kept = parts.filter((p) => !NO_PLACE_RE.test(p) && !/^multiple duty stations?/i.test(p));
+  if (kept.length === parts.length) return v;
+  return kept.length ? kept.join(", ") : null;
+}
+
+/** Duty-station names shared by places in different countries: never a country on their own. */
+export const AMBIGUOUS_CITIES = /^(valencia|san jos[eé]|santiago|c[oó]rdoba|m[eé]rida|le[oó]n|san juan|victoria|kingston|georgetown|hamilton|tripoli|santa cruz|la paz|barcelona|cartagena|granada|toledo|alexandria|san fernando|trinidad|concepci[oó]n|salamanca)(?!\p{L})/iu;
+
+/**
+ * The country (and town) a short place text names for certain, or null. Each comma-separated part
+ * counts only when the WHOLE part is a place name ("Brussels", "Belgium", "Nairobi Kenya"): "San José
+ * del Guaviare" is not San José, and "Niger Delta" is not Niger. A town found in several countries
+ * ("Tripoli", "Santiago", "Valencia") names none on its own. All parts together must name exactly
+ * one country.
+ */
+export function certainPlace(value: string | null | undefined): { countryCode: string; city: string | null } | null {
+  // Notes in brackets are not part of the name ("KARSHI (Karshkadarya region)", "Geneva (hybrid)").
+  const v = (value ?? "").replace(/\([^()]*\)/g, " ").replace(/\s+/g, " ").trim().replace(/[.;]+$/, "");
+  if (!v || v.length > 120 || !isPlaceText(v)) return null;
+  const countries = new Set<string>();
+  let city: string | null = null;
+  let cityCountry: string | null = null;
+  for (const part of v.split(/\s*[,;/|]\s*|\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean)) {
+    // In a labelled place a part that is exactly a country's name is that country ("Lebanon", "Niger", "Georgia").
+    const exact = COUNTRY_NAMES.get(normalizeForCompare(part));
+    if (exact) { countries.add(exact); continue; }
+    const whole = placeOnly(part);
+    if (!whole) continue;
+    for (const c of whole.countries) countries.add(c);
+    if (whole.city && !city) { city = whole.city; cityCountry = AMBIGUOUS_CITIES.test(whole.city) ? null : DUTY_STATIONS[whole.city] ?? null; }
+  }
+  if (countries.size > 1) return null;
+  const code = countries.size === 1 ? [...countries][0] : cityCountry;
+  if (!code) return null;
+  // A known duty station in another country than the one named settles nothing ("Paris, United States").
+  if (city && !AMBIGUOUS_CITIES.test(city) && DUTY_STATIONS[city] && DUTY_STATIONS[city] !== code) return null;
+  return { countryCode: code, city };
+}
+
+/**
+ * What is kept of a stored place that is not one (tidy.ts for listed rows, enrich.ts for what a page gave). Pure, so it is unit-tested; null when nothing changes.
+ *  - A placeholder word goes, the country stays: "Various locations, Kenya" → "Kenya" (the import
+ *    writes the same, so the two never undo each other).
+ *  - A unit's name ("Business Analysis Team, SGIS") goes; the country it came with, if any, stays.
+ *  - The country goes only with a value that is nothing but a placeholder and names no country
+ *    ("Off Site" filed under the United States by the recruitment system).
+ */
+export function tidiedPlace(r: { city: string | null; location_text: string | null; country_code: string | null }): { city: string | null; location_text: string | null; country_code: string | null; emptied: boolean } | null {
+  const text = r.location_text || null;
+  const city = r.city || null;
+  const newText = text ? (isPlaceText(text) ? withoutPlaceholderParts(text) : null) : null;
+  const newCity = city && (isPlaceholderPlace(city) || !isPlaceText(city)) ? null : city;
+  // Nothing but a placeholder, and no country named in it: the country did not come from the place.
+  const stated = `${text ?? ""} ${city ?? ""}`.trim();
+  const emptied = Boolean(stated) && (text ? isPlaceholderPlace(text) : isPlaceholderPlace(city)) && findCountries(stated).length === 0;
+  const country = emptied ? null : r.country_code;
+  if (newText === text && newCity === city && country === r.country_code) return null;
+  return { city: newCity, location_text: newText, country_code: country, emptied };
+}
+
+const PLACE_LINE = /(?:^|\n)[ \t]*(?:duty stations?|duty station\(s\)|duty locations?|primary location|location(?:\(s\))?|place of work|place of assignment|place (?:and date )?of employment)[ \t]*(?:\([^)\n]{0,30}\))?[ \t]*(?:[:：][ \t]*\n{0,2}|\n{1,2})[ \t\u200e\u200f]*([^\n]{2,120})/gi;
+
+/**
+ * A place a vacancy's text states under a place label anywhere in it (not only among the facts at its
+ * top), on the label's line or the next: "Location: TAJ - OSCE Programme Office in Dushanbe, Dushanbe"
+ * under "Additional Information", the EEAS's "Location" / "Brussels".
+ * Kept only when it is certain (certainPlace in extract.ts): a short value whose parts are whole place
+ * names and that names exactly one country, or a duty station we know that no other country shares.
+ * "Organisation-wide", "Multiple Duty Station", a unit's name, "Niger Delta", "San José del Guaviare"
+ * and "Tripoli" on its own give no place.
+ */
+export function explicitPlace(text: string): { countryCode: string; city: string | null; locationText: string } | null {
+  PLACE_LINE.lastIndex = 0;
+  for (let m = PLACE_LINE.exec(text); m; m = PLACE_LINE.exec(text)) {
+    const value = m[1].trim().replace(/[.;]+$/, "");
+    const place = certainPlace(value);
+    if (!place) continue;
+    const name = countryByCode(place.countryCode)?.name ?? place.countryCode;
+    return { countryCode: place.countryCode, city: place.city, locationText: place.city ? `${place.city}, ${name}` : value.length <= 60 ? value : name };
+  }
+  return null;
+}
+
+
+/**
+ * The town in a Workday vacancy address ("…/job/Phnom-Srok--Cambodia/…", "…/job/Kralanh/…"), for a
+ * listing that has its country but no town: what is left of the place part without the country's
+ * name, when it is a plain town name (no office, region, "remote", "Off Site" or the like). The
+ * import and the tidy pass (tidyTowns) both use it, so they never undo each other.
+ */
+export function townFromWorkdayUrl(url: string | null | undefined, countryCode: string): string | null {
+  if (!/myworkdayjobs\.com\/.*\/job\//i.test(url ?? "")) return null;
+  let seg = "";
+  try { seg = decodeURIComponent((url ?? "").match(/\/job\/([^/?#]+)\/[^/?#]+/)?.[1] ?? ""); } catch { return null; }
+  const country = countryByCode(countryCode)?.name ?? "";
+  let town = seg.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  if (country) town = town.replace(new RegExp(`\\s*${escapeRegExp(country)}\\s*$`, "i"), "").trim();
+  town = town.replace(/\s+(?:USA|US|UK|Vietnam|DRC)$/i, "").replace(/\s+[A-Z]{2}$/, "").replace(/\s+(?:AP|GMD|Operations Office|Office|Zone)$/i, "").trim();
+  // Only a plain town name: no country left over, no remote or regional wording, not a placeholder, not too long.
+  if (!town || town.length > 30 || /\d|remote|cluster|region|national|country|multiple/i.test(town) || /^(nord|sud|north|south|east|west|centre|center)\b/i.test(town) || town.toLowerCase() === country.toLowerCase()) return null;
+  if (!isPlaceText(town) || findCountries(town).length) return null;
+  return town;
+}
+
+/** The headquarters a vacancy's own address names (HEADQUARTERS_LINKS in src/config/cities.ts), or null. */
+export function headquartersFromLink(url: string | null | undefined): { city: string; country: string } | null {
+  try {
+    const u = new URL(url ?? "");
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    const rule = HEADQUARTERS_LINKS.find((h) => (host === h.host || host.endsWith(`.${h.host}`)) && h.path.test(u.pathname));
+    return rule && DUTY_STATIONS[rule.city] === rule.country ? { city: rule.city, country: rule.country } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -776,7 +913,9 @@ export function unicefLinkPlace(url: string | null | undefined): { remote: boole
   if (!m) return null;
   const words = (x: string) => x.replace(/-/g, " ");
   // "…-2-months-remote": said at the end of the title part, where UNICEF puts the place and duration (not "remote-sensing-specialist").
-  const remote = /(?:^|-)(?:remote(?!-sensing)|home-based|homebased|work-from-home)(?:-[a-z0-9]+){0,3}$/i.test(m[1]);
+  // The last word of the title part, where UNICEF writes the place and the duration ("…-2-months-remote",
+  // "…-remote-11-months"), never a word inside the role ("remote-monitoring-officer", "remote-sensing-specialist").
+  const remote = /(?:^|-)(?:remote|home-based|homebased|telecommuting|work-from-home)(?:-(?:\d+|months?|days?|weeks?|part-time|full-time))*$/i.test(m[1]);
   const titleCountries = findCountries(words(m[1]));
   const officeCountries = findCountries(words(m[3]));
   return { remote, conflict: titleCountries.length > 0 && officeCountries.length > 0 && !titleCountries.some((c) => officeCountries.includes(c)), officeCountries };
@@ -844,8 +983,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // With the value on the line after its label, only a place we can tell: a country or a known duty station.
   const sameLine = labelled(head, LOCATION_LABELS, 160, true);
   const nextLine = sameLine ? null : nextLineValue(head, LOCATION_LINE_LABELS, 80);
-  const locLabel = sameLine && isPlaceText(sameLine) ? sameLine
-    : nextLine && isPlaceText(nextLine) && (findCountries(nextLine).length === 1 || findCity(nextLine)) ? nextLine : null;
+  const locLabel = sameLine && isPlaceText(sameLine) ? sameLine : nextLine && certainPlace(nextLine) ? nextLine : null;
   const countryLabel = labelled(head, COUNTRY_LABELS, 120, true);
   const cityLabel = labelled(head, CITY_LABELS, 60);
   let countryCode: string | null = null;
@@ -876,8 +1014,12 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
     }
   }
   let knownCity: string | null = null;
-  if (cityLabel || locLabel) knownCity = findCity((cityLabel ?? locLabel)!);
-  else for (const seg of titleTailSegments(title)) {
+  if (cityLabel || locLabel) {
+    knownCity = findCity((cityLabel ?? locLabel)!);
+    // A name several countries share ("San José", "Tripoli", "Santiago", "Valencia") settles nothing without
+    // its country: "Duty station: San José del Guaviare" is not San José, Costa Rica.
+    if (knownCity && AMBIGUOUS_CITIES.test(knownCity) && countries.length === 0) knownCity = null;
+  } else for (const seg of titleTailSegments(title)) {
     const place = placeOnly(seg);
     if (place?.city) { knownCity = place.city; if (!locationText) locationText = seg; break; }
   }
@@ -892,7 +1034,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   else if (locLabel && countries.length === 1) {
     // "Duty station: Kandahar, Afghanistan" → city is the part before the country
     const first = locLabel.split(/[,;/]/)[0].trim();
-    if (first && findCountries(first).length === 0 && !REMOTE_RE.test(first) && first.length <= 60 && !PLACEHOLDER_RE.test(first)) city = first;
+    if (first && findCountries(first).length === 0 && !REMOTE_RE.test(first) && first.length <= 60 && !PLACEHOLDER_RE.test(first) && !isPlaceholderPlace(first)) city = first;
   }
 
   if (countries.length > 1 && countryLabel && findCountries(countryLabel).length > 1) {
@@ -910,10 +1052,30 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // several countries → keep the source's wording, no single country
 
   if (!locationText && knownCity) locationText = knownCity;
+  // "Various locations, Kenya": the country stays, the placeholder goes (tidy.ts does the same to stored rows).
+  if (locationText) locationText = withoutPlaceholderParts(locationText);
+  if (city && isPlaceholderPlace(city)) city = null;
+  // The steps below are the ones the tidy pass applies to stored listings (src/lib/feeds/tidy.ts and the
+  // end of the import), in the same order, so what tidy fills in the import does not empty again.
+  // No place among the facts at the top: one the text labels further down.
+  if (!countryCode && !locationText && !city) {
+    const stated = explicitPlace(text);
+    if (stated) { countryCode = stated.countryCode; city = stated.city; locationText = stated.locationText; }
+  }
   // Nothing in the feed: the place Workday writes in the job's address.
   if (!countryCode && !locationText) {
     const wd = placeFromWorkdayUrl(applyUrl);
     if (wd) { countryCode = wd.countryCode; city = city ?? wd.city; locationText = wd.locationText; }
+  }
+  // A country and no town: the town the title names, or the one in its Workday address, when it is in that country.
+  if (countryCode && !city) {
+    const named = placeFromTitle(title);
+    city = named?.city && named.countryCode === countryCode && !AMBIGUOUS_CITIES.test(named.city) ? named.city : townFromWorkdayUrl(applyUrl, countryCode);
+  }
+  // Still none: an address its employer places at headquarters (the EEAS's "…-eeas-headquarters-…").
+  if (!countryCode && !locationText && !city) {
+    const hq = headquartersFromLink(applyUrl);
+    if (hq) { countryCode = hq.country; city = hq.city; locationText = `${hq.city}, ${countryByCode(hq.country)?.name ?? hq.country}`; }
   }
 
   // Remote
@@ -925,6 +1087,12 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   if (unicef?.remote) {
     isRemote = true;
     if (unicef.conflict && countryCode && unicef.officeCountries.includes(countryCode)) { countryCode = null; city = null; locationText = null; }
+  }
+  // An organization all of whose posts are at one site (KNOWN_ORGS' `site`, e.g. CERN in Geneva): a listing
+  // with no place at all, and not remote, is there (the end of the import does the same for stored listings).
+  if (!isRemote && !countryCode && !locationText && !city) {
+    const site = organization ? knownOrgByName(organization.name)?.site : undefined;
+    if (site) { countryCode = site.country; city = site.city; }
   }
 
   // Type, grade, reference
@@ -949,6 +1117,8 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
     const d = new Date(`${deadline}T00:00:00Z`).getTime();
     if (d < ref.getTime() - 7 * 86400_000 || d > ref.getTime() + 400 * 86400_000) deadline = null; // implausible
   }
+  // Never a closing date before the day the item was published: that is the posting date, read by mistake.
+  deadline = notBeforePublished(deadline, publishedAt);
 
   // Content (only what the feed's policy allows)
   const policy = feed.contentPolicy;

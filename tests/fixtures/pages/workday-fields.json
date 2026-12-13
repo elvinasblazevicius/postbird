@@ -1,0 +1,25 @@
+{
+ "jobPostingInfo": {
+  "title": "Registration Desk Associate",
+  "location": "New Delhi, India",
+  "postedOn": "Posted 2 Days Ago",
+  "startDate": "2026-12-11",
+  "timeType": "Full time",
+  "jobReqId": "JR000001",
+  "country": {
+   "descriptor": "India"
+  },
+  "canApply": true,
+  "posted": true,
+  "jobRequisitionLocation": {
+   "descriptor": "New Delhi, India",
+   "country": {
+    "descriptor": "India",
+    "alpha2Code": "IN"
+   }
+  },
+  "externalUrl": "https://employer.wd1.example.org/Careers/job/Place/Title_JR000001",
+  "endDate": "2026-12-15",
+  "jobDescription": "<div><div><p style=\"text-align:inherit\"></p><p style=\"text-align:left\"><b>Deadline for Applications</b></p></div></div><p style=\"text-align:left\">December 14, 2026</p><p></p><p style=\"text-align:left\"><b>Hardship Level (not applicable for home-based)</b></p><p>B</p><p></p><p><b>Family Type (not applicable for home-based)</b></p><p>Family</p><p></p><p><b>Staff Member / Affiliate Type</b></p><p>UNOPS LICA6</p><p></p><p><b>Target Start Date</b></p><p>2027-01-01</p><p></p><p><b>Terms of Reference</b></p><p>The associate keeps the registration desk running and answers visitors' questions.</p>"
+ }
+}

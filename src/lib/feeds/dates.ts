@@ -78,26 +78,44 @@ export function numericOrderFor(host: string | null | undefined): NumericOrder |
 /** A line that is only a date, or starts with one ("December 14, 2026", "Monday, 21-Dec-2026 (23:59 GMT)"). */
 const STARTS_WITH_DATE = new RegExp(`^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?,?\\s+)?(?:\\d{1,4}\\b|(?:${MONTH_RE})\\b)`, "i");
 
+/** A label of another date ("Posted", "Publication date", "Start date"): a date under it is not the closing date. */
+const OTHER_DATE_LABEL = /^[\s•·*|>-]*(?:date\s+)?(?:posted|posting|published|publication|issued?|issue|opening|open|start(?:ing)?|advertised|created)\b[^\n\d]{0,25}$/i;
+/** Two or more dates on one line ("1 December 2026 31 December 2026": a row of values under a row of labels). */
+const twoDates = (line: string) => (line.match(/\b20\d{2}\b/g) ?? []).length >= 2 || (line.match(new RegExp(`\\b(?:${MONTH_RE})\\b`, "gi")) ?? []).length >= 2;
+
 /**
  * Extract a deadline from text where it is explicitly labelled: the date in the rest of the label's
- * sentence, or, when the label stands alone on its line ("Deadline for Applications" with "December
- * 14, 2026" on the next line, as recruitment systems lay out their fields), a next line that starts
- * with the date.
+ * sentence, or, when the label is the only thing on its line ("Deadline for Applications" with
+ * "December 14, 2026" on the next line, as recruitment systems lay out their fields), a next line
+ * that starts with the date. The next-line form is taken only when nothing else can be meant: no other
+ * text on the label's line ("Posted | Closing date" is a header row, and the first date under it is
+ * the posting date), no other date label stacked right above it, one date on the value line, and no
+ * further date on the line after. Otherwise no date.
  */
 export function extractDeadline(text: string, order?: NumericOrder): string | null {
   if (!text) return null;
   DEADLINE_LABEL.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = DEADLINE_LABEL.exec(text))) {
-    const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 160);
-    const alone = rest.match(/^[ \t]*(?:\([^)\n]{0,40}\))?[ \t]*[:：]?[ \t]*\n\s*([^\n]*)/);
+    const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 200);
+    const alone = rest.match(/^[ \t]*(?:\([^)\n]{0,40}\))?[ \t]*[:：]?[ \t]*\n\s*([^\n]*)(?:\n\s*([^\n]*))?/);
     if (alone) {
-      if (STARTS_WITH_DATE.test(alone[1])) {
-        const d = findDate(alone[1].slice(0, 40), order);
+      const lineStart = text.lastIndexOf("\n", m.index - 1) + 1;
+      const before = text.slice(lineStart, m.index);
+      const above = text.slice(0, Math.max(0, lineStart - 1)).split("\n").reverse().find((l) => l.trim()) ?? "";
+      const value = alone[1], after = alone[2] ?? "";
+      const certain = /^[\s•·*|>-]*$/.test(before) && !OTHER_DATE_LABEL.test(above)
+        && STARTS_WITH_DATE.test(value) && !twoDates(value)
+        && !(STARTS_WITH_DATE.test(after) && findDate(after.slice(0, 40), order));
+      if (certain) {
+        const d = findDate(value.slice(0, 40), order);
         if (d) return d;
       }
       continue;
     }
+    // "Posted | Closing date" as one row of labels: the dates that follow are in the same order, so the
+    // first is the posting date. No date from a label that stands right after another date's label.
+    if (/\b(?:posted|posting date|date posted|published|publication date|issue date|issued|opening date|start date)\s*[|:/·\t ]*$/i.test(text.slice(Math.max(0, m.index - 40), m.index))) continue;
     // Look only at the rest of the same sentence, so a later unrelated date is never picked up.
     let after = rest.slice(0, 120).split(/\.\s+(?=[A-Z])|\n|;/)[0];
     after = after.replace(/^\s*(?:\([^)]{0,40}\))?\s*(?::|：|\s[-–—]\s|is|on|:)?\s*/i, "");
@@ -111,6 +129,16 @@ export function extractDeadline(text: string, order?: NumericOrder): string | nu
     if (d) return d;
   }
   return null;
+}
+
+/**
+ * A closing date is never earlier than the day the vacancy was published (or first seen): such a
+ * date is something else read by mistake (the posting date), so it is dropped, not believed.
+ */
+export function notBeforePublished(deadline: string | null, published: Date | string | null | undefined): string | null {
+  if (!deadline || !published) return deadline;
+  const day = typeof published === "string" ? published.slice(0, 10) : Number.isNaN(published.getTime()) ? null : published.toISOString().slice(0, 10);
+  return day && deadline < day ? null : deadline;
 }
 
 /** Parse a feed timestamp (RFC 822 / ISO 8601). Returns a Date or null. */

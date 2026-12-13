@@ -12,7 +12,9 @@ import { extractDeadline, numericOrderFor, type NumericOrder } from "./dates";
 import { hostOf } from "./url";
 import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
-import { detectExperienceYears, detectJobType, detectLanguageRequirements, findCity, findCountries, isPlaceText, normalizeItem, staffAppointment } from "./extract";
+import { detectExperienceYears, detectJobType, detectLanguageRequirements, explicitPlace, findCity, findCountries, isPlaceText, normalizeItem, staffAppointment } from "./extract";
+
+export { explicitPlace };
 import { DUTY_STATIONS } from "@/config/cities";
 import { IMPORT_SETTINGS } from "@/config/import";
 
@@ -282,41 +284,14 @@ export function factsFromText(title: string, url: string, html: string): PageFac
       { guid: null, title, links: [url], summaryHtml: null, contentHtml: main, published: null, updated: null, author: null, categories: [], sourceTitle: null, sourceUrl: null },
       { id: 0, name: "vacancy page", defaultOrganization: null, contentPolicy: "none" },
     );
-    // No place among the facts at the top: a place the page labels further down ("Location: TAJ - OSCE
-    // Programme Office in Dushanbe, Dushanbe" under "Additional Information"; EEAS's "Location" / "Brussels").
-    const place = j.countryCode || j.locationText ? j : explicitPlace(htmlToText(main)) ?? j;
     return {
-      deadline: siteDeadline(url, html) ?? j.deadline ?? labelledDeadlineAnywhere(main, html, numericOrderFor(hostOf(url))), countryCode: place.countryCode, city: place.city, locationText: place.locationText,
+      deadline: siteDeadline(url, html) ?? j.deadline ?? labelledDeadlineAnywhere(main, html, numericOrderFor(hostOf(url))), countryCode: j.countryCode, city: j.city, locationText: j.locationText,
       jobType: j.jobType, grade: j.grade, experienceYears: j.minExperienceYears, languages: j.languages?.length ? j.languages : null,
       via: "text",
     };
   } catch {
     return null;
   }
-}
-
-const PLACE_LINE = /(?:^|\n)[ \t]*(?:duty stations?|duty station\(s\)|duty locations?|primary location|location(?:\(s\))?|place of work|place of assignment|place (?:and date )?of employment)[ \t]*(?:\([^)\n]{0,30}\))?[ \t]*(?:[:：][ \t]*\n{0,2}|\n{1,2})[ \t\u200e\u200f]*([^\n]{2,120})/gi;
-
-/**
- * A place the page states under a place label anywhere in its text, on the label's line or the next.
- * Kept only when it is certain: the value names exactly one country, or a duty station we know
- * (src/config/cities.ts). "Organisation-wide", "Multiple Duty Station" and a unit's name are not places.
- */
-export function explicitPlace(text: string): { countryCode: string | null; city: string | null; locationText: string | null } | null {
-  PLACE_LINE.lastIndex = 0;
-  for (let m = PLACE_LINE.exec(text); m; m = PLACE_LINE.exec(text)) {
-    const value = m[1].trim().replace(/[.;]+$/, "");
-    if (!isPlaceText(value)) continue;
-    const countries = findCountries(value);
-    const city = findCity(value);
-    const code = countries.length === 1 ? countries[0] : countries.length === 0 && city ? DUTY_STATIONS[city] ?? null : null;
-    if (!code) continue;
-    // A known duty station in another country than the one named ("Paris, Texas, United States") settles nothing.
-    if (city && DUTY_STATIONS[city] && DUTY_STATIONS[city] !== code) continue;
-    const name = countryByCode(code)?.name ?? code;
-    return { countryCode: code, city, locationText: city ? `${city}, ${name}` : value.length <= 60 ? value : name };
-  }
-  return null;
 }
 
 /**
@@ -547,33 +522,44 @@ const CLOSED_RE =
   /\b(?:no longer (?:accepting|available|open|active|exists?)|(?:position|vacancy|job|posting|post|role|opening) (?:has been|is|was) (?:filled|closed|withdrawn|cancell?ed|removed|expired)|(?:this|the) (?:job|position|vacancy|posting|offer|role) (?:is|has) (?:expired|closed|ended)|applications? (?:are|is) (?:now )?closed|(?:job|vacancy|posting) (?:has )?expired|deadline (?:for applications )?has passed|job (?:not found|could not be found)|the (?:job|page) you (?:are|were) looking for (?:is|was|could) (?:no longer|not))/gi;
 
 /**
- * The plain statements only, for a vacancy that still has a closing date ahead ("Sorry, this position
- * has been filled.", "This vacancy has been withdrawn", "We are no longer accepting applications"):
- * said of this one vacancy, in the past or present, never "is filled" (a rule: "the post is filled
- * at the P-3 level").
+ * For a vacancy whose closing date is still ahead: only a whole sentence that says THIS vacancy is
+ * gone, and nothing more ("Sorry, this position has been filled.", "This vacancy has been
+ * withdrawn.", "This vacancy is closed.", "We are no longer accepting applications for this
+ * position."). Anything after it ("… applications sent by e-mail", "… closed and reopened", "… closed
+ * to the general public") makes it another sentence, which does not count.
  */
-const FILLED_RE =
-  /\b(?:(?:this|the) (?:position|vacancy|job(?: posting| opening| offer)?|posting|post|role|opening|requisition|offer) (?:has (?:now |already )?been|is (?:now|already)|was) (?:filled|withdrawn|cancell?ed|closed|removed)|(?:this|the) (?:position|vacancy|job(?: posting| opening| offer)?|posting|post|role|opening) is no longer (?:available|open|active|accepting applications)|(?:we are|is|are) no longer accepting applications|applications? (?:for this (?:position|vacancy|job|role|post) )?(?:are|is) (?:now )?closed|this (?:job(?: posting| opening| offer)?|position|vacancy|posting) has expired)/gi;
+const GONE_SENTENCE = new RegExp(
+  "^(?:sorry,?\\s+|unfortunately,?\\s+|please note(?: that)?,?\\s+)?(?:" +
+    "(?:this|the) (?:vacancy|position|post|job|job posting|job opening|posting|role) (?:has (?:now |already )?been (?:filled|withdrawn|cancell?ed|closed)|is (?:now |already )?closed)" +
+    "|(?:we are|this (?:vacancy|position|post|job|job posting|posting|role) is) no longer accepting applications(?: for this (?:vacancy|position|post|job|role))?" +
+  ")$", "i");
+/** The page also says the vacancy came back: then nothing on it closes the listing. */
+const BACK_AGAIN = /\bre-?open(?:ed|s|ing)?\b|\bre-?advertis(?:ed|ement|ing)\b|\bextended\b|\bnew (?:deadline|closing date)\b/i;
 
 /** Words before the phrase, in its sentence, that make it a condition or a plan ("until the position is filled", "may be closed early"). */
 const NOT_YET_BEFORE = /\b(?:if|once|until|till|unless|when|whenever|whether|where|after|before|as soon as|in case|may|might|should|shall|will|would|can|could|to be|expected|likely|not)\b/i;
 /** What follows makes it a rule about how posts are filled or who may apply ("filled on a rolling basis", "closed to external candidates"). */
-const NOT_A_STATEMENT_AFTER = /^\s+(?:on|at|by|through|via|from|in|with|as|under|locally|internally|externally|early|earlier|once|when|if|before|after)\b|^\s+(?:for|to)\s+(?!(?:this|the|new|further|applications?)\b)/i;
+const NOT_A_STATEMENT_AFTER = /^\s+(?:on|at|by|through|via|from|in|with|as|under|locally|internally|externally|early|earlier|once|when|if|before|after|and|but|sent|received|submitted)\b|^\s+(?:for|to)\s+(?!(?:this|the|new|further|applications?)\b)/i;
 
 /**
  * Does the page say this vacancy is closed? `strict` (a vacancy whose closing date is still ahead):
- * only the plain statements of FILLED_RE. Either way a phrase counts only as a statement about this
- * vacancy now: not after "if", "until", "once", "may" in its sentence, and not followed by how or to
- * whom ("positions are filled on a rolling basis", "until the position is filled", "the vacancy is
- * closed to external candidates" don't close anything).
+ * only a whole sentence of GONE_SENTENCE, and never on a page that also says reopened, re-advertised
+ * or extended. Otherwise (no closing date known) the wider wording of CLOSED_RE, still only as a
+ * statement about this vacancy now: not after "if", "until", "once", "may" in its sentence, and not
+ * followed by how or to whom ("positions are filled on a rolling basis", "until the position is
+ * filled", "the vacancy is closed to external candidates" close nothing).
  */
 export function pageSaysClosed(html: string, strict = false): boolean {
   const text = htmlToText(mainContentHtml(html)).slice(0, 6000);
-  const re = strict ? FILLED_RE : CLOSED_RE;
-  re.lastIndex = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
+  if (strict) {
+    if (BACK_AGAIN.test(text)) return false;
+    return text.split(/[.!?\n]+/).some((sentence) => GONE_SENTENCE.test(sentence.replace(/\s+/g, " ").trim()));
+  }
+  CLOSED_RE.lastIndex = 0;
+  for (let m = CLOSED_RE.exec(text); m; m = CLOSED_RE.exec(text)) {
     const before = text.slice(Math.max(0, m.index - 160), m.index).split(/[.!?\n]/).pop() ?? "";
-    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);
+    // "no longer accepting applications sent by e-mail": what follows "applications" decides too.
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 60).replace(/^\s+applications?(?=\s|$|[.,;:!])/i, "");
     if (!NOT_YET_BEFORE.test(before) && !NOT_A_STATEMENT_AFTER.test(after)) return true;
   }
   return false;

@@ -25,6 +25,7 @@ describe.skipIf(!TEST_DB)("tidying listed vacancies after the accuracy audit (da
     const dir = path.join(__dirname, "..", "..", "db", "migrations");
     for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await sql.unsafe(readFileSync(path.join(dir, f), "utf8"));
     await sql.unsafe("truncate jobs, job_sources, organizations restart identity cascade");
+    await sql`delete from settings where key like 'tidy_%'`;
     tidy = await import("@/lib/feeds/tidy");
     dedupe = await import("@/lib/feeds/dedupe");
 
@@ -65,8 +66,17 @@ describe.skipIf(!TEST_DB)("tidying listed vacancies after the accuracy audit (da
     await add("frontPage", { title: "Advisor, Partnerships", org: o.gf, url: "https://theglobalfund.wd1.myworkdayjobs.com/External", deadline: null });
     await add("careers", { title: "Project Associate", org: o.iom, url: "https://www.iom.int/careers", deadline: null });
     await add("pdf", { title: "Nurse", org: o.nato, url: "https://www.nato.int/content/dam/nato/vacancies/pdf/Nurse.pdf", deadline: null });
-    // 3. Filed under the employer its title starts with.
+    // Review, medium 7: jobs about rosters and pools are vacancies; one taken down by the earlier, wider pattern is listed again.
+    await add("poolManager", { title: "Talent Pool Manager", org: o.who, url: "https://jobs.example.org/job/7001", deadline: null });
+    await add("rosterOfficer", { title: "Roster Capacity Officer", org: o.who, url: "https://jobs.example.org/job/7002", deadline: null });
+    await sql`update jobs set status = 'removed', removed_reason = ${tidy.REMOVED.pool} where id = ${ids.rosterOfficer}`;
+    // Review, high 2: the placeholder word goes, the country stays.
+    await add("variousKenya", { title: "Field Monitor", org: o.un, url: "https://careers.un.org/jobSearchDescription/290400?language=en", country: "KE", loc: "Various locations, Kenya", pageCountry: "KE", pageLoc: "Various locations, Kenya" });
+    await add("unavailableIndia", { title: "Programme Clerk", org: o.un, url: "https://careers.un.org/jobSearchDescription/290401?language=en", country: "IN", loc: "Unavailable, India" });
+    // 3. Filed under the employer its title starts with (its item has left the feed).
+    await add("misfiledInFeed", { title: "Contract and Supply Chain Manager", org: o.gf, url: "https://worldvision.wd1.myworkdayjobs.com/en-US/WorldVisionInternational/job/Bangui-Central-African-Republic/Global-Fund-Contract-and-Supply-Chain-Manager_JR54101", deadline: null, country: "CF", city: "Bangui" });
     await add("misfiled", { title: "Grant Finance Manager", org: o.gf, url: "https://worldvision.wd1.myworkdayjobs.com/en-US/WorldVisionInternational/job/Bangui-Central-African-Republic/Global-Fund-Grant-Finance-Manager_JR54024-1", deadline: null, country: "CF", city: "Bangui" });
+    await sql`update jobs set last_seen_at = now() - interval '3 days' where id = ${ids.misfiled}`;
     // 5. Places.
     await add("offSite", { title: "Climate Change and Health Consultant", org: o.paho, url: "https://paho.wd5.myworkdayjobs.com/pahocareers/job/Off-Site/PAHO-Consultant---Climate-Change-and-Health_Req-06211", country: "US", city: "Off Site", loc: "Off Site", pageCountry: "US", pageLoc: "Off Site" });
     await add("multiple", { title: "SECONDMENT HR Generalist", org: o.interpol, url: "https://209400.jobs2web.com/job/Multiple-Duty-Station-SECONDMENT-HR-Generalist/1458100300/", loc: "Multiple Duty Station, Multiple Duty Station" });
@@ -92,7 +102,9 @@ describe.skipIf(!TEST_DB)("tidying listed vacancies after the accuracy audit (da
     const before = Number((await sql`select count(*)::int as n from jobs`)[0].n);
     const dry = await tidy.tidyListings({ dryRun: true });
     expect(dry.removed).toBe(6);
-    expect((await sql`select count(*)::int as n from jobs where status <> 'active'`)[0].n).toBe(0);
+    expect(dry.relisted).toBe(1);
+    // Nothing written: only the row the fixture itself set up as taken down is not active.
+    expect((await sql`select count(*)::int as n from jobs where status <> 'active'`)[0].n).toBe(1);
 
     const t = await tidy.tidyListings();
     expect(t.removed).toBe(6);
@@ -129,8 +141,32 @@ describe.skipIf(!TEST_DB)("tidying listed vacancies after the accuracy audit (da
     expect((await row("tender")).status).toBe("removed");
   });
 
+  it("review, medium 7: a job about rosters stays listed, and one the wider pattern took down is listed again", async () => {
+    expect((await row("poolManager")).status).toBe("active");
+    expect(await row("rosterOfficer")).toMatchObject({ status: "active", removed_reason: null });
+    expect((await row("rosterFar")).status).toBe("removed");
+  });
+
+  it("review, high 2: a placeholder word goes and the country stays, in the listing and in the page's copy", async () => {
+    expect(await row("variousKenya")).toMatchObject({ country_code: "KE", location_text: "Kenya", page_country_code: "KE", page_location_text: "Kenya" });
+    expect(await row("unavailableIndia")).toMatchObject({ country_code: "IN", location_text: "India" });
+  });
+
+  it("review, low 13: the language pass reads only listings changed since it last ran", async () => {
+    // Put back as it was, without the row counting as changed: the pass does not look at it again…
+    await sql`update jobs set languages = array['French'], desirable_languages = null where id = ${ids.cern}`;
+    expect((await tidy.tidyListings()).languages).toBe(0);
+    expect((await row("cern")).languages).toEqual(["French"]);
+    // …until the listing changes.
+    await sql`update jobs set updated_at = now() + interval '1 second' where id = ${ids.cern}`;
+    expect((await tidy.tidyListings()).languages).toBe(1);
+    expect(await row("cern")).toMatchObject({ languages: null, desirable_languages: ["French"] });
+  });
+
   it("moves World Vision's post out of The Global Fund and gives the title its first words back", async () => {
     expect(await row("misfiled")).toMatchObject({ org_name: "World Vision", title: "Global Fund Grant Finance Manager", status: "active" });
+    // A listing its feed still carries is left to the import, which files it by the same rule (no tug of war).
+    expect(await row("misfiledInFeed")).toMatchObject({ org_name: "The Global Fund", title: "Contract and Supply Chain Manager" });
   });
 
   it("empties places that are not places, with the country that came with a placeholder", async () => {

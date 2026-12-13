@@ -90,12 +90,16 @@ export const IMPORT_SETTINGS = {
     concurrency: 4,
     perHostDelayMs: 1_500,
     /**
-     * Workday vacancies ("employer.wd3.myworkdayjobs.com/…"): read the job's public data from Workday's
-     * shared address ("wd3.myworkdaysite.com", the address WFP's own links use) instead of the employer's
-     * own Workday address, which answers the import with "429 Too Many Requests". Same data, same pacing,
-     * same named user agent. Set false to ask the employer's own address again.
+     * OFF, and to stay off unless the owner has the employers' or Workday's agreement.
+     * Some employers' own Workday addresses ("unhcr.wd3.myworkdayjobs.com", "wfp.wd3.…") answer every
+     * automated request, robots.txt included, with HTTP 429 and "cf-mitigated: challenge": a bot check,
+     * not a rate limit. The import leaves such a wall alone (as src/lib/feeds/rendered-page.ts says), so
+     * those listings keep the facts their feed gives. Workday also serves the same public job data on a
+     * shared address ("wd3.myworkdaysite.com") that has no such check; with this set to true the import
+     * would ask that address instead, which goes around the employer's wall. Employers whose own address
+     * is not walled are read there either way.
      */
-    workdaySharedAddress: true,
+    workdaySharedAddress: false,
     timeoutMs: 15_000,
     maxBytes: 2_000_000,
     /** A page that gave nothing is read again after this many days, at most `maxAttempts` times in all. */
@@ -141,19 +145,30 @@ export const IMPORT_SETTINGS = {
    * Titles of standing rosters and talent pools ("Global Roster – Nutrition Expert", "Consultant Pool",
    * "Roster-Cabin Safety Expert"): a list people may join at any time, not one vacancy. Such a listing
    * is taken down when it has no closing date, or one more than `standingPoolMaxDays` away. A roster
-   * call with a nearer closing date (a real application round) stays listed.
+   * call with a nearer closing date (a real application round) stays listed. A title counts only when
+   * it says the listing IS a roster or pool: at its head or its end, or in brackets.
    */
   standingPoolTitlePatterns: [
-    // "Roster" as what the listing is, not a job about rosters ("Roster Management Officer" is a vacancy).
-    /^\s*rosters?\b(?!\s+(?:management|officer|manager|coordinator|assistant|associate|specialist|administrator|adviser|advisor|analyst))/i,
-    /\brosters?\s*(?:$|[):\]–—]|-\s|\s(?:call|of|for)\b|\s20\d\d\b|\s(?:SC|GS?|P|NO)-?[A-D\d]{1,2}\s*$)/i,
+    // "Roster: …", "Roster-ATS Communications Specialist", "Global Roster – …", "Expert Roster: …", "Internship Roster 2026 – …"
+    /^\s*(?:[\p{L}&' ]{0,40}\s)?rosters?(?:\s+20\d\d)?\s*(?:[:–—]|-(?=\s|\p{Lu}))/iu,
+    // "Roster of Consultants – …" at the head of the title.
+    /^\s*rosters? of (?:consultants|experts|candidates|interns)\b/i,
+    // "… (Roster)"
     /\((?:[^()]*\s)?rosters?\)/i,
-    /\b(?:talent|candidate|consultant|expert|experts'?|reserve) pools?\b/i,
-    /\bpool of (?:experts|consultants|candidates)\b/i,
-    /\btalent (?:community|pipeline|network|bank)\b/i,
-    /\bcall for cvs\b/i,
+    // The title ends with it: "… Consultant Roster", "… – Roster Call", "Storekeeper Roster SC-5", "Global Internship Roster 2026"
+    /\brosters?(?:\s+(?:call|20\d\d|(?:SC|GS?|P|NO)-?[A-D\d]{1,2}))?\s*$/i,
+    // "International Consultant Pool: …", "… – Candidate Pool"
+    /^\s*(?:[\p{L}&' ]{0,40}\s)?(?:talent|candidate|consultant|expert|reserve) pools?\s*[:–—]/iu,
+    /(?:^|[–—:]\s*|\()\s*(?:[\p{L}&' ]{0,30}\s)?(?:talent|candidate|consultant|expert|reserve) pools?\s*\)?\s*$/iu,
+    /^\s*pool of (?:experts|consultants|candidates)\b/i,
+    /^\s*call for cvs\b/i,
     /^\s*(?:spontaneous|unsolicited|speculative|general|open) applications?\s*(?:$|[-–—:(,])/i,
   ] as RegExp[],
+  /**
+   * Never a roster call when a job word follows the word in the title ("Talent Pool Manager", "Roster
+   * Capacity Officer", "Programme Officer, Roster of Experts Unit"): those are vacancies.
+   */
+  standingPoolNotBefore: /\b(?:rosters?|pools?|pipeline)\b(?:\s+of\s+[\p{L}]+)?\s+(?:[\p{L}&]+\s+){0,2}(?:manager|officer|specialist|assistant|associate|coordinator|co-ordinator|administrator|adviser|advisor|analyst|lead|head|director|unit|team|section|capacity|management|clerk|focal point)\b/iu,
   standingPoolMaxDays: 120,
 
   /** Detailed per-item import logs are kept this many days. */

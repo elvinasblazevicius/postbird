@@ -19,6 +19,8 @@ import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
 import { saysNationalsOnly } from "@/lib/local-only";
 import { EMPTY_FACTS, factsFromPage, factsFromSystem, hasFacts, mainContentHtml, pageSaysClosed, plausibleDeadline, systemApiUrl, systemSaysClosed, type PageFacts } from "./vacancy-page";
+import { notBeforePublished } from "./dates";
+import { tidiedPlace } from "./extract";
 
 const S = IMPORT_SETTINGS.vacancyPages;
 
@@ -34,15 +36,41 @@ export type EnrichResult = {
   via: Record<string, number>;
 };
 
-type DueJob = {
+export type DueJob = {
   id: number; title: string; apply_url: string; apply_host: string;
   deadline: string | null; country_code: string | null; location_text: string | null; job_type: string | null;
   grade: string | null; min_experience_years: number | null; languages: string[] | null; page_attempts: number;
   description_html: string | null; ai_checked_at: Date | null; organization_id: number | null;
+  /** The day the vacancy was published, else first seen: no closing date before it is believed. */
+  since?: string | null;
 };
 
 class BlockedByRobots extends Error {}
 class NotReadable extends Error {}
+/** The website refused an earlier request in this run (403, 429, a bot check): it is not asked again in this run. */
+class HostRefused extends Error {}
+
+/**
+ * Websites that refused a request in this run ("403", "429", with the time they asked us to wait when
+ * they said one). Nothing more is asked of them until the next run: no second try, no other page.
+ */
+const refused = new Map<string, string>();
+/** For the tests and the start of each run. */
+export function forgetRefusals(): void { refused.clear(); robotsWhy.clear(); }
+export function refusedHosts(): ReadonlyMap<string, string> { return refused; }
+
+/** "Retry-After: 120" or an HTTP date, as words for the run summary ("retry after 120 s"). */
+export function retryAfterOf(value: string | null, now = Date.now()): string | null {
+  if (!value) return null;
+  const secs = /^\s*\d+\s*$/.test(value) ? Number(value) : Math.round((Date.parse(value) - now) / 1000);
+  return Number.isFinite(secs) && secs > 0 ? `retry after ${secs} s` : null;
+}
+
+/** Does this answer refuse us? 403 and 429 always; a "try later" (503) only when it names a wait. */
+export function refusalOf(status: number, retryAfter: string | null): string | null {
+  if (status !== 403 && status !== 429 && !(status === 503 && retryAfter)) return null;
+  return [`HTTP ${status}`, retryAfterOf(retryAfter)].filter(Boolean).join(", ");
+}
 /** The page's HTML is an empty shell filled in by JavaScript. */
 class BuiltByScript extends Error {}
 
@@ -64,10 +92,15 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
 }
 
 async function get(url: string, accept: string): Promise<Response> {
+  const host = (() => { try { return new URL(url).host; } catch { return ""; } })();
+  if (refused.has(host)) throw new HostRefused(`${refused.get(host)} earlier in this run`);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), S.timeoutMs);
   try {
-    return await fetch(url, { signal: ctrl.signal, redirect: "follow", headers: { "user-agent": S.userAgent, accept, "accept-language": "en" } });
+    const res = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers: { "user-agent": S.userAgent, accept, "accept-language": "en" } });
+    const why = refusalOf(res.status, res.headers.get("retry-after"));
+    if (why && host) refused.set(host, why);
+    return res;
   } finally {
     clearTimeout(timer);
   }
@@ -82,6 +115,9 @@ export function contactedHost(applyUrl: string, applyHost: string): string {
   try { return new URL(systemApiUrl(applyUrl)?.api ?? applyUrl).host; } catch { return applyHost; }
 }
 
+/** Words of a "checking your browser" page (as in rendered-page.ts): a wall is left alone. */
+const WALL = /checking your browser|verify you are human|enable javascript and cookies|attention required|just a moment|captcha/i;
+
 /** Why a host's robots.txt couldn't be read this run (for the run summary). */
 const robotsWhy = new Map<string, string>();
 
@@ -89,9 +125,9 @@ const robotsWhy = new Map<string, string>();
 export async function robotsFor(host: string, cache: Map<string, RobotsRules>): Promise<RobotsRules> {
   const hit = cache.get(host);
   if (hit) return hit;
-  // Two tries a few seconds apart: a busy server's first "try later" isn't its answer.
+  // Two tries a few seconds apart: a busy server's first "try later" isn't its answer. A refusal is.
   let rules = await robotsOnce(host);
-  if (rules === "unreachable") { await new Promise((res) => setTimeout(res, 3000)); rules = await robotsOnce(host); }
+  if (rules === "unreachable" && !refused.has(host)) { await new Promise((res) => setTimeout(res, 3000)); rules = await robotsOnce(host); }
   cache.set(host, rules);
   return rules;
 }
@@ -100,12 +136,15 @@ async function robotsOnce(host: string): Promise<RobotsRules> {
   let rules: RobotsRules;
   try {
     const res = await get(`https://${host}/robots.txt`, "text/plain");
-    // RFC 9309: 4xx (except 429) means no rules; 5xx and 429 mean "can't tell yet".
-    if (res.status >= 400 && res.status < 500 && res.status !== 429) { await res.body?.cancel().catch(() => {}); rules = "allow-all"; }
+    // Only "there is no such file" (404, 410) means no rules. Any other refusal or error (403, 429, a bot
+    // check, 5xx) is not an answer about robots.txt: the website is left alone for this run.
+    if (res.status === 404 || res.status === 410) { await res.body?.cancel().catch(() => {}); rules = "allow-all"; }
     else if (res.ok) {
       const body = await readCapped(res, 500_000);
+      // A "checking your browser" wall served as the file: left alone, like any other refusal.
+      if (WALL.test(body.slice(0, 5000)) && /^\s*</.test(body)) { rules = "unreachable"; robotsWhy.set(host, "a bot check"); refused.set(host, "a bot check"); }
       // A site that answers every address with its app page (no robots.txt at all) sets no rules.
-      rules = /^\s*</.test(body) ? "allow-all" : parseRobots(body, S.robotsName);
+      else rules = /^\s*</.test(body) ? "allow-all" : parseRobots(body, S.robotsName);
     } else { await res.body?.cancel().catch(() => {}); rules = "unreachable"; robotsWhy.set(host, `HTTP ${res.status}`); }
   } catch (e) {
     rules = "unreachable";
@@ -240,8 +279,19 @@ function pageTextOf(html: string | null): string | null {
   return t.length >= 200 ? t : null;
 }
 
-async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichResult, text: string | null = null): Promise<void> {
-  const deadline = plausibleDeadline(f?.deadline ?? null);
+/**
+ * Stores what one reading of a vacancy's page gave. The listing's own fields are only filled where
+ * empty. The page's copy of the facts (page_*, which later imports fall back on) is added to or
+ * corrected, never blanked: a reading that found less than an earlier one (the page was unreachable
+ * this time, or the AI had found the value and is not asked twice) keeps what was known.
+ * Exported for the database tests.
+ */
+export async function save(job: DueJob, result: string, facts: PageFacts | null, r: EnrichResult, text: string | null = null): Promise<void> {
+  // A placeholder is not a place ("Off Site", "Various locations, Kenya" keeps Kenya), whatever reader found it.
+  const place = facts ? tidiedPlace({ city: facts.city, location_text: facts.locationText, country_code: facts.countryCode }) : null;
+  const f = facts && place ? { ...facts, city: place.city, locationText: place.location_text, countryCode: place.country_code } : facts;
+  // Never a closing date before the vacancy was published or first seen: that is another date, read by mistake.
+  const deadline = notBeforePublished(plausibleDeadline(f?.deadline ?? null), job.since ?? null);
   const placeEmpty = !job.country_code && !job.location_text;
   if (f) {
     if (!job.deadline && deadline) r.filled.deadline++;
@@ -252,15 +302,22 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
     if (!job.languages?.length && f.languages?.length) r.filled.languages++;
   }
   const fromSystem = Boolean(f?.via && ["oracle", "workday", "smartrecruiters", "uncareers"].includes(f.via));
+  const pagePlace = Boolean(f?.countryCode || f?.locationText);
   await sql`
     update jobs set
       page_checked_at = now(), page_attempts = page_attempts + 1, page_result = ${result},
       page_text = coalesce(${text}, page_text),
       -- New page text: read again for "nationals only" (markLocalOnly).
       local_only = case when ${text}::text is not null and local_only = false then null else local_only end,
-      page_deadline = ${deadline}, page_country_code = ${f?.countryCode ?? null}, page_city = ${f?.city ?? null},
-      page_location_text = ${f?.locationText?.slice(0, 200) ?? null}, page_job_type = ${f?.jobType ?? null},
-      page_grade = ${f?.grade ?? null}, page_experience_years = ${f?.experienceYears ?? null}, page_languages = ${f?.languages ?? null},
+      page_deadline = coalesce(${deadline}::date, page_deadline),
+      -- The page's place as one fact: a new one replaces the old one whole, none keeps it.
+      page_country_code = case when ${pagePlace} then ${f?.countryCode ?? null} else page_country_code end,
+      page_city = case when ${pagePlace} then ${f?.city ?? null} else page_city end,
+      page_location_text = case when ${pagePlace} then ${f?.locationText?.slice(0, 200) ?? null} else page_location_text end,
+      page_job_type = coalesce(${f?.jobType ?? null}, page_job_type),
+      page_grade = coalesce(${f?.grade ?? null}, page_grade),
+      page_experience_years = coalesce(${f?.experienceYears ?? null}::int, page_experience_years),
+      page_languages = coalesce(${f?.languages ?? null}::text[], page_languages),
       -- The employer's page wins over a date one day later from the feed (its takedown date, or the same
       -- deadline read in another time zone): applicants must not be told a day too many.
       -- And a recruitment system's own date (oracle, workday, …) wins when it is earlier: the feed may carry
@@ -277,14 +334,24 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
     where id = ${job.id}`;
 }
 
+const hostOfUrl = (url: string) => { try { return new URL(url).host; } catch { return ""; } };
+const isRefused = (host: string) => Boolean(host) && refused.has(host);
+function leftAlone(r: EnrichResult, host: string): void {
+  r.errorsBy ??= {};
+  const key = `${host}: refused (${refused.get(host) ?? "earlier in this run"}), other listings left for a later run`;
+  r.errorsBy[key] = (r.errorsBy[key] ?? 0) + 1;
+}
+
 export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: number } = {}): Promise<EnrichResult> {
   const r: EnrichResult = { checked: 0, withFacts: 0, nothing: 0, blocked: 0, errors: 0, skipped: 0, rendered: 0, renderedWithFacts: 0, ai: { asked: 0, filled: 0, rejected: 0, tokensIn: 0, tokensOut: 0, why: {} }, filled: { deadline: 0, place: 0, jobType: 0, grade: 0, experience: 0, languages: 0 }, via: {} };
   // Tests never visit real websites (the readers have their own unit tests).
   if (!S.enabled || process.env.VITEST) return r;
+  forgetRefusals();
   const started = Date.now();
   const budget = opts.budgetMs ?? S.budgetMs;
   const due = await sql<DueJob[]>`
-    select id::int as id, title, apply_url, apply_host, deadline::text as deadline, country_code, location_text, job_type, grade, min_experience_years, languages, page_attempts, description_html, ai_checked_at, organization_id::int as organization_id
+    select id::int as id, title, apply_url, apply_host, deadline::text as deadline, country_code, location_text, job_type, grade, min_experience_years, languages, page_attempts, description_html, ai_checked_at, organization_id::int as organization_id,
+           coalesce(published_at, first_seen_at)::date::text as since
       from jobs
      where status = 'active' and not is_demo
        and (page_checked_at is null
@@ -312,6 +379,9 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
     for (let host = hosts.shift(); host !== undefined; host = hosts.shift()) {
       for (const job of byHost.get(host)!) {
         if (Date.now() - started > budget) return;
+        // The website (or its recruitment system's data address) refused a request earlier in this run:
+        // its other listings are left for a later run, untouched and without another request.
+        if (isRefused(host) || isRefused(hostOfUrl(job.apply_url))) { leftAlone(r, host); continue; }
         r.checked++;
         if (isListingSite(job.apply_host) || /\.pdf(?:$|[?#])/i.test(job.apply_url)) {
           r.skipped++;
@@ -331,6 +401,7 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
           }
         } catch (e) {
           if (e instanceof BuiltByScript) builtByScript.push(job); // read with a browser below
+          else if (e instanceof HostRefused) { r.checked--; leftAlone(r, host); continue; }
           // The page can't be read: the AI reads the feed's own text instead (closed to robots: now;
           // unreachable: on the last try, as the page may come back).
           else if (e instanceof BlockedByRobots) { r.blocked++; await save(job, "blocked", await withAi(job, null, feedTextOf(job), r), r); }
@@ -388,7 +459,8 @@ async function aiFillGaps(r: EnrichResult): Promise<void> {
   if (room <= 0) return;
   const jobs = await sql<(DueJob & { page_text: string | null })[]>`
     select id::int as id, title, apply_url, apply_host, deadline::text as deadline, country_code, location_text, job_type, grade,
-           min_experience_years, languages, page_attempts, description_html, ai_checked_at, organization_id::int as organization_id, page_text
+           min_experience_years, languages, page_attempts, description_html, ai_checked_at, organization_id::int as organization_id, page_text,
+           coalesce(published_at, first_seen_at)::date::text as since
       from jobs
      where status = 'active' and not is_demo and page_checked_at is not null
        and ((ai_checked_at is null
@@ -406,7 +478,7 @@ async function aiFillGaps(r: EnrichResult): Promise<void> {
       if (Date.now() - started > S.aiBudgetMs) return;
       const f = await withAi(job, null, job.page_text ?? feedTextOf(job), r);
       if (!f) continue;
-      const deadline = plausibleDeadline(f.deadline);
+      const deadline = notBeforePublished(plausibleDeadline(f.deadline), job.since ?? null);
       const place = !job.country_code && !job.location_text && f.countryCode;
       await sql`
         update jobs set
@@ -428,17 +500,28 @@ async function aiFillGaps(r: EnrichResult): Promise<void> {
 
 // ── Weekly "still open?" check ─────────────
 
-export type RecheckResult = { checked: number; closed: number; open: number; unknown: number };
+export type RecheckResult = { checked: number; closed: number; open: number; unknown: number; reopened: number };
 
 type UndatedJob = { id: number; apply_url: string; apply_host: string; dated: boolean };
 
 /**
- * "closed", "open", or "unknown" (blocked, unreachable, server error: the listing is left alone).
- * For a job with a closing date ahead: the page is gone, the recruitment system marks it inactive,
- * or the page says so plainly ("this position has been filled", "no longer accepting applications";
- * pageSaysClosed's strict form). Wording that only sounds closed is not enough to hide it early.
+ * What a check of the employer's page found:
+ *  - "closed": the page is gone (404/410) or the recruitment system marks the job inactive; for a job
+ *    without a closing date, also a page that says applications are closed;
+ *  - "stated": a job whose closing date is still ahead, and its page says in so many words that this
+ *    vacancy is filled, withdrawn, cancelled or closed (pageSaysClosed's strict form). The listing is
+ *    hidden, and checked again: when a later reading no longer finds the statement, it is listed again;
+ *  - "open"; or "unknown" (blocked, refused, unreachable, server error: the listing is left as it is).
  */
-async function liveness(job: UndatedJob, cache: Map<string, RobotsRules>): Promise<"open" | "closed" | "unknown"> {
+export type LiveState = "open" | "closed" | "stated" | "unknown";
+
+/** What a page that could be read says of its vacancy. Pure, so it is unit-tested. */
+export function pageLiveness(html: string, dated: boolean): "open" | "closed" | "stated" {
+  if (dated) return pageSaysClosed(html, true) ? "stated" : "open";
+  return pageSaysClosed(html) ? "closed" : "open";
+}
+
+async function liveness(job: UndatedJob, cache: Map<string, RobotsRules>): Promise<LiveState> {
   const system = systemApiUrl(job.apply_url);
   if (system) {
     if (!(await allowed(system.api, cache))) return "unknown";
@@ -456,25 +539,48 @@ async function liveness(job: UndatedJob, cache: Map<string, RobotsRules>): Promi
   if (res.status === 404 || res.status === 410) { await res.body?.cancel().catch(() => {}); return "closed"; }
   if (!res.ok || !/html|xml/i.test(res.headers.get("content-type") ?? "")) { await res.body?.cancel().catch(() => {}); return "unknown"; }
   const html = await readCapped(res, S.maxBytes);
-  return pageSaysClosed(html, job.dated) ? "closed" : "open";
+  return pageLiveness(html, job.dated);
+}
+
+/**
+ * Writes one check's finding. "closed" and "stated" hide an open listing (status 'archived'); "open"
+ * lists again a listing hidden as "stated" whose closing date hasn't passed; "unknown" changes
+ * nothing (a listing hidden as "stated" stays so, and is checked again). Returns whether it was
+ * listed again. Exported for the database tests.
+ */
+export async function recordLiveness(id: number, state: LiveState): Promise<boolean> {
+  const [row] = await sql<{ reopened: boolean }[]>`
+    update jobs j set live_checked_at = now(),
+      live_result = case when ${state} = 'unknown' and j.live_result = 'stated' then 'stated' else ${state} end,
+      status = case when ${state} in ('closed', 'stated') and j.status = 'active' then 'archived'
+                    when ${state} = 'open' and j.status = 'archived' and j.live_result = 'stated'
+                         and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date) then 'active'
+                    else j.status end,
+      updated_at = case when ${state} in ('closed', 'stated') or (${state} = 'open' and j.status = 'archived' and j.live_result = 'stated') then now() else j.updated_at end
+    from (select id, status as was from jobs where id = ${id}) old
+    where j.id = old.id
+    returning (old.was = 'archived' and j.status = 'active') as reopened`;
+  return Boolean(row?.reopened);
 }
 
 /**
  * Open jobs not checked in the last `recheckDays`: is the employer's page still there? Jobs
  * without a closing date, and jobs whose closing date is more than a day off (an employer
  * can take a vacancy down early, or fill it). Closed ones are hidden at once (status 'archived', as for
- * undated jobs the feed stopped carrying); anything uncertain is left as it is.
+ * undated jobs the feed stopped carrying); anything uncertain is left as it is. Listings hidden
+ * because their page said "filled" or "withdrawn" while their closing date was ahead are read again
+ * with them, and listed again when the page no longer says so.
  */
 export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: number } = {}): Promise<RecheckResult> {
-  const r: RecheckResult = { checked: 0, closed: 0, open: 0, unknown: 0 };
+  const r: RecheckResult = { checked: 0, closed: 0, open: 0, unknown: 0, reopened: 0 };
   if (!S.enabled || process.env.VITEST) return r;
   const started = Date.now();
   const budget = opts.budgetMs ?? 4 * 60_000;
   const due = await sql<UndatedJob[]>`
     select id::int as id, apply_url, apply_host, deadline is not null as dated from jobs
-     where status = 'active' and not is_demo
-       and (deadline is null or deadline > now() + interval '1 day')
-       and first_seen_at < now() - interval '2 days'
+     where not is_demo
+       and ((status = 'active' and (deadline is null or deadline > now() + interval '1 day') and first_seen_at < now() - interval '2 days')
+            or (status = 'archived' and live_result = 'stated' and (deadline is null or deadline >= (now() at time zone 'utc')::date)))
        and (live_checked_at is null or live_checked_at < now() - make_interval(days => ${S.recheckDays}))
      order by live_checked_at nulls first, first_seen_at
      limit ${opts.limit ?? S.recheckPerRun}`;
@@ -486,32 +592,32 @@ export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: numb
   }
   const hosts = [...byHost.keys()];
   const robots = new Map<string, RobotsRules>();
+  const answered = new Set<string>();
+  const waiting: { job: UndatedJob; account: string }[] = [];
+  async function record(job: UndatedJob, state: LiveState) {
+    r[state === "stated" ? "closed" : state]++;
+    if (await recordLiveness(job.id, state)) r.reopened++;
+  }
   async function worker() {
     for (let host = hosts.shift(); host !== undefined; host = hosts.shift()) {
       for (const job of byHost.get(host)!) {
         if (Date.now() - started > budget) return;
+        // A website that refused a request earlier in this run is not asked again; its listings wait for a later run.
+        if (isRefused(host) || isRefused(hostOfUrl(job.apply_url))) continue;
         r.checked++;
-        let state: "open" | "closed" | "unknown" = "unknown";
+        let state: LiveState = "unknown";
         try { state = await liveness(job, robots); } catch { state = "unknown"; }
-        // Workday answers "not found" for a job that is gone, but also for an employer's site it doesn't
-        // serve at this address: "gone" counts only once another job of the same employer's site answered.
-        const account = workdayAccount(job.apply_url);
+        // Only when Workday's shared address is asked in place of the employer's own (workdaySharedAddress):
+        // "not found" there may also mean the shared address doesn't serve that employer's site, so "gone"
+        // counts only once another job of the same employer's site has answered in this run. With the
+        // employer's own address (the setting off) "not found" is the job's own answer, as it always was.
+        const account = S.workdaySharedAddress && /\.myworkdayjobs\.com\//i.test(job.apply_url) ? workdayAccount(job.apply_url) : null;
         if (account && state === "open") answered.add(account);
         if (account && state === "closed" && !answered.has(account)) { waiting.push({ job, account }); await new Promise((res) => setTimeout(res, S.perHostDelayMs)); continue; }
         await record(job, state);
         await new Promise((res) => setTimeout(res, S.perHostDelayMs));
       }
     }
-  }
-  const answered = new Set<string>();
-  const waiting: { job: UndatedJob; account: string }[] = [];
-  async function record(job: UndatedJob, state: "open" | "closed" | "unknown") {
-    r[state]++;
-    await sql`
-      update jobs set live_checked_at = now(), live_result = ${state},
-        status = case when ${state} = 'closed' and status = 'active' then 'archived' else status end,
-        updated_at = case when ${state} = 'closed' then now() else updated_at end
-      where id = ${job.id}`;
   }
   await Promise.all(Array.from({ length: S.concurrency }, worker));
   for (const w of waiting) await record(w.job, answered.has(w.account) ? "closed" : "unknown");

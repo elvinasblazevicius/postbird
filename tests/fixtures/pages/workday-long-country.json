@@ -1,0 +1,25 @@
+{
+ "jobPostingInfo": {
+  "title": "Associate Director - Ledger Operations",
+  "location": "Kinshasa, Congo, The Democratic Republic Of The",
+  "postedOn": "Posted 2 Days Ago",
+  "startDate": "2026-12-11",
+  "timeType": "Full time",
+  "jobReqId": "JR000001",
+  "country": {
+   "descriptor": "Congo, Democratic Republic of the"
+  },
+  "canApply": true,
+  "posted": true,
+  "jobRequisitionLocation": {
+   "descriptor": "National Office, Congo DR",
+   "country": {
+    "descriptor": "Congo, Democratic Republic of the",
+    "alpha2Code": "CD"
+   }
+  },
+  "externalUrl": "https://employer.wd1.example.org/Careers/job/Place/Title_JR000001",
+  "endDate": "2027-01-08",
+  "jobDescription": "<p>The associate director keeps the ledgers of the national office.</p><p><b>Employee Contract Type:</b></p><p>Local - Fixed Term Employee (Fixed Term)</p>"
+ }
+}

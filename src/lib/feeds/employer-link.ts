@@ -107,38 +107,50 @@ export function isGuideLink(url: string): boolean {
   return /(?:diversity[-_]equity|equity[-_]and[-_]inclusion|competencies|recruitment[-_]process|our[-_]values)(?=[/_.-]|$)/.test(path);
 }
 
-/** Path parts that name a careers section, a list of jobs or a language: never one vacancy. */
-const GENERIC_PATH_PART = /^(?:[a-z]{2}(?:[-_][a-z]{2})?|about(?:-us)?|who-we-are|get-involved|work(?:ing)?-(?:with|for|at)-us|join(?:-us|-our-team)?|careers?|jobs?|job-(?:openings|opportunities|categories|search|list|board)|[a-z]{2,8}-job-categories|vacanc(?:y|ies)|current-vacancies|open-(?:positions|vacancies)|opportunit(?:y|ies)|employment|recruitment|emplois?|empleos?|external|home|index(?:\.[a-z]{2,5})?|search|all(?:-vacancies|-jobs)?)$/i;
-/** A parameter that names one vacancy ("?job=2604422", "?nego_id=52427", "?jid=18421"). */
-const VACANCY_PARAM = /[?&](?:id|jid|job|jobid|job_id|req|rid|reqid|vacancy|vacancyid|pos|ref|nego_id|notice_id|postingid)=[^&#]*\w/i;
+/** Path parts that name a careers section or a language and nothing else ("/careers", "/en/about/careers", "/iom-job-categories"). */
+const CAREERS_HOME_PART = /^(?:[a-z]{2}(?:[-_][a-z]{2})?|about(?:-us)?|careers?|jobs?|vacanc(?:y|ies)|current-vacancies|open-(?:positions|vacancies)|job-(?:openings|opportunities|categories)|[a-z]{2,8}-job-categories|opportunit(?:y|ies)|work(?:ing)?-(?:with|for|at)-us|join-us|employment|recruitment)$/i;
 
 /**
- * Does the link open one vacancy (its page, its form or its notice as a file), rather than a place to
- * start looking: a site's front page ("jobs.unicef.org/", "heart.jobs/"), a careers section
- * ("iom.int/careers", "/iom-job-categories"), a recruitment system's front page
- * ("theglobalfund.wd1.myworkdayjobs.com/External") or a list of search results
- * ("jobs.enabel.be/go/All-vacancies/4648801/?…&location=Tanzania")? Only what the address itself shows:
- * anything else counts as the vacancy. A file is the vacancy notice itself (NATO's PDFs).
+ * Does the link open one vacancy (its page, its form, its notice as a file)? False only when the
+ * address is plainly a place to start looking, with no vacancy named anywhere in it:
+ *  - a site's front page or a bare careers section: "jobs.unicef.org/", "heart.jobs/", "iom.int/careers",
+ *    "worldbank.org/en/about/careers", "iom.int/iom-job-categories";
+ *  - a recruitment system's own list pages: Workday's site front ("…myworkdayjobs.com/External"),
+ *    Oracle's ("…/CandidateExperience/en/sites/CX_1001"), Taleo's job search ("…/jobsearch.ftl") and
+ *    SuccessFactors' category lists ("…/go/All-vacancies/4648801/").
+ * Anything that could name a vacancy counts as one: a file, a route after "#" ("#/job/123"), any
+ * parameter whose value has a digit ("?gh_jid=4567890", "?career_job_req_id=12345", "?p=123"), a digit
+ * anywhere in the path, Workday's "/details/…". When in doubt it is a vacancy link, and the listing stays.
  */
 export function isVacancyLink(url: string | null | undefined): boolean {
   if (!url) return false;
   let u: URL;
   try { u = new URL(url); } catch { return true; }
   if (FILE.test(u.pathname)) return true;
+  if (/^#[/!]/.test(u.hash) || /\d/.test(u.hash)) return true;
   const host = u.hostname.toLowerCase().replace(/^www\./, "");
   let path = u.pathname;
   try { path = decodeURIComponent(path); } catch { /* as written */ }
   path = path.replace(/\/+$/, "");
-  const named = VACANCY_PARAM.test(u.search);
-  // Workday: a vacancy's address has "/job/"; anything else is the employer's list.
-  if (/(^|\.)myworkday(?:jobs|site)\.com$/.test(host)) return /\/job\//i.test(path);
-  // SuccessFactors lists ("/go/All-vacancies/4648801/") and search pages; Taleo's job search.
-  if (/^\/(?:go|search)(?:\/|$)/i.test(path) || /\/jobsearch\.ftl$/i.test(path)) return false;
-  // Oracle's front page (".../CandidateExperience/en/sites/CX_1001").
-  if (/\/CandidateExperience\/[a-z-]+\/sites\/[A-Za-z0-9_]+$/i.test(path)) return false;
   const parts = path.split("/").filter(Boolean);
-  if (parts.every((part) => GENERIC_PATH_PART.test(part))) return named;
-  return true;
+  // Lists that carry numbers by design: Taleo's job search ("?portal=8105120163") and SuccessFactors' categories.
+  if (/\/jobsearch\.ftl$/i.test(path) || /^\/go\/[^/]+\/\d+$/i.test(path)) return false;
+  const idInQuery = [...u.searchParams.values()].some((v) => /\d/.test(v));
+  // Workday: the site's front is "[en-US/]Site" (or "recruiting/employer/Site" on the shared address).
+  if (/(^|\.)myworkdayjobs\.com$/.test(host)) {
+    const rest = /^[a-z]{2}-[A-Z]{2}$/.test(parts[0] ?? "") ? parts.slice(1) : parts;
+    if (rest.length <= 1) return idInQuery;
+    return true;
+  }
+  if (/(^|\.)myworkdaysite\.com$/.test(host)) {
+    const rest = /^[a-z]{2}-[A-Z]{2}$/.test(parts[0] ?? "") ? parts.slice(1) : parts;
+    if (rest[0] === "recruiting" && rest.length <= 3) return idInQuery;
+    return true;
+  }
+  // Oracle's front page (".../CandidateExperience/en/sites/CX_1001").
+  if (/\/CandidateExperience\/[a-z-]+\/sites\/[A-Za-z0-9_]+$/i.test(path)) return idInQuery;
+  if (idInQuery || /\d/.test(path) || /\/details\//i.test(path)) return true;
+  return !parts.every((part) => CAREERS_HOME_PART.test(part));
 }
 
 export function isArticleLink(url: string, title: string): boolean {
