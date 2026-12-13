@@ -30,7 +30,8 @@ type Props = { searchParams: Promise<{ days?: string; period?: string; email?: s
 const ADMIN_TZ = "Asia/Ho_Chi_Minh";
 // A page view brought by an ad: it carries an ad click id or a paid campaign tag, or came from Facebook or
 // Instagram (where the only links to the site are the ads; a shared post would count as an ad too).
-const FROM_AD = sql`coalesce(props->'campaign' ? 'fbclid' or props->'campaign' ? 'msclkid'
+// A function, not a value: a fragment built when the module loads would need the database at build time.
+const FROM_AD = () => sql`coalesce(props->'campaign' ? 'fbclid' or props->'campaign' ? 'msclkid'
   or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial')
   or referrer ~* '(^|[.])(facebook|instagram)[.]com$', false)`;
 /** The same ad test for a stored campaign object (a subscriber's first touch, or an event's props->'campaign'). */
@@ -105,7 +106,7 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where is_active and last_status = 'error')::int as erroring from feeds`,
     sql<{ visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; job_views_site: number; searches: number; apply: number; apply_email: number; cta: number; book: number; partner: number; alert_signups: number; waitlist_signups: number; confirmed: number; ads: number; trials: number }[]>`
       select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
-             count(distinct visitor) filter (where type = 'pageview' and ${FROM_AD})::int as ads,
+             count(distinct visitor) filter (where type = 'pageview' and ${FROM_AD()})::int as ads,
              count(*) filter (where type = 'trial_started')::int as trials,
              count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'false')::int as visitors_new,
              count(distinct visitor) filter (where type = 'pageview' and props->>'returning' = 'true')::int as visitors_returning,
@@ -131,7 +132,7 @@ export default async function AdminHome({ searchParams }: Props) {
       ),
       -- Each visitor once per day (or hour), with their country, and counted as from an ad when any of their page views then was.
       pv as (
-        select b.start, e.visitor, max(e.props->>'country') as country, bool_or(${FROM_AD}) as from_ad
+        select b.start, e.visitor, max(e.props->>'country') as country, bool_or(${FROM_AD()}) as from_ad
         from b join events e on e.created_at >= b.start and e.created_at < b.stop
         where e.type = 'pageview' and e.visitor is not null
         group by b.start, e.visitor
@@ -190,7 +191,7 @@ export default async function AdminHome({ searchParams }: Props) {
     // Organic and from ads: each visitor once per country, from an ad when any of their page views was (FROM_AD).
     sql<{ cc: string | null; visitors: number; organic: number; ads: number; returning: number; job_views: number; applies: number }[]>`
       with v as (
-        select props->>'country' as cc, visitor, bool_or(${FROM_AD}) as from_ad
+        select props->>'country' as cc, visitor, bool_or(${FROM_AD()}) as from_ad
         from events
         where type = 'pageview' and visitor is not null and ${period.range("created_at")}
         group by 1, 2
@@ -221,7 +222,7 @@ export default async function AdminHome({ searchParams }: Props) {
     metaAdInsights(period.sinceDate, period.untilDate),
     sql<{ visitors: number; ads: number; apply: number; apply_email: number; alert_signups: number }[]>`
       select count(distinct visitor) filter (where type = 'pageview')::int as visitors,
-             count(distinct visitor) filter (where type = 'pageview' and ${FROM_AD})::int as ads,
+             count(distinct visitor) filter (where type = 'pageview' and ${FROM_AD()})::int as ads,
              count(*) filter (where type = 'apply_click')::int as apply,
              count(*) filter (where type = 'apply_click' and props->>'via' = 'email')::int as apply_email,
              count(*) filter (where type = 'alert_signup')::int as alert_signups
