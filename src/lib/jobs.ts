@@ -475,13 +475,12 @@ function notAfterCondition(word: string, before: string[]): Frag {
 /**
  * Close word families: a search word also finds the other forms of the same job or subject ("data analyst"
  * finds "Data Analysis Specialist" and "Data Analytics Officer"). Hand-picked, so only forms that mean the
- * same work are joined: "developer" is NOT joined with "development", which is in most UN vacancies. In a
- * phrase every form counts; a single word finds its family only in job titles (wordFamilyInTitle), so
- * "manager" doesn't bring every text that mentions "management".
+ * same work are joined: "developer" is NOT joined with "development", which is in most UN vacancies. The
+ * other forms count in job TITLES only (a phrase's title, or a single word's: wordFamilyInTitle), never in the
+ * vacancy's full text, where "data analysis" listed as a skill doesn't make a data analyst post.
  */
 const WORD_FAMILIES: string[][] = [
   ["analyst", "analysts", "analysis", "analyses", "analytics", "analytical"],
-  ["manager", "managers", "management"],
   ["coordinator", "coordinators", "coordination"],
   ["economist", "economists", "economics"],
   ["statistician", "statisticians", "statistics", "statistical"],
@@ -496,10 +495,15 @@ const WORD_FAMILIES: string[][] = [
   ["programme", "programmes", "program", "programs"],
 ];
 const FAMILY_OF = new Map(WORD_FAMILIES.flatMap((f) => f.map((w) => [w, f] as const)));
+/**
+ * One way only: "management" finds Manager posts, but "manager" doesn't find every "Information
+ * Management Officer" or "Records Management Assistant".
+ */
+const ONE_WAY: Record<string, string[]> = { management: ["manager", "managers"] };
 
 /** A folded word's family (itself first), or just the word. */
 export function wordFamily(word: string): string[] {
-  const f = FAMILY_OF.get(word);
+  const f = FAMILY_OF.get(word) ?? (ONE_WAY[word] ? [word, ...ONE_WAY[word]] : null);
   return f ? [word, ...f.filter((w) => w !== word)] : [word];
 }
 
@@ -518,12 +522,13 @@ function wordFamilyInTitle(word: string): Frag | null {
  * paragraph and "analyst" in another is not an information analyst post.
  */
 function phraseCondition(words: string[]): Frag {
-  const phrase = words.join(" ");
   const last = words[words.length - 1];
   // Each word with its family (WORD_FAMILIES); the last one also singular ("officers" → "officer").
   const alts = words.map((w, i) => [...new Set([...wordFamily(w), ...(i === words.length - 1 ? [singular(last)] : [])])]);
   const titleRe = `\\m${alts.map((a) => `(?:${a.join("|")})`).join("(?:[^a-z0-9]+[a-z0-9&]+){0,2}[^a-z0-9]+")}\\M`;
-  const textQuery = alts.map((a) => (a.length > 1 ? `(${a.join(" | ")})` : a[0])).join(" <-> ");
+  // The full text: the words as typed side by side (the last one also singular), never other forms.
+  const lastForms = [...new Set([last, singular(last)])];
+  const textQuery = [...words.slice(0, -1), lastForms.length > 1 ? `(${lastForms.join(" | ")})` : last].join(" <-> ");
   const each = [sql`(pb_fold(j.title) ~ ${titleRe} or j.search_full @@ to_tsquery('simple', ${textQuery}))`];
   // Or every word (or a form of it) in the title or the employer's name, in any order ("medecins nurse": a nurse post at Médecins Sans Frontières).
   const named = words.map((w, i) => {
@@ -535,8 +540,8 @@ function phraseCondition(words: string[]): Frag {
   // A phrase starting with a word that means something else after certain words ("intelligence analysis", not "artificial intelligence analysis").
   const notAfter = NOT_AFTER[words[0]];
   if (!notAfter) return sql`(${any})`;
-  const title = `${notAfter.map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}${phrasePattern(phrase)}`;
-  return sql`((${any}) and (pb_fold(j.title) ~ ${title} or not j.search_full @@ to_tsquery('simple', ${notAfter.map((b) => `(${b} <-> ${words.join(" <-> ")})`).join(" | ")})))`;
+  const title = `${notAfter.map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}${titleRe}`;
+  return sql`((${any}) and (pb_fold(j.title) ~ ${title} or not j.search_full @@ to_tsquery('simple', ${notAfter.map((b) => `(${b} <-> ${textQuery})`).join(" | ")})))`;
 }
 
 /** See wordCondition: the share of open vacancies above which a word is too common to be looked for in their full text. */
@@ -616,7 +621,8 @@ function topicIn(q: string | undefined, weights: "A" | "AC"): Frag | null {
   // a word of six letters or more without its last vowel, as a prefix.
   const stem = (t: string) => (t.length >= 6 ? t.replace(/[aeiou]$/, "") : t);
   const query = terms.map((t) => {
-    const forms = [...new Set([t, singular(t)])].map((w) => `${stem(w)}:*${weights}`);
+    // A word's family too (WORD_FAMILIES): a "Data Analysis Specialist" title found by "analyst" is a title match.
+    const forms = [...new Set([...wordFamily(t), singular(t)])].map((w) => `${stem(w)}:*${weights}`);
     return forms.length > 1 ? `(${forms.join(" | ")})` : forms[0];
   }).join(" | ");
   return sql`(j.search_folded @@ to_tsquery('simple', ${query}))`;
@@ -747,7 +753,11 @@ function titleCondition(q: string, mode: MatchMode): Frag {
   const one = (k: string) => {
     const words = foldText(k).split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
     if (!words.length) return sql`true`;
-    const each = words.map((w) => sql`pb_fold(j.title) ~ ${`\\m(${wordFamily(w).join("|")})`}`);
+    // The typed word as the start of a title word; its other forms whole ("program" never "Programmer").
+    const each = words.map((w) => {
+      const others = wordFamily(w).slice(1);
+      return sql`pb_fold(j.title) ~ ${others.length ? `\\m(?:${w}|(?:${others.join("|")})\\M)` : `\\m${w}`}`;
+    });
     return sql`(${each.reduce((a, b) => (mode === "any" ? sql`${a} or ${b}` : sql`${a} and ${b}`))})`;
   };
   const all = (keywords.length ? keywords : [q]).map(one);

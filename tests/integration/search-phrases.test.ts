@@ -35,6 +35,10 @@ describe.skipIf(!TEST_DB)("keyword phrases (database)", () => {
       ["Data Analysis Specialist", "Clean and model survey data."],
       ["Data Analytics Officer", "Build dashboards."],
       ["Data Entry Clerk", `Enter forms into the database.${filler}The reporting analyst checks the work.`],
+      ["Driver", "Drive staff to meetings. Basic data analysis skills are an asset."],
+      ["Information Management Officer", "Run the information management system."],
+      ["Programmer", "Write code for the programme team."],
+      ["Ethics Adviser", "Review artificial intelligence analytics tools for bias."],
     ];
     for (const [i, [title, text]] of rows.entries()) {
       await sql`
@@ -50,15 +54,23 @@ describe.skipIf(!TEST_DB)("keyword phrases (database)", () => {
     expect(await titles("information analyst")).toEqual(["Information Analyst", "Information Management Analyst"]);
     expect(await titles("open source intelligence")).toEqual(["Programme Officer"]);
     expect(await titles("intelligence analysis")).toEqual(["Criminal Intelligence Officer"]);
+    // "intelligence analyst" (a family) still never means artificial intelligence.
+    expect(await titles("intelligence analyst")).not.toContain("Ethics Adviser");
   });
 
   it("finds close forms of a word (analyst, analysis, analytics), in phrases and in titles", async () => {
     expect(await titles("data analyst")).toEqual(["Data Analysis Specialist", "Data Analytics Officer"]);
-    expect(await titles("data analysis")).toEqual(["Data Analysis Specialist", "Data Analytics Officer"]);
+    // The exact phrase still counts anywhere, as before ("data analysis" in the driver's text).
+    expect(await titles("data analysis")).toEqual(["Data Analysis Specialist", "Data Analytics Officer", "Driver"]);
     // A single word: its family in titles only ("analysis" in a title), never through running text alone.
     expect(await titles("analyst")).toEqual(expect.arrayContaining(["Data Analysis Specialist", "Data Analytics Officer", "Information Analyst"]));
-    // "management" in a text is not a manager post.
+    // Other forms count in titles only: "data analysis" listed as a skill isn't a data analyst post.
+    expect(await titles("data analyst")).not.toContain("Driver");
+    // "management" in a text or title is not a manager post (the family is one way: management → manager).
     expect(await titles("manager")).not.toContain("Data Scientist");
+    expect(await titles("manager")).not.toContain("Information Management Officer");
+    // "In job titles only": other forms are whole words ("program" never "Programmer").
+    expect((await jobs.searchJobs({ q: "program", intitle: true }, 50)).items.map((j) => j.title)).not.toContain("Programmer");
     expect(jobs.wordFamily("analyst")).toContain("analytics");
     expect(jobs.wordFamily("developer")).toEqual(["developer"]);
   });
@@ -66,7 +78,6 @@ describe.skipIf(!TEST_DB)("keyword phrases (database)", () => {
   it("doesn't take artificial intelligence for intelligence work", async () => {
     expect(await titles("intelligence")).toEqual(["Criminal Intelligence Officer", "Programme Officer"]);
     // Several keywords: any of them, each as above.
-    // "intelligence analyst" also finds "intelligence analysis" (one family); osint finds the OSINT training.
-    expect(await titles("intelligence analyst, osint")).toEqual(["Criminal Intelligence Officer", "Programme Officer"]);
+    expect(await titles("intelligence analyst, osint")).toEqual(["Programme Officer"]);
   });
 });
