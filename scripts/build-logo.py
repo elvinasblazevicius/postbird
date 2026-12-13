@@ -1,5 +1,8 @@
 # Draws the 193 Flags logo (concept 43; see src/components/brand-mark.tsx): python3 scripts/build-logo.py
-# writes public/logo.svg and src/app/icon.svg. The PNG icons are exports of these drawings.
+# writes public/logo.svg and src/app/icon.svg, and exports the PNG icons from the tab icon's drawing
+# (public/email-logo.png, icon-192.png, icon-512.png, icon-maskable-512.png and src/app/apple-icon.png;
+# needs rsvg-convert, from librsvg). After a change to the drawing, raise the email logo's ?v= number in
+# src/lib/email-templates.ts so mail programs fetch the new picture.
 INK="#0B1F3A"; TEAL="#1E7F7A"; BLUE="#0B63CE"; GOLD="#E8A825"
 DARK={"ink":"#F2F4F8","teal":"#3FA9A3","blue":"#5B92F0","gold":"#F2BC4A"}
 BOTTOM=58.5
@@ -20,13 +23,37 @@ def mark(pw, fw, fh, a, wave, tops, xs, bottom=BOTTOM):
 xs=[4.6,24.0,43.4]
 # poles stepping 1 : 1.2 : 1.4 from the baseline
 H=37.0; tops=[BOTTOM-H, BOTTOM-H*1.2, BOTTOM-H*1.4]
-logo=mark(3.6,14.2,10.8,1.4,True,tops,xs)
+# Pole widths: a quarter thicker than the first drawing (3.6 and 5.2), which looked thin beside the bold
+# wordmark at 40px and faint at 32px in emails.
+LOGO_POLE=4.5; ICON_POLE=6.5
+logo=mark(LOGO_POLE,14.2,10.8,1.4,True,tops,xs)
 # favicon: straight flags, thicker poles, shorter poles, bigger flags
 # centred in the square: 4 units higher and 1.4 to the right of the logo's baseline
 FB=54.5; fxs=[5.8,25.4,45.0]; Hf=30.0; ftops=[FB-Hf, FB-Hf*1.25, FB-Hf*1.5]
-fav=mark(5.2,12.4,12.5,0,False,ftops,fxs,FB)
+FW=12.4
+fav=mark(ICON_POLE,FW,12.5,0,False,ftops,fxs,FB)
 dark_css="@media (prefers-color-scheme: dark){"+".p{fill:%s}.t{fill:%s}.b{fill:%s}.g{fill:%s}"%(DARK["ink"],DARK["teal"],DARK["blue"],DARK["gold"])+"}"
 import os; R=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 open(os.path.join(R,"public/logo.svg"),"w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">{logo}</svg>')
 open(os.path.join(R,"src/app/icon.svg"),"w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>{dark_css}</style>{fav}</svg>')
 
+
+# PNG icons, centred on white. The email logo is the tab icon's drawing (it is shown at 32px); the phone and
+# app icons are the logo's. `scale` is pixels per drawing unit, `radius` the rounded square's corner
+# (0: white to the edges, for icons the phone masks itself).
+import shutil, subprocess, tempfile
+FAV_BOX=(fxs[0]-ICON_POLE/2, min(ftops), fxs[-1]+ICON_POLE/2+FW, FB)
+LOGO_BOX=(xs[0]-LOGO_POLE/2, min(tops), xs[-1]+LOGO_POLE/2+14.2, BOTTOM)
+PNGS=[("public/email-logo.png",96,1.232,18,fav,FAV_BOX),("public/icon-192.png",192,2.36,38,logo,LOGO_BOX),("public/icon-512.png",512,6.25,102,logo,LOGO_BOX),
+      ("public/icon-maskable-512.png",512,4.8,0,logo,LOGO_BOX),("src/app/apple-icon.png",180,2.1,0,logo,LOGO_BOX)]
+if shutil.which("rsvg-convert"):
+    for path,size,scale,radius,drawing,(x0,y0,x1,y1) in PNGS:
+        tx=size/2-scale*(x0+x1)/2; ty=size/2-scale*(y0+y1)/2
+        svg=(f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">'
+             f'<rect width="{size}" height="{size}" rx="{radius}" fill="#fff"/>'
+             f'<g transform="translate({tx:.3f} {ty:.3f}) scale({scale})">{drawing}</g></svg>')
+        with tempfile.NamedTemporaryFile("w",suffix=".svg",delete=False) as t: t.write(svg)
+        subprocess.run(["rsvg-convert","-w",str(size),"-h",str(size),"-o",os.path.join(R,path),t.name],check=True)
+        os.unlink(t.name)
+else:
+    print("rsvg-convert not found: the PNG icons were not exported")
