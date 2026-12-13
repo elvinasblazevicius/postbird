@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { EARLY_ACCESS_BUTTON } from "@/lib/early-access-copy";
-import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
 import { siteConfig } from "@/lib/site";
 import { PremiumCard, premiumItems } from "./premium-card";
 import { TrackedLink } from "./tracking";
@@ -57,7 +56,6 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
       lead={`${siteConfig.name} searches for you.`}
       items={premiumItems({
         every: searchLabel ? <>New matches every day for <strong data-follows-copy="">{searchLabel}</strong></> : undefined,
-        reminder: `A reminder ${CLOSING_SOON_DAYS} days before each closing date`,
       })}
       cta={{ href: trialHref, source, label: `Try ${p.name} free for ${p.trialDays} days` }}
       price
@@ -73,7 +71,6 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
         {[
           item("Every day", "when"),
-          item(`A reminder ${CLOSING_SOON_DAYS} days before each closing date`, "reminders"),
           item("AI matching to your CV", "cv"),
         ]}
       </ul>

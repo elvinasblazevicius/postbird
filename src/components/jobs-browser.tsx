@@ -7,10 +7,9 @@ import { countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { andList, orList, placeNames, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
-import { activeFilterCount, countDated, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
+import { activeFilterCount, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
 import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
 import siteConfig from "@site-config";
 import { JobList } from "./job-card";
@@ -197,25 +196,14 @@ function MobileKeyword({ filters, formId }: { filters: JobFilters; formId: strin
  * Search results with filters. `fixed` filters belong to a landing page
  * (e.g. one organization) and are not shown as editable fields.
  */
-/** Next to the alert button: how many results publish a closing date, the ones a daily alert's reminder covers. */
-export function coverageLine(dated: number, total: number): string {
-  const days = CLOSING_SOON_DAYS;
-  if (dated === 0) return total === 1 ? "It has no published closing date, so there is no reminder for it." : "None of these has a published closing date yet, so there is no reminder for them.";
-  if (total === 1) return `It has a published closing date: daily alerts remind you ${days} days before it closes.`;
-  if (dated === total) return `All ${total.toLocaleString("en-US")} have a published closing date: daily alerts remind you ${days} days before each one closes.`;
-  return `${dated.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} have a published closing date: daily alerts remind you ${days} days before those close.`;
-}
-
 /** The yellow "get alerts" button: the one bright action next to search results. */
 /**
  * "Get alerts for this search": opens in place (no other page). The free weekly email for exactly
- * this search, email address only; then one line offering Premium (every day, closing-date
- * reminders, CV matching) for the same search. Opened by the header's "Get job alerts" too.
+ * this search, email address only; then one line offering Premium (every day, CV matching) for
+ * the same search. Opened by the header's "Get job alerts" too.
  */
 function SearchAlertPanel({ search, label, hasFilters, open }: { search: string; label: string | null; hasFilters: boolean; open: boolean }) {
   const p = siteConfig.premium;
-  // Plain, without counts ("1 of these 2 have one" read as a puzzle); the count stays in the line beside the button.
-  const reminder = `A reminder ${CLOSING_SOON_DAYS} days before each closing date, so a deadline doesn't slip past you`;
   return (
     <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
       <summary className={`-my-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
@@ -229,7 +217,7 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
           <p className="mt-1 text-[0.95rem] text-ink">
             {hasFilters && label ? <>Get the new vacancies for <strong>{label}</strong></> : <>Get all new vacancies</>}
             <span data-premium-only=""> in your daily email.</span>
-            <span data-premium-promo=""> in your free Monday email. It follows one search, so this replaces your current one.</span>
+            <span data-premium-promo=""> in your free Monday email.</span>
           </p>
           <SaveSearchButton search={search} />
         </div>
@@ -260,7 +248,7 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
             promo
             badge={`${p.trialDays} days free`}
             lead="Daily email: the same search, working harder for you."
-            items={premiumItems({ reminder })}
+            items={premiumItems()}
             cta={{ href: `/pricing/trial?search=${encodeURIComponent(search)}`, source: "search-alert-panel", label: `Try ${p.name} free for ${p.trialDays} days` }}
             price
             footnote="Cancel any time in the trial and pay nothing."
@@ -339,9 +327,6 @@ export async function JobsBrowser({
     ? Math.max(0, (await countJobs({ ...effective, unstated: true }, result.matchMode).catch(() => result.total)) - result.total)
     : 0;
   const unstatedHref = unstatedMore ? jobsUrl({ ...filters, unstated: true, page: undefined }, base) : null;
-  // Next to the alert button: how many of these results publish a closing date (the ones a closing-date reminder can cover).
-  const dated = result.total > 0 && result.matchMode === "all" ? await countDated(effective).catch(() => null) : null;
-
   // The alert button and closing-date coverage for a search with exact matches (not an any-word fallback: alerts match every word,
   // so they would not send those jobs). Above the results, once (the panel holds a form).
   const alertRow = result.total > 0 && result.matchMode === "all" ? (
@@ -360,9 +345,6 @@ export async function JobsBrowser({
           Get new matches for this search by email
         </TrackedLink>
       )}
-      {dated !== null && BILLING_LIVE ? (
-        <span className="text-slate">{coverageLine(dated, result.total)}</span>
-      ) : null}
     </div>
   ) : null;
 

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { AlertExample } from "@/components/alert-example";
 import { WatchFields } from "@/components/alert-watch-step";
 import { FollowsLabel } from "@/components/follows-label";
-import { CLOSING_SOON_DAYS } from "@/lib/email-templates";
 import { CoverageLine } from "@/components/coverage-line";
 import { PageHeader } from "@/components/page-header";
 import { PremiumInterestForm } from "@/components/token-forms";
@@ -21,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: BILLING_LIVE ? `${siteConfig.premium.name}: free trial` : `${siteConfig.premium.name}: early access`,
     description: BILLING_LIVE
-      ? `Start a ${siteConfig.premium.trialDays}-day free trial of ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day, closing-date reminders and CV matching. Then ${siteConfig.premium.priceSummary}; cancel any time.`
+      ? `Start a ${siteConfig.premium.trialDays}-day free trial of ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day and AI matching to your CV. Then ${siteConfig.premium.priceSummary}; cancel any time.`
       : `Join early access to ${siteConfig.name} ${siteConfig.premium.name}: new ${employers} vacancies for your searches every day, by email. Nothing is charged now.`,
     robots: { index: false, follow: true },
     alternates: { canonical: "/pricing/trial" },
@@ -55,7 +54,7 @@ export default async function TrialPage({ searchParams }: Props) {
         intro={
           BILLING_LIVE ? (
             <>
-              New matching vacancies by email every day, and a reminder {CLOSING_SOON_DAYS} days before each published closing date. {p.trialDays} days free,
+              New matching vacancies by email every day, and AI matching to your CV. {p.trialDays} days free,
               then {p.priceSummary}.
             </>
           ) : (
@@ -73,7 +72,7 @@ export default async function TrialPage({ searchParams }: Props) {
         {BILLING_LIVE ? (
           // Phones: the header's intro is hidden (compact), so the offer in one line, with the form right below.
           <p className="mb-5 text-[0.95rem] text-ink sm:hidden">
-            Be among the first to apply: new matches every day and a reminder {CLOSING_SOON_DAYS} days before each published closing date. {p.trialDays} days free.
+            Be among the first to apply: new matches every day, and AI matching to your CV. {p.trialDays} days free.
           </p>
         ) : null}
         {remindJob ? (
@@ -83,9 +82,7 @@ export default async function TrialPage({ searchParams }: Props) {
               {remindJob.org_name ? ` (${remindJob.org_name})` : ""}
             </p>
             <p className="mt-2 text-[0.95rem]">
-              {BILLING_LIVE
-                ? "Deadline reminders by email aren't available yet."
-                : <>Email reminders are part of {p.name}, so we can&apos;t send this one yet.</>} To be sure you don&apos;t miss it,{" "}
+              We don&apos;t send deadline reminders by email. To be sure you don&apos;t miss it,{" "}
               <a href={`/api/calendar/${remindJob.id}`} rel="nofollow" className="font-semibold text-accent underline">add the deadline to your calendar</a>.
             </p>
           </div>

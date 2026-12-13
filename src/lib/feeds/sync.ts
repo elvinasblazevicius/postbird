@@ -755,8 +755,10 @@ async function retentionCleanup(): Promise<void> {
   await purgeStaleSubscribers();
   // Errors marked as dealt with on Admin → Overview.
   await purgeOpsEvents();
-  // Which vacancies paid alerts already listed as closing soon: all of them have closed long before.
+  // Which vacancies paid alerts already listed: alerts only list vacancies first seen since the last
+  // email, so after 120 days a record can't stop anything any more.
   await sql`delete from alert_closing_sent where sent_at < now() - interval '60 days'`;
+  await sql`delete from alert_jobs_sent where sent_at < now() - interval '120 days'`;
 }
 
 /** Exposed for tests. */

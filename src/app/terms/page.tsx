@@ -23,7 +23,7 @@ export default function TermsPage() {
     <>
       <PageHeader width="max-w-3xl" title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
-        <p className="text-sm text-slate">Last updated 9 November 2026</p>
+        <p className="text-sm text-slate">Last updated 13 December 2026</p>
         <p>
           {siteConfig.name} is run by {op.name}, {op.legalForm}, {op.address}
           {mail ? <> (<a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a>)</> : null}. By using the site you agree to these terms.
@@ -79,7 +79,7 @@ export default function TermsPage() {
         {BILLING_LIVE ? (
           <>
             <p>
-              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before closing dates and vacancies ranked against your
+              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts and vacancies checked by AI against your
               CV. The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
               each vacancy before you apply. Our order process is conducted by our online reseller Paddle.com, which is the merchant of
               record for all orders and handles payment, invoices, sales tax and VAT. Paddle&apos;s{" "}

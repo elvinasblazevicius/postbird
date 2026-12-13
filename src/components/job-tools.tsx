@@ -189,7 +189,7 @@ function SignInToSave({ onClose }: { onClose: () => void }) {
       <p className="mt-1 text-[0.95rem] text-ink">Saved vacancies and your application progress are kept in your account, so you see them on every device.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link href="/account/login" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
-        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 font-semibold text-ink no-underline hover:border-accent">New here? Get free alerts</Link>
+        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule px-4 font-semibold text-ink no-underline hover:border-accent">Sign up</Link>
         <button type="button" onClick={onClose} className="ml-auto text-sm text-slate underline underline-offset-2">Not now</button>
       </div>
     </div>,

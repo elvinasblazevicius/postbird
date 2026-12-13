@@ -114,9 +114,14 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     const res = await runAlerts();
     expect(res).toMatchObject({ sent: 1, failed: 0 });
     const mail = sent.find((m) => m.to === "cv@example.org")!.text;
-    expect(mail.indexOf("Best fits for your CV")).toBeGreaterThan(-1);
+    // The search's new vacancies first, then the CV's, each listed once.
+    expect(mail.indexOf("Water Engineer")).toBeGreaterThan(-1);
+    expect(mail.indexOf("Best fits for your CV")).toBeGreaterThan(mail.indexOf("Water Engineer"));
+    expect(mail.indexOf("Fraud Investigator")).toBeGreaterThan(mail.indexOf("Best fits for your CV"));
     expect(mail).toContain("Partly: Asks for fluent Arabic");
-    expect(mail.indexOf("Fraud Investigator")).toBeLessThan(mail.indexOf("Water Engineer"));
+    expect(mail).not.toContain("Closing soon");
+    // Listed once, ever: the next alert can't list them again.
+    expect((await sql`select count(*)::int as n from alert_jobs_sent where subscriber_id = ${subId}`)[0].n).toBe(2);
   });
 
   it("turning AI matching off stops matching and forgets what the AI said", async () => {

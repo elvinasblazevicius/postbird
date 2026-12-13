@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseRobots, robotsAllows } from "@/lib/feeds/robots";
 import { factsFromJobPosting, factsFromSystem, factsFromText, oracleApiUrl, plausibleDeadline, smartRecruitersApiUrl, workdayApiUrl, factsFromPage } from "@/lib/feeds/vacancy-page";
 import { boardListingOf, mostLinkedVacancy } from "@/lib/feeds/board-links";
@@ -53,6 +53,10 @@ describe("recruitment systems", () => {
     expect(factsFromSystem("oracle", { items: [{ PrimaryLocation: "Bunia, Democratic Republic of the Congo", ExternalPostedEndDate: "2026-11-16T23:00:00+00:00", ShortDescriptionStr: "Apply by: 30/11/2026" }] })?.deadline).toBe("2026-11-16");
   });
   it("reads SmartRecruiters' place (OECD) and Workday's (IRC)", () => {
+    // The fixtures' dates are judged as of when they were written (a date long past is not believed).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
+    onTestFinished(() => { vi.useRealTimers(); });
     expect(factsFromSystem("smartrecruiters", { location: { city: "Paris", country: "fr", fullLocation: "Paris, Île-de-France Region, France" } })).toMatchObject({ countryCode: "FR", city: "Paris" });
     expect(factsFromSystem("workday", { jobPostingInfo: { location: "Louisville, KY USA", country: { descriptor: "United States of America" }, timeType: "Full time" } })).toMatchObject({ countryCode: "US", locationText: "Louisville, KY USA" });
     // The closing date the vacancy states wins over Workday's takedown date a day later (WFP); a stated date far from it doesn't.
@@ -208,6 +212,9 @@ describe("Taleo vacancy pages (hidden initialHistory fields)", () => {
     const { factsFromPage } = await import("@/lib/feeds/vacancy-page");
     const fields = ["ftlx0", "descRequisition", "2602337", "Statistician (Statistical Working System)", "13/Nov/2026", "13/Nov/2026", "04/Dec/2026, 11\\:59\\:00 PM", "ESS", "Staff position", "Professional", "P-3", "Italy-Rome", "Fixed-term\\: one year", "!*!<p>We are looking for a statistician with at least five years of experience in official statistics, survey methods and data dissemination for international organizations and member countries.</p>"];
     const html = `<html><body><input type="hidden" name="initialHistory" id="initialHistory" value="${encodeURIComponent(fields.join("!|!"))}"></body></html>`;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
+    onTestFinished(() => { vi.useRealTimers(); });
     const today = new Date();
     const f = factsFromPage("Statistician (Statistical Working System)", "https://jobs.fao.org/careersection/fao_external/jobdetail.ftl?job=2602337", html);
     expect(f?.via).toBe("taleo");

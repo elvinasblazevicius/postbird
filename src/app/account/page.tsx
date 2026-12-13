@@ -154,8 +154,8 @@ export default async function AccountPage({ searchParams }: Props) {
             <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
             <>
-              To {paying ? "add" : searches.length ? "change your" : "add a"} search, <Link href="/jobs" className="font-semibold text-accent underline underline-offset-2">search the jobs</Link> with
-              the keywords and filters you want, then choose &ldquo;Get alerts for this search&rdquo;.{!paying && searches.length ? " It replaces this one." : ""}
+              To add a search, <Link href="/jobs" className="font-semibold text-accent underline underline-offset-2">search the jobs</Link> with the keywords and
+              filters you want, then choose &ldquo;Get alerts for this search&rdquo;.
             </>
           )}
         </p>
@@ -227,7 +227,7 @@ export default async function AccountPage({ searchParams }: Props) {
         {planLines(acct).map((l) => <p key={l} className="mt-3 text-[0.95rem] text-ink">{l}</p>)}
         {weekly ? (
           <p className="mt-3 text-[0.95rem] text-ink">
-            {siteConfig.premium.name} sends your matches every day instead of weekly, reminds you before each closing date, and uses AI to rank vacancies against your CV.
+            {siteConfig.premium.name} sends your matches every day instead of weekly, and uses AI to check each vacancy&apos;s requirements against your CV.
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap items-center gap-3">

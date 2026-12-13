@@ -46,7 +46,7 @@ function SignInNote({ hasLocal }: { hasLocal: boolean }) {
       </p>
       <p className="mt-3 flex flex-wrap gap-3">
         <Link href="/account/login" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
-        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 font-semibold text-ink no-underline hover:border-accent">New here? Get free alerts</Link>
+        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 font-semibold text-ink no-underline hover:border-accent">Sign up</Link>
       </p>
     </div>
   );

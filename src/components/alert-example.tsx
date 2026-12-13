@@ -1,12 +1,10 @@
 import Link from "next/link";
 import siteConfig from "@site-config";
-import { closingSoonJobs, filtersFromQuery, searchJobs, type JobListItem } from "@/lib/jobs";
+import { filtersFromQuery, searchJobs, type JobListItem } from "@/lib/jobs";
 import { describeSearch } from "@/lib/saved-searches";
 import { displayGrade, isLocalOnly, localOnlyShort } from "@/lib/grades";
-import { categoryName, daysUntil, formatDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { categoryName, formatDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 
-/** Paid alerts' "Closing in the next 3 days" (CLOSING_SOON_DAYS in src/lib/email-templates.ts, not imported here: that module is server-email code). */
-const CLOSING_SOON_DAYS = 3;
 
 /** Used only when there are no listings to build the example from. Clearly labelled as illustrative. */
 const ILLUSTRATIVE = [
@@ -73,9 +71,8 @@ function Rows({ rows }: { rows: { key: string | number; title: string; meta: str
 
 /**
  * "What an alert looks like": a rendered copy of the alert email (the layout of alertEmail /
- * weeklyEmail in src/lib/email-templates.ts: subject, the new matches, and for paid alerts the
- * "Closing in the next 3 days" section), filled with current listings. `kind` "weekly" shows the
- * free weekly email instead (no closing-soon section).
+ * weeklyEmail in src/lib/email-templates.ts: subject and the new matches), filled with current
+ * listings. `kind` "weekly" shows the free weekly email instead.
  */
 export async function AlertExample({ heading = "What an alert looks like", kind = "daily", search }: { heading?: string; kind?: "daily" | "weekly"; search?: string | null }) {
   // Weekly: the open listings posted in the past 7 days (as the weekly email). Daily: a search that leaves out local-only
@@ -85,13 +82,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
   const pick = (posted: "1" | "7") =>
     // With keywords, best match first (titles holding the words before texts that only mention them), as the real email lists them.
     searchJobs({ ...(own ?? {}), posted, sort: own?.q ? "relevance" : "newest", page: undefined, hidelocal: own ? own.hidelocal || undefined : kind === "daily" || undefined, excludeDemo: true }, 30).catch(() => ({ items: [] as JobListItem[], total: 0 }));
-  // Closing soon follows the search too (the visitor's, or none): its open matches with the soonest published closing dates.
-  const closingFor = (f: typeof own) => f
-    ? searchJobs({ ...f, posted: undefined, closing: "7", sort: f.q ? "relevance" : "deadline", page: undefined, excludeDemo: true, topicOnly: true }, 12).then((r) => r.items).catch(() => [] as JobListItem[])
-    : closingSoonJobs(80).catch(() => [] as JobListItem[]);
-  const [firstTry, closingFirst] = await Promise.all([pick(kind === "daily" ? "1" : "7"), kind === "daily" ? closingFor(own) : Promise.resolve([] as JobListItem[])]);
-  let closing = closingFirst;
-  let first = firstTry;
+  let first = await pick(kind === "daily" ? "1" : "7");
   // A quiet day: the daily example is built from the past week instead, and says so.
   let pastWeek = kind === "daily" && first.total < EXAMPLE_ROWS;
   let all = pastWeek ? await pick("7") : first;
@@ -99,7 +90,6 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
   const ownEmpty = Boolean(own) && all.items.length === 0;
   if (ownEmpty) {
     own = null;
-    if (kind === "daily") closing = await closingFor(null);
     first = await pick(kind === "daily" ? "1" : "7");
     pastWeek = kind === "daily" && first.total < EXAMPLE_ROWS;
     all = pastWeek ? await pick("7") : first;
@@ -112,23 +102,13 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
   // Professional posts only (no internships or unpaid roles), so the sample shows the kind of job people come for.
   const showcase = (j: JobListItem) => j.job_type !== "Internship" && j.job_type !== "Volunteer" && !/\b(intern(ship)?|unpaid|trainee)\b/i.test(j.title);
   if (!ownLabel) for (const j of all.items) if (j.category && j.category !== "other" && j.category !== "administration" && showcase(j)) counts.set(j.category, (counts.get(j.category) ?? 0) + 1);
-  // Closing soon: vacancies that close in 1 to 3 days (not today: the reminder comes before the day).
-  const closesSoon = (j: JobListItem) => { const d = daysUntil(j.deadline) ?? 99; return !j.is_demo && d >= 1 && d <= CLOSING_SOON_DAYS && (own ? true : !isLocalOnly(j)) && !looksGarbled(j.title); };
-  // The example search is a field of work with enough new posts, preferring one that also has a vacancy
-  // closing soon, so the example shows the reminder section the daily alert is for.
-  const fullest = Math.max(0, ...counts.values());
-  const enough = Math.min(EXAMPLE_ROWS, fullest);
-  const hasSoon = (c: string) => kind === "daily" && closing.some((j) => j.category === c && showcase(j) && closesSoon(j));
-  const topCategory = ownLabel ? null : [...counts.entries()]
-    .sort((a, b) => Number(b[1] >= enough && hasSoon(b[0])) - Number(a[1] >= enough && hasSoon(a[0])) || b[1] - a[1])[0]?.[0] ?? null;
+  // The example search is the field of work with the most new posts.
+  const topCategory = ownLabel ? null : [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   // "Your search" only for a search the example really follows: the visitor's own, or the one it shows as an example search.
   const yours = Boolean(ownLabel);
   const inSearch = topCategory ? all.items.filter((j) => j.category === topCategory && showcase(j)) : all.items;
   const found = topCategory ? { items: inSearch, total: inSearch.length } : all;
   const jobs = pickRows(found.items, Boolean(own?.q));
-  const soon = closing
-    .filter((j) => closesSoon(j) && !jobs.some((x) => x.id === j.id) && (!topCategory || (j.category === topCategory && showcase(j))))
-    .slice(0, 2);
   const real = jobs.length > 0;
   const n = real ? Math.max(found.total, jobs.length) : ILLUSTRATIVE.length;
   const moreCount = real ? n - jobs.length : 0;
@@ -142,7 +122,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
     ? `${cappedCount(n)} new ${matchWord} this week`
     : pastWeek && real
       ? `Example: ${cappedCount(n)} new ${n === 1 ? "vacancy" : "vacancies"} this week`
-      : `${real ? "" : "Example: "}${cappedCount(n)} new ${matchWord}${soon.length ? `, ${soon.length} closing soon` : ""}`;
+      : `${real ? "" : "Example: "}${cappedCount(n)} new ${matchWord}`;
   const intro = ownEmpty
     ? `Nothing new matches your search ${kind === "daily" ? "in the past week" : "this week"}, so this example is built from other current listings. Your emails follow your own search, and when nothing new matches, we don’t send one.`
     : !real
@@ -190,19 +170,6 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
             ) : null}
             <div className={real ? "mt-1" : "mt-3"}><Rows rows={rows} /></div>
             {moreCount > 0 ? <p className="mt-2 text-xs font-medium text-slate">{moreLabel(moreCount)}</p> : null}
-            {kind === "daily" ? (
-              soon.length ? (
-                <>
-                  <p className="mt-5 text-[0.95rem] font-semibold text-ink">Closing in the next {CLOSING_SOON_DAYS} days</p>
-                  <p className="text-xs text-slate">Open vacancies that match your saved searches. Each one is listed here once.</p>
-                  <div className="mt-1"><Rows rows={soon.map((j) => ({ key: j.id, title: j.title, meta: jobMeta(j), href: jobPath(j) }))} /></div>
-                </>
-              ) : (
-                <p className="mt-4 text-xs text-slate">
-                  When a matching vacancy closes in the next {CLOSING_SOON_DAYS} days, it appears in a section of its own at the end, once.
-                </p>
-              )
-            ) : null}
           </div>
           <p className="border-t border-rule px-4 py-2.5 text-xs text-slate">{kind === "weekly" ? "Change your search · Unsubscribe" : "Your account · Unsubscribe"}</p>
         </div>

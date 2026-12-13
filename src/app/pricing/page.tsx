@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const TITLE = "Pricing — job alerts for international jobs";
 const DESCRIPTION = siteConfig.freeWeeklyEmail
-  ? `Searching every vacancy is free, and so is a weekly email for all your saved searches. ${siteConfig.premium.name} adds daily alerts, closing-date reminders and CV matching: ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`
+  ? `Searching every vacancy is free, and so is a weekly email for all your saved searches. ${siteConfig.premium.name} adds daily alerts and AI matching to your CV: ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`
   : `Browsing every vacancy is free. ${siteConfig.premium.name}: new vacancies by email, filtered by keyword, organization and location. ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`;
 
 export const metadata: Metadata = {
@@ -77,7 +77,7 @@ export default async function PricingPage() {
         ],
         [
           `What does ${p.name} add?`,
-          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder of matching vacancies that close in the next 3 days, once each, so a deadline doesn&apos;t slip past you. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
+          <>Two things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
         ],
       ]
     : [];
@@ -100,11 +100,11 @@ export default async function PricingPage() {
     <>
       <PageHeader
         width="max-w-4xl"
-        title={siteConfig.freeWeeklyEmail ? "Apply early. Never miss a closing date." : "Plans and pricing"}
+        title={siteConfig.freeWeeklyEmail ? "Apply early, to the vacancies that fit you." : "Plans and pricing"}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]}
         intro={
           siteConfig.freeWeeklyEmail
-            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Search and every filter are free, with a weekly email for your saved searches. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} searches for you: new matches every day, a reminder before each closing date, and vacancies ranked against your CV.`
+            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Search and every filter are free, with a weekly email for your saved searches. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} searches for you: new matches every day, and AI that checks each vacancy's requirements against your CV.`
             : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`
         }
       >
@@ -132,7 +132,7 @@ export default async function PricingPage() {
             memberView
             badge={`${p.trialDays} days free`}
             items={[
-              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),
+              ...premiumItems({ every: p.features[0], cv: p.features[1] }),
               ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
             ]}
             extra={

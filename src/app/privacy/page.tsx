@@ -41,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader width="max-w-3xl" title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
-        <p className="text-sm text-slate">Last updated 11 December 2026</p>
+        <p className="text-sm text-slate">Last updated 13 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -258,7 +258,7 @@ export default function PrivacyPage() {
           ) : null}
           {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends.</li> : null}
           {BILLING_LIVE ? (
-            <li>Which vacancies your alerts listed as closing soon (so each is listed once): 60 days, or until your address is deleted.</li>
+            <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or until your address is deleted.</li>
           ) : null}
           <li>
             {BILLING_LIVE

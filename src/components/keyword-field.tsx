@@ -86,9 +86,13 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
               const parts = v.split(/[,;]/);
               const last = parts.pop() ?? "";
               const more = parts.map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => s && !chips.some((c) => c.toLowerCase() === s.toLowerCase()));
-              if (more.length) setChips([...chips, ...more].slice(0, 8));
+              if (more.length) {
+                setChips([...chips, ...more].slice(0, 8));
+                // A form that searches as its fields change searches again, as when Enter adds a keyword.
+                notify();
+              }
               setText(last.trimStart());
-            } else setText(v);
+            } else setText(text ? v : v.trimStart());
           }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(); }
@@ -126,7 +130,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
         </label>
       ) : null}
       <p id={hintId} className="mt-1 text-xs text-slate">
-        {chips.length > 1 ? "Vacancies matching any of these are shown." : "Press Enter after each keyword to add it."}
+        {chips.length > 1 ? "Vacancies matching any of these are shown." : "Separate keywords with commas, or press Enter after each."}
       </p>
     </div>
   );

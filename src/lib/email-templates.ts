@@ -88,11 +88,6 @@ Stop emails for this search: ${g.stopUrl}` : "");
  */
 export const MAX_JOBS_PER_EMAIL = 50;
 
-/** Paid alerts' "Closing in the next 3 days": closing dates from today (UTC) up to this many days ahead, inclusive. */
-export const CLOSING_SOON_DAYS = 3;
-/** At most this many vacancies in that section; they count towards MAX_JOBS_PER_EMAIL. */
-export const CLOSING_SOON_MAX = 10;
-
 /**
  * Keeps at most `max` listed vacancies across the groups. The rows are shared evenly: every search
  * gets the same number, and what a short one doesn't use goes to the others, so with many searches
@@ -212,7 +207,7 @@ function matchText(j: JobListItem): string {
   return `\n${matchLabel(m.match_score) ?? "Possible match"}${reasons}`;
 }
 
-function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing"): string {
+function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing", tags?: Map<number, string>): string {
   if (!jobs.length) return "";
   const rows = jobs
     .map((j) => {
@@ -222,6 +217,7 @@ function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing"):
 <div style="font-size:13px;font-weight:600;color:${C.slate};margin:0 0 2px">${esc(j.org_name ?? "")}</div>
 <a href="${esc(emailJobUrl(j, from))}" style="font-size:16px;line-height:1.35;font-weight:700;color:${C.brand};text-decoration:none">${esc(j.title)}</a>
 ${facts ? `<div style="font-size:14px;color:${C.ink};margin:4px 0 0">${esc(facts)}</div>` : ""}
+${tags?.get(j.id) ? `<div style="font-size:13px;color:${C.slate};margin:4px 0 0">For ${esc(tags.get(j.id)!)}</div>` : ""}
 ${matchHtml(j)}
 <div style="margin:8px 0 0">${closingPill(j.deadline)}</div>
 </td></tr>`;
@@ -239,7 +235,8 @@ function sectionHead(title: string, count: string | null, note?: string): string
 const moreLink = (href: string, label: string) =>
   `<p style="margin:14px 0 0"><a href="${esc(href)}" style="display:inline-block;padding:9px 16px;border:1px solid ${C.rule};border-radius:8px;color:${C.accent};font-size:14px;font-weight:600;text-decoration:none">${esc(label)}</a></p>`;
 
-const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing") => jobs.map((j) => `${j.title}\n${jobMeta(j)}${matchText(j)}\n${emailJobUrl(j, from)}`).join("\n\n");
+const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing", tags?: Map<number, string>) =>
+  jobs.map((j) => `${j.title}\n${jobMeta(j)}${tags?.get(j.id) ? `\nFor ${tags.get(j.id)}` : ""}${matchText(j)}\n${emailJobUrl(j, from)}`).join("\n\n");
 
 /**
  * The free weekly email: the new matches for the subscriber's one search (the
@@ -266,8 +263,8 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
   }).join("");
   const p = siteConfig.premium;
   const upsell = BILLING_LIVE
-    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day, reminds you before each closing date and uses AI to rank vacancies against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
-    : { lead: "Daily alerts with closing-date reminders are coming.", link: "Join early access" };
+    ? { lead: "Some vacancies close within days of being posted, before the next weekly email. Premium sends new matches every day and uses AI to check each vacancy's requirements against your CV.", link: opts.hadTrial ? "Get Premium" : `Start a ${p.trialDays}-day free trial` }
+    : { lead: "Daily alerts and AI matching to your CV are coming.", link: "Join early access" };
   const intro = all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
   const html = layout(
     subject,
@@ -333,13 +330,13 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
   const html = layout(
     subject,
     `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">Welcome to ${esc(siteConfig.premium.name)}</h1>
-     <p style="font-size:16px;line-height:1.6;margin:0 0 12px">We'll email you once a day with new vacancies that match your saved searches, and remind you of matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.</p>
+     <p style="font-size:16px;line-height:1.6;margin:0 0 12px">We'll email you once a day with new vacancies that match your saved searches, each with its closing date. Add your CV on your account page for AI matching. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.</p>
      <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#566476">${esc(billing)} ${refundHtml}</p>
      <p style="margin:0 0 20px">${button(opts.accountUrl, "Open my account")}</p>
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">On your account page you can add as many saved searches as you like, add your CV for matching, choose daily or weekly emails, and manage billing. Keep this email: the button is your private link.</p>`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
   );
-  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\nWe'll email you once a day with new vacancies that match your saved searches, and remind you of matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.\n\n${billing} Refund policy: ${refundsUrl}\n\nYour account (keep this link private): ${opts.accountUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\nWe'll email you once a day with new vacancies that match your saved searches, each with its closing date. Add your CV on your account page for AI matching. Your first alert comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.\n\n${billing} Refund policy: ${refundsUrl}\n\nYour account (keep this link private): ${opts.accountUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };
 }
 
@@ -355,7 +352,7 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
     ? {
         // A free plan given by the site owner (Admin → Subscribers): never charged.
         subject: `You've been given free ${plan} on ${siteConfig.name}`,
-        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, a reminder ${CLOSING_SOON_DAYS} days before each closing date, and vacancies ranked against your CV. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
+        lead: `You've been given ${siteConfig.name} ${plan} for free: new vacancies that match your searches every day, and AI matching to your CV. Nothing is charged, now or later, and no card is needed. Open your account to add the searches you want.`,
         button: "Set up my searches",
       }
     : purpose === "cancel"
@@ -433,67 +430,96 @@ export function duplicatePlanEmail() {
   return { subject, html, text };
 }
 
+/** At most this many CV matches are listed in a Premium alert (they count towards MAX_JOBS_PER_EMAIL). */
+export const CV_MATCHES_LISTED = 10;
+
 /**
- * One paid-alert email per subscriber: the new matches for each saved search (the caller lists
- * up to 20 per search), then "Closing in the next 3 days" (`closing`, soonest first, at most
- * CLOSING_SOON_MAX). At most MAX_JOBS_PER_EMAIL are listed in all: the closing-soon rows are
- * kept and the new matches get the rest; every search keeps its "See all". Either part may be
- * empty, not both.
+ * What a paid alert lists, in two parts and never one vacancy twice: `search`, the new vacancies
+ * of the saved searches, merged into one list (each listed once, under the first search that has
+ * room for it, see capGroups; `tags` names the searches a vacancy matches when there are several);
+ * and `cv`, the new vacancies that fit the CV and aren't already in `search` (a vacancy in both
+ * shows its CV match under its row in `search`). At most MAX_JOBS_PER_EMAIL in all. The caller
+ * records every listed vacancy (src/lib/digest.ts), so no later email lists it again.
  */
-export function alertEmail(opts: { groups: AlertGroup[]; closing?: JobListItem[]; frequency: "daily" | "weekly"; accountUrl: string; unsubscribeUrl: string }) {
-  const closing = (opts.closing ?? []).slice(0, Math.min(CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL));
-  // A vacancy in the closing-soon section is not repeated among the new matches.
-  const groups = capGroups(opts.groups, MAX_JOBS_PER_EMAIL - closing.length, closing.map((j) => j.id));
-  const total = newVacancyCount(opts.groups);
-  const subject = groups.length
-    ? `${total} new ${total === 1 ? "vacancy matches" : "vacancies match"} your ${groups.length === 1 ? "search" : "searches"}`
-    : `${closing.length} matching ${closing.length === 1 ? "vacancy closes" : "vacancies close"} soon`;
-  /** A search whose new matches are all listed under an earlier search (or in the closing-soon section). */
-  const LISTED_ELSEWHERE = "Its new matches are already listed in this email.";
-  const closingHead = "Closing soon";
-  const closingNote = `Matching vacancies that close in the next ${CLOSING_SOON_DAYS} days. Each one is listed here once, so you have time to apply.`;
-  const closingHtml = closing.length
-    ? `${sectionHead(closingHead, String(closing.length), closingNote)}${jobRowsHtml(closing, "closing")}`
-    : "";
-  const closingText = closing.length ? `${closingHead} (next ${CLOSING_SOON_DAYS} days)\n${closingNote}\n\n${jobRowsText(closing, "closing")}` : "";
-  // "See all" for a search when the email doesn't list every one of its new matches somewhere.
-  const listed = new Set([...groups.flatMap((g) => g.jobs.map((j) => j.id)), ...closing.map((j) => j.id)]);
-  const hasMore = opts.groups.map((g) => g.total > g.jobs.filter((j) => listed.has(j.id)).length);
-  const sections = groups
-    .map((g, i) => {
-      const more = hasMore[i] ? moreLink(g.url, `See all ${g.total} matches on ${siteConfig.name}`) : "";
-      const rows = g.jobs.length
-        ? jobRowsHtml(g.jobs, "alert")
-        : `<p style="font-size:14px;color:${C.slate};margin:0">${esc(LISTED_ELSEWHERE)}</p>`;
-      return `${sectionHead(g.label, `${g.total} new`)}${rows}${more}${stopHtml(g)}`;
-    })
-    .join("");
+export function alertListing(groups: AlertGroup[], cv: AlertGroup | null = null) {
+  const cvJobs = cv?.jobs ?? [];
+  const capped = capGroups(groups, MAX_JOBS_PER_EMAIL - Math.min(cvJobs.length, CV_MATCHES_LISTED));
+  const matchOf = new Map(cvJobs.map((j) => [j.id, j]));
+  const search = capped.flatMap((g) => g.jobs).map((j) => (matchOf.has(j.id) ? { ...j, ...pickMatch(matchOf.get(j.id)!) } : j));
+  const inSearch = new Set(search.map((j) => j.id));
+  const cvRows = cvJobs.filter((j) => !inSearch.has(j.id)).slice(0, Math.min(CV_MATCHES_LISTED, MAX_JOBS_PER_EMAIL - search.length));
+  const tags = new Map<number, string>();
+  if (groups.length > 1) {
+    for (const j of search) {
+      const labels = groups.filter((g) => g.jobs.some((x) => x.id === j.id)).map((g) => g.label);
+      if (labels.length) tags.set(j.id, labels.join(", "));
+    }
+  }
+  return { search, cv: cvRows, tags, capped };
+}
+
+const pickMatch = (j: JobListItem) => {
+  const m = j as JobListItem & Matched;
+  return { match_score: m.match_score, match_reasons: m.match_reasons };
+};
+
+/**
+ * One paid-alert email per subscriber, in two plain sections: "New for your searches" (every saved
+ * search's new vacancies in one list, see alertListing) and "Best fits for your CV" (Premium with
+ * a matched CV). Each vacancy's closing date is a coloured label on its row: red for today or
+ * tomorrow, amber within a week. Either section may be empty, not both.
+ */
+export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null; frequency: "daily" | "weekly"; accountUrl: string; unsubscribeUrl: string }) {
+  const { search, cv, tags } = alertListing(opts.groups, opts.cv ?? null);
+  const searchTotal = Math.max(search.length, newVacancyCount(opts.groups));
+  const total = searchTotal + cv.length;
+  const many = opts.groups.length > 1;
+  const subject = search.length && cv.length
+    ? `${total} new ${total === 1 ? "vacancy" : "vacancies"} for your ${many ? "searches" : "search"} and your CV`
+    : search.length
+      ? `${searchTotal} new ${searchTotal === 1 ? "vacancy matches" : "vacancies match"} your ${many ? "searches" : "search"}`
+      : `${cv.length} new ${cv.length === 1 ? "vacancy fits" : "vacancies fit"} your CV`;
   const when = opts.frequency === "daily" ? "since yesterday's email" : "since last week's email";
-  // An email with no new matches is only the closing-soon reminder.
-  const intro = groups.length
-    ? { h1: `${total} new ${total === 1 ? "vacancy" : "vacancies"} for you`, lead: `New on ${siteConfig.name} ${when} (or since you saved the search). Apply on each employer's own website.` }
-    : { h1: "Vacancies closing soon", lead: `Nothing new matches your saved searches ${opts.frequency === "daily" ? "today" : "this week"}, but these matching vacancies close soon. Apply on each employer's own website.` };
-  const preheader = closing.length && groups.length
-    ? `${total} new, and ${closing.length} closing in the next ${CLOSING_SOON_DAYS} days.`
-    : closing.length ? `${closing.length} matching ${closing.length === 1 ? "vacancy closes" : "vacancies close"} in the next ${CLOSING_SOON_DAYS} days.` : intro.lead;
+  const lead = `New on ${siteConfig.name} ${when}. Apply on each employer's own website.`;
+
+  // Section 1: the searches. Which searches when there are several, "See all" for any search with
+  // more new matches than listed, and "Stop a search" links.
+  const listed = new Set(search.map((j) => j.id));
+  const more = opts.groups.filter((g) => g.total > g.jobs.filter((j) => listed.has(j.id)).length);
+  const searchHead = many ? "New for your searches" : "New for your search";
+  const searchNote = many ? `Your searches: ${opts.groups.map((g) => g.label).join("; ")}` : opts.groups[0]?.label ?? "";
+  const moreHtml = more.length
+    ? `<p style="margin:14px 0 0;font-size:14px;line-height:1.7">${more.map((g) => `<a href="${esc(g.url)}" style="color:${C.accent};font-weight:600">See all ${g.total} new for ${esc(g.label)}</a>`).join("<br>")}</p>`
+    : "";
+  const stops = opts.groups.filter((g) => g.stopUrl);
+  const stopsHtml = stops.length
+    ? `<p style="margin:12px 0 0;font-size:13px;color:${C.slate}">Stop a search: ${stops.map((g) => `<a href="${esc(g.stopUrl!)}" style="color:#566476">${esc(g.label)}</a>`).join(" &middot; ")}</p>`
+    : "";
+  const searchHtml = search.length ? `${sectionHead(searchHead, `${searchTotal} new`, searchNote)}${jobRowsHtml(search, "alert", tags)}${moreHtml}${stopsHtml}` : "";
+
+  // Section 2: the CV.
+  const cvHtml = cv.length && opts.cv
+    ? `${sectionHead("Best fits for your CV", `${cv.length} new`, "AI checked each one's requirements against your CV.")}${jobRowsHtml(cv, "alert")}${moreLink(opts.cv.url, "See all your CV matches")}`
+    : "";
+
   const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">Change your saved searches</a></p>`;
-  // Closing soon first: the deadline is the reason to act today.
+  const h = `${total} new ${total === 1 ? "vacancy" : "vacancies"} for you`;
   const html = layout(
     subject,
-    `${h1(intro.h1)}
-     <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(intro.lead)}</p>
-     ${closingHtml}${sections}${manage}`,
+    `${h1(h)}
+     <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(lead)}</p>
+     ${searchHtml}${cvHtml}${manage}`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
-    preheader,
+    lead,
   );
   const text =
-    `${intro.h1} on ${siteConfig.name}\n` +
-    (groups.length ? "\n" : `${intro.lead}\n\n`) +
+    `${h} on ${siteConfig.name}\n${lead}\n\n` +
     [
-      ...(closingText ? [closingText] : []),
-      ...groups.map((g, i) => `${g.label} (${g.total} new)\n\n` +
-        (g.jobs.length ? jobRowsText(g.jobs, "alert") : LISTED_ELSEWHERE) +
-        (hasMore[i] ? `\n\nSee all ${g.total}: ${g.url}` : "") + stopText(g)),
+      ...(search.length ? [`${searchHead} (${searchTotal} new)${searchNote ? `\n${searchNote}` : ""}\n\n` +
+        jobRowsText(search, "alert", tags) +
+        more.map((g) => `\n\nSee all ${g.total} new for ${g.label}: ${g.url}`).join("") +
+        stops.map((g) => `\nStop ${g.label}: ${g.stopUrl}`).join("")] : []),
+      ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new)\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
     ].join("\n\n---\n\n") +
     `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };

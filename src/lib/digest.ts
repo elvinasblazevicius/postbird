@@ -6,10 +6,10 @@
  *    past week that match their one saved search (or the week's newest when
  *    they chose none). Nothing is sent to someone with no new matches.
  *    Subscribers with a plan never get it; they get runAlerts() instead.
- *  - runAlerts(): paid email alerts, one email per subscriber with the new
- *    matches for each of their saved searches, daily or weekly, and the
- *    matching vacancies that close in the next 3 days ("Closing soon", each
- *    listed once per subscriber). The free weekly email never has that section.
+ *  - runAlerts(): paid email alerts, one email per subscriber, daily or weekly:
+ *    the new matches of all their saved searches in one list, then the new
+ *    vacancies that fit their CV. No vacancy is ever listed twice for the same
+ *    subscriber (alert_jobs_sent).
  * Both are safe to run more often than needed (they skip what was already sent).
  *  - runDailyJob(): the daily job (billing safety checks, plan emails, then the two above), each
  *    task on its own so one failure doesn't stop the rest.
@@ -26,9 +26,9 @@ import { sql, transaction } from "@/lib/db";
 import { batchKey, isEmailConfigured, sendBatch, type OutgoingEmail } from "@/lib/email";
 import { recordDailyJob } from "@/lib/heartbeat";
 import { recordOpsEvent } from "@/lib/ops-events";
-import { alertEmail, capGroups, CLOSING_SOON_DAYS, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
+import { alertEmail, alertListing, CV_MATCHES_LISTED, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
-import { closingSoonForAlert, cvMatchedJobs, filtersFromQuery, jobsUrl, searchJobs, type JobListItem } from "@/lib/jobs";
+import { cvMatchedJobs, filtersFromQuery, jobsUrl, searchJobs, type JobListItem } from "@/lib/jobs";
 import { STRONG } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
@@ -308,8 +308,6 @@ const MAX_WINDOW_HOURS = { daily: 7 * 24, weekly: 14 * 24 } as const;
 
 export type AlertsResult = { status: "sent" | "skipped" | "failed"; due: number; sent: number; failed: number; empty: number; message: string | null };
 
-/** New vacancies that fit the subscriber's CV best, listed first in a Premium alert. */
-const CV_MATCHES_LISTED = 10;
 
 type DueRow = { id: number; email: string; frequency: "daily" | "weekly"; plan_started_at: Date | null };
 
@@ -335,16 +333,14 @@ type SearchRow = { id: number; subscriber_id: number; search: string; label: str
  * trialing/active) who are due by their frequency. For each saved search it
  * looks for open vacancies first seen after the search's last_sent_at (or the
  * last 24 hours / 7 days for a new search) and up to the start of this run.
- * Each email also lists, under "Closing in the next 3 days", up to 10 open
- * vacancies that match any of the subscriber's searches (any posting date)
- * and close between today and 3 days ahead (UTC), soonest first, leaving out
- * the ones already among the email's new matches. A vacancy is listed there
- * at most once per subscriber (alert_closing_sent, recorded once Resend
- * accepted the email). Subscribers with neither new matches nor closing-soon
- * vacancies get nothing and stay due. After a
- * successful send every search of that subscriber gets last_sent_at = the
- * run's start time, together with the closing-soon record in one transaction,
- * so nothing is sent twice and nothing falls between runs. Each email's
+ * Premium subscribers with a matched CV also get the new vacancies that fit it
+ * best. A vacancy an earlier alert listed to the subscriber is never listed
+ * again (alert_jobs_sent, recorded once Resend accepted the email), and the
+ * email lists each vacancy once (alertListing). Subscribers with nothing new
+ * get nothing and stay due. After a successful send every search of that
+ * subscriber gets last_sent_at = the run's start time, together with the
+ * record of the listed vacancies in one transaction, so nothing is sent twice
+ * and nothing falls between runs. Each email's
  * idempotency key comes from its searches' windows (alertKey).
  * The account and unsubscribe links are read just before each batch is sent,
  * so they are always the subscriber's current ones (the account link changes
@@ -384,9 +380,18 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
       select s.id::int as id, s.manage_token from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
       where c.subscriber_id = any(${due.map((d) => d.id)}) and c.matched_at is not null`.catch(() => [])).map((r) => [r.id, r.manage_token]));
 
+    // What earlier alerts listed to each subscriber: never listed again.
+    const sentBefore = new Map<number, Set<number>>();
+    for (const r of await sql<{ s: number; j: number }[]>`
+      select subscriber_id::int as s, job_id::int as j from alert_jobs_sent where subscriber_id = any(${due.map((d) => d.id)})`) {
+      if (!sentBefore.has(r.s)) sentBefore.set(r.s, new Set());
+      sentBefore.get(r.s)!.add(r.j);
+    }
+    const unsent = (subId: number, jobs: JobListItem[]) => jobs.filter((j) => !sentBefore.get(subId)?.has(Number(j.id)));
+
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];
-    const outbox: { sub: DueRow; groups: AlertGroup[]; closing: JobListItem[]; key: string }[] = [];
+    const outbox: { sub: DueRow; groups: AlertGroup[]; cv: AlertGroup | null; key: string }[] = [];
 
     const flush = async () => {
       if (!outbox.length) return;
@@ -404,7 +409,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
         const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
         return {
           to: c.email,
-          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), closing: o.closing, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
+          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
           headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           idempotencyKey: o.key,
         };
@@ -421,13 +426,16 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
       if (done.length) {
         // Both records of what was sent commit together, or neither does (then the next run
         // builds the same keys again, see alertKey).
-        const listed = done.flatMap((o) => o.closing.map((j) => [o.sub.id, Number(j.id)] as const));
+        const listed = done.flatMap((o) => {
+          const l = alertListing(o.groups, o.cv);
+          return [...l.search, ...l.cv].map((j) => [o.sub.id, Number(j.id)] as const);
+        });
         await transaction(async (tx) => {
           await tx`update saved_searches set last_sent_at = ${now} where subscriber_id = any(${done.map((o) => o.sub.id)})`;
-          // The closing-soon vacancies these emails listed are never listed again for the same subscriber.
+          // The vacancies these emails listed are never listed again for the same subscriber.
           if (listed.length) {
             await tx`
-              insert into alert_closing_sent (subscriber_id, job_id)
+              insert into alert_jobs_sent (subscriber_id, job_id)
               select t.s, t.j from unnest(${listed.map((x) => x[0])}::bigint[], ${listed.map((x) => x[1])}::bigint[]) as t(s, j)
               where exists (select 1 from jobs where id = t.j) and exists (select 1 from subscribers where id = t.s)
               on conflict do nothing`;
@@ -478,53 +486,38 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
       // A failed search is reported below, for each subscriber who has it.
       await mapLimit([...todo.values()], ALERT_SEARCH_CONCURRENCY, async (l) => { try { await lookup(l); } catch { /* reported below */ } });
 
-      const built: { sub: DueRow; groups: AlertGroup[] }[] = [];
       for (const { sub, items } of slice) {
         try {
           const groups: AlertGroup[] = [];
           for (const { s, l } of items) {
             const res = await lookup(l);
-            if (res.total === 0) continue;
+            const jobs = unsent(sub.id, res.items);
+            if (!jobs.length) continue;
             // "See all" opens the search on the site, limited to the last day or week (close to, not exactly, the email's window).
             const posted = sub.frequency === "daily" ? "1" : "7";
             groups.push({
               label: s.label || "All new vacancies",
               searchId: s.id,
               url: absoluteUrl(jobsUrl({ ...filtersFromQuery(s.search), page: undefined, sort: undefined, posted })) + "&utm_source=alert&utm_medium=email",
-              jobs: res.items,
-              total: res.total,
+              jobs,
+              total: Math.max(jobs.length, res.total - (res.items.length - jobs.length)),
             });
           }
+          let cv: AlertGroup | null = null;
           const token = cvTokens.get(sub.id);
           if (token && items.length) {
-            // New since the earliest window of the subscriber's searches.
+            // New since the earliest window of the subscriber's searches, and never listed before.
             const since = new Date(Math.min(...items.map((x) => x.l.since.getTime())));
-            const fits = await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: STRONG, listedAfter: since, excludeDemo: true });
-            if (fits.length) groups.unshift({ label: "Best fits for your CV", url: absoluteUrl(`/account/matches?t=${token}`), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length });
+            const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: STRONG, listedAfter: since, excludeDemo: true }));
+            if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl(`/account/matches?t=${token}`), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
           }
-          built.push({ sub, groups });
+          if (!groups.length && !cv) { empty++; continue; }
+          outbox.push({ sub, groups, cv, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
         } catch (e) {
           // Not sent with only some of its searches: that would move every search's window on.
           lookupFailed(e);
         }
       }
-      // Closing soon: one query per subscriber (it depends on what they were already sent), at
-      // most ALERT_SEARCH_CONCURRENCY at a time. Listings the email already lists as new matches are left out.
-      const closing = await mapLimit(built, ALERT_SEARCH_CONCURRENCY, ({ sub, groups }) => closingSoonForAlert({
-        searches: searches.filter((x) => x.subscriber_id === sub.id).map((x) => x.search),
-        subscriberId: sub.id,
-        days: CLOSING_SOON_DAYS,
-        limit: CLOSING_SOON_MAX,
-        // Only the new matches the email will list (not every fetched one), so a vacancy that
-        // closes soon is never left out of both sections.
-        excludeIds: capGroups(groups, MAX_JOBS_PER_EMAIL - CLOSING_SOON_MAX).flatMap((g) => g.jobs.map((j) => j.id)),
-      }).catch((e: unknown) => ({ error: e })));
-      built.forEach(({ sub, groups }, k) => {
-        const c = closing[k];
-        if (!Array.isArray(c)) { lookupFailed(c.error); return; }
-        if (groups.length === 0 && c.length === 0) { empty++; return; }
-        outbox.push({ sub, groups, closing: c, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
-      });
       await flush();
     }
 

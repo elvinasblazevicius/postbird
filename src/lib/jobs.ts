@@ -410,6 +410,8 @@ export function wantsLooseMatch(q: string | undefined, total: number): boolean {
  */
 function wordCondition(t: string): Frag {
   const folded = foldText(t);
+  const notAfter = NOT_AFTER[folded];
+  if (notAfter) return notAfterCondition(folded, notAfter);
   // An abbreviation for a field of work ("M&E", "HR", "IT"): its category, or the abbreviation in the
   // title or the organization's name. Never the running text, where "it" and "hr" are ordinary words.
   const abbr = ABBREVIATIONS[folded];
@@ -450,16 +452,61 @@ function wordCondition(t: string): Frag {
   return sql`${c})`;
 }
 
+/**
+ * Words that mean something else after certain words: a search for "intelligence" is about
+ * intelligence work, not "artificial intelligence" or "emotional intelligence".
+ */
+const NOT_AFTER: Record<string, string[]> = { intelligence: ["artificial", "emotional"] };
+
+/**
+ * `word` anywhere but right after one of `before`: in the title or the organization's name (any
+ * other occurrence counts), or in the vacancy's text when the text never has it after one of them.
+ */
+function notAfterCondition(word: string, before: string[]): Frag {
+  const title = `${before.map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}\\m${word}\\M`;
+  const text = `${word} & ${before.map((b) => `!(${b} <-> ${word})`).join(" & ")}`;
+  return sql`(pb_fold(j.title) ~ ${title} or pb_fold(o.name) ~ ${title} or j.search_full @@ to_tsquery('simple', ${text}))`;
+}
+
+/**
+ * A keyword of several words that names one thing ("information analyst", "open source
+ * intelligence"): its words in that order (the last one singular or plural), side by side in the
+ * vacancy's text, or in the title with at most two words between ("Finance and Budget Officer"
+ * for "finance officer"). Never the words scattered through the text: "information" in one
+ * paragraph and "analyst" in another is not an information analyst post.
+ */
+function phraseCondition(words: string[]): Frag {
+  const phrase = words.join(" ");
+  const last = words[words.length - 1];
+  const forms = [...new Set([phrase, [...words.slice(0, -1), singular(last)].join(" ")])];
+  const each = forms.map((f) => sql`(pb_fold(j.title) ~ ${phrasePattern(f, 2)} or j.search_full @@ phraseto_tsquery('simple', ${f}))`);
+  // Or every word in the title or the employer's name, in any order ("medecins nurse": a nurse post at Médecins Sans Frontières).
+  const named = words.map((w) => {
+    const p = NOT_AFTER[w] ? `${NOT_AFTER[w].map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}${wordPattern(w)}` : wordPattern(w);
+    return sql`(pb_fold(j.title) ~ ${p} or pb_fold(o.name) ~ ${p} or pb_fold(o.short_name) ~ ${p})`;
+  }).reduce((a, b) => sql`${a} and ${b}`);
+  const any = [...each, named].reduce((a, b) => sql`${a} or ${b}`);
+  // A phrase starting with a word that means something else after certain words ("intelligence analysis", not "artificial intelligence analysis").
+  const notAfter = NOT_AFTER[words[0]];
+  if (!notAfter) return sql`(${any})`;
+  const title = `${notAfter.map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}${phrasePattern(phrase)}`;
+  return sql`((${any}) and (pb_fold(j.title) ~ ${title} or not j.search_full @@ to_tsquery('simple', ${notAfter.map((b) => `(${b} <-> ${words.join(" <-> ")})`).join(" | ")})))`;
+}
+
 /** See wordCondition: the share of open vacancies above which a word is too common to be looked for in their full text. */
 const FULL_TEXT_MAX_SHARE = 0.2;
 
 /** Words up to this long match the title, place, grade and contract type only, never the running text. */
 const SHORT_WORD_MAX = 4;
 
-/** A phrase as a Postgres regex for folded text: its words in that order, as whole words ("finance officer" → "\mfinance[^a-z0-9]+officer\M"). */
-function phrasePattern(phrase: string): string {
+/**
+ * A phrase as a Postgres regex for folded text: its words in that order, as whole words ("finance
+ * officer" → "\mfinance[^a-z0-9]+officer\M"), with up to `gap` other words between them.
+ */
+function phrasePattern(phrase: string, gap = 0): string {
   const words = foldText(phrase).split(/[^a-z0-9&]+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return `\\m${words.join("[^a-z0-9]+")}\\M`;
+  const between = gap ? `(?:[^a-z0-9]+[a-z0-9&]+){0,${gap}}[^a-z0-9]+` : "[^a-z0-9]+";
+  return `\\m${words.join(between)}\\M`;
 }
 
 /**
@@ -608,6 +655,12 @@ function looseRank(terms: string[], weights: number[]): Frag {
     .reduce((a, b) => sql`${a} + ${b}`);
 }
 
+/** A plain word about the subject: not a duty station, an employer's name or a field abbreviation. */
+function isTopicWord(t: string): boolean {
+  const f = foldText(t);
+  return /^[a-z0-9]+$/.test(f) && !placeVariants(t).length && !orgNamesForTerm(t).length && !ABBREVIATIONS[f];
+}
+
 function textCondition(q: string, mode: MatchMode): Frag {
   // Several keywords: a vacancy matching any of them, each keyword matched in full (all its words).
   const keywords = splitKeywords(q);
@@ -620,7 +673,13 @@ function textCondition(q: string, mode: MatchMode): Frag {
     const loose = searchWords(q).map(wordCondition);
     return loose.length ? sql`(${loose.reduce((a, b) => sql`${a} or ${b}`)})` : sql`true`;
   }
-  const parts = searchWords(q).map(wordCondition);
+  const terms = searchWords(q);
+  // Two or more words about the subject (not places, employers or field abbreviations) are one
+  // phrase: "information analyst" finds information analysts, not every text with both words.
+  const topic = terms.filter((t) => isTopicWord(t));
+  const parts = topic.length >= 2
+    ? [phraseCondition(topic.map(foldText)), ...terms.filter((t) => !isTopicWord(t)).map(wordCondition)]
+    : terms.map(wordCondition);
   if (!parts.length) return sql`true`;
   // Every term must match (wordCondition); each one decides for itself where it may match, so a
   // short word or an abbreviation is never found in running text through the back door.
@@ -828,35 +887,6 @@ export async function countDated(input: JobFilters, mode: MatchMode = "all"): Pr
   const where = whereFor(withSearchIntent(input), mode);
   const [r] = await transaction(async (tx) => await tx<{ n: number }[]>`select count(*)::int as n from jobs j left join organizations o on o.id = j.organization_id where ${where} and j.deadline is not null`);
   return r.n;
-}
-
-/**
- * The "Closing in the next N days" section of a paid alert: open listings (never demo ones) that
- * match ANY of the subscriber's saved searches, with the alerts' own matching (each search as
- * searchJobs reads it, all words, any posting date), whose published closing date is between today
- * (UTC) and `days` days ahead, inclusive. Listings without a closing date never qualify. Leaves out
- * what this subscriber already had in the section (alert_closing_sent) and `excludeIds` (the
- * listings already in the email's new matches). Soonest closing first, at most `limit`.
- */
-export async function closingSoonForAlert(opts: { searches: string[]; subscriberId: number; days: number; limit: number; excludeIds?: number[] }): Promise<JobListItem[]> {
-  if (!opts.searches.length || opts.limit <= 0) return [];
-  const matches = [...new Set(opts.searches)].map((s) => {
-    const f = withSearchIntent({ ...filtersFromQuery(s), page: undefined, posted: undefined, sort: undefined });
-    // A reminder is for a vacancy about the search's subject, not one that only mentions it in passing.
-    return Object.values(filterConditions(f, "all")).reduce<Frag>((w, c) => sql`${w} and ${c}`, topicInTitleOrSummary(f.q));
-  });
-  const anyMatch = matches.reduce((a, b) => sql`${a} or ${b}`);
-  const exclude = (opts.excludeIds ?? []).map(Number);
-  return transaction(async (tx) => await tx<JobListItem[]>`
-    select ${listColumns()}
-    from jobs j left join organizations o on o.id = j.organization_id
-    where ${isListed()} and not j.is_demo
-      and j.deadline is not null and j.deadline <= (now() at time zone 'utc')::date + ${opts.days}::int
-      and (${anyMatch})
-      and not exists (select 1 from alert_closing_sent acs where acs.subscriber_id = ${opts.subscriberId} and acs.job_id = j.id)
-      ${exclude.length ? sql`and j.id <> all(${exclude}::bigint[])` : sql``}
-    order by j.deadline asc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc
-    limit ${opts.limit}`);
 }
 
 export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: Reason[] };

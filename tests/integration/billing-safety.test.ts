@@ -770,6 +770,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       // The run stopped after Resend accepted it, before the record was written: the next run's
       // batch carries the same message key, so Resend sends nothing twice.
       await sql`update saved_searches set last_sent_at = null where subscriber_id = ${r.id}`;
+      await sql`delete from alert_jobs_sent where subscriber_id = ${r.id}`;
       await sql`update locks set locked_until = null, holder = null`;
       sent.length = 0;
       await digest.runAlerts();

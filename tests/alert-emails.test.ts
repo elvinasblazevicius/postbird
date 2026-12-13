@@ -4,7 +4,7 @@
  * HTML and hides everything after the cut, including the unsubscribe link.
  */
 import { describe, expect, it } from "vitest";
-import { alertEmail, capGroups, CLOSING_SOON_MAX, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
+import { alertEmail, alertListing, capGroups, CV_MATCHES_LISTED, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import type { JobListItem } from "@/lib/jobs";
 
 const LONG = "Senior Programme Management Officer for Monitoring, Evaluation, Accountability and Learning (MEAL) in Humanitarian Coordination & Resilience Programmes <Regional Hub>, with travel to field locations across the Sahel";
@@ -57,8 +57,8 @@ describe("alert emails", () => {
     const email = alertEmail({ groups: [group(20, 0), group(20, 100), group(20, 200), group(20, 300), group(20, 400)], frequency: "daily", ...links });
     expect((email.html.match(/\/api\/go\/\d+\?from=alert/g) ?? []).length).toBeGreaterThanOrEqual(MAX_JOBS_PER_EMAIL);
     // Each of the 5 searches keeps its "See all" link.
-    expect((email.html.match(/See all 500 matches/g) ?? []).length).toBe(5);
-    expect((email.text.match(/See all 500:/g) ?? []).length).toBe(5);
+    expect((email.html.match(/See all 500 new for/g) ?? []).length).toBe(5);
+    expect((email.text.match(/See all 500 new for/g) ?? []).length).toBe(5);
     expect(email.subject).toBe("2500 new vacancies match your searches");
   });
 
@@ -70,69 +70,48 @@ describe("alert emails", () => {
     const capped = capGroups([broad, narrow, other], 6);
     const ids = (gs: AlertGroup[]) => gs.map((g) => g.jobs.map((j) => j.id - 1_000_000));
     expect(ids(capped)).toEqual([[0, 1], [19, 18], [100, 101]]);
-    // Rows the email lists elsewhere (closing soon) are skipped, not repeated.
+    // Rows the email lists elsewhere are skipped, not repeated.
     expect(ids(capGroups([group(4, 0)], 50, [1_000_001, 1_000_002]))).toEqual([[0, 3]]);
   });
 
-  it("counts a vacancy that matches many searches once, and says where its rows are", () => {
+  it("lists a vacancy that matches many searches once, in one section, naming its searches", () => {
     const groups = Array.from({ length: 20 }, (_, k): AlertGroup => ({ ...group(0, 0, 1), label: `search ${k + 1}`, jobs: [job(7)] }));
     const email = alertEmail({ groups, frequency: "daily", ...links });
     expect(email.subject).toBe("1 new vacancy matches your searches");
-    expect((email.html.match(/Its new matches are already listed in this email\./g) ?? []).length).toBe(19);
-    expect(email.html).not.toContain("See all 1 matches");
+    expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(1);
+    expect(email.text).toContain("For search 1, search 2,");
+    expect(email.html).toContain("New for your searches");
+    expect(email.html).not.toContain("See all 1 new");
   });
 
-  it("a subscriber with all 20 searches full still gets one email under 90 KB, every search listed", () => {
-    const closing = Array.from({ length: CLOSING_SOON_MAX }, (_, i) => job(9000 + i, { deadline: "2026-11-10" }));
+  it("a subscriber with 20 full searches still gets one email under 90 KB, every search's See all included", () => {
     const groups = Array.from({ length: 20 }, (_, k) => group(20, k * 100));
-    const email = alertEmail({ groups, closing, frequency: "daily", ...links });
+    const email = alertEmail({ groups, frequency: "daily", ...links });
     expect(Buffer.byteLength(email.html, "utf8")).toBeLessThan(90 * 1024);
-    // 40 rows for 20 searches: two each, and all 20 "See all" links.
-    expect(capGroups(groups, MAX_JOBS_PER_EMAIL - CLOSING_SOON_MAX).map((g) => g.jobs.length)).toEqual(Array(20).fill(2));
-    expect((email.html.match(/See all 500 matches/g) ?? []).length).toBe(20);
-  });
-
-  it("a maximal paid alert (5 searches × 20 long rows and a full closing-soon section) stays under 90 KB of HTML, with the unsubscribe link", () => {
-    const closing = Array.from({ length: CLOSING_SOON_MAX }, (_, i) => job(900 + i, { deadline: "2026-11-10" }));
-    const email = alertEmail({ groups: [0, 1, 2, 3, 4].map((k) => group(20, k * 100)), closing, frequency: "daily", ...links });
-    const bytes = Buffer.byteLength(email.html, "utf8");
-    expect(bytes).toBeLessThan(90 * 1024);
-    expect(email.html).toContain(links.unsubscribeUrl);
-    expect(email.html).toContain("Closing soon");
-    // Still 50 listed in all: the 10 closing soon, and 40 new matches.
     expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
-    expect((email.html.match(/from=closing/g) ?? []).length).toBe(CLOSING_SOON_MAX);
+    expect((email.html.match(/See all 500 new for/g) ?? []).length).toBe(20);
   });
 
-  it("closing soon: listed first with the closing date, kept within the 50 cap, at most 10", () => {
-    const closing = Array.from({ length: 12 }, (_, i) => job(700 + i, { title: `Closing role ${i}`, deadline: "2026-11-11" }));
-    const email = alertEmail({ groups: [group(20, 0, 20), group(20, 100, 20), group(20, 200, 20)], closing, frequency: "daily", ...links });
-    expect(email.subject).toBe("60 new vacancies match your searches");
-    // 10 closing soon leave 40 for new matches, shared between the three searches: 14, 13 and 13.
-    expect(email.text).toContain("#13\n");
-    expect(email.text).not.toContain("#14\n");
-    expect(email.text).toContain("#212\n");
-    expect(email.text).not.toContain("#213\n");
-    expect(email.text.indexOf("Closing soon (next 3 days)")).toBeGreaterThan(-1);
-    expect(email.text.indexOf("Closing soon (next 3 days)")).toBeLessThan(email.text.indexOf("#212\n"));
-    expect(email.text).toContain("Closing role 0\nUnited Nations Office for the Coordination of Humanitarian Affairs & Partners · Ouagadougou, Burkina Faso · P-4 · Closes 11 Nov 2026");
-    expect(email.text).toContain("Closing role 9\n");
-    expect(email.text).not.toContain("Closing role 10");
-    expect((email.text.match(/\/api\/go\//g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
-    // Without closing-soon jobs the email is unchanged.
-    const plain = alertEmail({ groups: [group(2, 0, 2)], frequency: "daily", ...links });
-    expect(plain.html).not.toContain("Closing soon");
+  it("no closing-soon section: each vacancy's closing date is a coloured label on its row", () => {
+    const soon = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const week = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const email = alertEmail({ groups: [{ ...group(2, 0, 2), jobs: [job(1, { deadline: soon }), job(2, { deadline: week })] }], frequency: "daily", ...links });
+    expect(email.html).not.toContain("Closing soon");
+    expect(email.html).toContain("#fde8e6"); // red: closes tomorrow
+    expect(email.html).toContain("#fff1cc"); // amber: within a week
+    expect(email.html).toContain("Closes tomorrow");
   });
 
-  it("an email with only closing-soon vacancies says so in the subject and heading", () => {
-    const one = alertEmail({ groups: [], closing: [job(1, { title: "Data Officer" })], frequency: "daily", ...links });
-    expect(one.subject).toBe("1 matching vacancy closes soon");
-    const three = alertEmail({ groups: [], closing: [job(1), job(2), job(3)], frequency: "weekly", ...links });
-    expect(three.subject).toBe("3 matching vacancies close soon");
-    expect(three.html).toContain("Vacancies closing soon");
-    expect(three.text).toContain("Nothing new matches your saved searches this week");
-    expect(three.html).not.toContain("New vacancies for your saved searches");
-    expect(three.html).toContain(links.unsubscribeUrl);
+  it("a maximal paid alert (5 searches × 20 long rows and 10 CV matches) stays under 90 KB, 50 listed, with the unsubscribe link", () => {
+    const cv: AlertGroup = { label: "Best fits for your CV", url: "https://x/m", jobs: Array.from({ length: 20 }, (_, i) => ({ ...job(5000 + i), match_score: 85, match_reasons: [{ ok: true, level: "met" as const, text: "Asks for 5 years in M&E: you have about 7, at UNICEF and WFP, in East Africa" }] })), total: 20 };
+    const email = alertEmail({ groups: [0, 1, 2, 3, 4].map((k) => group(20, k * 100)), cv, frequency: "daily", ...links });
+    expect(Buffer.byteLength(email.html, "utf8")).toBeLessThan(90 * 1024);
+    expect(email.html).toContain(links.unsubscribeUrl);
+    expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(MAX_JOBS_PER_EMAIL);
+    const l = alertListing([0, 1, 2, 3, 4].map((k) => group(20, k * 100)), cv);
+    expect(l.cv).toHaveLength(CV_MATCHES_LISTED);
+    expect(l.search).toHaveLength(MAX_JOBS_PER_EMAIL - CV_MATCHES_LISTED);
+    expect(email.subject).toBe("2510 new vacancies for your searches and your CV");
   });
 
   it("shows compact rows: title link, then organization · location · grade · closing date (only what is known)", () => {
@@ -159,7 +138,7 @@ describe("alert emails", () => {
     expect(email.subject).toBe("37 new vacancies match your search this week");
     expect((email.text.match(/\/api\/go\/\d+/g) ?? []).length).toBe(10);
     expect(email.text).toContain("See all 37:");
-    expect((email.html.match(/closing-date reminders are coming/g) ?? []).length).toBe(1);
+    expect((email.html.match(/Daily alerts and AI matching to your CV are coming/g) ?? []).length).toBe(1);
     expect(email.html).toContain("/pricing/trial?search=q%3Ddata");
     expect(email.html).toContain(links.unsubscribeUrl);
     expect(email.html).toContain(links.accountUrl);
@@ -191,21 +170,23 @@ describe("CV matches in alert emails", () => {
       { ok: true, text: "A fourth reason" },
     ],
   };
-  const groups: AlertGroup[] = [
-    { label: "Best fits for your CV", url: "https://x/account/matches", jobs: [fit], total: 1 },
-    { label: "WASH", url: "https://x/jobs", jobs: [job(901)], total: 1 },
-  ];
-  const mail = alertEmail({ groups, frequency: "daily", accountUrl: "https://x/a", unsubscribeUrl: "https://x/u" });
+  const both = { ...job(902), match_score: 82, match_reasons: [{ ok: true, level: "met" as const, text: "Asks for WASH experience: you have 6 years" }] };
+  const cv: AlertGroup = { label: "Best fits for your CV", url: "https://x/account/matches", jobs: [fit, both], total: 2 };
+  const groups: AlertGroup[] = [{ label: "WASH", url: "https://x/jobs", jobs: [job(901), job(902)], total: 2 }];
+  const mail = alertEmail({ groups, cv, frequency: "daily", accountUrl: "https://x/a", unsubscribeUrl: "https://x/u" });
 
-  it("shows the label and up to three reasons under a matched vacancy", () => {
+  it("comes after the searches' section, with the label and up to three reasons", () => {
+    expect(mail.text.indexOf("Best fits for your CV")).toBeGreaterThan(mail.text.indexOf("New for your search"));
     expect(mail.html).toContain("Strong match");
     expect(mail.html).toContain("French is on your CV");
     expect(mail.html).not.toContain("A fourth reason");
     expect(mail.text).toContain("Strong match\n  Fits: Your Master");
     expect(mail.text).toContain("Check: Asks for Arabic");
   });
-  it("adds nothing to ordinary search matches", () => {
-    expect(mail.html.match(/Strong match/g)).toHaveLength(1);
+  it("lists a vacancy in both once: under the search, with its CV match", () => {
+    expect((mail.text.match(/\/api\/go\/1000902/g) ?? []).length).toBe(1);
+    expect(mail.text.indexOf("Meets: Asks for WASH experience")).toBeLessThan(mail.text.indexOf("Best fits for your CV"));
+    expect(mail.text).toContain("Best fits for your CV (1 new)");
   });
 });
 
@@ -218,9 +199,9 @@ describe("stop one search from an email", () => {
   it("links each search to the unsubscribe page with that search picked", () => {
     const linked = withStopLinks(groups, "tok-0123456789abcdefghij");
     const mail = alertEmail({ groups: linked, frequency: "daily", accountUrl: "https://x/a", unsubscribeUrl: "https://x/u" });
-    expect(mail.html.match(/Stop emails for this search/g)).toHaveLength(2);
+    expect(mail.html).toContain("Stop a search:");
     expect(mail.html).toContain("/alerts/unsubscribe?token=tok-0123456789abcdefghij&amp;search=12");
-    expect(mail.text).toContain("Stop emails for this search: http://localhost:3000/alerts/unsubscribe?token=tok-0123456789abcdefghij&search=11");
+    expect(mail.text).toContain("Stop WASH: http://localhost:3000/alerts/unsubscribe?token=tok-0123456789abcdefghij&search=11");
   });
 
   it("offers nothing with a single search (Unsubscribe covers it)", () => {

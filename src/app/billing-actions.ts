@@ -19,11 +19,10 @@ import { planRenewal } from "@/lib/billing/notices";
 import { renewalAcknowledged, RENEWAL_ACK_REQUIRED } from "@/lib/billing/renewal-consent";
 import { createPortalSession, isPaddleApiConfigured, userPaddleBudget } from "@/lib/billing/paddle";
 import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor, type BillingTarget, type CheckoutPlan } from "@/lib/billing/subscriptions";
-import { sql, transaction } from "@/lib/db";
+import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { addSavedSearch, normalizeSearch, removeSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
-import { filtersFromQuery, jobsUrl } from "@/lib/jobs";
 import { parseId, siteConfig } from "@/lib/site";
 import type { FormState } from "@/app/actions";
 
@@ -162,8 +161,8 @@ function orError<T>(name: string, p: Promise<T>): Promise<T | "error"> {
 
 /**
  * "Add this search to my alerts" on the jobs page, in a signed-in browser (the account cookie,
- * src/lib/account-session.ts): the search joins the account's alerts. A free account follows one
- * search, so it is replaced. (Searches are added here only, never on the account page.)
+ * src/lib/account-session.ts): the search joins the account's alerts, on any plan. (Searches are
+ * added here only, never on the account page.)
  */
 export async function saveSearchFromJobsAction(_prev: FormState, form: FormData): Promise<FormState> {
   return guarded("save search from jobs", async () => {
@@ -172,16 +171,9 @@ export async function saveSearchFromJobsAction(_prev: FormState, form: FormData)
     if (!acct || acct.status !== "confirmed") return { status: "error", message: "Sign in on this browser first: open the account link we email you." };
     const search = normalizeSearch(String(form.get("search") ?? ""));
     if (search === null) return { status: "error", message: "This search can't be saved. Change a filter and try again." };
-    if (LIVE_STATUSES.includes(acct.billing_status)) {
-      const res = await addSavedSearch(acct.id, search);
-      if (!res.ok) return { status: "error", message: res.error };
-      return { status: "success", message: res.added ? "Added to your alerts. Its new vacancies come with your next email." : "This search is already in your alerts." };
-    }
-    await transaction(async (tx) => {
-      await tx`delete from saved_searches where subscriber_id = ${acct.id}`;
-      await addSavedSearch(acct.id, search, tx);
-    });
-    return { status: "success", message: "Saved: your free Monday email now follows this search." };
+    const res = await addSavedSearch(acct.id, search);
+    if (!res.ok) return { status: "error", message: res.error };
+    return { status: "success", message: res.added ? "Added to your alerts. Its new vacancies come with your next email." : "This search is already in your alerts." };
   });
 }
 
