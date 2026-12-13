@@ -62,7 +62,8 @@ export async function POST(req: Request) {
       const keys = ["q", "org", "country", "region", "category", "remote", "type", "posted", "closing", "grade", "orgtype", "lang", "exp", "edu", "xorg", "intitle", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond", "results", "match"];
       props = Object.fromEntries(
         keys.filter((k) => body.props![k] !== undefined && body.props![k] !== null)
-          .map((k) => [k, typeof body.props![k] === "string" ? (body.props![k] as string).slice(0, 120) : typeof body.props![k] === "number" || typeof body.props![k] === "boolean" ? body.props![k] : null]),
+          // The search's country filter is kept as "place": "country" below is the visitor's own country.
+          .map((k) => [k === "country" ? "place" : k, typeof body.props![k] === "string" ? (body.props![k] as string).slice(0, 120) : typeof body.props![k] === "number" || typeof body.props![k] === "boolean" ? body.props![k] : null]),
       );
     }
     if ((type === "premium_cta_click" || type === "book_click" || type === "partner_click") && typeof body.props.source === "string") props = { source: body.props.source.slice(0, 40) };
