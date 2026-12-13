@@ -293,7 +293,7 @@ export default async function AdminHome({ searchParams }: Props) {
   } else if (ai.claudeMonthUsd >= ai.budget * 0.8) {
     warnings.push(<>Claude API: this month&apos;s CV matching has cost {usd(ai.claudeMonthUsd)}, {Math.round((ai.claudeMonthUsd / ai.budget) * 100)}% of the {usd(ai.budget)} budget. Check your credit and spend limit in the Claude Console.</>);
   }
-  if (netlify.deployCredits >= netlify.monthly * 0.5) {
+  if (netlify.deployCredits !== null && netlify.deployCredits >= netlify.monthly * 0.5) {
     warnings.push(<>Netlify: {netlify.deploys} production deploys since {formatDate(netlify.since)} have used about {netlify.deployCredits} of your {netlify.monthly.toLocaleString("en-US")} monthly credits, before traffic. Hold further deploys until the credits reset, and check Netlify&apos;s usage page.</>);
   }
   // Thresholds in US dollars; a balance held in another currency is only shown.
@@ -354,8 +354,9 @@ export default async function AdminHome({ searchParams }: Props) {
         <div className="text-sm text-slate">Paid services</div>
         <div className="mt-2 grid gap-3 text-sm sm:grid-cols-3">
           <p className="text-ink">
-            <span className="font-semibold">Netlify</span> (hosting): {netlify.deploys} production {netlify.deploys === 1 ? "deploy" : "deploys"} since {formatDate(netlify.since)}, about{" "}
-            {netlify.deployCredits} of {netlify.monthly.toLocaleString("en-US")} credits.
+            <span className="font-semibold">Netlify</span> (hosting):{" "}
+            {netlify.deploys === null ? <>deploy count not available (database not reachable or migration 051 not applied).</> : <>{netlify.deploys} production {netlify.deploys === 1 ? "deploy" : "deploys"} since {formatDate(netlify.since)}, about{" "}
+            {netlify.deployCredits} of {netlify.monthly.toLocaleString("en-US")} credits.</>}
             <span className="block text-xs text-slate">Traffic credits (requests, bandwidth, server time) show only on Netlify&apos;s Usage page, which also emails you at 50%, 75% and 100%.</span>
           </p>
           <p className="text-ink">

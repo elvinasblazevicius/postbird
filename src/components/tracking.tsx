@@ -75,11 +75,13 @@ function send(e: EventPayload) {
   }
 }
 
-let ownerNoted = false;
 const OWNER_NOTED_KEY = "pb_owner_noted";
+const OWNER_NOTE_EVERY = 30 * 60_000;
+/** When this tab last sent the note (a tab can stay open while its network changes). */
+let ownerNotedAt = 0;
 function noteOwner() {
-  if (ownerNoted) return;
-  ownerNoted = true;
+  if (Date.now() - ownerNotedAt < OWNER_NOTE_EVERY) return;
+  ownerNotedAt = Date.now();
   try {
     // An older, unsigned marker ("1") is ignored by the server, so nothing is sent until the admin page renews it.
     if (!/(?:^|;\s*)pb_owner=1\./.test(document.cookie)) return;
@@ -87,7 +89,8 @@ function noteOwner() {
     // (the browser can't tell when its network changes), rarely enough to cost next to nothing.
     try {
       const last = Number(localStorage.getItem(OWNER_NOTED_KEY));
-      if (Number.isFinite(last) && Date.now() - last < 30 * 60_000) return;
+      // A time in the future (a clock that was ahead) counts as stale.
+      if (Number.isFinite(last) && last <= Date.now() && Date.now() - last < OWNER_NOTE_EVERY) return;
       localStorage.setItem(OWNER_NOTED_KEY, String(Date.now()));
     } catch {
       /* no storage: send it once per page load */

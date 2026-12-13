@@ -13,10 +13,12 @@ import { SIGNED_IN_MARK } from "@/lib/account-session";
 export function HtmlMarks() {
   useLayoutEffect(() => {
     const html = document.documentElement;
+    const signedIn = new RegExp(`(?:^|; )${SIGNED_IN_MARK}=1(?:;|$)`).test(document.cookie);
     try {
-      html.toggleAttribute("data-premium", +(localStorage.getItem(PREMIUM_MARK) ?? 0) > Date.now());
+      // Premium only while signed in (see PREMIUM_MARK_SCRIPT).
+      html.toggleAttribute("data-premium", signedIn && +(localStorage.getItem(PREMIUM_MARK) ?? 0) > Date.now());
     } catch { /* storage blocked: promotions stay */ }
-    html.toggleAttribute("data-signed-in", new RegExp(`(?:^|; )${SIGNED_IN_MARK}=1(?:;|$)`).test(document.cookie));
+    html.toggleAttribute("data-signed-in", signedIn);
   }, []);
   return null;
 }

@@ -102,7 +102,8 @@ export async function aiStatus(): Promise<AiStatus> {
  * build (scripts/record-deploy.mjs) at NETLIFY_CREDITS_PER_DEPLOY each (default 15). Traffic (requests, bandwidth,
  * server time) is on Netlify's usage page only.
  */
-export type NetlifyStatus = { since: Date; deploys: number; perDeploy: number; deployCredits: number; monthly: number };
+/** deploys and deployCredits are null when the count couldn't be read (shown as "not available", never as 0). */
+export type NetlifyStatus = { since: Date; deploys: number | null; perDeploy: number; deployCredits: number | null; monthly: number };
 
 const envNumber = (v: string | undefined, fallback: number) => {
   const n = Number(v);
@@ -121,7 +122,7 @@ export async function netlifyStatus(): Promise<NetlifyStatus> {
   const since = billingPeriodStart();
   const perDeploy = envNumber(process.env.NETLIFY_CREDITS_PER_DEPLOY, 15);
   const monthly = envNumber(process.env.NETLIFY_MONTHLY_CREDITS, 1000);
-  const [row] = await sql<{ n: number }[]>`select count(*)::int as n from netlify_deploys where at >= ${since}`.catch(() => [{ n: 0 }]);
-  const deploys = row?.n ?? 0;
-  return { since, deploys, perDeploy, deployCredits: deploys * perDeploy, monthly };
+  const rows = await sql<{ n: number }[]>`select count(*)::int as n from netlify_deploys where at >= ${since}`.catch(() => null);
+  const deploys = rows ? rows[0]?.n ?? 0 : null;
+  return { since, deploys, perDeploy, deployCredits: deploys === null ? null : deploys * perDeploy, monthly };
 }

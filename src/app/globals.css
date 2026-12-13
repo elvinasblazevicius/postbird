@@ -78,6 +78,9 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Nothing can make the page slide sideways on phones (iPhones let you drag to anything past the edge).
+     "clip" rather than "hidden": no scroll box is created, so sticky headers and bars keep working. */
+  overflow-x: clip;
 }
 
 body {
