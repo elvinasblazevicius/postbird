@@ -1,13 +1,14 @@
 /**
- * 193 Flags logo (concept C9, chosen 13 December 2026): three navy flagpoles with round tops, rising
- * left to right, flying coral, blue and gold flags, with no box behind them. A career going up, among
- * the flags of the world. The colours are the site's: ink, brand blue and highlight gold, plus coral.
+ * 193 Flags logo (concept 43, chosen 13 December 2026 after three independent reviews): three navy
+ * flagpoles, square-cut and rising left to right in equal steps (1 : 1.2 : 1.4), flying deep teal,
+ * brand blue and gold flags, with no box behind them and no digits. Many nations, and a career going up.
+ * No round tops on the poles, so the row doesn't read as the official flag line of an organisation.
  *
  * One drawing, several files; change them together:
  *  - public/logo.svg: this mark in the header and footer, and in the share images (src/lib/og.tsx);
- *  - src/app/icon.svg: the browser-tab icon, the same drawing with thicker poles so it holds at 16 px,
- *    and white poles on dark browser tabs;
- *  - public/email-logo.png (96 × 96, transparent), public/icon-192.png and icon-512.png (on a white
+ *  - src/app/icon.svg: the browser-tab icon: straight flags, thicker and shorter poles so it holds at
+ *    16 px, and lighter colours with white poles on dark browser tabs;
+ *  - public/email-logo.png (96 × 96, the tab icon's drawing on a white rounded square), public/icon-192.png and icon-512.png (on a white
  *    rounded square), icon-maskable-512.png and src/app/apple-icon.png (on white, full bleed): PNG
  *    exports for emails and phones' home screens.
  */
