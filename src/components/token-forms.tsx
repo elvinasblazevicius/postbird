@@ -5,7 +5,7 @@ import { useActionState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { confirmAction, stopSearchAction, unsubscribeAction, type FormState } from "@/app/actions";
 import { alertSignupAction } from "@/app/alert-actions";
-import { unsubscribeCancelLinkAction } from "@/app/billing-actions";
+import { unsubscribeCancelLinkAction, unsubscribeSignInLinkAction } from "@/app/billing-actions";
 import siteConfig from "@site-config";
 import { adConversion, AttributionField } from "./ads";
 import { EarlyAccessDone } from "./early-access";
@@ -130,6 +130,21 @@ export function CancelPlanForm({ token }: { token: string }) {
       <input type="hidden" name="token" value={token} />
       <button disabled={pending} className="rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
         {pending ? "Sending…" : "Cancel my plan"}
+      </button>
+      {state.status === "error" ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{state.message}</p> : null}
+    </form>
+  );
+}
+
+/** The alerts page (an alert email's link): the full account needs a sign-in link, emailed to the address. */
+export function SignInLinkForm({ token }: { token: string }) {
+  const [state, action, pending] = useActionState(unsubscribeSignInLinkAction, initial);
+  if (state.status === "success") return <Result state={state} />;
+  return (
+    <form action={action}>
+      <input type="hidden" name="token" value={token} />
+      <button disabled={pending} className="rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent disabled:opacity-60">
+        {pending ? "Sending…" : "Email me a sign-in link"}
       </button>
       {state.status === "error" ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{state.message}</p> : null}
     </form>

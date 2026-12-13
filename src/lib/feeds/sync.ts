@@ -15,6 +15,7 @@ import { enrichFromVacancyPages, markLocalOnly, recheckUndatedJobs } from "./enr
 import { fillEducation } from "./education";
 import { cleanupRateLimits } from "@/lib/rate-limit";
 import { purgeStaleSubscribers } from "@/lib/subscribers";
+import { forgetExpiredSignInLinks } from "@/lib/account";
 import { purgeOpsEvents, recordOpsEvent } from "@/lib/ops-events";
 import { reduceOldClickIds } from "@/lib/analytics";
 import { canonicalizeUrl, isAggregatorUrl, LISTING_HOSTS } from "./url";
@@ -761,6 +762,7 @@ async function retentionCleanup(): Promise<void> {
   await purgeOpsEvents();
   // The visits' connection codes, needed only to leave out the owner's visits that day (src/lib/analytics.ts).
   await forgetOldNetworks().catch((e) => console.warn("connection codes not cleared:", (e as Error).message));
+  await forgetExpiredSignInLinks().catch((e) => console.warn("old sign-in links not cleared:", (e as Error).message));
   // Which vacancies paid alerts already listed: alerts only list vacancies first seen since the last
   // email, so after 120 days a record can't stop anything any more.
   await sql`delete from alert_closing_sent where sent_at < now() - interval '60 days'`;

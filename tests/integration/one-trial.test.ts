@@ -275,7 +275,10 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: false, used: true });
   });
 
-  describe("pressing the continue button", () => {
+  /** The sign-in link in an email (/account/signin?k=…), or null. */
+const signInKey = (text: string | undefined) => text?.match(/\/account\/signin\?k=([0-9a-f]{64})/)?.[1] ?? null;
+
+describe("pressing the continue button", () => {
     const hashOf = async (token: string) => (await import("node:crypto")).createHash("sha256").update(token).digest("hex");
     let id: number;
     beforeAll(async () => {
@@ -346,7 +349,8 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     expect(toLive.subject).toBe("You already have 193 Flags Premium");
     const [{ manage_token }] = await sql`select manage_token from subscribers where id = ${live.id}`;
     expect(manage_token).toBe(live.manage_token); // anyone can type the address here: the current link, not replaced
-    expect(toLive.text).toContain(`/account?t=${manage_token}`);
+    const { redeemSignInLink } = await import("@/lib/account");
+    expect(await redeemSignInLink(signInKey(toLive.text))).toBe(manage_token);
     expect(toLive.text).not.toContain("/account/continue");
     expect(linkToken("down@example.org")).toMatch(/^[\w-]{32}$/);
     // A new address goes straight to the trial checkout.
@@ -510,7 +514,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     const m = sent.find((x) => x.to === "paying@example.org")!;
     expect(m.subject).toBe("Your link to cancel your 193 Flags plan");
     expect(m.text).toContain("Cancel plan");
-    expect(m.text).toMatch(/\/account\?t=[0-9a-f]{64}/);
+    expect(signInKey(m.text)).toMatch(/^[0-9a-f]{64}$/);
     // A malformed token isn't looked up.
     expect(await actions.unsubscribeCancelLinkAction({ status: "idle", message: "" }, form({ token: "bad\u0000token-xxxxxxxxxxxxxx" })))
       .toMatchObject({ status: "error" });

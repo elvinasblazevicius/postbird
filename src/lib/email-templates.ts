@@ -273,8 +273,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
      ${sections}
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`,
     `${esc(siteConfig.disclaimer)}<br><br>${shareLine()}<br><br>You get this free weekly email because you signed up on ${esc(siteConfig.name)}.
-    <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>
-    <br>These links sign in to your account: if you forward this email, delete them first.`,
+    <a href="${esc(opts.accountUrl)}" style="color:#566476">Change your searches</a> &nbsp;|&nbsp; <a href="${esc(opts.unsubscribeUrl)}" style="color:#566476">Unsubscribe</a>`,
   );
   const textSections = groups.map((g) => `${multi ? `${g.label} (${g.total} new)\n\n` : ""}${jobRowsText(g.jobs, "digest")}${g.total > g.jobs.length ? `\n\nSee all ${g.total}: ${g.url}` : ""}${stopText(g)}`).join("\n\n");
   const text =
@@ -282,7 +281,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     textSections +
     `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
-    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\nThese links sign in to your account: if you forward this email, delete them first.\n\n${postal()}`;
+    `\n\nChange your searches: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\n\n${postal()}`;
   return { subject, html, text };
 }
 
@@ -294,15 +293,23 @@ function shareLine(): string {
 
 // ── Paid email alerts ────────────────────────────────────────
 
-/** Footer of every paid-alert email: the account link and the unsubscribe link (the postal line is added by layout()). */
-function accountFooter(accountUrl: string, unsubscribeUrl: string): string {
-  return `<a href="${esc(accountUrl)}" style="color:${C.ink};font-weight:600">Your account</a> (saved searches, daily or weekly, plan)
-    &nbsp;&middot;&nbsp; <a href="${esc(unsubscribeUrl)}" style="color:${C.ink};font-weight:600">Unsubscribe</a><br>
-    These links sign in to your account: if you forward this email, delete them first.<br><br>${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
+/**
+ * Footer of the emails to subscribers (the postal line is added by layout()). "alerts" (alert, weekly and
+ * reminder emails, often forwarded): a link that only manages searches, frequency and emails
+ * (/alerts/manage, the unsubscribe token), never one that signs in. "account" (welcome, sign-in link):
+ * the account link itself, with a word not to forward it.
+ */
+function accountFooter(url: string, unsubscribeUrl: string, kind: "account" | "alerts" = "account"): string {
+  const link = kind === "alerts"
+    ? `<a href="${esc(url)}" style="color:${C.ink};font-weight:600">Manage your alerts</a> (searches, daily or weekly)`
+    : `<a href="${esc(url)}" style="color:${C.ink};font-weight:600">Your account</a> (saved searches, daily or weekly, plan)`;
+  const keep = kind === "alerts" ? "" : "<br>This link signs in to your account: please don't forward this email.";
+  return `${link}
+    &nbsp;&middot;&nbsp; <a href="${esc(unsubscribeUrl)}" style="color:${C.ink};font-weight:600">Unsubscribe</a>${keep}<br><br>${shareLine()}<br><br>${esc(siteConfig.disclaimer)}`;
 }
 
-const accountFooterText = (accountUrl: string, unsubscribeUrl: string) =>
-  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\nYour account (saved searches, frequency, billing): ${accountUrl}\nUnsubscribe: ${unsubscribeUrl}\nThese links sign in to your account: if you forward this email, delete them first.\n\n${postal()}`;
+const accountFooterText = (url: string, unsubscribeUrl: string, kind: "account" | "alerts" = "account") =>
+  `${SHARE_TEXT} ${absoluteUrl("/share")}\n\n${kind === "alerts" ? `Manage your alerts (searches, frequency): ${url}` : `Your account (saved searches, frequency, billing): ${url}`}\nUnsubscribe: ${unsubscribeUrl}${kind === "alerts" ? "" : "\nThis link signs in to your account: please don't forward this email."}\n\n${postal()}`;
 
 /**
  * What the subscriber will be charged: their plan's price when `plan` is one of the plan
@@ -374,12 +381,11 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
           lead: `Here is the link to your ${siteConfig.name} account, where you can add or change your saved searches, choose daily or weekly alerts and see your plan.`,
           button: "Open my account",
         };
-  // The link never changes when emailed (sendAccountLink): links in older emails keep working.
-  const note = purpose === "gift"
-    ? { html: "Keep this email: the button is your private link to your account. It only works for this address.", text: "Keep this email: the link is your private link to your account." }
-    : purpose === "already"
-    ? { html: "This is your current account link. If you didn't start a checkout, you can ignore this email: nothing changes, and the link only works for this address.", text: "This is your current account link. If you didn't start a checkout, ignore this email: nothing changes." }
-    : { html: "Open it on each device you use: they all stay signed in to the same account. If you didn't ask for this, you can ignore this email; the link only works for this address.", text: "Open it on each device you use: they all stay signed in to the same account. If you didn't ask for this, ignore this email." };
+  // A sign-in link (sendAccountLink): it works for 24 hours, on as many devices as needed; each stays signed in.
+  const later = "After that, ask for a new one on the Sign in page.";
+  const note = purpose === "already"
+    ? { html: `The button signs you in and works for 24 hours. ${later} If you didn't start a checkout, you can ignore this email: nothing changes.`, text: `The link signs you in and works for 24 hours. ${later} If you didn't start a checkout, ignore this email: nothing changes.` }
+    : { html: `The button signs you in and works for 24 hours, on each device you use: they all stay signed in to the same account. ${later} If you didn't ask for this, you can ignore this email.`, text: `The link signs you in and works for 24 hours, on each device you use: they all stay signed in to the same account. ${later} If you didn't ask for this, ignore this email.` };
   const html = layout(
     copy.subject,
     `<p style="font-size:16px;line-height:1.6;margin:0 0 16px">${esc(copy.lead)}</p>
@@ -470,10 +476,10 @@ export function savedReminderEmail(opts: { jobs: JobListItem[]; accountUrl: stri
      <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(reminderNote(opts.jobs.length))}</p>
      ${jobRowsHtml(opts.jobs, "closing")}
      <p style="margin:20px 0 0">${button(savedUrl, "Open your saved jobs")}</p>`,
-    accountFooter(opts.accountUrl, opts.unsubscribeUrl),
+    accountFooter(opts.accountUrl, opts.unsubscribeUrl, "alerts"),
     reminderNote(opts.jobs.length),
   );
-  const text = `${subject}\n\n${reminderNote(opts.jobs.length)}\n\n${jobRowsText(opts.jobs, "closing")}\n\nYour saved jobs: ${savedUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  const text = `${subject}\n\n${reminderNote(opts.jobs.length)}\n\n${jobRowsText(opts.jobs, "closing")}\n\nYour saved jobs: ${savedUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;
   return { subject, html, text };
 }
 
@@ -559,7 +565,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
     `${h1(h)}
      <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(lead)}</p>
      ${reminderHtml(reminders, savedUrl)}${searchHtml}${cvHtml}${manage}`,
-    accountFooter(opts.accountUrl, opts.unsubscribeUrl),
+    accountFooter(opts.accountUrl, opts.unsubscribeUrl, "alerts"),
     reminders.length ? `${reminders.length === 1 ? "A vacancy you saved closes" : `${reminders.length} vacancies you saved close`} soon. ${lead}` : lead,
   );
   const text =
@@ -572,7 +578,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
         stops.map((g) => `\nStop ${g.label}: ${g.stopUrl}`).join("")] : []),
       ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new)\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
     ].join("\n\n---\n\n") +
-    `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+    `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;
   return { subject, html, text };
 }
 

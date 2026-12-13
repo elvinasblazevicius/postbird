@@ -56,11 +56,12 @@ export function SaveSearchButton({ search }: { search: string }) {
   );
 }
 
-export function FrequencyForm({ t, current }: { t: string; current: "daily" | "weekly" }) {
+/** `t`: the account link (account page); `token`: the unsubscribe token (the alerts page from an alert email). */
+export function FrequencyForm({ t, token, current }: { t?: string; token?: string; current: "daily" | "weekly" }) {
   const [state, action, pending] = useActionState(frequencyAction, initial);
   return (
     <form action={action}>
-      <input type="hidden" name="t" value={t} />
+      {t ? <input type="hidden" name="t" value={t} /> : <input type="hidden" name="token" value={token ?? ""} />}
       <div className="flex flex-wrap gap-2" role="group" aria-label="How often">
         {(["daily", "weekly"] as const).map((f) => (
           <button
@@ -157,13 +158,23 @@ export function AccountLinkForm({ intent = "manage" }: { intent?: "manage" | "ca
   );
 }
 
-/** After "Sign out on all devices" (/account/login?signedout=all): what happened, read in the browser so the page stays static. */
+/** After "Sign out on all devices" (?signedout=) or an old sign-in link (?signin=): what happened, read in the browser so the page stays static. */
 export function SignedOutAllNote() {
   const [state, setState] = useState<string | null>(null);
   useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after the static page loads.
-    setState(new URLSearchParams(window.location.search).get("signedout"));
+    setState(q.get("signedout") ?? (q.get("signin") ? `signin-${q.get("signin")}` : null));
   }, []);
+  if (state === "signin-expired" || state === "signin-error") {
+    return (
+      <p role="status" className="mt-4 rounded-xl border border-[#f0d9b5] bg-signal-bg p-4 text-ink">
+        {state === "signin-expired"
+          ? "That sign-in link has expired: each one works for 24 hours. Ask for a new one below."
+          : "We couldn't sign you in just now. Please try the link again in a few minutes, or ask for a new one below."}
+      </p>
+    );
+  }
   if (state === "failed") {
     return (
       <p role="status" className="mt-4 rounded-xl border border-[#f0d9b5] bg-signal-bg p-4 text-ink">
