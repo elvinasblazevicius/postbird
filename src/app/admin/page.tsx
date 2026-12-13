@@ -309,7 +309,7 @@ export default async function AdminHome({ searchParams }: Props) {
     warnings.push(<>DeepSeek: the balance is down to {usd(ai.deepseek.amount)}. Top up at platform.deepseek.com soon.</>);
   }
   if (feeds.active === 0) warnings.push(<>No active feeds. <A href="/admin/feeds" className={link}>Add your Inoreader feed</A>.</>);
-  if (feeds.erroring) warnings.push(<>{feeds.erroring} feed(s) failed at the last sync. <A href="/admin/feeds" className={link}>Check feeds</A>.</>);
+  if (feeds.erroring) warnings.push(<>{feeds.erroring} {feeds.erroring === 1 ? "feed" : "feeds"} couldn&apos;t be read at the last import. <A href="/admin/feeds" className={link}>Check feeds</A>.</>);
   if (stale.length) {
     warnings.push(
       <>
@@ -443,6 +443,7 @@ export default async function AdminHome({ searchParams }: Props) {
         <Stat label="Alert subscribers" value={now.subscribers} hint={`confirmed; ${now.pending} more awaiting confirmation; ${now.unsubscribed} unsubscribed (an unsubscribed address is deleted after 30 days)`} />
         <Stat label="In free trial" value={now.trialing} hint="card on file, not charged yet" />
         <Stat
+          className="max-sm:col-span-2"
           label="Paying"
           value={now.paying}
           hint={`${now.payingMonth} monthly, ${now.payingQuarter} on 3 months${now.payingUnknown ? ` (${now.payingUnknown} with unknown interval, counted as monthly)` : ""}${now.ending ? `; ${now.ending} plan${now.ending === 1 ? "" : "s"} (trials included) set to end` : ""}${now.overdue ? `; ${now.overdue} more with a failed or paused payment` : ""}${now.gifted ? `; plus ${now.gifted} free (given by you)` : ""}. ${now.endedAllTime} ${now.endedAllTime === 1 ? "plan has" : "plans have"} been canceled in all, trials included`}

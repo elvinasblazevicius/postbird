@@ -79,7 +79,7 @@ export default async function FeedsPage() {
                   </div>
                   <div className="mt-1 text-xs text-slate">Last read {fmtDateTime(f.last_synced_at)}{f.last_item_count !== null ? `, ${f.last_item_count} items` : ""}</div>
                   {f.last_error ? <div className="mt-1 text-xs text-[#9b1c1c]">{f.last_error}</div> : null}
-                  {f.is_active && quiet.has(Number(f.id)) ? <div className="mt-1 text-xs text-[#7a4a00]">It {quiet.get(Number(f.id))}.</div> : null}
+                  {f.is_active && quiet.has(Number(f.id)) ? <div className="mt-1 text-xs text-[#7a4a00]">{quiet.get(Number(f.id))!.replace(/^./, (c) => c.toUpperCase())}.</div> : null}
                   {f.from_env ? <div className="mt-1 text-xs text-slate">Added from the site&apos;s settings on Netlify (INOREADER_FEED_URLS)</div> : null}
                 </div>
                 <label className="flex items-center gap-2 text-sm text-ink max-sm:min-h-11">
