@@ -676,7 +676,9 @@ const FLAG_LABELS: Record<string, string> = {
  */
 function VisitsLine({ points }: { points: { label: string; organic: number; ads: number }[] }) {
   if (!points.length) return null;
-  const W = 720, H = 170, L = 28, R = 8, T = 10, B = 24;
+  // T leaves room for the number above the highest point.
+  const W = 720, H = 180, L = 28, R = 8, T = 22, B = 24;
+  const showDots = points.length <= 40;
   // An even top, so the middle grid line is a whole number too.
   const high = Math.max(2, ...points.map((p) => Math.max(p.organic, p.ads)));
   const top = high % 2 ? high + 1 : high;
@@ -695,8 +697,15 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
       <path d={line("ads")} fill="none" stroke="#e05a47" strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" />
       <path d={line("organic")} fill="none" stroke="var(--brand)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {points.map((p, i) => (
-        <circle key={i} cx={x(i)} cy={y(p.organic)} r={points.length > 40 ? 0 : 3} fill="var(--brand)"><title>{`${p.label}: ${p.organic} organic, ${p.ads} from ads`}</title></circle>
+        <circle key={i} cx={x(i)} cy={y(p.organic)} r={showDots ? 3 : 0} fill="var(--brand)"><title>{`${p.label}: ${p.organic} organic, ${p.ads} from ads`}</title></circle>
       ))}
+      {/* Each day's organic visitors above its point (left out on long ranges, where they would crowd). */}
+      {showDots
+        ? points.map((p, i) => (
+            // Below the point in a dip, where the line comes down to it from both sides; above it elsewhere.
+            <text key={`n${i}`} x={x(i)} y={y(p.organic) + (i > 0 && i < points.length - 1 && p.organic < points[i - 1].organic && p.organic <= points[i + 1].organic ? 17 : -8)} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fontWeight="600" fill="var(--brand)" aria-hidden="true">{p.organic}</text>
+          ))
+        : null}
       {ticks.map((i) => (
         <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fontSize="11" fill="currentColor" className="text-slate">{points[i].label}</text>
       ))}

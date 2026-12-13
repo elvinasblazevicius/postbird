@@ -283,10 +283,11 @@ type Frag = ReturnType<typeof isOpen>;
  * vacancy twice (same title, organization, place and closing date; sameVacancyKey in
  * src/components/job-card.tsx). Only the newest copy is listed and counted, so "1–20 of 661" and
  * the cards on the pages always agree. An older copy keeps its own page (links and saved jobs work).
+ * A newer copy still held for its details doesn't hide the older one, or the vacancy would vanish meanwhile.
  */
 const isListed = () => sql`${isOpen()} and not exists (
   select 1 from jobs d
-  where d.id <> j.id and d.status = 'active' and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
+  where d.id <> j.id and d.status = 'active' and not d.held and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
     and lower(btrim(d.title)) = lower(btrim(j.title))
     and d.organization_id is not distinct from j.organization_id
     and d.country_code is not distinct from j.country_code

@@ -173,10 +173,28 @@ describe.skipIf(!TEST_DB)("job search (database)", () => {
     // Kenya has no vacancies for this search but had some before: still offered, with 0.
     expect(f.countries.find((c) => c.slug === "kenya")?.count ?? 0).toBe(0);
   });
-  it("admin's vacancy breakdown: listed equals the site's count, and the reasons add up to the active rows", async () => {
-    const v = await jobs.vacancyBreakdown();
-    expect(v.listed).toBe((await jobs.siteStats()).active);
-    expect(v.pastDeadline).toBeGreaterThanOrEqual(1); // "Data Officer" closed three days ago but is still active
-    expect(v.listed + v.held + v.pastDeadline + v.duplicates).toBe(v.active);
+  it("admin's vacancy breakdown: listed equals the site's count; held, duplicate and past-deadline rows explain the rest", async () => {
+    const before = await jobs.vacancyBreakdown();
+    const [org] = await sql`select id from organizations where slug = 'helpers'`;
+    const future = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const add = (slug: string, extra: { held?: boolean; demo?: boolean; posted: string }) => sql`
+      insert into jobs (slug, title, organization_id, country_code, location_text, category, apply_url, apply_host, url_hash, deadline, status, held, is_demo, published_at)
+      values (${slug}, 'Breakdown Copy Officer', ${org.id}, 'KE', 'Mombasa, Kenya', 'administration', ${`https://example.org/${slug}`}, 'example.org', ${`hash-${slug}`}, ${future}, 'active', ${extra.held ?? false}, ${extra.demo ?? false}, ${extra.posted})`;
+    try {
+      await add("bd-old", { posted: "2026-01-01" });
+      await add("bd-new", { posted: "2026-01-02" }); // hides bd-old: a duplicate copy
+      await add("bd-held", { posted: "2026-01-03", held: true }); // held: shows nowhere, and hides nothing
+      await add("bd-demo", { posted: "2025-12-01", demo: true }); // a demo copy is its own listing (copies match only within demo or real), and the site counts it
+      const v = await jobs.vacancyBreakdown();
+      expect(v.listed).toBe((await jobs.siteStats()).active);
+      expect(v.active).toBe(before.active + 4);
+      expect(v.held).toBe(before.held + 1);
+      // bd-old is hidden by bd-new; the held newest copy hides nothing.
+      expect(v.duplicates).toBe(before.duplicates + 1);
+      expect(v.listed).toBe(before.listed + 2);
+      expect(v.pastDeadline).toBeGreaterThanOrEqual(1); // "Data Officer" closed three days ago but is still active
+    } finally {
+      await sql`delete from jobs where slug in ('bd-old', 'bd-new', 'bd-held', 'bd-demo')`;
+    }
   });
 });

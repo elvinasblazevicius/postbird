@@ -416,15 +416,20 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* The most-used filters, always in view: organization and the two switches. The rest is under "More filters". */}
       <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
         <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow />
-        <div className="flex flex-wrap gap-2 sm:mt-[1.625rem]">
-          <label htmlFor="hero-remote" className="flex cursor-pointer items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-            <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 accent-[var(--accent)]" />
-            Remote only
-          </label>
-          <label htmlFor="hero-hideintern" className="flex cursor-pointer items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-            <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 accent-[var(--accent)]" />
-            Hide internships and traineeships
-          </label>
+        {/* Level with the Organization field: an invisible copy of its label's height (wider screens only),
+            and the same border, so the switches read as part of the same row. A switch that is on is tinted. */}
+        <div>
+          <span aria-hidden="true" className="invisible mb-1.5 block text-sm font-medium max-sm:hidden">Options</span>
+          <div className="flex flex-wrap gap-2">
+            <label htmlFor="hero-remote" className="flex min-h-[2.8rem] cursor-pointer items-center gap-2 rounded-lg border border-field bg-paper px-3 py-2.5 text-[0.95rem] text-ink transition-colors hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
+              <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 accent-[var(--accent)]" />
+              Remote only
+            </label>
+            <label htmlFor="hero-hideintern" className="flex min-h-[2.8rem] cursor-pointer items-center gap-2 rounded-lg border border-field bg-paper px-3 py-2.5 text-[0.95rem] text-ink transition-colors hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
+              <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 accent-[var(--accent)]" />
+              Hide internships and traineeships
+            </label>
+          </div>
         </div>
       </div>
       {/* Phones: the Search button after the filters in view (wider screens have it beside the fields). */}
