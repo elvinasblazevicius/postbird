@@ -480,7 +480,7 @@ export async function JobsBrowser({
               ) : null}
             </p>
             {/* The alert follows every word, so it is the way to hear about an exact match when one is posted. */}
-            <Link href={alertHref} className={`mt-3 ${ALERT_BUTTON}`}>Email me when an exact match is posted</Link>
+            <Link href={alertHref} prefetch={false} className={`mt-3 ${ALERT_BUTTON}`}>Email me when an exact match is posted</Link>
           </div>
         ) : null}
 
@@ -533,7 +533,7 @@ export async function JobsBrowser({
                 without it (all open vacancies on /jobs), so the same link isn't offered twice. */}
             {/* Nothing open now: the email when one is posted is the main next step, the ways out come after it. */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link href={alertHref} className={ALERT_BUTTON}>
+              <Link href={alertHref} prefetch={false} className={ALERT_BUTTON}>
                 Email me when new {noun ? `${noun} ` : ""}vacancies are posted
               </Link>
               {removals.length === 1 && base === "/jobs" ? null : (

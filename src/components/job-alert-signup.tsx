@@ -27,7 +27,7 @@ export function JobAlertSignup({ search, label, source, className = "" }: { sear
       <h2 id="like-this-heading" className="text-base font-semibold leading-snug text-ink">Get vacancies like this by email</h2>
       <p className="mt-1 mb-3 text-sm leading-snug text-ink">
         A free email every Monday. Follows: <strong className="font-semibold">{label ?? "all new vacancies"}</strong>.{" "}
-        <Link href={`/alerts${query}#alert-signup`} className="whitespace-nowrap text-accent underline underline-offset-2">Change</Link>
+        <Link href={`/alerts${query}#alert-signup`} prefetch={false} className="whitespace-nowrap text-accent underline underline-offset-2">Change</Link>
       </p>
       <FreeWeeklyForm compact source={source} search={search || undefined} />
     </section>
