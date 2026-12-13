@@ -99,7 +99,7 @@ export default async function PricingPage() {
   return (
     <>
       <PageHeader
-        width="max-w-4xl"
+       
         title={siteConfig.freeWeeklyEmail ? "Apply early, to the vacancies that fit you." : "Plans and pricing"}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]}
         intro={
@@ -111,18 +111,18 @@ export default async function PricingPage() {
         {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
           // Both ways in on the first screen: the trial, and the free email for those who don't want a card on file.
           <div data-premium-promo="" className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="inline-flex min-h-11 items-center rounded-[10px] bg-highlight px-5 font-bold text-ink no-underline shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95">
+            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="btn btn-gold">
               Start {p.trialDays}-day free trial
             </TrackedLink>
             <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline underline-offset-2">Prefer free? Get the weekly email, no card needed</Link>
           </div>
         ) : null}
       </PageHeader>
-      <div className="mx-auto max-w-4xl px-4 pt-8 max-sm:hidden sm:px-6">
+      <div className="wrap pt-8 max-sm:hidden">
         <CoverageLine />
       </div>
       {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
-      <div className="mx-auto grid max-w-4xl gap-6 px-4 py-12 sm:px-6 md:grid-cols-2">
+      <div className="wrap grid gap-6 py-12 md:grid-cols-2">
 
         {BILLING_LIVE ? (
           <PremiumCard
@@ -161,7 +161,7 @@ export default async function PricingPage() {
         ) : (
           <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7 md:order-2" aria-labelledby="plan-premium">
             <div className="flex items-center justify-between gap-3">
-              <h2 id="plan-premium" className="text-2xl font-semibold leading-tight text-ink">{p.name}</h2>
+              <h2 id="plan-premium" className="text-ink">{p.name}</h2>
               <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink">Launching soon</span>
             </div>
             <ul className="mt-4 space-y-3 text-ink">
@@ -169,14 +169,14 @@ export default async function PricingPage() {
                 <li key={f} className={`flex gap-2.5 ${i === 0 ? "font-semibold" : ""}`}><Check />{f}</li>
               ))}
             </ul>
-            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="mt-8 rounded-lg bg-highlight px-5 py-3 text-center font-bold text-ink shadow-[inset_0_-2px_0_rgb(11_31_58/0.16)] hover:brightness-95">
+            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="btn btn-gold mt-8">
               {EARLY_ACCESS_BUTTON}
             </TrackedLink>
             <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
           </section>
         )}
         <section className="flex flex-col self-start rounded-2xl border border-rule p-7 md:order-1" aria-labelledby="plan-free">
-          <h2 id="plan-free" className="font-display text-[2.25rem] font-bold leading-tight text-ink">Free</h2>
+          <h2 id="plan-free" className="text-ink">Free</h2>
           <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>
           <ul className="mt-6 space-y-3 text-ink">
             {[
@@ -187,15 +187,15 @@ export default async function PricingPage() {
               <li key={f} className="flex gap-2.5"><Check />{f}</li>
             ))}
           </ul>
-          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="mt-8 rounded-lg border-2 border-brand bg-paper px-5 py-3 text-center font-semibold text-brand hover:bg-mist">
+          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline mt-8">
             {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
           </Link>
         </section>
       </div>
 
-      <div className="mx-auto grid max-w-4xl gap-8 px-4 sm:px-6 md:grid-cols-[1fr_1.35fr]">
+      <div className="wrap grid gap-8 md:grid-cols-[1fr_1.35fr]">
         <section aria-labelledby="why-heading">
-          <h2 id="why-heading" className="text-xl font-semibold text-ink">Why alerts help</h2>
+          <h2 id="why-heading" className="h2-sub text-ink">Why alerts help</h2>
           {/* Each line checked against the code: the organization count is computed (src/lib/coverage.ts), the 3-day section is
               closingSoonForAlert (src/lib/jobs.ts), local-only posts are the hidelocal filter, and copies of one vacancy on several
               sites are merged by the import (fingerprint in src/lib/feeds/extract.ts and sync.ts). */}
@@ -213,10 +213,10 @@ export default async function PricingPage() {
         <AlertExample />
       </div>
 
-      <Testimonials className="mx-auto max-w-4xl px-4 pt-12 sm:px-6" />
+      <Testimonials className="wrap pt-12" />
 
-      <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6" aria-labelledby="faq-heading">
-        <h2 id="faq-heading" className="text-xl font-semibold text-ink">Questions</h2>
+      <section className="wrap-text py-12" aria-labelledby="faq-heading">
+        <h2 id="faq-heading" className="h2-sub text-ink">Questions</h2>
         <dl className="mt-4 divide-y divide-rule border-y border-rule">
           {faq.map(([q, a]) => (
             <div key={q} className="py-4">

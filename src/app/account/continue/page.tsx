@@ -28,8 +28,8 @@ export default async function ContinuePage({ searchParams }: Props) {
   const p = siteConfig.premium;
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
-      <h1 className="text-[2rem] font-semibold text-ink">Continue to daily alerts</h1>
+    <div className="wrap-text py-16">
+      <h1 className="text-ink">Continue to daily alerts</h1>
       {!link ? (
         <p className="mt-3 text-lg text-slate">
           This link has already been used or has expired. Each link works once, for a limited time.{" "}

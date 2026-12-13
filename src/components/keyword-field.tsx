@@ -18,7 +18,10 @@ let refocus: { id: string; text: string; until: number } | null = null;
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate", hintText, hintInline = false }: {
+/** The hint under every keyword box (the home search, the jobs page and its phone box): one wording everywhere. */
+export const KEYWORD_HINT = "Separate keywords with commas.";
+
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate" }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -34,12 +37,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   chipsBelow?: boolean;
   label?: string;
   labelClassName?: string;
-  /** The "separate with commas" hint ("sr-only" on the phone, where the box's placeholder says it). */
+  /** The classes of the "separate with commas" hint, shown directly under the box. */
   hintClassName?: string;
-  /** A shorter wording of that hint (the home search: "Use commas for several."). */
-  hintText?: string;
-  /** The hint on the same line as "In job titles only", after it (the home search, to save a line). */
-  hintInline?: boolean;
 }) {
   const start = splitKeywords(defaultValue);
   // Every keyword is a chip, also a single one, so the field is always free for the next.
@@ -131,7 +130,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           form={form}
         />
         {text.trim() ? (
-          <button type="button" onClick={add} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-brand px-3 py-1 text-sm font-bold text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)] hover:bg-accent">
+          <button type="button" onClick={add} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-brand px-3 py-1 text-sm font-semibold text-white hover:bg-accent">
             + Add
           </button>
         ) : null}
@@ -139,33 +138,26 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       {/* data-autosubmit: a form that searches as its fields change (AutoSubmit) searches when a chip is added or removed. */}
       <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} data-autosubmit="true" />
       {chipsBelow ? chipList : null}
-      {(() => {
-        const hint = (
-          <p id={hintId} className={hintClassName}>
-            {chips.length > 1 ? "Vacancies matching any of these are shown." : (hintText ?? "Separate keywords with commas, or press Enter after each.")}
-          </p>
-        );
-        const titleBox = titleOnly !== undefined ? (
-          <label className={`${hintInline ? "" : "mt-1.5 "}flex cursor-pointer items-center gap-2 text-sm text-ink`}>
-            <input
-              type="checkbox"
-              name="intitle"
-              value="1"
-              form={form}
-              defaultChecked={titleOnly}
-              // A box outside its form (the phone) sends the form itself; inside it, the form's own change handling does.
-              onChange={() => { if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit(); }}
-              className="h-4 w-4 shrink-0 accent-[var(--accent)]"
-            />
-            In job titles only
-          </label>
-        ) : null;
-        return hintInline ? (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">{titleBox}{hint}</div>
-        ) : (
-          <>{titleBox}{hint}</>
-        );
-      })()}
+      {/* Directly under the box: how to give several keywords; then "In job titles only". */}
+      {/* The short hint stays on one line (the home search's column is exactly its width on small laptops). */}
+      <p id={hintId} className={`${hintClassName} ${chips.length > 1 ? "" : "whitespace-nowrap"}`}>
+        {chips.length > 1 ? "Vacancies matching any of these are shown." : KEYWORD_HINT}
+      </p>
+      {titleOnly !== undefined ? (
+        <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            name="intitle"
+            value="1"
+            form={form}
+            defaultChecked={titleOnly}
+            // A box outside its form (the phone) sends the form itself; inside it, the form's own change handling does.
+            onChange={() => { if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit(); }}
+            className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+          />
+          In job titles only
+        </label>
+      ) : null}
     </div>
   );
 }

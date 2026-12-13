@@ -21,8 +21,8 @@ export default function TermsPage() {
   const mail = siteConfig.contactEmail;
   return (
     <>
-      <PageHeader width="max-w-3xl" title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
+      <PageHeader title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
+      <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
         <p className="text-sm text-slate">Last updated 13 December 2026</p>
         <p>
           {siteConfig.name} is run by {op.name}, {op.legalForm}, {op.address}
@@ -30,17 +30,17 @@ export default function TermsPage() {
         </p>
         <p>{siteConfig.disclaimer}</p>
 
-        <h2 className="pt-2 text-xl font-semibold">Listings</h2>
+        <h2 className="h2-sub pt-2">Listings</h2>
         <p>
           Vacancy information is collected automatically from public job feeds and may be incomplete, out of date or changed by the employer. Details a posting doesn&apos;t give
           are left out, never guessed. Always check the employer&apos;s own posting, including the closing date, before applying. Vacancy content remains the property
           of the organizations that publish it.
         </p>
 
-        <h2 className="pt-2 text-xl font-semibold">No recruitment services</h2>
+        <h2 className="h2-sub pt-2">No recruitment services</h2>
         <p>We don&apos;t recruit, accept applications or act for any employer. We never ask job seekers for payment to apply for a job.</p>
 
-        <h2 id="service" className="scroll-mt-24 pt-2 text-xl font-semibold">What the emails include</h2>
+        <h2 id="service" className="h2-sub scroll-mt-24 pt-2">What the emails include</h2>
         <p>
           Alerts include the vacancies our sources publish. We can&apos;t guarantee that every vacancy at an organization will be included or that an email arrives
           on a particular day.
@@ -52,7 +52,7 @@ export default function TermsPage() {
           ) : null}
         </p>
 
-        <h2 id="acceptable-use" className="scroll-mt-24 pt-2 text-xl font-semibold">Acceptable use</h2>
+        <h2 id="acceptable-use" className="h2-sub scroll-mt-24 pt-2">Acceptable use</h2>
         <p>
           Use the site and the emails for your own job search. Don&apos;t scrape or copy listings in bulk, resell or republish them, overload or attack the site, or
           sign up other people without their permission.
@@ -64,7 +64,7 @@ export default function TermsPage() {
 
         {siteConfig.freeWeeklyEmail ? (
           <>
-            <h2 id="weekly-email" className="scroll-mt-24 pt-2 text-xl font-semibold">Free weekly email</h2>
+            <h2 id="weekly-email" className="h2-sub scroll-mt-24 pt-2">Free weekly email</h2>
             <p>
               The weekly email is free and needs no card or account. The first one comes when you confirm your address, if vacancies from the past week match your search. After that it comes on Mondays (or, if a Monday send fails, later that week) and lists the past
               week&apos;s new vacancies for each search you saved,
@@ -75,7 +75,7 @@ export default function TermsPage() {
           </>
         ) : null}
 
-        <h2 className="pt-2 text-xl font-semibold">{siteConfig.freeWeeklyEmail ? p.name : "Email alerts"}</h2>
+        <h2 className="h2-sub pt-2">{siteConfig.freeWeeklyEmail ? p.name : "Email alerts"}</h2>
         {BILLING_LIVE ? (
           <>
             <p>
@@ -126,30 +126,30 @@ export default function TermsPage() {
           </p>
         )}
 
-        <h2 id="age" className="scroll-mt-24 pt-2 text-xl font-semibold">Age</h2>
+        <h2 id="age" className="h2-sub scroll-mt-24 pt-2">Age</h2>
         <p>
           {siteConfig.name} is meant for adults looking for work. You must be at least 16 to sign up for our emails, and at least 18 to buy a subscription.
         </p>
 
-        <h2 className="pt-2 text-xl font-semibold">Liability</h2>
+        <h2 className="h2-sub pt-2">Liability</h2>
         <p>
           The site is provided as is. To the extent the law allows, {op.name} is not liable for losses arising from errors in listings, missed deadlines or decisions made
           by employers. Nothing in these terms limits rights you have under consumer law where you live.
         </p>
 
-        <h2 className="pt-2 text-xl font-semibold">Corrections and removal</h2>
+        <h2 className="h2-sub pt-2">Corrections and removal</h2>
         <p>
           Organizations that want a listing corrected or removed, and anyone who spots an error, can contact us{mail ? <> at <a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a></> : null}.
           We act on removal requests within five working days.
         </p>
 
-        <h2 id="changes" className="scroll-mt-24 pt-2 text-xl font-semibold">Changes to these terms</h2>
+        <h2 id="changes" className="h2-sub scroll-mt-24 pt-2">Changes to these terms</h2>
         <p>
           We may update these terms; the date at the top shows when they last changed. Before a material change takes effect, we&apos;ll email subscribers
           to say what is changing.
         </p>
 
-        <h2 className="pt-2 text-xl font-semibold">Governing law</h2>
+        <h2 className="h2-sub pt-2">Governing law</h2>
         <p>These terms are governed by the law of {op.governingLaw}, without affecting mandatory consumer protections in your country.</p>
       </div>
     </>

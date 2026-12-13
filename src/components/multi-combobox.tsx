@@ -256,7 +256,7 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
             if (o) add(o);
           }}
           onKeyDown={onKeyDown}
-          className="w-full rounded-lg border border-rule bg-paper px-3 py-2.5 pr-8 text-[0.95rem] text-ink placeholder:text-slate focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)] read-only:bg-mist"
+          className="field pr-8 read-only:bg-mist"
         />
         <svg viewBox="0 0 12 12" className="pointer-events-none absolute right-3 top-1/2 h-3 w-3 -translate-y-1/2 text-slate" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
         <ul

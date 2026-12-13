@@ -32,7 +32,7 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
           <p className="mt-0.5 text-sm text-tint-ink">{EPSO_BOOK.title}: 400+ questions, 3 timed mock exams.</p>
           <p className="mt-1 text-xs text-slate">Our own book, published by {siteConfig.operator.name}. Not affiliated with EPSO.</p>
           {/* Phones: the button under the text (no room beside it). */}
-          <TrackedLink href={EPSO_BOOK.href} event="book_click" source={source} target="_blank" rel="sponsored nofollow noopener" className="mt-2.5 inline-flex min-h-11 items-center gap-1.5 px-4 text-sm rounded-[10px] bg-brand font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent sm:hidden">
+          <TrackedLink href={EPSO_BOOK.href} event="book_click" source={source} target="_blank" rel="sponsored nofollow noopener" className="btn btn-primary mt-2.5 sm:hidden">
             Get it on Amazon
             <span className="sr-only"> (opens Amazon in a new tab)</span>
             <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
@@ -44,7 +44,7 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
           source={source}
           target="_blank"
           rel="sponsored nofollow noopener"
-          className="hidden min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-sm rounded-[10px] bg-brand font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent sm:inline-flex"
+          className="btn btn-primary hidden shrink-0 whitespace-nowrap sm:inline-flex"
         >
           Get it on Amazon
           <span className="sr-only"> (opens Amazon in a new tab)</span>
@@ -76,7 +76,7 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
         source={source}
         target="_blank"
         rel="sponsored nofollow noopener"
-        className="inline-flex min-h-11 flex-[1_0_auto] items-center justify-center gap-1.5 whitespace-nowrap px-5 text-[0.95rem] rounded-[10px] bg-brand font-bold text-white no-underline shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent"
+        className="btn btn-primary flex-[1_0_auto] whitespace-nowrap"
       >
         Get it on Amazon
         <span className="sr-only"> (opens Amazon in a new tab)</span>

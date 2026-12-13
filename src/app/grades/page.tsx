@@ -215,13 +215,13 @@ const WEEKLY_OTHER: [string, string][] = [["D", "Director"], ["NO", "National Of
 export default function GradesPage() {
   return (
     <>
-      <PageHeader width="max-w-3xl"
+      <PageHeader
         title="Grades and contract types explained"
         crumbs={[{ href: "/", label: "Home" }, { href: "/grades", label: "Grades explained" }]}
         intro="What the letters and numbers in international vacancies usually mean. These are general descriptions; each posting sets its own requirements."
         note={INDEPENDENCE_NOTE}
       />
-      <div className="mx-auto max-w-3xl px-4 py-10 text-[1.05rem] leading-relaxed text-ink sm:px-6">
+      <div className="wrap-text py-10 text-[1.05rem] leading-relaxed text-ink">
         <nav aria-label="On this page" className="rounded-xl border border-rule p-5 text-[0.95rem]">
           <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
             {SECTIONS.map((s) => (
@@ -231,7 +231,7 @@ export default function GradesPage() {
         </nav>
         {SECTIONS.map((s) => (
           <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="mt-10 scroll-mt-24 space-y-3">
-            <h2 id={`${s.id}-h`} className="text-2xl font-semibold leading-tight">{s.title}</h2>
+            <h2 id={`${s.id}-h`}>{s.title}</h2>
             {s.body}
             {s.search ? (
               <p className="text-[0.95rem]">
@@ -241,7 +241,7 @@ export default function GradesPage() {
           </section>
         ))}
         <section aria-labelledby="local-h" className="mt-12 rounded-xl border border-rule bg-mist p-5">
-          <h2 id="local-h" className="text-xl font-semibold">Posts open only to nationals or residents</h2>
+          <h2 id="local-h" className="h2-sub">Posts open only to nationals or residents</h2>
           <p className="mt-2">
             National Officer, General Service, NPSA, LICA and service contract (SB, SC) posts are usually open only to nationals or legal residents
             of the duty-station country. Job pages say so where the grade is given, and the jobs list can hide these posts.
@@ -251,10 +251,10 @@ export default function GradesPage() {
           </p>
         </section>
         <section aria-labelledby="weekly-h" className="mt-12 rounded-xl border border-rule p-6">
-          <h2 id="weekly-h" className="text-xl font-semibold">Get new vacancies for your grade every Monday</h2>
+          <h2 id="weekly-h" className="h2-sub">Get new vacancies for your grade every Monday</h2>
           <p className="mt-2">Free. Choose a grade or keywords; we email the new matches on Mondays.</p>
           <p className="mt-4">
-            <Link href={WEEKLY_HREF("P")} className="inline-block rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:bg-accent">Get the free weekly email</Link>
+            <Link href={WEEKLY_HREF("P")} className="btn btn-primary">Get the free weekly email</Link>
           </p>
           <p className="mt-4 text-[0.95rem] text-slate">
             This starts with Professional grades, and you can change it. Other grades:{" "}

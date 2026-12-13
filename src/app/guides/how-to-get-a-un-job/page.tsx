@@ -32,7 +32,7 @@ const ROUTES: { name: string; suits: string; href: string; more: string }[] = [
 function Routes() {
   return (
     <div className="rounded-xl border-2 border-brand bg-paper p-5">
-      <h2 className="text-xl font-semibold">Routes in, and who each suits</h2>
+      <h2 className="h2-sub">Routes in, and who each suits</h2>
       <ul className="mt-3 divide-y divide-rule">
         {ROUTES.map((r) => (
           <li key={r.name} className="py-3">

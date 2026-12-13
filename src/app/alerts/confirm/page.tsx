@@ -19,10 +19,10 @@ export default async function ConfirmPage({ searchParams }: Props) {
   const token = typeof raw === "string" ? raw : "";
   const sub = token ? await findByConfirmToken(token) : null;
   return (
-    <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+    <div className="wrap-text py-20">
       <StripUrlToken params={TOKEN_PARAMS} />
       {/* With a valid link the form shows the heading itself: it changes once the address is confirmed. */}
-      {sub ? null : <h1 className="text-[2rem] font-semibold text-ink">Confirm your email</h1>}
+      {sub ? null : <h1 className="text-ink">Confirm your email</h1>}
       {sub ? (
         <ConfirmForm token={token} email={sub.email} />
       ) : !token ? (

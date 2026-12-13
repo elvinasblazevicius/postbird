@@ -21,7 +21,7 @@ export default async function SharePage({ searchParams }: Props) {
         crumbs={[{ href: "/", label: "Home" }, { href: "/share", label: "Share your experience" }]}
         intro={`Did an alert help you find or apply for a vacancy? Tell us in a few sentences: it helps us improve ${siteConfig.name}, and with your permission it helps other job seekers decide.`}
       />
-      <div className="mx-auto max-w-xl px-4 py-10 sm:px-6">
+      <div className="wrap-text py-10">
         <StoryForm page={from} />
         <p className="mt-6 text-sm text-slate">
           Only words people send us here, with their permission, are ever shown on the site, and only after we have read them. <Link href="/privacy" className="underline underline-offset-2 hover:text-accent">Privacy policy</Link>

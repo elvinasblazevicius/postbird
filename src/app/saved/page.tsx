@@ -19,12 +19,12 @@ export const metadata: Metadata = {
 export default function SavedPage() {
   return (
     <>
-      <PageHeader width="max-w-4xl"
+      <PageHeader
         title="Saved jobs and applications"
         crumbs={[{ href: "/", label: "Home" }, { href: "/saved", label: "Saved jobs" }]}
         intro="Vacancies you saved, and where you are with each application. Kept in your account, so they're the same on every device."
       />
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <div className="wrap-text py-8">
         <SavedJobs />
       </div>
     </>

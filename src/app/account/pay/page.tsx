@@ -19,8 +19,8 @@ export default async function PayPage({ searchParams }: Props) {
   const ptxn = (await searchParams)._ptxn;
   const hasTransaction = typeof ptxn === "string" && /^txn_[a-z0-9]{10,}$/i.test(ptxn);
   return (
-    <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
-      <h1 className="text-[2rem] font-semibold text-ink">Secure checkout</h1>
+    <div className="wrap-text py-20">
+      <h1 className="text-ink">Secure checkout</h1>
       <div className="mt-4 text-lg">{hasTransaction ? <PaddlePaymentLink /> : <NoCheckoutHere />}</div>
     </div>
   );

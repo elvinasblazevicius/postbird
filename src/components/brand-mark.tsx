@@ -4,13 +4,16 @@
  * brand blue and gold flags, with no box behind them and no digits. Many nations, and a career going up.
  * No round tops on the poles, so the row doesn't read as the official flag line of an organisation.
  *
- * One drawing, several files; change them together:
+ * One drawing, several files; change them together by running `python3 scripts/build-logo.py`, which writes
+ * every file below (the PNGs need rsvg-convert), then raise the email logo's ?v= in src/lib/email-templates.ts:
  *  - public/logo.svg: this mark in the header and footer, and in the share images (src/lib/og.tsx);
  *  - src/app/icon.svg: the browser-tab icon: straight flags, thicker and shorter poles so it holds at
  *    16 px, and lighter colours with white poles on dark browser tabs;
- *  - public/email-logo.png (96 × 96, the tab icon's drawing on a white rounded square), public/icon-192.png and icon-512.png (on a white
- *    rounded square), icon-maskable-512.png and src/app/apple-icon.png (on white, full bleed): PNG
+ *  - public/email-logo.png (96 × 96, the tab icon's drawing on a white rounded square), public/icon-192.png and icon-512.png (the
+ *    logo on a white rounded square), icon-maskable-512.png and src/app/apple-icon.png (the logo on white, full bleed): PNG
  *    exports for emails and phones' home screens.
+ * The poles are a quarter thicker than first drawn (4.5 and 6.5 units of 64), so they hold beside the bold wordmark at 40px
+ * and in emails at 32px.
  */
 export function BrandMark({ className = "" }: { className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- a small static SVG; next/image adds nothing here.

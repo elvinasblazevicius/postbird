@@ -274,7 +274,8 @@ function TermsAndButton({ dark, trial, plan, trialEnds, busy, label, type = "sub
           type={type}
           onClick={onClick}
           disabled={busy}
-          className={`w-full rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60 ${dark ? "bg-highlight text-ink hover:brightness-95" : "bg-brand text-white hover:bg-accent"}`}
+          // Gold on the dark card and on the light page alike: starting the trial is the Premium action, drawn one way everywhere.
+          className="btn btn-gold w-full"
         >
           {label}
         </button>
@@ -355,9 +356,7 @@ export function TrialCheckoutForm({ source, search, compact = false, tone = "lig
 
   const error = loadError ?? (state.status === "error" ? state.message : null);
   const busy = pending || phase.step === "checkout";
-  const field = `w-full min-w-0 rounded-lg border px-4 py-3 text-base focus:outline-none focus:ring-2 ${
-    dark ? "border-white/25 bg-white text-ink focus:ring-white/40" : "border-rule bg-paper text-ink focus:border-accent focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
-  }`;
+  const field = `field min-w-0 ${dark ? "border-white/25 bg-white" : ""}`;
   const id = (k: string) => `trial-${k}-${source}`;
 
   return (

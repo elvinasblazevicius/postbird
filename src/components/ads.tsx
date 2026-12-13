@@ -18,7 +18,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ATTRIBUTION_KEY, clearAdStorage } from "@/lib/ad-storage";
-import { META_PIXEL_ID, loadMetaPixel, metaConsent, metaPixelLoaded, metaTrack, type MetaEvent, type MetaParams, type PixelEnv } from "@/lib/meta-pixel";
+import { META_PIXEL_ID, loadMetaPixel, metaConsent, metaPixelLoaded, metaTrack, whenIdle, type IdleWindow, type MetaEvent, type MetaParams, type PixelEnv } from "@/lib/meta-pixel";
 
 const ATTR_KEY = ATTRIBUTION_KEY;
 const CONSENT_KEY = "gch_ads_consent";
@@ -146,6 +146,8 @@ export function uetEvent(action: string, params: Record<string, string | number>
 }
 
 const pixelEnv = (): PixelEnv => ({ win: window as unknown as PixelEnv["win"], doc: document });
+/** Meta's script is the largest download on a page: it is fetched once the page has loaded and the browser is idle (src/lib/meta-pixel.ts). */
+const afterPageIsIdle = (run: () => void) => whenIdle(window as unknown as IdleWindow, run);
 
 /** Report an event to Meta (no-op without the pixel, without advertising consent, or on private pages). */
 export function metaEvent(event: MetaEvent, params?: MetaParams, eventId?: string) {
@@ -331,7 +333,7 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
       captureAttribution();
       if (granted && !isPrivatePath(window.location.pathname)) {
         if (tagId) loadUet(tagId, true);
-        if (metaPixelId && loadMetaPixel(pixelEnv(), metaPixelId, pageViewId())) serverPageView();
+        if (metaPixelId && loadMetaPixel(pixelEnv(), metaPixelId, pageViewId(), afterPageIsIdle)) serverPageView();
       }
       return { saved, granted };
     },
@@ -401,7 +403,7 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
       }
       if (metaPixelId && !isPrivatePath(window.location.pathname)) {
         if (metaPixelLoaded(pixelEnv())) metaConsent(pixelEnv(), true);
-        else if (loadMetaPixel(pixelEnv(), metaPixelId, pageViewId())) serverPageView();
+        else if (loadMetaPixel(pixelEnv(), metaPixelId, pageViewId(), afterPageIsIdle)) serverPageView();
       }
     }
     setPanel(null);
@@ -414,8 +416,8 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
       </p>
       {/* Both choices look the same, so neither is pushed. */}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button onClick={() => choose("granted")} className="rounded-md border border-ink/70 bg-paper px-4 py-2 text-sm font-semibold text-ink hover:bg-mist">Allow</button>
-        <button onClick={() => choose("denied")} className="rounded-md border border-ink/70 bg-paper px-4 py-2 text-sm font-semibold text-ink hover:bg-mist">No thanks</button>
+        <button onClick={() => choose("granted")} className="btn btn-quiet sm:min-h-9">Allow</button>
+        <button onClick={() => choose("denied")} className="btn btn-quiet sm:min-h-9">No thanks</button>
       </div>
     </div>
   );

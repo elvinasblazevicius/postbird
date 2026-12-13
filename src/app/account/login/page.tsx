@@ -23,8 +23,8 @@ export default function AccountLoginPage() {
     </p>
   );
   return (
-    <div className="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-20">
-      <h1 className="text-[2rem] font-semibold text-ink">Sign in</h1>
+    <div className="wrap-text py-10 sm:py-20">
+      <h1 className="text-ink">Sign in</h1>
       <SignedOutAllNote />
       <p data-signed-in-only="" className="mt-4 rounded-xl bg-remote-bg p-4 text-ink">
         You&apos;re signed in on this browser. <Link href="/account" className="font-semibold text-accent underline underline-offset-2">Go to your account</Link>

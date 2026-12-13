@@ -9,7 +9,7 @@ import { SavedCount } from "./job-tools";
 import { NavLink } from "./nav-link";
 import { AlertsButton, FindJobsMenu, MobileMenu, type NavItem } from "./site-nav";
 
-/** The header's one yellow button. It opens /alerts, where the visitor picks the free weekly email or daily alerts. */
+/** The header's one solid button (brand blue: the main free action; gold is kept for Premium). It opens the alert choice: the free weekly email or daily alerts. */
 const ALERTS_LABEL = "Get job alerts";
 
 /** Header links after "Find jobs" (which has its own menu of employer types). */
@@ -65,13 +65,13 @@ export async function SiteHeader() {
           {/* Existing subscribers: no password; the sign-in page emails their private account link. */}
           {/* Signed out: "Sign in". Signed in: the account button (with a crown for Premium members), which replaces it. */}
           <span data-signed-out-only="" className="max-lg:hidden"><NavLink href="/account/login">Sign in</NavLink></span>
-          {/* The one yellow button in the header: alerts are what a first-time visitor is asked for. */}
+          {/* The one solid button in the header: alerts are what a first-time visitor is asked for. */}
           <span data-premium-promo="">
-            <AlertsButton className="whitespace-nowrap rounded-lg bg-highlight px-3 py-2 text-[0.95rem] font-semibold text-ink shadow-[inset_0_-2px_0_rgb(0_0_0/0.12)] hover:brightness-95 lg:px-4">
+            <AlertsButton className="btn btn-sm btn-primary whitespace-nowrap">
               {ALERTS_LABEL}
             </AlertsButton>
           </span>
-          <AccountButton gradId="acct-gold-wide" labelled />
+          <AccountButton labelled />
         </nav>
 
         <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:hidden">
@@ -79,16 +79,16 @@ export async function SiteHeader() {
           <span className="max-[419.98px]:hidden"><SavedCount className="px-1.5" /></span>
           {/* Below 375px wide (e.g. 360px Android phones), and below 500px once signed in (the account button needs the room), an envelope with the same name for screen readers, so the header never scrolls sideways. */}
           <span data-premium-promo="">
-            <AlertsButton className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-highlight px-2.5 py-2 text-sm font-semibold text-ink hover:brightness-95 min-[375px]:px-3">
+            <AlertsButton className="btn btn-primary whitespace-nowrap px-2.5 min-[375px]:px-3">
               <svg data-alerts-icon="" viewBox="0 0 20 20" className="h-5 w-5 min-[375px]:hidden" aria-hidden="true">
                 <path d="M3 5.5h14v9H3z M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
               </svg>
               <span data-alerts-label="" className="max-[374.98px]:sr-only">{ALERTS_LABEL}</span>
             </AlertsButton>
           </span>
-          <AccountButton gradId="acct-gold-phone" />
+          <AccountButton />
           <MobileMenu
-            main={[{ href: "/jobs", label: "Find jobs" }, ...NAV, { href: "/account/login", label: "Sign in", only: "out" }, { href: "/account", label: "Your account", only: "in" }]}
+            main={[{ href: "/jobs", label: "Find jobs" }, { href: "/alerts", label: ALERTS_LABEL, alerts: true }, ...NAV, { href: "/account/login", label: "Sign in", only: "out" }, { href: "/account", label: "Your account", only: "in" }]}
             employers={employers}
             more={[
               { href: "/locations", label: "Countries" },
@@ -106,9 +106,9 @@ export async function SiteHeader() {
  * Signed in: one round account button (a person in a navy circle, "Account" beside it on wide screens), opening
  * the account page. A Premium member's has a thin gold ring and a small gold crown, says "Premium member" on hover,
  * and screen readers hear it too. Only an icon, not the person's name: pages are cached and shared, so a name
- * would have to be kept in the browser for scripts to read. `gradId`: unique per copy (wide screens and phones).
+ * would have to be kept in the browser for scripts to read.
  */
-function AccountButton({ gradId, labelled = false }: { gradId: string; labelled?: boolean }) {
+function AccountButton({ labelled = false }: { labelled?: boolean }) {
   return (
     <Link
       href="/account"
@@ -120,16 +120,10 @@ function AccountButton({ gradId, labelled = false }: { gradId: string; labelled?
           <circle cx="10" cy="7" r="3.2" fill="currentColor" />
           <path d="M3.8 16.6c.7-3.2 3.2-5 6.2-5s5.5 1.8 6.2 5" fill="currentColor" />
         </svg>
-        {/* Premium: a gold ring round the circle and a crown on its shoulder. */}
-        <span data-premium-only="" aria-hidden="true" className="absolute -inset-[2.5px] rounded-full ring-[1.5px] ring-[#C9973A]" />
+        {/* Premium: a gold ring round the circle and a crown on its shoulder, in the one gold (the logo's). */}
+        <span data-premium-only="" aria-hidden="true" className="absolute -inset-[2.5px] rounded-full ring-[1.5px] ring-gold" />
         <svg data-premium-only="" viewBox="0 0 20 20" className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-[0_1px_1px_rgb(10_37_102/0.35)]" aria-hidden="true">
-          <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#F6D77B" />
-              <stop offset="1" stopColor="#C9973A" />
-            </linearGradient>
-          </defs>
-          <path d="M3.2 7.2l3.6 2.9L10 4.6l3.2 5.5 3.6-2.9-1.3 7.6H4.5z" fill={`url(#${gradId})`} stroke="#fff" strokeWidth="1" strokeLinejoin="round" />
+          <path d="M3.2 7.2l3.6 2.9L10 4.6l3.2 5.5 3.6-2.9-1.3 7.6H4.5z" fill="var(--gold)" stroke="#fff" strokeWidth="1" strokeLinejoin="round" />
         </svg>
       </span>
       {labelled ? <span className="max-xl:sr-only">Account</span> : <span className="sr-only">Your account</span>}

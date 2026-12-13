@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 const H2 = ({ id, children }: { id?: string; children: React.ReactNode }) => (
-  <h2 id={id} className="scroll-mt-24 pt-2 text-xl font-semibold">{children}</h2>
+  <h2 id={id} className="h2-sub scroll-mt-24 pt-2">{children}</h2>
 );
 
 // Keep this page in step with the code: analytics (src/lib/analytics.ts), sign-ups
@@ -39,8 +39,8 @@ export default function PrivacyPage() {
   const mailLink = mail ? <a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a> : <>us</>;
   return (
     <>
-      <PageHeader width="max-w-3xl" title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-12 text-[1.02rem] leading-relaxed text-ink sm:px-6">
+      <PageHeader title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
+      <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
         <p className="text-sm text-slate">Last updated 13 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.

@@ -22,22 +22,22 @@ export default async function SignInPage({ searchParams }: Props) {
   const k = typeof raw === "string" ? raw : "";
   const email = await signInLinkEmail(k).catch(() => null);
   return (
-    <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+    <div className="wrap-text py-20">
       <StripUrlToken params={["k"]} />
-      <h1 className="text-[2rem] font-semibold text-ink">Sign in</h1>
+      <h1 className="text-ink">Sign in</h1>
       {email ? (
         <>
           <p className="mt-3 text-lg text-slate">Sign in to the account for <strong className="text-ink">{email}</strong> on this device?</p>
           <form action="/account/signin/go" method="post" className="mt-6">
             <input type="hidden" name="k" value={k} />
-            <button type="submit" className="min-h-11 rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent">Continue</button>
+            <button type="submit" className="btn btn-primary">Continue</button>
           </form>
           <p className="mt-4 text-sm text-slate">Not your address? Close this page: nothing changes.</p>
         </>
       ) : (
         <>
           <p className="mt-3 text-lg text-slate">This sign-in link has expired or isn&apos;t valid. Ask for a new one.</p>
-          <p className="mt-6"><Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Email me a sign-in link</Link></p>
+          <p className="mt-6"><Link href="/account/login" className="btn btn-primary">Email me a sign-in link</Link></p>
         </>
       )}
     </div>

@@ -55,13 +55,13 @@ export function GuideLayout({
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ld) }} />
       <PageHeader
-        width="max-w-3xl"
+       
         title={title}
         crumbs={[{ href: "/", label: "Home" }, { href: "/resources", label: "Resources" }, ...(parent ? [parent] : []), { href: path, label: crumb }]}
         intro={intro}
         note={INDEPENDENCE_NOTE}
       />
-      <div className="mx-auto max-w-3xl px-4 py-10 text-[1.05rem] leading-relaxed text-ink sm:px-6">
+      <div className="wrap-text py-10 text-[1.05rem] leading-relaxed text-ink">
         <div className="mb-6">
           <ShareButton url={absoluteUrl(path)} title={title} />
         </div>
@@ -78,12 +78,12 @@ export function GuideLayout({
         ) : null}
         {sections.map((s) => (
           <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="mt-10 scroll-mt-24 space-y-3 [&_a]:text-accent [&_a]:underline [&_li]:ml-5 [&_ul]:list-disc [&_ul]:space-y-1.5">
-            <h2 id={`${s.id}-h`} className="text-2xl font-semibold leading-tight">{s.title}</h2>
+            <h2 id={`${s.id}-h`}>{s.title}</h2>
             {s.body}
           </section>
         ))}
         <section aria-labelledby="vacancies-h" className="mt-12 rounded-xl border border-rule bg-paper p-5">
-          <h2 id="vacancies-h" className="text-xl font-semibold">Open vacancies</h2>
+          <h2 id="vacancies-h" className="h2-sub">Open vacancies</h2>
           <ul className="mt-2 space-y-1.5">
             {vacancies.map((v) => (
               <li key={v.href}><Link href={v.href} className="font-medium text-accent underline">{v.label}</Link></li>
@@ -94,7 +94,7 @@ export function GuideLayout({
           </p>
         </section>
         <section aria-labelledby="sources-h" className="mt-10 text-[0.95rem]">
-          <h2 id="sources-h" className="text-lg font-semibold">Official sources</h2>
+          <h2 id="sources-h" className="h2-sub">Official sources</h2>
           <p className="mt-1 text-sm text-slate">
             Checked on {GUIDES_CHECKED}. Rules and figures change, so the organization&apos;s own page always decides.
           </p>

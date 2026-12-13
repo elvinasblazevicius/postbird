@@ -81,14 +81,14 @@ export function LocalPayCalculator({ stations, ratesDate }: { stations: PickerSt
     }
   }
 
-  const field = "mt-1 block min-h-11 w-full rounded-lg border border-rule bg-paper px-3 text-[1rem] text-ink";
+  const field = "field mt-1";
   return (
     <div id="calculator" className="scroll-mt-24 rounded-xl border-2 border-brand bg-paper p-5">
-      <h2 className="text-xl font-semibold">Local staff salary calculator</h2>
+      <h2 className="h2-sub">Local staff salary calculator</h2>
       <p className="mt-1 text-[0.95rem] text-tint-ink">Annual net pay for General Service and National Officer grades, in {stations.length} duty stations.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <SearchSelect label="Duty station" options={options} value={station.slug} onChange={(v) => choose(v, grade)} placeholder="Type a city or country" />
-        <label className="text-sm font-medium text-ink">
+        <label className="block text-sm font-medium text-ink">
           Grade
           <select className={field} value={grade} onChange={(e) => choose(station.slug, e.target.value)}>
             {station.gs ? (
@@ -107,7 +107,7 @@ export function LocalPayCalculator({ stations, ratesDate }: { stations: PickerSt
       {scale ? (
         <>
           <dl className="mt-5 grid gap-3" aria-live="polite">
-            <div className="rounded-lg bg-highlight/40 p-3 sm:col-span-2">
+            <div className="rounded-lg bg-tint p-3 sm:col-span-2">
               <dt className="text-sm text-slate">Net pay per year, first to highest step</dt>
               {/* On phones the two ends always take a line each, so changing station never changes the height. */}
               <dd className="mt-0.5 text-lg font-bold tabular-nums">
@@ -137,7 +137,7 @@ export function LocalPayCalculator({ stations, ratesDate }: { stations: PickerSt
         </>
       ) : null}
       <div className="mt-4">
-        <button type="button" onClick={copyLink} className="min-h-11 rounded-lg border border-rule px-4 text-[0.95rem] font-medium text-ink hover:border-accent hover:text-accent">
+        <button type="button" onClick={copyLink} className="btn btn-quiet">
           {copied ? "Link copied" : "Copy link to this result"}
         </button>
       </div>

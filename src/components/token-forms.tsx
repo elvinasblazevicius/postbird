@@ -49,12 +49,12 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
     const heading = kind === "weekly" || kind === "waitlist" ? "You\u2019re signed up" : "Address confirmed";
     return (
       <>
-        <h1 className="text-[2rem] font-semibold text-ink">{heading}</h1>
+        <h1 className="text-ink">{heading}</h1>
         <div className="mt-4"><Result state={state} /></div>
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Link href="/jobs" className="rounded-lg bg-brand px-5 py-3 text-base font-semibold text-white hover:bg-accent">Browse open jobs</Link>
+          <Link href="/jobs" className="btn btn-primary">Browse open jobs</Link>
           {state.confirmed?.offerDaily ? (
-            <Link href="/pricing" className="rounded-lg border border-rule bg-paper px-5 py-3 text-base font-semibold text-ink hover:border-accent hover:text-accent">See daily alerts</Link>
+            <Link href="/pricing" className="btn btn-quiet">See daily alerts</Link>
           ) : null}
         </div>
       </>
@@ -62,7 +62,7 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
   }
   return (
     <>
-      <h1 className="text-[2rem] font-semibold text-ink">Confirm your email</h1>
+      <h1 className="text-ink">Confirm your email</h1>
       {email ? (
         <p className="mt-3 mb-6 text-lg text-slate">
           {pending ? <>Confirming <strong className="text-ink">{email}</strong>…</> : <>Confirm that <strong className="text-ink">{email}</strong> should receive our emails.</>}
@@ -71,7 +71,7 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
       {state.status !== "idle" ? <Result state={state} /> : (
         <form ref={formRef} action={action}>
           <input type="hidden" name="token" value={token} />
-          <button disabled={pending} className="rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
+          <button disabled={pending} className="btn btn-primary">
             {pending ? "Confirming…" : "Confirm my email"}
           </button>
         </form>
@@ -90,7 +90,7 @@ export function UnsubscribeForm({ token, label = "Unsubscribe", secondary = fals
         disabled={pending}
         className={secondary
           ? "rounded-lg border border-rule bg-paper px-6 py-3 text-base font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"
-          : "rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60"}
+          : "btn btn-primary"}
       >
         {pending ? "Unsubscribing…" : label}
       </button>
@@ -109,7 +109,7 @@ export function StopSearchForm({ token, id, label = "Stop this search", primary 
       <button
         disabled={pending}
         className={primary
-          ? "rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60"
+          ? "btn btn-primary"
           : "min-h-11 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"}
       >
         {pending ? "Stopping…" : label}
@@ -175,7 +175,7 @@ export function CancelPlanForm({ token, quiet = false }: { token: string; quiet?
       <input type="hidden" name="token" value={token} />
       <button disabled={pending} className={quiet
         ? "rounded-lg border border-rule bg-paper px-5 py-2.5 text-[0.95rem] font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"
-        : "rounded-lg bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-accent disabled:opacity-60"}>
+        : "btn btn-primary"}>
         {pending ? "Sending…" : quiet ? "Email me a link to cancel" : "Cancel my plan"}
       </button>
       {state.status === "error" ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{state.message}</p> : null}
@@ -190,7 +190,7 @@ export function SignInLinkForm({ token }: { token: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="token" value={token} />
-      <button disabled={pending} className="rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent disabled:opacity-60">
+      <button disabled={pending} className="btn btn-primary">
         {pending ? "Sending…" : "Email me a sign-in link"}
       </button>
       {state.status === "error" ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{state.message}</p> : null}
@@ -207,7 +207,7 @@ export function PrivacyNote({ className = "text-sm text-slate" }: { className?: 
   );
 }
 
-const field = "w-full rounded-lg border border-rule bg-paper px-4 py-3 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]";
+const field = "field";
 
 /**
  * Paid-alerts form on /pricing/trial and /alerts: ONE form. `watch` is the optional "What should we
@@ -246,7 +246,7 @@ function EarlyAccessForm({ source = "pricing", search, remindJobId, watch }: { s
         <textarea id="pi-note" name="note" rows={3} className={field} />
       </div>
       {state.status === "error" ? <p role="alert" className="text-sm text-[#9b1c1c]">{state.message}</p> : null}
-      <button disabled={pending} className="w-full rounded-lg bg-brand px-6 py-3.5 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
+      <button disabled={pending} className="btn btn-primary w-full">
         {pending ? "Saving…" : EARLY_ACCESS_BUTTON}
       </button>
       <p className="text-sm text-slate">
@@ -302,7 +302,7 @@ export function FreeWeeklyForm({ source = "alerts-page", search, searchLabel, wa
           <input id="fw-email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} />
         </div>
         {state.status === "error" ? <p role="alert" className="text-sm text-[#9b1c1c]">{state.message}</p> : null}
-        <button disabled={pending} className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-brand px-4 py-2.5 text-[0.95rem] font-bold text-white hover:bg-accent disabled:opacity-60">
+        <button disabled={pending} className="btn btn-primary w-full">
           {pending ? "Saving…" : "Get the free weekly email"}
         </button>
         <p className="text-xs leading-snug text-slate">
@@ -326,7 +326,7 @@ export function FreeWeeklyForm({ source = "alerts-page", search, searchLabel, wa
         <input id="fw-email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} />
       </div>
       {state.status === "error" ? <p role="alert" className="text-sm text-[#9b1c1c]">{state.message}</p> : null}
-      <button disabled={pending} className="w-full rounded-lg bg-brand px-6 py-3.5 text-base font-semibold text-white hover:bg-accent disabled:opacity-60">
+      <button disabled={pending} className="btn btn-primary w-full">
         {pending ? "Saving…" : "Get the free weekly email"}
       </button>
       <p className="-mt-2 text-sm text-slate">
@@ -348,7 +348,7 @@ export function FreeWeeklyForm({ source = "alerts-page", search, searchLabel, wa
           <div className="space-y-5 border-t border-rule px-5 pb-5 pt-4">
             {watch}
             {/* The same submit, so the fields can be filled in without going back up to the first button. */}
-            <button disabled={pending} className="w-full rounded-lg border-2 border-brand bg-paper px-6 py-3 text-base font-semibold text-brand hover:bg-mist disabled:opacity-60">
+            <button disabled={pending} className="btn btn-outline w-full">
               {pending ? "Saving…" : "Get the free weekly email"}
             </button>
           </div>

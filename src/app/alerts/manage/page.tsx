@@ -29,10 +29,10 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
   const sub = await findByUnsubscribeToken(token);
   if (!sub) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
-        <h1 className="text-[2rem] font-semibold text-ink">Manage your alerts</h1>
+      <div className="wrap-text py-20">
+        <h1 className="text-ink">Manage your alerts</h1>
         <p className="mt-3 text-lg text-slate">This link isn&apos;t valid. Use the link at the bottom of our latest email, or sign in.</p>
-        <p className="mt-6"><Link href="/account/login" className="rounded-lg bg-brand px-5 py-3 font-semibold text-white hover:bg-accent">Sign in</Link></p>
+        <p className="mt-6"><Link href="/account/login" className="btn btn-primary">Sign in</Link></p>
       </div>
     );
   }
@@ -45,13 +45,13 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
   const off = sub.status === "unsubscribed";
   const card = "rounded-2xl border border-rule bg-paper p-5 sm:p-6";
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
+    <div className="wrap-text py-12">
       <StripUrlToken params={["token"]} />
-      <h1 className="text-[2rem] font-semibold text-ink">Manage your alerts</h1>
+      <h1 className="text-ink">Manage your alerts</h1>
       <p className="mt-1 truncate text-slate">{sub.email}</p>
 
       <section className={`${card} mt-6`} aria-labelledby="searches-h">
-        <h2 id="searches-h" className="text-lg font-semibold text-ink">Your searches</h2>
+        <h2 id="searches-h" className="h2-sub text-ink">Your searches</h2>
         {off ? (
           <p className="mt-2 text-slate">You&apos;re unsubscribed, so no alerts are sent.</p>
         ) : searches.length ? (
@@ -66,13 +66,13 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
 
       {premium && !off ? (
         <section className={`${card} mt-6`} aria-labelledby="freq-h">
-          <h2 id="freq-h" className="text-lg font-semibold text-ink">How often</h2>
+          <h2 id="freq-h" className="h2-sub text-ink">How often</h2>
           <div className="mt-3"><FrequencyForm token={token} current={row?.frequency ?? "daily"} /></div>
         </section>
       ) : null}
 
       <section className={`${card} mt-6`} aria-labelledby="account-h">
-        <h2 id="account-h" className="text-lg font-semibold text-ink">Your account</h2>
+        <h2 id="account-h" className="h2-sub text-ink">Your account</h2>
         <p className="mt-2 text-slate">
           Saved jobs, CV matching and your {siteConfig.premium.name} plan are in your account. Links in alert emails don&apos;t sign in, so they&apos;re safe to forward: we&apos;ll email you a sign-in link.
         </p>

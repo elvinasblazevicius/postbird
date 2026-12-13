@@ -11,9 +11,8 @@ import {
 
 const initial: FormState = { status: "idle", message: "" };
 
-const field =
-  "w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]";
-const primary = "rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent disabled:opacity-60";
+const field = "field";
+const primary = "btn btn-primary";
 const secondary = "rounded-lg border border-rule bg-paper px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60";
 
 function Message({ state }: { state: FormState }) {

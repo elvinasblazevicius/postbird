@@ -22,7 +22,7 @@ function StagePicker({ job, list }: { job: SavedJob; list: SavedJob[] }) {
         id={id}
         value={job.stage ?? "saved"}
         onChange={(e) => set(e.target.value as Stage)}
-        className="min-h-10 rounded-lg border border-rule bg-paper px-2.5 py-1.5 text-ink"
+        className="field w-auto"
       >
         {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
       </select>
@@ -45,8 +45,8 @@ function SignInNote({ hasLocal }: { hasLocal: boolean }) {
           : "Saved vacancies and your application progress are kept in your account, so they're the same on every device."}
       </p>
       <p className="mt-3 flex flex-wrap gap-3">
-        <Link href="/account/login?next=%2Fsaved" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-semibold text-white no-underline hover:bg-accent">Sign in</Link>
-        <Link href="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 font-semibold text-ink no-underline hover:border-accent">Sign up</Link>
+        <Link href="/account/login?next=%2Fsaved" className="btn btn-primary">Sign in</Link>
+        <Link href="/alerts" className="btn btn-quiet">Sign up</Link>
       </p>
     </div>
   );
@@ -121,7 +121,7 @@ export function SavedJobs() {
       ) : <p className="text-ink">None of your saved vacancies is open any more.</p>}
       {tracked.length ? (
         <section className="mt-8" aria-labelledby="tracked-closed-h">
-          <h2 id="tracked-closed-h" className="text-lg font-semibold text-ink">Closed vacancies you applied to</h2>
+          <h2 id="tracked-closed-h" className="h2-sub text-ink">Closed vacancies you applied to</h2>
           <ul className="mt-3 grid gap-3">
             {tracked.map((j) => (
               <li key={j.id} className="rounded-xl border border-rule p-4">

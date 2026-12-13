@@ -156,11 +156,11 @@ export default function HelpPage() {
 
   return (
     <>
-      <PageHeader width="max-w-3xl" title="Help" crumbs={[{ href: "/", label: "Home" }, { href: "/help", label: "Help" }]} />
-      <div className="mx-auto max-w-3xl px-4 py-10 text-[1.02rem] leading-relaxed text-ink sm:px-6">
+      <PageHeader title="Help" crumbs={[{ href: "/", label: "Home" }, { href: "/help", label: "Help" }]} />
+      <div className="wrap-text py-10 text-[1.02rem] leading-relaxed text-ink">
         {groups.map((g) => (
           <section key={g.title} className="mt-8 first:mt-0">
-            <h2 className="text-xl font-semibold">{g.title}</h2>
+            <h2 className="h2-sub">{g.title}</h2>
             <div className="mt-3 divide-y divide-rule rounded-xl border border-rule bg-paper">
               {g.items.map((it) => (
                 <details key={it.q} className="group">

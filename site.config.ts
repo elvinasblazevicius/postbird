@@ -125,7 +125,7 @@ const siteConfig = {
    * Colours. `brand` is the main blue (buttons, hero), `accent` the darker
    * blue for links and hover states, `sky` the light end of the hero
    * gradient, `candy` the pink used for "closing soon", `highlight` the
-   * yellow of the main call-to-action buttons, `ink` the text colour.
+   * one gold (the logo's gold flag, Premium's crown and buttons), `ink` the text colour.
    */
   colors: {
     brand: "#0B63CE",
@@ -133,8 +133,8 @@ const siteConfig = {
     sky: "#38C6FF",
     /** Deadline red: closing-soon labels only. */
     candy: "#B42318",
-    /** Sunshine yellow for the main "Get email alerts" buttons. */
-    highlight: "#FFD23F",
+    /** The one gold (the logo's gold flag): the Premium crown and ring, and Premium buttons. Keep in step with --highlight in globals.css. */
+    highlight: "#E8A825",
     ink: "#0B1F3A",
   },
 

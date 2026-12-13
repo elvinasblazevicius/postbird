@@ -21,7 +21,7 @@ export default async function FeedbackPage({ searchParams }: Props) {
         crumbs={[{ href: "/", label: "Home" }, { href: "/feedback", label: "Suggest a feature" }]}
         intro="What would make your international job search easier? Tell us in a sentence or two. Problems and anything else are welcome too."
       />
-      <div className="mx-auto max-w-xl px-4 py-10 sm:px-6">
+      <div className="wrap-text py-10">
         <FeedbackForm page={from} kind={sp.kind === "problem" ? "problem" : "feature"} />
         <p className="mt-6 text-sm text-slate">
           We use your message to improve the site, and your address (if you give one) only to reply. <Link href="/privacy" className="underline underline-offset-2 hover:text-accent">Privacy policy</Link>

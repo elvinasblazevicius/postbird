@@ -70,13 +70,13 @@ export function SalaryCalculator({ placeNames = {} }: { placeNames?: Record<stri
 
   const pa = POST_ADJUSTMENT.find((p) => p.place === place) ?? POST_ADJUSTMENT[0];
   const [lo, hi] = NET_BASE[grade];
-  const field = "mt-1 block min-h-11 w-full rounded-lg border border-rule bg-paper px-3 text-[1rem] text-ink";
+  const field = "field mt-1";
   return (
     <div id="calculator" className="scroll-mt-24 rounded-xl border-2 border-brand bg-paper p-5">
-      <h2 className="text-xl font-semibold">UN salary calculator</h2>
+      <h2 className="h2-sub">UN salary calculator</h2>
       <p className="mt-1 text-[0.95rem] text-tint-ink">Annual pay before allowances, for Professional and Director posts, in every duty station.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-medium text-ink">
+        <label className="block text-sm font-medium text-ink">
           Grade
           <select className={field} value={grade} onChange={(e) => pickGrade(e.target.value)}>
             <optgroup label="Professional and Director">
@@ -98,7 +98,7 @@ export function SalaryCalculator({ placeNames = {} }: { placeNames?: Record<stri
       </p>
       {/* Net pay on its own row, so a longer figure never wraps and moves what follows. */}
       <dl className="mt-5 grid gap-3 sm:grid-cols-2" aria-live="polite">
-        <div className="rounded-lg bg-highlight/40 p-3 sm:col-span-2">
+        <div className="rounded-lg bg-tint p-3 sm:col-span-2">
           <dt className="text-sm text-slate">Net pay per year</dt>
           <dd className="mt-0.5 text-lg font-bold tabular-nums">
             {lo === hi ? usd(netRemuneration(lo, pa.multiplier)) : `${usd(netRemuneration(lo, pa.multiplier))} – ${usd(netRemuneration(hi, pa.multiplier))}`}
@@ -114,7 +114,7 @@ export function SalaryCalculator({ placeNames = {} }: { placeNames?: Record<stri
         </div>
       </dl>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={copyLink} className="min-h-11 rounded-lg border border-rule px-4 text-[0.95rem] font-medium text-ink hover:border-accent hover:text-accent">
+        <button type="button" onClick={copyLink} className="btn btn-quiet">
           {copied ? "Link copied" : "Copy link to this result"}
         </button>
       </div>

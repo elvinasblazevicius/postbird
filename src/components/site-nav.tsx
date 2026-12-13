@@ -5,8 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { isMetaVisit, META_VISIT_QUERY } from "@/lib/ad-visit";
 
-/** `only`: shown only to a browser that is signed in ("in") or isn't ("out"), see src/lib/account-session.ts. */
-export type NavItem = { href: string; label: string; only?: "in" | "out" };
+/**
+ * `only`: shown only to a browser that is signed in ("in") or isn't ("out"), see src/lib/account-session.ts.
+ * `alerts`: the phone menu's "Get job alerts" (it does what the header's button does, and like it is left out for Premium members).
+ */
+export type NavItem = { href: string; label: string; only?: "in" | "out"; alerts?: boolean };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -110,13 +113,15 @@ export function FindJobsMenu({ employers }: { employers: NavItem[] }) {
  * On a page reached from a Meta ad (the tag is in the address) it opens /alerts with the same tag,
  * so that visitor keeps seeing the free weekly email only.
  */
-export function AlertsButton({ className, children }: { className: string; children: React.ReactNode }) {
-  const pathname = usePathname() ?? "";
+/**
+ * What a click on an alerts link does (the header's button and the phone menu's item): on a page of
+ * search results the alerts follow that search (the page puts it in [data-alert-search], see
+ * src/components/jobs-browser.tsx) and its panel opens in place; elsewhere the jobs page opens with
+ * the panel open; a Meta ad visit keeps its tag and the plain weekly page its ad promised.
+ */
+function useAlertsClick() {
   const router = useRouter();
-  const here = isActive(pathname, "/alerts");
-  // On a page of search results the alerts follow that search (the page puts it in
-  // [data-alert-search], see src/components/jobs-browser.tsx); a Meta ad visit keeps its tag.
-  const keepAdTag = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  return (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     const search = document.querySelector<HTMLElement>("[data-alert-search]")?.dataset.alertSearch ?? "";
     const meta = isMetaVisit(Object.fromEntries(new URLSearchParams(window.location.search)));
@@ -139,28 +144,38 @@ export function AlertsButton({ className, children }: { className: string; child
     // Anywhere else: the jobs page with the panel open (and the search carried over, if any).
     router.push(`/jobs?${search ? `${search}&` : ""}alert=1#search-alert`);
   };
+}
+
+export function AlertsButton({ className, children }: { className: string; children: React.ReactNode }) {
+  const pathname = usePathname() ?? "";
+  const here = isActive(pathname, "/alerts");
+  const keepAdTag = useAlertsClick();
   return (
     // Marked like the other header links: the brand underline at the header's bottom edge (inside it), not a ring.
     // The wrapper is as tall as the header, so the underline never hangs below the sticky header.
     <span className={`relative flex h-[72px] items-center ${here ? "after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-brand" : ""}`}>
-      {/* On the trial page the yellow is the trial's own button: the header's link steps back so it doesn't compete. */}
+      {/* On the trial page the trial's own (gold) button is the one action: the header's steps back to an outline. */}
       <Link href="/alerts" onClick={keepAdTag} aria-current={here ? "page" : undefined}
-        className={pathname.startsWith("/pricing/trial") ? className.replace("bg-highlight", "border border-rule bg-paper").replace(/shadow-\[[^\]]*\]/, "") : className}>
+        className={pathname.startsWith("/pricing/trial") ? className.replace("btn-primary", "btn-outline") : className}>
         {children}
       </Link>
     </span>
   );
 }
 
-/** Phone menu: the main links, the employer-type pages and a few more, without repeating the alerts button beside it. */
+/**
+ * Phone menu: the main links, the employer-type pages and a few more. "Get job alerts" is in it too: on the
+ * narrowest phones the header's button is only an envelope, so the words are here.
+ */
 export function MobileMenu({ main, employers, more }: { main: NavItem[]; employers: NavItem[]; more: NavItem[] }) {
   const { pathname, open, toggle, close, root, trigger } = useMenu();
   const panelId = useId();
+  const alertsClick = useAlertsClick();
   const item = (n: NavItem) => (
-    <li key={n.href} data-signed-in-only={n.only === "in" ? "" : undefined} data-signed-out-only={n.only === "out" ? "" : undefined}>
+    <li key={n.href} data-signed-in-only={n.only === "in" ? "" : undefined} data-signed-out-only={n.only === "out" ? "" : undefined} data-premium-promo={n.alerts ? "" : undefined}>
       <Link
         href={n.href}
-        onClick={close}
+        onClick={n.alerts ? (e) => { close(); alertsClick(e); } : close}
         aria-current={isActive(pathname, n.href) ? "page" : undefined}
         className="block rounded-lg px-3 py-2.5 text-ink hover:bg-mist aria-[current=page]:bg-mist aria-[current=page]:font-semibold"
       >

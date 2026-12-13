@@ -65,14 +65,13 @@ function EarlyAccessSignup({ source, tone = "light" }: { source: string; tone?: 
           required
           autoComplete="email"
           placeholder="you@example.com"
-          className={`w-full min-w-0 flex-1 rounded-lg border px-4 py-3 text-base focus:outline-none focus:ring-2 ${
-            dark ? "border-white/25 bg-white text-ink focus:ring-white/40" : "border-rule bg-paper text-ink focus:border-accent focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
-          }`}
+          className={`field min-w-0 flex-1 ${dark ? "border-white/25 bg-white" : ""}`}
         />
         <button
           type="submit"
           disabled={pending}
-          className={`rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60 ${dark ? "bg-highlight text-ink hover:brightness-95" : "bg-brand text-white hover:bg-accent"}`}
+          // A free sign-up: blue on a light page, white on the blue band (gold is kept for Premium).
+          className={`btn shrink-0 ${dark ? "bg-paper text-accent hover:bg-tint" : "btn-primary"}`}
         >
           {pending ? "Saving…" : paid ? EARLY_ACCESS_BUTTON : "Subscribe"}
         </button>
