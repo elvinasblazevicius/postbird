@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { adStorageKeys, adCookieNames } from "@/lib/ad-storage";
-import { cleanParams, loadMetaPixel, META_PIXEL_ID, META_PIXEL_SCRIPT_ID, META_PIXEL_SRC, metaConsent, metaTrack, parsePixelId, type PixelEnv } from "@/lib/meta-pixel";
+import { cleanParams, IDLE_FALLBACK_MS, IDLE_TIMEOUT_MS, loadMetaPixel, META_PIXEL_ID, META_PIXEL_SCRIPT_ID, META_PIXEL_SRC, metaConsent, metaPixelLoaded, metaTrack, parsePixelId, whenIdle, type IdleWindow, type PixelEnv } from "@/lib/meta-pixel";
 
 function fakeEnv() {
   const els = new Map<string, { id: string; async: boolean; src: string }>();
@@ -103,6 +103,120 @@ describe("Meta Pixel", () => {
   it("'No thanks' also deletes Meta's cookies", () => {
     expect(adCookieNames("_fbp=fb.1.1.1; theme=dark; _fbc=fb.1.1.x")).toEqual(["_fbp", "_fbc"]);
     expect(adStorageKeys(["_fbp", "_fbc", "gch_ads_consent", "saved_jobs"])).toEqual(["_fbp", "_fbc"]);
+  });
+});
+
+describe("Meta Pixel script, fetched late", () => {
+  /** A `defer` that keeps what it is given until `run()` is called (the page becoming idle). */
+  function held() {
+    const waiting: (() => void)[] = [];
+    return { defer: (run: () => void) => { waiting.push(run); }, run: () => waiting.splice(0).forEach((f) => f()), count: () => waiting.length };
+  }
+
+  it("queues the settings and the page view at once, and fetches the script only when the page is idle", () => {
+    const f = fakeEnv();
+    const idle = held();
+    expect(loadMetaPixel(f.env, "678690642892717", "pv-1", idle.defer)).toBe(true);
+    // Nothing downloaded yet; everything is waiting in Meta's queue, in the usual order.
+    expect(f.appended).toHaveLength(0);
+    expect(f.calls()).toEqual([
+      ["consent", "grant"],
+      ["set", "autoConfig", false, "678690642892717"],
+      ["init", "678690642892717"],
+      ["track", "PageView", {}, { eventID: "pv-1" }],
+    ]);
+    // It counts as loaded, so a conversion made meanwhile is queued too (sent when the script arrives)...
+    expect(metaPixelLoaded(f.env)).toBe(true);
+    expect(metaTrack(f.env, "Lead", undefined, "lead-1")).toBe(true);
+    // ...and a second load neither queues a second page view nor schedules a second download.
+    expect(loadMetaPixel(f.env, "678690642892717", "pv-2", idle.defer)).toBe(false);
+    expect(idle.count()).toBe(1);
+
+    idle.run();
+    expect(f.appended).toEqual([{ id: META_PIXEL_SCRIPT_ID, async: true, src: META_PIXEL_SRC }]);
+    expect(f.calls().filter((c) => c[0] === "track")).toEqual([
+      ["track", "PageView", {}, { eventID: "pv-1" }],
+      ["track", "Lead", {}, { eventID: "lead-1" }],
+    ]);
+    expect(metaPixelLoaded(f.env)).toBe(true);
+  });
+
+  it("fetches nothing and sends nothing when consent is withdrawn before the page is idle", () => {
+    const f = fakeEnv();
+    const idle = held();
+    loadMetaPixel(f.env, "678690642892717", "pv-1", idle.defer);
+    metaConsent(f.env, false);
+    expect(f.calls()).toEqual([]);
+    expect(metaPixelLoaded(f.env)).toBe(false);
+    expect(metaTrack(f.env, "Lead")).toBe(false);
+    idle.run();
+    expect(f.appended).toHaveLength(0);
+    expect(f.calls()).toEqual([]);
+
+    // "Allow" later starts afresh: one new page view, one download.
+    const again = held();
+    expect(loadMetaPixel(f.env, "678690642892717", "pv-2", again.defer)).toBe(true);
+    again.run();
+    expect(f.appended).toHaveLength(1);
+    expect(f.calls().filter((c) => c[0] === "track")).toEqual([["track", "PageView", {}, { eventID: "pv-2" }]]);
+  });
+
+  it("never loads without a valid ID, deferred or not", () => {
+    const f = fakeEnv();
+    const idle = held();
+    expect(loadMetaPixel(f.env, "your-pixel-id", "pv-1", idle.defer)).toBe(false);
+    expect(idle.count()).toBe(0);
+    expect(f.win.fbq).toBeUndefined();
+  });
+
+  /** A window that records what whenIdle asks of it. */
+  function fakeWindow(readyState: string, withIdleCallback: boolean) {
+    const log: string[] = [];
+    let onLoad: (() => void) | null = null;
+    let pending: (() => void) | null = null;
+    const win: IdleWindow = {
+      document: { readyState },
+      addEventListener: (type, listener, options) => { log.push(`listen:${type}:${options?.once ? "once" : "always"}`); onLoad = listener; },
+      setTimeout: (cb, ms) => { log.push(`timeout:${ms}`); pending = cb; return 1; },
+      ...(withIdleCallback ? { requestIdleCallback: (cb: () => void, options?: { timeout: number }) => { log.push(`idle:${options?.timeout}`); pending = cb; return 1; } } : {}),
+    };
+    return { win, log, load: () => onLoad?.(), idle: () => pending?.() };
+  }
+
+  it("waits for the page to load, then for an idle moment (with a time limit)", () => {
+    const w = fakeWindow("interactive", true);
+    let ran = 0;
+    whenIdle(w.win, () => { ran++; });
+    expect(w.log).toEqual(["listen:load:once"]);
+    expect(ran).toBe(0);
+    w.load();
+    expect(w.log).toEqual(["listen:load:once", `idle:${IDLE_TIMEOUT_MS}`]);
+    expect(ran).toBe(0);
+    w.idle();
+    expect(ran).toBe(1);
+  });
+
+  it("asks for the idle moment at once on a page that has already loaded, and uses a timer where idle callbacks are missing", () => {
+    const loaded = fakeWindow("complete", true);
+    whenIdle(loaded.win, () => {});
+    expect(loaded.log).toEqual([`idle:${IDLE_TIMEOUT_MS}`]);
+
+    const safari = fakeWindow("complete", false);
+    let ran = 0;
+    whenIdle(safari.win, () => { ran++; });
+    expect(safari.log).toEqual([`timeout:${IDLE_FALLBACK_MS}`]);
+    expect(ran).toBe(0);
+    safari.idle();
+    expect(ran).toBe(1);
+  });
+
+  it("is what the site uses to load the pixel", async () => {
+    const { readFileSync } = await import("node:fs");
+    const ads = readFileSync(new URL("../src/components/ads.tsx", import.meta.url), "utf8");
+    const loads = ads.match(/loadMetaPixel\([^\n]*/g) ?? [];
+    expect(loads.length).toBe(2);
+    for (const l of loads) expect(l).toContain("afterPageIsIdle");
+    expect(ads).toMatch(/const afterPageIsIdle = \(run: \(\) => void\) => whenIdle\(/);
   });
 });
 
