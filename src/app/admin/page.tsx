@@ -4,6 +4,7 @@ import { categoryName } from "@/lib/site";
 import { countryByCode } from "@/config/countries";
 import { Flag } from "@/components/flag";
 import { sql } from "@/lib/db";
+import { registerOwnerNetwork } from "@/lib/analytics";
 import { isEmailConfigured } from "@/lib/email";
 import { BILLING_LIVE, PADDLE_ENV } from "@/lib/billing/live";
 import { planPriceNumber } from "@/lib/early-access-copy";
@@ -24,6 +25,11 @@ type Props = { searchParams: Promise<{ days?: string; period?: string; email?: s
 
 /** Days in the admin's figures start at midnight here (the operator's time zone, UTC+7). */
 const ADMIN_TZ = "Asia/Ho_Chi_Minh";
+// A page view brought by an ad: it carries an ad click id or a paid campaign tag, or came from Facebook or
+// Instagram (where the only links to the site are the ads; a shared post would count as an ad too).
+const FROM_AD = sql`coalesce(props->'campaign' ? 'fbclid' or props->'campaign' ? 'msclkid'
+  or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial')
+  or referrer ~* '(^|[.])(facebook|instagram)[.]com$', false)`;
 const PERIODS = [
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
@@ -50,6 +56,8 @@ function periodOf(raw: string | undefined) {
 
 export default async function AdminHome({ searchParams }: Props) {
   await requireAdmin();
+  // Today's connection is the owner's: other visits from it today aren't counted (the phone on the same Wi-Fi, too).
+  await registerOwnerNetwork();
   const sp = await searchParams;
   const emailResult = typeof sp.email === "string" ? sp.email.slice(0, 200) : null;
   const period = periodOf(sp.period ?? sp.days);
@@ -93,11 +101,33 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where type = 'alert_confirmed')::int as confirmed
       from events where ${period.range("created_at")}`,
     // Day by day (hour by hour for today or yesterday), in the admin's time zone.
-    sql<{ day: string; visitors: number; visitors_new: number; visitors_returning: number; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
+    sql<{ day: string; visitors: number; visitors_new: number; visitors_returning: number; organic: number; ads: number; countries: [string, number][] | null; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
       with b as (
         select g as start, g + ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`} as stop
         from generate_series(${period.from}, ${period.hourly ? sql`${period.from} + interval '23 hours'` : sql`${period.until} - interval '1 second'`},
                              ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`}) g
+      ),
+      -- Each visitor once per day (or hour), counted as from an ad when any of their page views then was.
+      v as (
+        select b.start, e.visitor, bool_or(${FROM_AD}) as from_ad
+        from b join events e on e.created_at >= b.start and e.created_at < b.stop
+        where e.type = 'pageview' and e.visitor is not null
+        group by b.start, e.visitor
+      ),
+      src as (
+        select start, count(*) filter (where not from_ad)::int as organic, count(*) filter (where from_ad)::int as ads
+        from v group by start
+      ),
+      -- Visitors by country in each day (or hour), most first.
+      cc as (
+        select start, jsonb_agg(jsonb_build_array(country, n) order by n desc, country) as countries
+        from (
+          select b.start, e.props->>'country' as country, count(distinct e.visitor)::int as n
+          from b join events e on e.created_at >= b.start and e.created_at < b.stop
+          where e.type = 'pageview' and e.visitor is not null and e.props ? 'country'
+          group by b.start, e.props->>'country'
+        ) x
+        group by start
       )
       select to_char(b.start at time zone ${ADMIN_TZ}, ${period.hourly ? "HH24:00" : "YYYY-MM-DD"}) as day,
              count(distinct e.visitor) filter (where e.type = 'pageview')::int as visitors,
@@ -107,19 +137,19 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where e.type = 'job_view')::int as job_views,
              count(*) filter (where e.type = 'apply_click')::int as apply,
              count(*) filter (where e.type = 'book_click')::int as book,
-             count(*) filter (where e.type = 'alert_signup')::int as signups
+             count(*) filter (where e.type = 'alert_signup')::int as signups,
+             coalesce(max(src.organic), 0)::int as organic,
+             coalesce(max(src.ads), 0)::int as ads,
+             cc.countries
       from b left join events e on e.created_at >= b.start and e.created_at < b.stop
-      group by b.start order by b.start`,
+             left join src on src.start = b.start
+             left join cc on cc.start = b.start
+      group by b.start, cc.countries order by b.start`,
   ]);
-  // The last 24 hours, whatever period is chosen: visitors not brought by an ad. A visitor came from an ad
-  // when any of their page views carries an ad click id or a paid campaign tag, or came from Facebook or
-  // Instagram (where the only links to the site are the ads; a shared post would count as an ad too).
+  // The last 24 hours, whatever period is chosen: visitors not brought by an ad (FROM_AD above).
   const [visits24] = await sql<{ organic: number; ads: number }[]>`
     with v as (
-      select visitor,
-             bool_or(coalesce(props->'campaign' ? 'fbclid' or props->'campaign' ? 'msclkid'
-                     or lower(props->'campaign'->>'utm_medium') in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial')
-                     or referrer ~* '(^|[.])(facebook|instagram)[.]com$', false)) as from_ad
+      select visitor, bool_or(${FROM_AD}) as from_ad
       from events
       where type = 'pageview' and visitor is not null and created_at >= now() - interval '24 hours'
       group by visitor
@@ -407,18 +437,21 @@ export default async function AdminHome({ searchParams }: Props) {
       </div>
 
       <div className="mt-6">
-        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "New", "Returning", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
+        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Organic", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
           {[...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
-              {[d.visitors, d.visitors_new, d.visitors_returning, d.pageviews, d.job_views, d.apply, d.book, d.signups].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              <td className="px-4 py-2 tabular-nums">{d.visitors}</td>
+              <td className="px-4 py-2"><Countries list={d.countries} /></td>
+              {[d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.signups].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
             </tr>
           ))}
-          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={9} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
+          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={12} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
         </Table>
         <p className="mt-2 text-sm text-slate">
           Days run from midnight to midnight Vietnam time (UTC+7). New and returning: whether the browser had visited on an earlier
-          day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Your own visits aren&apos;t counted from any browser where you
+          day (counted from 29 November 2026; browsers whose storage is off or blocked are in neither). Organic: not brought by an ad
+          (search engines, direct visits, other sites); from ads: an ad click or paid campaign tag, or a visit from Facebook or Instagram. Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
         </p>
       </div>
@@ -517,6 +550,23 @@ const FLAG_LABELS: Record<string, string> = {
 };
 
 /** "Sun 29 Nov" from "2026-11-29". */
+/** A day's visitors by country at a glance: flags with counts, most first; the rest summed up. */
+function Countries({ list }: { list: [string, number][] | null }) {
+  if (!list?.length) return <span className="text-slate">–</span>;
+  const shown = list.slice(0, 4);
+  const rest = list.slice(4).reduce((n, [, v]) => n + v, 0);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      {shown.map(([cc, n]) => (
+        <span key={cc} className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums" title={`${countryByCode(cc)?.name ?? cc}: ${n}`}>
+          <Flag code={cc} /><span className="text-slate">{cc}</span> {n}
+        </span>
+      ))}
+      {rest ? <span className="whitespace-nowrap text-slate">+{rest} more</span> : null}
+    </span>
+  );
+}
+
 function dayLabel(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }

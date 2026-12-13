@@ -59,8 +59,9 @@ export function track(e: EventPayload) {
 
 function send(e: EventPayload) {
   if (isPrivatePath(location.pathname)) return;
-  // The site owner's browsers (src/lib/owner.ts) send nothing.
-  if (isOwnerCookie(document.cookie)) return;
+  // The site owner's browsers (src/lib/owner.ts) send nothing but one note per page load, which marks
+  // today's connection as the owner's so the owner's other devices on it aren't counted either.
+  if (isOwnerCookie(document.cookie)) return noteOwner();
   if (UET_EVENTS[e.type]) uetEvent(UET_EVENTS[e.type], { event_category: "engagement" });
   try {
     const body = JSON.stringify({ ...e, path: e.path ?? safePath(), ref: document.referrer ? document.referrer.split("?")[0] : undefined });
@@ -69,6 +70,17 @@ function send(e: EventPayload) {
     } else {
       void fetch("/api/track", { method: "POST", body, headers: { "content-type": "application/json" }, keepalive: true });
     }
+  } catch {
+    /* analytics must never break the page */
+  }
+}
+
+let ownerNoted = false;
+function noteOwner() {
+  if (ownerNoted) return;
+  ownerNoted = true;
+  try {
+    navigator.sendBeacon?.("/api/track", new Blob([JSON.stringify({ type: "owner" })], { type: "application/json" }));
   } catch {
     /* analytics must never break the page */
   }

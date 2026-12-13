@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         <p>
           To learn which listings and pages are useful, we count page views, vacancy views, searches, clicks on Apply links, clicks on the email-alert {BILLING_LIVE ? "(free trial)" : "(free trial or early access)"}{" "}
           buttons and clicks on the book link described below, as well as sign-ups{BILLING_LIVE ? "" : <> and the answer to the optional &quot;which plan would you choose?&quot; question</>}. We don&apos;t set cookies for this. Our own visit counts never store your IP address (our host, Netlify, processes it to serve the site and keeps it briefly in its logs). Each visit is counted with a pseudonymous code made from your IP address and
-          browser type, combined with the date and a secret key, so visits on different days can&apos;t be linked together. Search terms, the page address (without
+          browser type, and a second one from your IP address alone, each combined with the date and a secret key, so visits on different days can&apos;t be linked together (the second only lets us leave our own visits out of the counts). Search terms, the page address (without
           personal links), the campaign tags of the link you arrived from and the name of the website that linked to us (only its domain, never the full address)
           are recorded with the count. If you sign up, that day&apos;s pseudonymous code is kept with the sign-up count for up to 13
           months, and linked to your subscription for up to 30 days, only to measure which pages lead to sign-ups. For abuse protection (for example limiting repeated sign-ups) we keep a one-way

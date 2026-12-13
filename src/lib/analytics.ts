@@ -29,24 +29,55 @@ export function visitorHash(ip: string, userAgent: string): string {
   return createHash("sha256").update(`${day}|${ip}|${userAgent}|${secret}`).digest("hex").slice(0, 20);
 }
 
-/** Whether the request being answered comes from the owner's browser (false outside a request, e.g. in scripts). */
-async function fromOwner(): Promise<boolean> {
+/**
+ * The visitor's internet connection for today: a one-way code made from the IP address alone (no browser),
+ * the date and a secret, so it changes every day and can't be turned back into the address.
+ */
+export function networkHash(ip: string): string {
+  const day = new Date().toISOString().slice(0, 10);
+  const secret = sharedSecret() ?? "gch";
+  return createHash("sha256").update(`net|${day}|${ip}|${secret}`).digest("hex").slice(0, 20);
+}
+
+/** The request being answered: whether it comes from the owner's browser, and its connection code (null outside a request, e.g. in scripts). */
+async function requestInfo(): Promise<{ owner: boolean; net: string | null }> {
   try {
     const { headers } = await import("next/headers");
-    return isOwnerCookie((await headers()).get("cookie"));
+    const h = await headers();
+    const ip = clientIp(h);
+    return { owner: isOwnerCookie(h.get("cookie")), net: ip && ip !== "unknown" ? networkHash(ip) : null };
   } catch {
-    return false;
+    return { owner: false, net: null };
+  }
+}
+
+/**
+ * Marks today's connection as the owner's (called when the owner opens the admin pages, and by the owner's
+ * browsers on every page): from then on, and back to the start of the day, visits from it aren't counted,
+ * which leaves out the owner's phone or other browsers on the same Wi-Fi.
+ */
+export async function registerOwnerNetwork(): Promise<void> {
+  const { owner, net } = await requestInfo();
+  if (!owner || !net) return;
+  try {
+    await sql`insert into owner_networks (net) values (${net}) on conflict (net) do update set seen_at = now()`;
+    await sql`delete from events where net = ${net}`;
+    await sql`delete from owner_networks where seen_at < now() - interval '2 days'`;
+  } catch (err) {
+    console.warn("analytics: could not record the owner's connection", (err as Error).message);
   }
 }
 
 export async function recordEvent(e: { type: EventType; path?: string | null; jobId?: number | null; visitor?: string | null; referrer?: string | null; props?: Record<string, unknown> | null }) {
-  // The owner's own visits, clicks and test sign-ups aren't counted.
-  if (await fromOwner()) return;
+  const { owner, net } = await requestInfo();
+  // The owner's own visits, clicks and test sign-ups aren't counted, from the owner's browsers or connections.
+  if (owner) return;
   try {
     await sql`
-      insert into events (type, path, job_id, visitor, referrer, props)
-      values (${e.type}, ${e.path?.slice(0, 500) ?? null}, ${e.jobId ?? null}, ${e.visitor ?? null}, ${e.referrer?.slice(0, 200) ?? null},
-              ${e.props ? sql.json(e.props as never) : null})`;
+      insert into events (type, path, job_id, visitor, referrer, props, net)
+      select ${e.type}, ${e.path?.slice(0, 500) ?? null}, ${e.jobId ?? null}, ${e.visitor ?? null}, ${e.referrer?.slice(0, 200) ?? null},
+             ${e.props ? sql.json(e.props as never) : null}, ${net}
+      where ${net}::text is null or not exists (select 1 from owner_networks where net = ${net})`;
   } catch (err) {
     console.warn("analytics: could not record event", (err as Error).message);
   }

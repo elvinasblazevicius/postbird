@@ -1,4 +1,4 @@
-import { cleanCampaign, recordEvent, isBot, visitorHash, type EventType } from "@/lib/analytics";
+import { cleanCampaign, recordEvent, isBot, registerOwnerNetwork, visitorHash, type EventType } from "@/lib/analytics";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { countryFromHeaders } from "@/lib/visitor-country";
 import { readCapped } from "@/lib/read-capped";
@@ -27,6 +27,11 @@ export async function POST(req: Request) {
     if (!body || typeof body !== "object") return new Response(null, { status: 400 });
   } catch {
     return new Response(null, { status: 400 });
+  }
+  // The owner's browsers send only this, so their connection's other visits today aren't counted (src/lib/analytics.ts).
+  if (body.type === "owner") {
+    await registerOwnerNetwork();
+    return new Response(null, { status: 204 });
   }
   const type = body.type as EventType;
   if (!CLIENT_EVENTS.includes(type)) return new Response(null, { status: 400 });
