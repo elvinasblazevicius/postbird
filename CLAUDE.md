@@ -14,3 +14,6 @@
   Scale it to the change: a wording or style tweak gets one auditor covering all four angles; anything
   touching data, payments, emails, privacy or search gets one auditor per angle. Fix what they confirm,
   then, before the weekly deploy, run one more full audit of the whole batch. Tell the owner what was found.
+- The scheduled GitHub jobs (alerts, reminders, imports) run the code on main as soon as it is pushed,
+  before any Netlify deploy. A change that makes emails link to pages the live site doesn't have yet
+  stays on its own branch until the deploy, and is merged into main as part of it.
