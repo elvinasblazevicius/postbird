@@ -24,7 +24,7 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
     const live = LIVE_STATUSES.includes(acct.billing_status);
     // Without a plan: the one free check, for a confirmed address, while it hasn't run yet.
     if (!live) {
-      if (!FREE_CHECK.enabled || acct.status !== "confirmed") return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
+      if (!FREE_CHECK.enabled || acct.status !== "confirmed" || acct.billing_status !== "none") return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
       if ((await freeCheckState(acct.id)).doneAt) return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with every new vacancy.` };
     }
     if ((await safeRateLimit(`cv:${acct.id}`, 10, 3600)) === "limited") return { status: "error", message: "You've changed your CV many times this hour. Try again later." };

@@ -449,11 +449,14 @@ describe.skipIf(!TEST_DB)("admin figures (database)", () => {
       expect(await feedbackSeen.feedbackUnread()).toBe(2);
       expect(await feedbackSeen.markFeedbackSeen()).toBeNull(); // never opened before
       expect(await feedbackSeen.feedbackUnread()).toBe(0);
-      await sql`insert into feedback (kind, message, created_at) values ('other', 'three', now() + interval '1 second')`;
+      // A cancel reason carries only the day (midnight, before the page was opened): still unread.
+      await sql`insert into feedback (kind, message, page, created_at) values ('cancel', 'It costs too much', 'Paid plan', date_trunc('day', now()))`;
       expect(await feedbackSeen.feedbackUnread()).toBe(1);
       const before = await feedbackSeen.markFeedbackSeen();
-      expect(before).toBeInstanceOf(Date);
-      expect(Date.now() - before!.getTime()).toBeLessThan(60_000);
+      expect(typeof before).toBe("number");
+      expect(await feedbackSeen.feedbackUnread()).toBe(0);
+      // Other test files run every migration again, and an older one re-adds the kind check without 'cancel'.
+      await sql`delete from feedback where kind = 'cancel'`;
     });
   });
 });

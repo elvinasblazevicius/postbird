@@ -30,6 +30,8 @@ export function subscriptionKey(subscriptionId: string): string | null {
 export async function recordFirstPayment(subscriptionId: string, plan: string | null): Promise<void> {
   try {
     const sub = subscriptionKey(subscriptionId);
+    // Once per subscription: a renewal that failed and was then paid also turns the plan active again.
+    if (sub && (await sql`select 1 from events where type = 'first_payment' and props->>'sub' = ${sub} limit 1`).length) return;
     await recordEvent({ type: "first_payment", props: { plan, ...(sub ? { sub } : {}) } });
   } catch (e) {
     console.warn("payment event not recorded", (e as Error).message);

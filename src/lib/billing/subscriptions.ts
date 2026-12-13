@@ -260,8 +260,12 @@ export function transitionEffects(
     /** A new subscription in trial (re-sent snapshots of the same trial don't count twice). */
     trialStarted: next.status === "trialing" && !(sameSub && prev.status === "trialing"),
     canceled: next.status === "canceled" && !(sameSub && prev.status === "canceled"),
-    /** The first payment of a subscription: it turns active from a trial or straight after checkout (renewals and recovered payments stay active, so they don't count). */
-    firstPayment: next.status === "active" && !(sameSub && ["active", "past_due", "paused"].includes(prev.status)),
+    /**
+     * The first payment of a subscription: it turns active from a trial, straight after checkout, or after a first
+     * charge that failed and was then paid (past due → active). A renewal recovered from past due is not a first
+     * payment: recordFirstPayment (./payment-events.ts) records one per subscription only.
+     */
+    firstPayment: next.status === "active" && !(sameSub && ["active", "paused"].includes(prev.status)),
     /** The welcome email with the account link goes out once, when alerts first start at a confirmed address. */
     sendWelcome: ALERT_STATUSES.includes(next.status) && next.confirmed && !prev.welcomeSent,
     /** A running subscription newly linked to an address that isn't confirmed: ask its owner to confirm. */

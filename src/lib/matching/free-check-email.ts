@@ -13,7 +13,7 @@ export async function sendFreeCheckEmail(subscriberId: number): Promise<boolean>
   if (!isEmailConfigured()) return false;
   const [s] = await sql<{ email: string; unsubscribe_token: string; checked: number | null }[]>`
     select email, unsubscribe_token, free_cv_check_count as checked from subscribers
-    where id = ${subscriberId} and status = 'confirmed' and free_cv_check_done_at is not null`;
+    where id = ${subscriberId} and status = 'confirmed' and billing_status = 'none' and free_cv_check_done_at is not null`;
   if (!s) return false;
   const jobs = await cvMatchedJobs(subscriberId, { limit: FREE_CHECK.reviews, minScore: 0 });
   const res = await sendEmail({

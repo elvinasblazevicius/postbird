@@ -69,7 +69,7 @@ export async function liveCvCount(): Promise<number> {
 /** A free CV check that was asked for and hasn't run yet (as subscriber `s` and CV `c`): confirmed, no plan, agreed to AI matching. */
 const freeCheckWaiting = () => sql`
   s.status = 'confirmed' and s.free_cv_check_at is not null and s.free_cv_check_done_at is null
-  and s.billing_status <> all(${ALERT_STATUSES}) and c.ai_consent_at is not null`;
+  and s.billing_status = 'none' and c.ai_consent_at is not null`;
 
 /** An open vacancy (as `j`). */
 const open = () => sql`j.status = 'active' and not j.held and not j.is_demo and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)`;

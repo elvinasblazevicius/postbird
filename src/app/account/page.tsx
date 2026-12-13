@@ -85,7 +85,8 @@ export default async function AccountPage() {
   const weekly = siteConfig.freeWeeklyEmail && !paying && acct.weekly_email && acct.status === "confirmed";
   // The CV and its best matches (Premium).
   // Without a plan: the one free CV check (src/lib/matching/free-check.ts), for a confirmed address, once the plan can be bought.
-  const freeCheck = !paying && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  // Only for an address that has never had a plan: an ex-member is offered Premium again, not a free check.
+  const freeCheck = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
   const freeCheckOpen = freeCheck && !freeCheck.usedAt ? await freeCheckBudgetOpen().catch(() => false) : true;
   const cv = paying || freeCheck?.usedAt ? await getCv(acct.id).catch(() => null) : null;
   const topMatches = !cv?.matched_at ? []

@@ -82,9 +82,10 @@ export async function claimFreeCheck(subscriberId: number): Promise<"claimed" | 
   // Under a lock, so uploads at the same moment can't all pass the day's limit together.
   const claimed = await transaction(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('free-cv-check'))`;
+    // Only an address without any plan ('none'): an ex-member's CV is matched as a member's, not as a free check.
     return await tx`
       update subscribers set free_cv_check_at = now()
-      where id = ${subscriberId} and free_cv_check_at is null and status = 'confirmed' and billing_status <> all(${LIVE_STATUSES})
+      where id = ${subscriberId} and free_cv_check_at is null and status = 'confirmed' and billing_status = 'none'
         and (select count(*) from subscribers where free_cv_check_at > now() - interval '1 day') < ${FREE_CHECK.perDay}
       returning id`;
   });

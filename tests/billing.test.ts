@@ -112,7 +112,8 @@ describe("subscription state", () => {
       .toEqual({ trialStarted: false, canceled: false, firstPayment: true, sendWelcome: false, askConfirm: false });
     // Renewals and a recovered payment are not first payments; a plan paid at checkout (no trial) is.
     expect(transitionEffects({ subscriptionId: "sub_a", status: "active", welcomeSent: true }, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(false);
-    expect(transitionEffects({ subscriptionId: "sub_a", status: "past_due", welcomeSent: true }, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(false);
+    // A failed first charge that is then paid is a first payment; a recovered renewal is too here, and is dropped by recordFirstPayment (once per subscription).
+    expect(transitionEffects({ subscriptionId: "sub_a", status: "past_due", welcomeSent: true }, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(true);
     expect(transitionEffects(fresh, { subscriptionId: "sub_a", status: "active", confirmed: true }).firstPayment).toBe(true);
     expect(transitionEffects({ subscriptionId: "sub_a", status: "active", welcomeSent: true }, { subscriptionId: "sub_a", status: "canceled", confirmed: true }).canceled).toBe(true);
     expect(transitionEffects({ subscriptionId: "sub_a", status: "canceled", welcomeSent: true }, { subscriptionId: "sub_a", status: "canceled", confirmed: true }).canceled).toBe(false);

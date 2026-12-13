@@ -35,6 +35,9 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     expect(e.props.sub).toBe(payments.subscriptionKey(SUB(1)));
     expect(JSON.stringify(e.props)).not.toContain(SUB(1));
     expect(await payments.wasPaid(SUB(1), "past_due")).toBe(true);
+    // Recorded once per subscription: a renewal that failed and was then paid adds nothing.
+    await payments.recordFirstPayment(SUB(1), "month");
+    expect((await sql`select count(*)::int as n from events where type = 'first_payment'`)[0].n).toBe(1);
     expect(await payments.wasPaid(SUB(2), "past_due")).toBe(false);
   });
 

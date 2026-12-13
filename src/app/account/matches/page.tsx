@@ -35,7 +35,7 @@ export default async function MatchesPage() {
   const premium = LIVE_STATUSES.includes(acct.billing_status);
   // Without a plan: the result of the one free CV check (src/lib/matching/free-check.ts), if it was used.
   // Only for a confirmed address, as on the account page.
-  const free = !premium && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  const free = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
   const cv = premium || free?.usedAt ? await getCv(acct.id) : null;
   const jobs = !cv ? [] : premium ? await cvMatchedJobs(acct.id, { limit: 100, minScore: GOOD }) : free?.doneAt && acct.billing_status === "none" ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }) : [];
 

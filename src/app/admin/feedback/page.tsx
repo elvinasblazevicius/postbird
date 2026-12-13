@@ -13,7 +13,7 @@ export default async function AdminFeedbackPage() {
   await requireAdmin();
   // When this page was opened before: what arrived since is marked "New" this once. A failure here only loses the marks.
   const seenBefore = await markFeedbackSeen().catch(() => null);
-  const isNew = (at: Date) => !seenBefore || new Date(at).getTime() > seenBefore.getTime();
+  const isNew = (id: number) => seenBefore === null || id > seenBefore;
   const rows = await sql<{ id: number; kind: string; message: string; email: string | null; page: string | null; created_at: Date; display_name: string | null; quote_ok: boolean; approved_at: Date | null }[]>`
     select id::int as id, kind, message, email, page, created_at, display_name, quote_ok, approved_at from feedback order by created_at desc limit 300`;
   return (
@@ -22,8 +22,8 @@ export default async function AdminFeedbackPage() {
         Messages from the &ldquo;Suggest a feature&rdquo;, Contact and &ldquo;Share your experience&rdquo; pages, each also emailed to the contact address.
         An experience its author agreed to have quoted can be shown on the home and pricing pages: press &ldquo;Show on site&rdquo;. Nothing else is ever shown.
       </p>
-      {rows.some((r) => isNew(r.created_at)) ? (
-        <p className="mt-3 text-sm font-medium text-ink" role="status">{rows.filter((r) => isNew(r.created_at)).length} new since you last opened this page.</p>
+      {rows.some((r) => isNew(r.id)) ? (
+        <p className="mt-3 text-sm font-medium text-ink" role="status">{rows.filter((r) => isNew(r.id)).length} new since you last opened this page.</p>
       ) : null}
       <div className="mt-4">
         <Table stack head={["When", "About", "Message", "Reply to", "Page"]}>
@@ -31,7 +31,7 @@ export default async function AdminFeedbackPage() {
             <tr key={r.id} className="align-top">
               <td className="whitespace-nowrap px-4 py-3 text-slate">
                 {fmtDateTime(r.created_at)}
-                {isNew(r.created_at) ? <span className="ml-2 inline-block rounded bg-[#fde8e8] px-1.5 py-0.5 text-xs font-semibold text-[#9b1c1c]">New</span> : null}
+                {isNew(r.id) ? <span className="ml-2 inline-block rounded bg-[#fde8e8] px-1.5 py-0.5 text-xs font-semibold text-[#9b1c1c]">New</span> : null}
               </td>
               <td className="px-4 py-3">{KIND[r.kind] ?? r.kind}</td>
               <td className="max-w-lg whitespace-pre-wrap px-4 py-3 text-ink max-sm:!whitespace-pre-wrap">
