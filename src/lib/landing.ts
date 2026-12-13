@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { LISTING_SETTINGS } from "@/config/import";
+import { cityPattern, CITY_PAGES, type CityPage } from "@/lib/city-pages";
 import { sql } from "@/lib/db";
-import { countJobs, jobsUrl, type JobFilters } from "@/lib/jobs";
+import { countJobs, countryFacets, isListed, jobsUrl, listColumns, organizationFacets, type JobFilters, type JobListItem } from "@/lib/jobs";
 
 /**
  * Number of open jobs for a landing page's fixed filter: the same count as the list under it
@@ -37,5 +38,107 @@ export function landingMetadata(opts: { title: string; description: string; path
     alternates: hasExtra ? undefined : { canonical },
     robots: thin || hasExtra || opts.noindex ? { index: false, follow: true } : undefined,
     openGraph: { title: opts.title, description: opts.description, url: opts.path },
+  };
+}
+
+// ── City pages (/locations/geneva; src/lib/city-pages.ts) ─────
+
+/** A listing's city and location text as one folded string, for cityPattern. */
+const cityText = () => sql`pb_fold(coalesce(j.city, '') || ' | ' || coalesce(j.location_text, ''))`;
+
+/** Listed vacancies in a city: its country, and the city named (whole words) in the city or location. */
+const inCity = (city: CityPage, includeDemo: boolean) =>
+  sql`${isListed()} and (${includeDemo} or not j.is_demo) and j.country_code = ${city.code} and ${cityText()} ~ ${cityPattern(city)}`;
+
+/** A page of a city's open vacancies, newest first, with the total: the count and the cards always agree. */
+export async function cityJobs(city: CityPage, page = 1, pageSize: number = LISTING_SETTINGS.pageSize, includeDemo = true): Promise<{ items: JobListItem[]; total: number; pages: number }> {
+  const where = inCity(city, includeDemo);
+  const [items, [{ n }]] = await Promise.all([
+    sql<JobListItem[]>`
+      select ${listColumns()} from jobs j left join organizations o on o.id = j.organization_id
+      where ${where}
+      order by coalesce(j.published_at, j.first_seen_at) desc, j.id desc
+      limit ${pageSize} offset ${(Math.max(1, page) - 1) * pageSize}`,
+    sql<{ n: number }[]>`select count(*)::int as n from jobs j where ${where}`,
+  ]);
+  return { items, total: n, pages: Math.max(1, Math.ceil(n / pageSize)) };
+}
+
+/** How many open vacancies a city has (the same rule as cityJobs), for its metadata. */
+export async function cityCount(city: CityPage, includeDemo = false): Promise<number> {
+  const [r] = await sql<{ n: number }[]>`select count(*)::int as n from jobs j where ${inCity(city, includeDemo)}`;
+  return r.n;
+}
+
+/** The organizations with open vacancies in a city, most first (for its intro and links). */
+export async function cityOrganizations(city: CityPage, includeDemo = true): Promise<{ slug: string; name: string; short_name: string | null; count: number }[]> {
+  return sql<{ slug: string; name: string; short_name: string | null; count: number }[]>`
+    select o.slug, o.name, o.short_name, count(*)::int as count
+    from jobs j join organizations o on o.id = j.organization_id
+    where ${inCity(city, includeDemo)}
+    group by o.id order by count(*) desc, o.name`;
+}
+
+/**
+ * Open vacancies per city page, in one query, cities without any left out: for the sitemap, the
+ * list of cities on /locations and the links between city pages. Same rule as cityJobs.
+ */
+export async function cityCounts(includeDemo = false): Promise<{ city: CityPage; count: number }[]> {
+  const rows = await sql<{ slug: string; n: number }[]>`
+    select c.slug, count(*)::int as n
+    from jobs j
+    join unnest(${CITY_PAGES.map((c) => c.slug)}::text[], ${CITY_PAGES.map((c) => c.code)}::text[], ${CITY_PAGES.map(cityPattern)}::text[]) as c(slug, code, pattern)
+      on j.country_code = c.code and ${cityText()} ~ c.pattern
+    where ${isListed()} and (${includeDemo} or not j.is_demo)
+    group by c.slug`;
+  const bySlug = new Map(rows.map((r) => [r.slug, r.n]));
+  return CITY_PAGES.flatMap((city) => (bySlug.get(city.slug) ? [{ city, count: bySlug.get(city.slug)! }] : []))
+    .sort((a, b) => b.count - a.count || a.city.name.localeCompare(b.city.name));
+}
+
+// ── Vacancy pages in the sitemap ──────────────────────────────
+
+/**
+ * The vacancy pages offered to search engines: listed (open, not held, and not an older copy of a
+ * vacancy posted twice: that copy's page points to the newest one), not demo data, and with a text
+ * of their own unless LISTING_SETTINGS.indexJobsWithoutDescription.
+ */
+export async function sitemapJobs(limit = 45_000): Promise<{ id: number; slug: string; updated_at: Date }[]> {
+  return sql<{ id: number; slug: string; updated_at: Date }[]>`
+    select j.id::int as id, j.slug, j.updated_at from jobs j
+    where ${isListed()} and not j.is_demo
+      and (${LISTING_SETTINGS.indexJobsWithoutDescription} or j.summary is not null or j.description_html is not null)
+    order by coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;
+}
+
+// ── Sources and coverage (/sources) ───────────────────────────
+
+export type CoverageNumbers = {
+  /** Open vacancies listed now (demo listings left out, as everywhere search engines look). */
+  vacancies: number;
+  /** Organizations with open vacancies now, with how many each. */
+  organizations: { slug: string; name: string; org_type: string | null; count: number }[];
+  countries: number;
+  /** When an import last finished reading the sources (import history), and how many did in the past 7 days. */
+  lastChecked: Date | null;
+  checksPastWeek: number;
+};
+
+/** The real numbers behind the "Sources and coverage" page: counted from the listings and the import history, nothing estimated. */
+export async function coverageNumbers(): Promise<CoverageNumbers> {
+  const [vacancies, orgs, countries, [checks]] = await Promise.all([
+    countFor({}, false),
+    organizationFacets(2000, false),
+    countryFacets(false),
+    sql<{ last: Date | null; week: number }[]>`
+      select max(finished_at) as last, count(*) filter (where finished_at >= now() - interval '7 days')::int as week
+      from sync_runs where status in ('success', 'partial') and finished_at is not null`,
+  ]);
+  return {
+    vacancies,
+    organizations: orgs.map((o) => ({ slug: o.slug, name: o.name, org_type: o.org_type, count: o.count })),
+    countries: countries.length,
+    lastChecked: checks?.last ?? null,
+    checksPastWeek: checks?.week ?? 0,
   };
 }
