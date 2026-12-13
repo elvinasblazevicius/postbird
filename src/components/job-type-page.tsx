@@ -34,12 +34,14 @@ export async function JobTypeListing({ path, searchParams }: { path: string; sea
   ]);
   const empty = open === 0;
   const others = JOB_TYPE_PAGES.filter((p) => p.path !== page.path);
+  const intro = fields ? `${page.intro} ${fields}` : page.intro;
   return (
     <>
       <PageHeader
         title={page.title}
         crumbs={[{ href: "/", label: "Home" }, { href: "/jobs", label: "Jobs" }, { href: page.path, label: page.title }]}
-        intro={fields ? `${page.intro} ${fields}` : page.intro}
+        intro={intro}
+        // On phones the vacancies come first: the intro is under them there (below).
         compact
       />
       <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
@@ -51,6 +53,7 @@ export async function JobTypeListing({ path, searchParams }: { path: string; sea
           emptyTitle={empty ? `We don't list any ${page.emptyName} right now.` : undefined}
           generalAlert={empty}
         />
+        <p className="mt-10 text-[0.95rem] leading-relaxed text-slate sm:hidden">{intro}</p>
         <nav aria-labelledby="related-heading" className="mt-12 border-t border-rule pt-6">
           <h2 id="related-heading" className="text-[1.2rem] font-semibold leading-tight text-ink">Related pages</h2>
           <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[0.95rem]">

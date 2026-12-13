@@ -527,9 +527,11 @@ export default async function JobPage({ params }: Props) {
           {stickyApply}
         </div>
 
-        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          {/* The panel stays in view while the description is read; on a short screen it scrolls within itself. */}
-          <div className="space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+        {/* The panel stays in view while the description is read. On a screen too short to hold it under the
+            header (under 900px high) it follows the bottom of the screen instead of the top, so Apply and the
+            email sign-up stay in view and only the closing-date box scrolls away. */}
+        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:[@media(max-height:899px)]:justify-end">
+          <div className="space-y-4 lg:sticky lg:top-24 lg:[@media(max-height:899px)]:top-auto lg:[@media(max-height:899px)]:bottom-4">
             <div className="hidden rounded-xl border border-rule bg-paper p-5 lg:block">
               <h2 className="sr-only">Closing date and how to apply</h2>
               {deadlineBlock}

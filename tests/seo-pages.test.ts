@@ -200,6 +200,19 @@ describe("the saved list when the account has signed this browser out", () => {
     expect(forget).toHaveBeenCalledTimes(1);
   });
 
+  it("never asks again on that page when the mark can't be removed (no endless reloading)", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    // A mark the page can't clear (set for a parent domain, say).
+    vi.stubGlobal("document", { cookie: "pb_in=1", documentElement: { removeAttribute: () => {} } });
+    Object.defineProperty(document, "cookie", { get: () => "pb_in=1", set: () => {} });
+    const tools = await import("@/components/job-tools");
+    await tools.loadAccount();
+    expect(tools.signedIn()).toBe(false);
+    expect(tools.savedSignedOut()).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("on another error, keeps the sign-in and says the list couldn't be loaded", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("oops", { status: 500 })));
     const tools = await import("@/components/job-tools");

@@ -9,7 +9,7 @@ import { countryByCode, countryBySlug } from "@/config/countries";
 import { LISTING_SETTINGS } from "@/config/import";
 import { regionBySlug } from "@/config/regions";
 import { cityIntro, cityPageBySlug, cityWithCountry, type CityPage } from "@/lib/city-pages";
-import { listName } from "@/lib/coverage";
+import { joinNames, listName } from "@/lib/coverage";
 import { jobsUrl, parseFilters, type JobFilters } from "@/lib/jobs";
 import { cityCount, cityCounts, cityJobs, cityOrganizations, countFor, landingMetadata } from "@/lib/landing";
 import { siteConfig } from "@/lib/site";
@@ -36,7 +36,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     if (!city) return { title: "Location not found" }; // the 404 page adds the noindex tag
     const [count, orgs] = await Promise.all([cityCount(city, false), cityOrganizations(city, false)]);
     const names = orgs.slice(0, 3).map((o) => listName(o.name, o.short_name));
-    const at = names.length ? ` at ${names.join(", ")}${orgs.length > names.length ? " and other organizations" : ""}` : "";
+    // "at WHO, IOM and UNHCR", or "at WHO, IOM, UNHCR and other organizations" when there are more.
+    const at = !names.length ? "" : orgs.length > names.length ? ` at ${names.join(", ")} and other organizations` : ` at ${joinNames(names)}`;
     return landingMetadata({
       title: `UN and international organization jobs in ${city.name}`,
       description: `${count === 1 ? "1 open vacancy" : `${count} open vacancies`} in ${cityWithCountry(city)}${at}, with closing dates and links to each employer's own website.`,

@@ -235,7 +235,7 @@ describe.skipIf(!TEST_DB)("vacancy and landing pages for search engines (databas
       expect(nairobi.robots).toBeUndefined();
       expect(nairobi.alternates).toEqual({ canonical: "/locations/nairobi" });
       expect(nairobi.title).toBe("UN and international organization jobs in Nairobi");
-      expect(nairobi.description).toContain("6 open vacancies in Nairobi, Kenya at WHO, UNICEF");
+      expect(nairobi.description).toBe("6 open vacancies in Nairobi, Kenya at WHO and UNICEF, with closing dates and links to each employer's own website.");
       // A city with nothing open, and an unknown place.
       expect((await meta("vienna")).robots).toEqual({ index: false, follow: true });
       expect((await meta("atlantis")).title).toBe("Location not found");

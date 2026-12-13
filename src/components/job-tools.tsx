@@ -34,8 +34,16 @@ export const STAGES: { value: Stage; label: string }[] = [
 ];
 export type SavedJob = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: Stage; stageAt?: string };
 
-/** Signed in on this browser (the readable mark beside the account cookie). */
+/** The account answered "not signed in" (401) while this browser still had its signed-in mark. */
+let signedOut = false;
+
+/**
+ * Signed in on this browser (the readable mark beside the account cookie). Never once the account
+ * has answered "not signed in" on this page, even if the mark couldn't be removed: otherwise the
+ * list would be asked for, and refused, over and over.
+ */
 export function signedIn(): boolean {
+  if (signedOut) return false;
   try {
     return /(?:^|; )pb_in=1(?:;|$)/.test(document.cookie);
   } catch {
@@ -64,8 +72,6 @@ function parse(raw: string): SavedJob[] {
 let accountRaw: string | null = null;
 let loading = false;
 let savedError = false;
-/** The account answered "not signed in" (401) while this browser still had its signed-in mark. */
-let signedOut = false;
 /** The account's list couldn't be loaded or changed just now. */
 export const savedFailed = () => savedError;
 /**
