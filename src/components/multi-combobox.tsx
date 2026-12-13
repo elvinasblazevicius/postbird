@@ -205,15 +205,15 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
   const chipList = chosen.length ? (
         <ul className={`${chipsBelow ? "mt-2" : "mb-2"} flex flex-wrap gap-1.5`} aria-label={`Chosen ${itemsNoun}`}>
           {chosen.map((v) => (
-            <li key={v} className="inline-flex max-w-full items-center rounded-md border border-rule bg-tint text-sm text-ink">
-              <span className="inline-flex min-w-0 items-center gap-1.5 py-1 pl-2.5"><Flag code={byValue.get(v)?.flag} /><span className="truncate">{nameOf(v)}</span></span>
+            <li key={v} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink hover:border-accent">
+              <span className="inline-flex min-w-0 items-center gap-1.5"><Flag code={byValue.get(v)?.flag} /><span className="truncate">{nameOf(v)}</span></span>
               <button
                 type="button"
                 onClick={() => remove(v)}
                 aria-label={`Remove ${nameOf(v)}`}
-                className="ml-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate hover:bg-rule hover:text-ink"
+                className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper text-accent before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white"
               >
-                <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
               </button>
             </li>
           ))}

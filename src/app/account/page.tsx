@@ -13,6 +13,7 @@ import { cvMatchedJobs } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
 import { GOOD, matchLabel } from "@/lib/matching/score";
+import { listSavedJobs } from "@/lib/saved-jobs";
 import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
 
@@ -85,46 +86,85 @@ export default async function AccountPage({ searchParams }: Props) {
   const card = "rounded-xl border border-rule bg-paper p-6";
 
   const how = acct.frequency === "weekly" ? "Weekly" : "Daily";
-  const summary = paying
-    ? !alertsOn ? "Your alerts are on hold: see Plan and billing below."
-      : searches.length ? `${how} alerts are on for your ${searches.length === 1 ? "saved search" : `${searches.length} saved searches`}.`
-      : `${how} alerts are on, but you have no saved search yet: add one from the jobs page.`
-    : weekly ? "You get the free weekly email on Mondays." : "No alerts are being sent.";
+  const saved = await listSavedJobs(acct.id).catch(() => []);
+  const applied = saved.filter((j) => j.stage && j.stage !== "saved").length;
+  const aiOn = Boolean(cv?.ai_consent_at);
+  const matchesReady = Boolean(aiOn && cv?.matched_at && cv.matched_at >= cv.updated_at);
+
+  // The summary at the top: one tile per part of the account, each a link to its section.
+  const planTile = {
+    value: paying ? (acct.plan_gift ? `${siteConfig.premium.name}, free` : siteConfig.premium.name) : "Free",
+    detail:
+      acct.billing_status === "trialing" && acct.trial_ends_at ? (acct.cancel_at ? `Trial ends ${formatDate(acct.trial_ends_at)}` : `Trial until ${formatDate(acct.trial_ends_at)}`)
+      : acct.billing_status === "active" && acct.plan_gift ? "Nothing to pay"
+      : acct.billing_status === "active" && acct.current_period_end ? (acct.cancel_at ? `Ends ${formatDate(acct.cancel_at)}` : `Renews ${formatDate(acct.current_period_end)}`)
+      : acct.billing_status === "none" ? (BILLING_LIVE && !hadPlan ? `Try ${siteConfig.premium.name} free` : "No plan")
+      : STATUS_TEXT[acct.billing_status],
+  };
+  const alertTile = paying
+    ? alertsOn ? { value: `${how} email`, detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}` : "No search yet" } : { value: "On hold", detail: "See Plan and billing" }
+    : weekly ? { value: "Weekly email", detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
+    : { value: "Off", detail: "Add a search on the jobs page" };
+  const cvTile = !paying ? { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` }
+    : !cv ? { value: "No CV yet", detail: "Add it below" }
+    : !aiOn ? { value: "AI matching off", detail: "Turn it on below" }
+    : { value: "AI matching on", detail: matchesReady ? `${topMatches.length ? "Good matches found" : "No strong match yet"}` : "Matching in progress" };
+  const tiles = [
+    { href: "#plan", label: "Plan", ...planTile },
+    { href: "#alerts", label: "Job alerts", ...alertTile },
+    { href: "#cv", label: "CV matching", ...cvTile },
+    { href: "/saved", label: "Saved jobs", value: `${saved.length} saved`, detail: saved.length ? `${applied} with progress noted` : "Bookmark vacancies to keep them" },
+  ];
+  const sectionHead = "flex flex-wrap items-start justify-between gap-3";
+  const intro = "mt-1 text-[0.95rem] text-slate";
+  const link = "font-semibold text-accent underline underline-offset-2";
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <RememberPremium premium={alertsOn} />
-      <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
-      <p className="mt-1 text-slate">{acct.email}</p>
-      <p className="mt-4 rounded-lg bg-mist px-4 py-3 text-[0.95rem] text-ink">{summary}</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[2rem] font-semibold text-ink">Your account</h1>
+          <p className="mt-1 truncate text-slate">{acct.email}</p>
+        </div>
+        {/* This browser remembers the account (src/lib/account-session.ts) until signed out here. */}
+        <form action="/account/signout" method="post">
+          <button type="submit" className="min-h-10 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:bg-mist">Sign out</button>
+        </form>
+      </div>
+
+      {/* At a glance: each tile opens its section. */}
+      <nav aria-label="Your account at a glance" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((tile) => (
+          <Link key={tile.label} href={tile.href.startsWith("#") ? tile.href : `${tile.href}`} className="group rounded-xl border border-rule bg-paper p-4 no-underline hover:border-accent">
+            <span className="block text-sm text-slate">{tile.label}</span>
+            <span className="mt-1 block font-semibold text-ink group-hover:text-accent">{tile.value}</span>
+            <span className="mt-0.5 block text-sm text-slate">{tile.detail}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {paying && !alertsOn ? (
+        <p className="mt-4 rounded-lg border border-[#f0d9b5] bg-signal-bg px-4 py-3 text-[0.95rem] text-ink">
+          Your alerts are on hold. <a href="#plan" className={link}>See Plan and billing</a> to restart them.
+        </p>
+      ) : null}
 
       {/* 1. What we send: the searches (added on the jobs page) and how often. */}
-      <section className={`${card} mt-6`} aria-labelledby="searches-h">
-        <h2 id="searches-h" className="text-lg font-semibold text-ink">Your job alerts</h2>
-        <p className="mt-1 text-[0.95rem] text-slate">
-          {paying ? (
-            <>
-              Each email lists the new vacancies matching any of these searches, and matching ones closing in the next 3 days.
-              {alertsOn ? "" : " Alerts are sent only while your plan is in trial or active."}
-            </>
-          ) : weekly ? (
-            <>
-              Your free weekly email lists the past week&apos;s new matches for each of these searches, on Mondays.
-            </>
-          ) : (
-            <>
-              Add a search with &ldquo;Get alerts for this search&rdquo; on the jobs page.
-              {siteConfig.freeWeeklyEmail ? " Their new matches come in a free email every Monday." : null}
-            </>
-          )}
-        </p>
-
-        {paying ? (
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <span className="text-[0.95rem] font-medium text-ink">Send me an email</span>
-            <FrequencyForm t={acct.manage_token} current={acct.frequency} />
+      <section id="alerts" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="searches-h">
+        <div className={sectionHead}>
+          <div className="min-w-0">
+            <h2 id="searches-h" className="text-lg font-semibold text-ink">Job alerts</h2>
+            <p className={intro}>
+              {paying
+                ? "One email with the new vacancies for all your searches."
+                : weekly
+                  ? "Your free email on Mondays lists the past week's new vacancies for your searches."
+                  : siteConfig.freeWeeklyEmail ? "Save a search and its new vacancies come in a free email every Monday." : "Save a search to get its new vacancies by email."}
+            </p>
           </div>
-        ) : null}
+          {paying ? <FrequencyForm t={acct.manage_token} current={acct.frequency} /> : null}
+        </div>
 
         {searches.length ? (
           <ul className="mt-5 divide-y divide-rule border-y border-rule">
@@ -143,47 +183,44 @@ export default async function AccountPage({ searchParams }: Props) {
             ))}
           </ul>
         ) : (
-          <p className="mt-5 rounded-lg bg-signal-bg p-3 text-[0.95rem] text-ink">
-            {weekly ? "You have no saved search, so your weekly email lists the week's newest vacancies. Add one from the jobs page to narrow it." : "You have no saved searches yet, so no alerts are sent. Add one from the jobs page."}
+          <p className="mt-5 rounded-lg bg-mist p-3 text-[0.95rem] text-ink">
+            {weekly ? "You have no saved search, so your Monday email lists the week's newest vacancies." : "You have no saved search yet, so no alerts are sent."}
           </p>
         )}
 
         {/* Searches are added on the jobs page only, where the results show what the alert will send. */}
-        <p className="mt-5 text-[0.95rem] text-ink">
+        <p className="mt-4 text-[0.95rem] text-ink">
           {searches.length >= limit && limit > 1 ? (
             <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
             <>
-              To add a search, <Link href="/jobs" className="font-semibold text-accent underline underline-offset-2">search the jobs</Link> with the keywords and
-              filters you want, then choose &ldquo;Get alerts for this search&rdquo;.
+              <Link href="/jobs" className={link}>Search the jobs</Link>, then choose &ldquo;Get alerts for this search&rdquo; to add one.
             </>
           )}
         </p>
       </section>
 
       {/* 2. The CV (Premium). */}
-      <section className={`${card} mt-6`} aria-labelledby="cv-h">
-        <h2 id="cv-h" className="text-lg font-semibold text-ink">Vacancies that fit your CV</h2>
+      <section id="cv" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="cv-h">
+        <h2 id="cv-h" className="text-lg font-semibold text-ink">CV matching</h2>
         {!paying ? (
-          <p className="mt-1 text-[0.95rem] text-slate">
-            With {siteConfig.premium.name}, add your CV and we rank every open vacancy against it, showing what fits and what&apos;s missing.
-            {BILLING_LIVE ? " Start it under Plan and billing below." : null}
+          <p className={intro}>
+            With {siteConfig.premium.name}, add your CV and AI checks each vacancy&apos;s requirements against it, showing what fits and what&apos;s missing.
+            {BILLING_LIVE ? <> <a href="#plan" className={link}>See Plan and billing</a>.</> : null}
           </p>
         ) : !cv ? (
           <>
-            <p className="mt-1 text-[0.95rem] text-slate">
-              Add your CV and we rank every open vacancy against it, with what fits and what&apos;s missing. The best new ones come in your alerts.
-            </p>
+            <p className={intro}>Add your CV and AI checks each vacancy&apos;s requirements against it. The best new matches come in your alerts.</p>
             <CvUploadForm t={acct.manage_token} askAi />
           </>
         ) : (
           <>
             <p className="mt-1 text-[0.95rem] text-ink">
-              {cv.file_name ? <>Your CV, <span className="font-medium">{cv.file_name}</span>, saved {formatDate(cv.updated_at)}.</> : <>Your CV, saved {formatDate(cv.updated_at)}.</>}
-              {describeFacts(cv.facts) ? <span className="text-slate"> We read: {describeFacts(cv.facts)}.</span> : null}
+              {cv.file_name ? <><span className="font-medium">{cv.file_name}</span>, saved {formatDate(cv.updated_at)}</> : <>Your CV, saved {formatDate(cv.updated_at)}</>}
             </p>
-            <AiMatchingForm t={acct.manage_token} on={Boolean(cv.ai_consent_at)} />
-            {!cv.ai_consent_at ? null : !cv.matched_at || cv.matched_at < cv.updated_at ? (
+            {describeFacts(cv.facts) ? <p className="text-sm text-slate">We read: {describeFacts(cv.facts)}.</p> : null}
+            <AiMatchingForm t={acct.manage_token} on={aiOn} />
+            {!aiOn ? null : !matchesReady ? (
               <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
             ) : topMatches.length ? (
               <ul className="mt-4 divide-y divide-rule border-y border-rule">
@@ -197,37 +234,52 @@ export default async function AccountPage({ searchParams }: Props) {
             ) : (
               <p className="mt-3 text-[0.95rem] text-slate">No open vacancy fits your CV well right now. New vacancies are matched every few hours.</p>
             )}
-            {cv.ai_consent_at && cv.matched_at && cv.matched_at >= cv.updated_at ? (
+            {matchesReady ? (
               <p className="mt-4"><Link href={matchesUrl} className="inline-flex rounded-lg bg-brand px-5 py-2.5 text-[0.95rem] font-semibold text-white hover:bg-accent">See all your matches</Link></p>
             ) : null}
             <details className="mt-5 [&[open]>summary]:mb-1">
               <summary className="cursor-pointer text-sm text-accent underline underline-offset-2">Replace or delete your CV</summary>
-              <CvUploadForm t={acct.manage_token} replacing askAi={!cv.ai_consent_at} />
+              <CvUploadForm t={acct.manage_token} replacing askAi={!aiOn} />
               <div className="mt-4"><CvDeleteButton t={acct.manage_token} /></div>
             </details>
           </>
         )}
         {paying ? (
           <p className="mt-4 text-sm text-slate">
-            We keep only your CV&apos;s text, never the file, and never show it to employers. For matching, Anthropic&apos;s Claude reads it without your name and
-            contact details, and doesn&apos;t use it to train its models. Delete it at any time.
+            We keep only your CV&apos;s text and never show it to employers. <Link href="/privacy#cv" className="text-accent underline underline-offset-2">How we use your CV</Link>
           </p>
         ) : null}
       </section>
 
-      {/* 3. The plan. */}
-      <section className={`${card} mt-6`} aria-labelledby="plan-h">
+      {/* 3. Saved vacancies (kept with the account; deadline reminders with Premium). */}
+      <section className={`${card} mt-6`} aria-labelledby="saved-h">
+        <div className={sectionHead}>
+          <div className="min-w-0">
+            <h2 id="saved-h" className="text-lg font-semibold text-ink">Saved jobs</h2>
+            <p className={intro}>
+              {saved.length
+                ? `${saved.length} saved${applied ? `, ${applied} with progress noted` : ""}.`
+                : "Use the bookmark on any vacancy to keep it here and on all your devices."}
+              {paying ? " We remind you 3 days before a saved vacancy closes." : null}
+            </p>
+          </div>
+          <Link href="/saved" className="inline-flex min-h-10 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink no-underline hover:border-accent hover:text-accent">Open saved jobs</Link>
+        </div>
+      </section>
+
+      {/* 4. The plan. */}
+      <section id="plan" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="plan-h">
         <h2 id="plan-h" className="text-lg font-semibold text-ink">Plan and billing</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-1 text-[0.95rem] sm:grid-cols-[auto_1fr]">
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-[0.95rem]">
           <dt className="text-slate">Plan</dt>
-          <dd className="text-ink">{acct.billing_status === "none" ? "None yet" : acct.plan_gift ? `${siteConfig.premium.name}, free` : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
+          <dd className="text-ink">{acct.billing_status === "none" ? "Free" : acct.plan_gift ? `${siteConfig.premium.name}, free` : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
           <dt className="text-slate">Status</dt>
           <dd className="font-semibold text-ink">{STATUS_TEXT[acct.billing_status]}</dd>
         </dl>
         {planLines(acct).map((l) => <p key={l} className="mt-3 text-[0.95rem] text-ink">{l}</p>)}
-        {weekly ? (
+        {!paying ? (
           <p className="mt-3 text-[0.95rem] text-ink">
-            {siteConfig.premium.name} sends your matches every day instead of weekly, reminds you before vacancies you saved close, and uses AI to check each vacancy&apos;s requirements against your CV.
+            {siteConfig.premium.name} sends your matches every day, reminds you before saved vacancies close, and uses AI to check each vacancy&apos;s requirements against your CV.
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -241,9 +293,7 @@ export default async function AccountPage({ searchParams }: Props) {
           {billing ? <PortalButton t={acct.manage_token} /> : null}
         </div>
         {billing ? (
-          <p className="mt-3 text-sm text-slate">
-            Payments are handled by Paddle, our reseller: &ldquo;Manage billing&rdquo; is where you update your card and see invoices.
-          </p>
+          <p className="mt-3 text-sm text-slate">Payments are handled by Paddle, our reseller: &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
         ) : null}
         {paying && acct.paddle_subscription_id && !acct.cancel_at ? (
           <details className="mt-4 text-sm">
@@ -256,7 +306,7 @@ export default async function AccountPage({ searchParams }: Props) {
         ) : null}
       </section>
 
-      {/* 4. All emails. */}
+      {/* 5. All emails. */}
       <section className={`${card} mt-6`} aria-labelledby="unsub-h">
         <h2 id="unsub-h" className="text-lg font-semibold text-ink">Emails</h2>
         <div className="mt-2">
@@ -264,16 +314,12 @@ export default async function AccountPage({ searchParams }: Props) {
         </div>
       </section>
 
-      <p className="mt-6 text-[0.95rem] text-ink">
-        Need help or missing something? <Link href="/feedback" className="font-medium text-accent underline underline-offset-2">Tell us</Link>
-        {siteConfig.contactEmail ? <> or email <a href={`mailto:${siteConfig.contactEmail}`} className="font-medium text-accent underline underline-offset-2">{siteConfig.contactEmail}</a></> : null}.
-      </p>
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5">
-        <p className="text-sm text-slate">Keep this page&apos;s address private: anyone with it can change your alerts.</p>
-        {/* This browser remembers the account (src/lib/account-session.ts) until signed out here. */}
-        <form action="/account/signout" method="post">
-          <button type="submit" className="min-h-11 rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:bg-mist">Sign out of this browser</button>
-        </form>
+      <div className="mt-8 border-t border-rule pt-5 text-sm text-slate">
+        <p>
+          Need help? <Link href="/feedback" className="font-medium text-accent underline underline-offset-2">Tell us</Link>
+          {siteConfig.contactEmail ? <> or email <a href={`mailto:${siteConfig.contactEmail}`} className="font-medium text-accent underline underline-offset-2">{siteConfig.contactEmail}</a></> : null}.
+        </p>
+        <p className="mt-1">Keep this page&apos;s address private: anyone with it can change your alerts.</p>
       </div>
     </div>
   );
