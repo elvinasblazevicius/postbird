@@ -27,6 +27,7 @@ import { factsFromPage } from "./vacancy-page";
 import { endsWithHost, isGuideLink, isVacancyLink } from "./employer-link";
 import { AMBIGUOUS_CITIES, certainPlace, detectGrade, detectLanguageRequirements, headquartersFromLink, isUnitCode, tidiedPlace, townFromWorkdayUrl, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, stripEmptyFields, toOrgRef, unicefLinkPlace, withoutTrailingPlace } from "./extract";
 import { cleanTitle, completeCutTitle, stripOrgFromTitle } from "./title";
+import { closingAfterPublished, latestDayOf } from "./dates";
 
 export type TidyResult = {
   checked: number; titles: number; employers: number; descriptions: number; grades: number; places: number; links: number; deadlines: number;
@@ -460,15 +461,22 @@ async function tidyTowns(out: TidyResult, dryRun: boolean) {
   }
 }
 
-/** Closing dates the listing's own description states ("Closing Date: Dec 3, 2026"), for listings without one. */
+/**
+ * Closing dates the listing's own description states ("Closing Date: Dec 3, 2026"), for listings without
+ * one. Only a date the label rules attribute with certainty (read line by line: never the date under a
+ * "Posted" or "Date of issue" label, nor one from a row of labels over a row of dates), still to come,
+ * within a year, and strictly after the day the vacancy was published or first seen in any time zone
+ * (closingAfterPublished): a date on that day may be the posting date. Anything less certain writes
+ * nothing, neither the closing date nor the page's copy of it (which later imports would keep).
+ */
 async function tidyDeadlines(out: TidyResult, dryRun: boolean) {
-  const rows = await sql<{ id: number; title: string; apply_url: string | null; description_html: string }[]>`
-    select id::int, title, apply_url, description_html from jobs
+  const rows = await sql<{ id: number; title: string; apply_url: string | null; description_html: string; seen: Date }[]>`
+    select id::int, title, apply_url, description_html, coalesce(published_at, first_seen_at) as seen from jobs
      where status = 'active' and not is_demo and deadline is null and description_html is not null`;
   const today = new Date().toISOString().slice(0, 10);
   const yearOut = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
   for (const r of rows) {
-    const d = factsFromPage(r.title, r.apply_url ?? "", r.description_html)?.deadline;
+    const d = closingAfterPublished(factsFromPage(r.title, r.apply_url ?? "", r.description_html)?.deadline ?? null, latestDayOf(r.seen));
     // Only a date still to come and within a year (not a contract end date read by mistake).
     if (!d || d < today || d > yearOut) continue;
     out.deadlines++;

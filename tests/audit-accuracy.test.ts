@@ -158,8 +158,10 @@ describe("2. closing dates the employer states", () => {
     expect(notBeforePublished("2027-01-12", "2026-12-08")).toBe("2027-01-12");
     expect(notBeforePublished("2026-12-01", null)).toBe("2026-12-01");
     atAuditTime();
+    // A feed item's own labelled closing date before its feed date is kept (second audit, high 2): the feed's
+    // date moves when the item is edited, so it says nothing about which date is which; the item is closed.
     const early = normalizeItem(item("Finance Officer", "https://jobs.example.org/job/12346", "<p>Closing date: 5 December 2026</p>", { published: "2026-12-08T09:00:00Z" }), feed);
-    expect(early.deadline).toBeNull();
+    expect(early.deadline).toBe("2026-12-05");
     const fine = normalizeItem(item("Finance Officer", "https://jobs.example.org/job/12347", "<p>Closing date: 12 January 2027</p>", { published: "2026-12-08T09:00:00Z" }), feed);
     expect(fine.deadline).toBe("2027-01-12");
   });

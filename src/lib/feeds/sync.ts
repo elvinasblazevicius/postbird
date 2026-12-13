@@ -502,6 +502,13 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
             }
             if (!isPrimary) { result.unchanged++; continue; }
 
+            // A country the rules can't determine this time is not blanked: the stored place stays whole (a
+            // reading of the page, tidy or an earlier rule found it). Only a country the item gives replaces it.
+            if (!j.countryCode && ex.country_code) j = { ...j, countryCode: ex.country_code, city: ex.city, locationText: ex.location_text };
+            // A closed listing (expired, or hidden) whose closing date the item no longer gives (the feed's text
+            // changed, or a rule no longer reads it) keeps its closing date and stays closed: a missing date is
+            // never a reason to reopen. Only a new closing date still to come lists it again.
+            if (j.deadline === null && ex.deadline && (ex.status === "expired" || ex.status === "archived")) j = { ...j, deadline: dateOnly(ex.deadline) };
             // Primary feed: refresh the listing if anything changed.
             const newStatus =
               ex.status === "removed" ? "removed" :
@@ -604,9 +611,9 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
                      and coalesce(page_result, '') in ('ok', 'none')
                      and page_checked_at < '2026-12-13T16:00:00Z'`;
         const e = await enrichFromVacancyPages();
-        if (e.checked) {
+        if (e.checked || e.refused) {
           const f = e.filled;
-          notes.push(`Vacancy pages: ${e.checked} read (${e.withFacts} with facts, ${e.nothing} without, ${e.blocked} closed to robots, ${e.errors} unreachable${e.errorsBy && Object.keys(e.errorsBy).length ? ` [${Object.entries(e.errorsBy).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n} × ${k}`).join("; ")}]` : ""}, ${e.skipped} not readable${e.rendered ? `; ${e.rendered} built with JavaScript read in a browser, ${e.renderedWithFacts} with facts` : ""}). Filled: ${f.deadline} closing dates, ${f.place} places, ${f.jobType} contract types, ${f.grade} grades, ${f.experience} experience, ${f.languages} languages.${e.ai.asked ? ` AI read ${e.ai.asked} pages: ${e.ai.filled} details filled, ${e.ai.rejected} answers rejected by the checks${e.ai.rejected ? ` (${Object.entries(e.ai.why).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} × ${k}`).join("; ")})` : ""}, ${e.ai.tokensIn + e.ai.tokensOut} tokens.` : ""}`);
+          notes.push(`Vacancy pages: ${e.checked} read (${e.withFacts} with facts, ${e.nothing} without, ${e.blocked} closed to robots, ${e.errors} unreachable${e.errorsBy && Object.keys(e.errorsBy).length ? ` [${Object.entries(e.errorsBy).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n} × ${k}`).join("; ")}]` : ""}, ${e.skipped} not readable${e.refused ? `, ${e.refused} left for later because their website refused us` : ""}${e.rendered ? `; ${e.rendered} built with JavaScript read in a browser, ${e.renderedWithFacts} with facts` : ""}). Filled: ${f.deadline} closing dates, ${f.place} places, ${f.jobType} contract types, ${f.grade} grades, ${f.experience} experience, ${f.languages} languages.${e.ai.asked ? ` AI read ${e.ai.asked} pages: ${e.ai.filled} details filled, ${e.ai.rejected} answers rejected by the checks${e.ai.rejected ? ` (${Object.entries(e.ai.why).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} × ${k}`).join("; ")})` : ""}, ${e.ai.tokensIn + e.ai.tokensOut} tokens.` : ""}`);
         }
       } catch (e) {
         notes.push(`Vacancy pages were not read: ${(e as Error).message}`);
@@ -615,7 +622,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     if (isCli && !stoppedEarly) {
       try {
         const c = await recheckUndatedJobs();
-        if (c.checked) notes.push(`Still open? ${c.checked} jobs checked on the employer's page: ${c.closed} closed and hidden, ${c.open} still open, ${c.unknown} couldn't be checked${c.reopened ? `, ${c.reopened} listed again (the page no longer says the vacancy is filled or withdrawn)` : ""}.`);
+        if (c.checked || c.refused) notes.push(`Still open? ${c.checked} jobs checked on the employer's page: ${c.closed} closed and hidden, ${c.open} still open, ${c.unknown} couldn't be checked${c.reopened ? `, ${c.reopened} listed again (the page no longer says the vacancy is filled or withdrawn)` : ""}${c.refused ? `; ${c.refused} left as they are because their website refused us` : ""}.`);
       } catch (e) {
         notes.push(`Undated jobs were not re-checked: ${(e as Error).message}`);
       }

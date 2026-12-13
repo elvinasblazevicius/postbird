@@ -47,7 +47,8 @@ export const DUTY_STATIONS: Record<string, string> = {
   // Duty stations the December 2026 audit found listed without a country.
   "Trieste": "IT", "Nuwakot": "NP", "Karshi": "UZ", "Qarshi": "UZ",
   "Jenin": "PS", "Tulkarem": "PS", "Nablus": "PS", "Rio de Janeiro": "BR", "Ashkhabad": "TM", "Entebbe": "UG",
-  "Jalalabad": "AF", "Gonaives": "HT", "Gonaïves": "HT", "Mosul": "IQ", "Benghazi": "LY", "Pohnpei": "FM", "Maastricht": "NL",
+  // Not "Jalalabad": Jalal-Abad in Kyrgyzstan, a UN duty station too, is also written so (extract.ts AMBIGUOUS_CITIES).
+  "Gonaives": "HT", "Gonaïves": "HT", "Mosul": "IQ", "Benghazi": "LY", "Pohnpei": "FM", "Maastricht": "NL",
 };
 
 /**

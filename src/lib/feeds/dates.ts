@@ -67,7 +67,7 @@ export function findDate(text: string, order?: NumericOrder): string | null {
 }
 
 const DEADLINE_LABEL =
-  /(closing\s+date(?:\s+for\s+(?:external\s+|internal\s+)?applications?)?|closing\s+at|application\s+deadline|apply\s+before|applications?\s+(?:are\s+)?due(?:\s+by)?|deadline\s+for\s+(?:applications?|submission)|deadline(?![-\w])|apply\s+by|applications?\s+close[sd]?(?:\s+on)?|closes\s+on|closing\s+on|vacancy\s+end\s+date|posting\s+end\s+date|date\s+limite(?:\s+de\s+candidature)?|fecha\s+l[ií]mite|fecha\s+de\s+cierre)/gi;
+  /(closing\s+date(?:\s+for\s+(?:external\s+|internal\s+)?applications?)?|closing\s+at|application\s+deadline|apply\s+before|applications?\s+(?:are\s+)?due(?:\s+by)?|deadline\s+for\s+(?:applications?|submission)|deadline\s+to\s+apply|deadline(?![-\w])|apply\s+by|applications?\s+close[sd]?(?:\s+on)?|closes\s+on|closing\s+on|vacancy\s+end\s+date|posting\s+end\s+date|date\s+limite(?:\s+de\s+candidature)?|fecha\s+l[ií]mite|fecha\s+de\s+cierre)/gi;
 
 /** The order a website writes numeric dates in, when it is known (IMPORT_SETTINGS.dayFirstDateHosts). */
 export function numericOrderFor(host: string | null | undefined): NumericOrder | undefined {
@@ -78,10 +78,28 @@ export function numericOrderFor(host: string | null | undefined): NumericOrder |
 /** A line that is only a date, or starts with one ("December 14, 2026", "Monday, 21-Dec-2026 (23:59 GMT)"). */
 const STARTS_WITH_DATE = new RegExp(`^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?,?\\s+)?(?:\\d{1,4}\\b|(?:${MONTH_RE})\\b)`, "i");
 
-/** A label of another date ("Posted", "Publication date", "Start date"): a date under it is not the closing date. */
-const OTHER_DATE_LABEL = /^[\s•·*|>-]*(?:date\s+)?(?:posted|posting|published|publication|issued?|issue|opening|open|start(?:ing)?|advertised|created)\b[^\n\d]{0,25}$/i;
+/**
+ * The words of another date's label ("Posted on", "Date of issue", "Advertised", "Date de publication",
+ * "Fecha de publicación", "Start date"): a date that belongs to one of these is not the closing date.
+ */
+const OTHER_DATE_WORDS = "(?:date\\s+(?:of|de)\\s+|fecha\\s+de\\s+)?(?:posted|posting|published|publication|publicaci[oó]n|publicado|publi[ée]e?|issued?|issue|emisi[oó]n|[ée]mission|opening|open|start(?:ing)?|advertised|created|parution|mise en ligne)";
+/** A line that is only another date's label: a date under it is not the closing date. */
+const OTHER_DATE_LABEL = new RegExp(`^[\\s•·*|>-]*(?:date\\s+)?${OTHER_DATE_WORDS}\\b[^\\n\\d]{0,25}$`, "i");
+/**
+ * Another date's label within a line, in the forms labels take (not the bare words "open", "issue" or
+ * "start", which prose uses: "open to all nationalities", "start of the assignment").
+ */
+const OTHER_DATE_ANYWHERE = /(?:^|[^\p{L}])(?:posted|date posted|posting date|published|publication date|date of (?:publication|issue|posting)|issue date|issued|advertised|opening date|start date|created|date de (?:publication|parution|mise en ligne)|publi[ée]e? le|mis en ligne le|fecha de (?:publicaci[oó]n|emisi[oó]n)|publicad[oa])(?![\p{L}])/iu;
 /** Two or more dates on one line ("1 December 2026 31 December 2026": a row of values under a row of labels). */
 const twoDates = (line: string) => (line.match(/\b20\d{2}\b/g) ?? []).length >= 2 || (line.match(new RegExp(`\\b(?:${MONTH_RE})\\b`, "gi")) ?? []).length >= 2;
+
+/** Where the last match of `re` in `text` ends, or -1. */
+function lastMatchEnd(text: string, re: RegExp): number {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+  let end = -1;
+  for (const m of text.matchAll(g)) end = (m.index ?? 0) + m[0].length;
+  return end;
+}
 
 /**
  * Extract a deadline from text where it is explicitly labelled: the date in the rest of the label's
@@ -114,11 +132,20 @@ export function extractDeadline(text: string, order?: NumericOrder): string | nu
       continue;
     }
     // "Posted | Closing date" as one row of labels: the dates that follow are in the same order, so the
-    // first is the posting date. No date from a label that stands right after another date's label.
-    if (/\b(?:posted|posting date|date posted|published|publication date|issue date|issued|opening date|start date)\s*[|:/·\t ]*$/i.test(text.slice(Math.max(0, m.index - 40), m.index))) continue;
+    // first is the posting date. No date from a label that stands after another date's label on its line
+    // with no date between the two ("Posted on Application deadline 1 Dec 2026 31 Dec 2026", "Date de
+    // publication Date limite …"). "Posted on 1 Dec 2026, closing date 31 Dec 2026" is fine: the posting
+    // label has its own date before this one.
+    const lineStart = text.lastIndexOf("\n", m.index - 1) + 1;
+    const before = text.slice(lineStart, m.index);
+    const lastOther = lastMatchEnd(before, OTHER_DATE_ANYWHERE);
+    if (lastOther >= 0 && !findDate(before.slice(lastOther), order)) continue;
     // Look only at the rest of the same sentence, so a later unrelated date is never picked up.
     let after = rest.slice(0, 120).split(/\.\s+(?=[A-Z])|\n|;/)[0];
     after = after.replace(/^\s*(?:\([^)]{0,40}\))?\s*(?::|：|\s[-–—]\s|is|on|:)?\s*/i, "");
+    // Another date's label between this label and the date ("Closing date | Posted on 1 Dec 2026"): that date is the other one.
+    const firstDateAt = after.search(/\d/);
+    if (OTHER_DATE_ANYWHERE.test(firstDateAt >= 0 ? after.slice(0, firstDateAt) : after)) continue;
     // "extended from 10 November to 30 November 2026": the new date is the one after "to"
     const extended = after.match(/extended\b.*?\bto\b(.*)$/i);
     if (extended) {
@@ -139,6 +166,24 @@ export function notBeforePublished(deadline: string | null, published: Date | st
   if (!deadline || !published) return deadline;
   const day = typeof published === "string" ? published.slice(0, 10) : Number.isNaN(published.getTime()) ? null : published.toISOString().slice(0, 10);
   return day && deadline < day ? null : deadline;
+}
+
+/**
+ * For a closing date read from a page (where the posting date stands near it): kept only when it is
+ * strictly after `latestPublishedDay`, the latest calendar day the vacancy may have been published on
+ * in the employer's own time zone (enrich.ts SINCE: the publication time plus 14 hours). A date on or
+ * before it may be the posting date, so it is dropped: no date rather than a wrong one.
+ */
+export function closingAfterPublished(deadline: string | null, latestPublishedDay: string | null | undefined): string | null {
+  if (!deadline || !latestPublishedDay) return deadline;
+  return deadline <= latestPublishedDay.slice(0, 10) ? null : deadline;
+}
+
+/** The latest calendar day an instant may be in any time zone (UTC+14 at most), for closingAfterPublished. */
+export function latestDayOf(t: Date | string | null | undefined): string | null {
+  if (!t) return null;
+  const ms = typeof t === "string" ? Date.parse(t) : t.getTime();
+  return Number.isNaN(ms) ? null : new Date(ms + 14 * 3600_000).toISOString().slice(0, 10);
 }
 
 /** Parse a feed timestamp (RFC 822 / ISO 8601). Returns a Date or null. */

@@ -22,7 +22,7 @@ describe.skipIf(!TEST_DB)("re-reading a vacancy's page (database)", () => {
   let sync: typeof import("@/lib/feeds/sync");
   let id = 0;
   const soon = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
-  const counters = (): EnrichResult => ({ checked: 0, withFacts: 0, nothing: 0, blocked: 0, errors: 0, skipped: 0, rendered: 0, renderedWithFacts: 0, ai: { asked: 0, filled: 0, rejected: 0, tokensIn: 0, tokensOut: 0, why: {} }, filled: { deadline: 0, place: 0, jobType: 0, grade: 0, experience: 0, languages: 0 }, via: {} });
+  const counters = (): EnrichResult => ({ checked: 0, withFacts: 0, nothing: 0, blocked: 0, errors: 0, skipped: 0, refused: 0, rendered: 0, renderedWithFacts: 0, ai: { asked: 0, filled: 0, rejected: 0, tokensIn: 0, tokensOut: 0, why: {} }, filled: { deadline: 0, place: 0, jobType: 0, grade: 0, experience: 0, languages: 0 }, via: {} });
   const due = async (): Promise<DueJob> => (await sql`
     select id::int as id, title, apply_url, apply_host, deadline::text as deadline, country_code, location_text, job_type, grade, min_experience_years, languages, page_attempts, description_html, ai_checked_at, organization_id::int as organization_id,
            coalesce(published_at, first_seen_at)::date::text as since from jobs where id = ${id}`)[0];

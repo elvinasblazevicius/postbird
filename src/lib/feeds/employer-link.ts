@@ -119,9 +119,13 @@ const CAREERS_HOME_PART = /^(?:[a-z]{2}(?:[-_][a-z]{2})?|about(?:-us)?|careers?|
  *    Oracle's ("…/CandidateExperience/en/sites/CX_1001"), Taleo's job search ("…/jobsearch.ftl") and
  *    SuccessFactors' category lists ("…/go/All-vacancies/4648801/").
  * Anything that could name a vacancy counts as one: a file, a route after "#" ("#/job/123"), any
- * parameter whose value has a digit ("?gh_jid=4567890", "?career_job_req_id=12345", "?p=123"), a digit
+ * parameter whose value has a digit ("?gh_jid=4567890", "?career_job_req_id=12345", "?p=123") or whose name
+ * names a vacancy, whatever its value ("?job=programme-analyst", "?title=…", JOB_PARAM), a digit
  * anywhere in the path, Workday's "/details/…". When in doubt it is a vacancy link, and the listing stays.
  */
+/** Query parameters that name one vacancy (any value): "job", "title", "position", "vacancy", "jobId", "req", "ref"… */
+const JOB_PARAM = /^(?:job|jobs|job_?(?:id|code|no|number|ref|title|name|slug)|jobid|title|position|position_?id|post|posting|posting_?id|vacancy|vacancy_?(?:id|no|number|ref)|vac_?id|req|req_?id|requisition|requisition_?id|id|jid|gh_jid|ref|reference|opening|opening_?id|offer|offer_?id|role|advert|ad_?id|career_?job_?req_?id|jobreq|jobreqid)$/i;
+
 export function isVacancyLink(url: string | null | undefined): boolean {
   if (!url) return false;
   let u: URL;
@@ -135,7 +139,9 @@ export function isVacancyLink(url: string | null | undefined): boolean {
   const parts = path.split("/").filter(Boolean);
   // Lists that carry numbers by design: Taleo's job search ("?portal=8105120163") and SuccessFactors' categories.
   if (/\/jobsearch\.ftl$/i.test(path) || /^\/go\/[^/]+\/\d+$/i.test(path)) return false;
-  const idInQuery = [...u.searchParams.values()].some((v) => /\d/.test(v));
+  // A parameter with a digit in its value, or one whose name says it names a vacancy, whatever its value
+  // ("?job=programme-analyst", "?title=…", "?position=…").
+  const idInQuery = [...u.searchParams.entries()].some(([k, v]) => /\d/.test(v) || (v.trim() !== "" && JOB_PARAM.test(k)));
   // Workday: the site's front is "[en-US/]Site" (or "recruiting/employer/Site" on the shared address).
   if (/(^|\.)myworkdayjobs\.com$/.test(host)) {
     const rest = /^[a-z]{2}-[A-Z]{2}$/.test(parts[0] ?? "") ? parts.slice(1) : parts;

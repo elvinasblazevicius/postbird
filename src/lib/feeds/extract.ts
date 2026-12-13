@@ -12,7 +12,7 @@ import { LANGUAGE_ALIASES, LANGUAGES } from "@/config/regions";
 import { IMPORT_SETTINGS } from "@/config/import";
 import { stripBoardText } from "@/lib/board-text";
 import { escapeRegExp, excerpt, htmlToText, normalizeForCompare, oneLine, sanitizeDescriptionMax, slugify } from "@/lib/text";
-import { extractDeadline, notBeforePublished, numericOrderFor, parseFeedDate } from "./dates";
+import { extractDeadline, numericOrderFor, parseFeedDate } from "./dates";
 import type { RawItem } from "./parse";
 import { cleanTitle, stripOrgFromTitle, titleForSlug } from "./title";
 import { canonicalizeUrl, hostOf, isListingSite, pickApplyUrl, sha256 } from "./url";
@@ -110,6 +110,20 @@ export function findCountries(text: string): string[] {
   return found;
 }
 
+/** Does a short text name towns we know, or a town and a country, in more than one country ("Rome; Geneva", "Geneva or Nairobi", "Paris, Kenya")? */
+export function placesDisagree(text: string): boolean {
+  let s = ` ${normalizeForCompare(text)} `;
+  const codes = new Set<string>();
+  for (const m of CITY_MATCHERS) {
+    const hit = s.match(m.re);
+    if (!hit || hit.index === undefined) continue;
+    if (!AMBIGUOUS_CITIES.test(m.value) && DUTY_STATIONS[m.value]) codes.add(DUTY_STATIONS[m.value]);
+    s = s.slice(0, hit.index) + " ".repeat(hit[0].length) + s.slice(hit.index + hit[0].length);
+  }
+  for (const c of findCountries(s)) codes.add(c);
+  return codes.size > 1;
+}
+
 export function findCity(text: string): string | null {
   const s = ` ${normalizeForCompare(text)} `;
   for (const m of CITY_MATCHERS) if (m.re.test(s)) return m.value;
@@ -182,9 +196,9 @@ const NOT_A_TOWN = /\d|remote|cluster|region|national|nacional|country|multiple|
  * "Nigeria-The-Federal-RepO", "Congo-The-Dem-RepOf", "Sudan-Republic-of-South".
  */
 const FORMAL_NAME_WORD = /^(?:the|of|democratic|dem|federal|united|islamic|arab|bolivarian|people'?s|republic|rep|repo|repof|south)$/i;
-/** "United States", "USA" or a US state's two-letter code among the words: a US address, where "Georgia", "New Jersey" and "New Mexico" are states. */
-const US_CONTEXT = /\b(?:united states|usa|u s a)\b/i;
-/** Countries whose names are also US states or parts of their names: read from a Workday address only with a town we know there. */
+/** "United States", "USA" or "US" as a whole part of the address: a US address, where "Georgia", "New Jersey" and "New Mexico" are states. */
+const US_CONTEXT = /(?:^|\s)(?:united states(?: of america)?|usa|us)(?=\s|$)/i;
+/** Countries whose names are also US states or parts of their names: in a US address, read only with a town we know there. */
 const ALSO_A_US_STATE = new Set(["GE", "JE", "MX"]);
 
 /**
@@ -225,31 +239,37 @@ export function placeFromWorkdayUrl(url: string): { countryCode: string; city: s
   let code: string;
   let rest: string[] | null = null;
   const joined = words.join(" ");
-  const long = US_CONTEXT.test(joined) ? null : workdayLongCountry(words);
+  // "US" only as a word of its own, as Workday writes it ("US-GA-Atlanta", "Denver-CO-USA").
+  const usAddress = US_CONTEXT.test(joined);
+  const long = usAddress ? null : workdayLongCountry(words);
   if (long) { code = long.code; rest = long.rest; }
   else {
     const all = findCountries(joined);
     // More than one country's name ("Atlanta Georgia United States", "Newark New Jersey United States"): none, not a guess.
     if (all.length !== 1) return null;
     code = all[0];
-    // The country is the address's LAST words, as a whole name ("Democratic Republic of the Congo", "USA";
-    // Workday's "Egypt Republic of" without its tail), or "USA" first ("USA-Washington-DC"): what is left
-    // is the place within it. A country's name anywhere else in the address settles nothing.
+    // The country is at one end of the address, as a whole name: last ("Democratic Republic of the Congo",
+    // "USA"; Workday's "Egypt Republic of" without its tail) or first ("USA-Washington-DC", "Kenya-Nairobi",
+    // "Jordan-Amman"). What is left is the place within it. A country's name in the middle settles nothing.
     const ws = words.length > 2 && /^republic$/i.test(words[words.length - 2]) && /^of$/i.test(words[words.length - 1]) ? words.slice(0, -2) : words;
     const isCountry = (part: string[]) => part.length > 0 && COUNTRY_NAMES.get(normalizeForCompare(part.join(" "))) === code;
     for (let n = ws.length; n >= 1 && !rest; n--) {
       if (isCountry(ws.slice(ws.length - n))) rest = ws.slice(0, ws.length - n);
-      else if (code === "US" && isCountry(ws.slice(0, n))) rest = ws.slice(n);
+      else if (isCountry(ws.slice(0, n))) rest = ws.slice(n);
     }
     if (!rest) return null;
   }
   // "New Mexico", "New Jersey": the word before the country's name makes it another place.
   if (rest.length && /^new$/i.test(rest[rest.length - 1])) return null;
-  // "Atlanta-Georgia": Georgia the country only with a town we know there ("Tbilisi-Georgia").
-  if (ALSO_A_US_STATE.has(code)) {
+  // In an address that says "United States", "USA" or "US", Georgia, Jersey and Mexico are the country only
+  // with a town we know there (Workday writes a state's name the same way as a country's).
+  if (usAddress && ALSO_A_US_STATE.has(code)) {
     const town = findCity(rest.join(" "));
     if (!town || DUTY_STATIONS[town] !== code) return null;
   }
+  // A town we know in another country settles nothing ("Atlanta-Georgia", "Paris-Kenya").
+  const townThere = rest.length ? findCity(rest.join(" ")) : null;
+  if (townThere && !AMBIGUOUS_CITIES.test(townThere) && DUTY_STATIONS[townThere] && DUTY_STATIONS[townThere] !== code) return null;
   const country = countryByCode(code)?.name ?? code;
   // "Denver CO": a US state or province code after the town.
   const state = rest.length > 1 && /^[A-Z]{2}$/.test(rest[rest.length - 1]) ? rest.pop()! : null;
@@ -339,6 +359,28 @@ const UN_EU_GRADE_SOURCE = `USG|ASG|${EU_GRADE_SOURCE}|D-?[12]|P-?[1-7]|NO-?[A-E
  * (groups of countries), and never the first word.
  */
 const TITLE_END_GRADE_RE = /^.*\p{L}[)\]]?\s+(P-?[1-4]|D-?[12]|G-?[2-6]|GS-?[2-7]|NO-?[A-D]|SC-?(?:1[01]|[1-9])|FS-?[3-7])$/u;
+/** Words a name of a group or body follows ("to the G5", "of the G20"): what comes after them is a name, not a grade. */
+const NOT_BEFORE_A_GRADE = /^(?:the|to|of|for|and|with|at|in|on|from|by)$/i;
+/** Job words a bare "G5" (WFP: "IT Operations Assistant G5") follows as a grade. */
+const ROLE_BEFORE_G = /^(?:assistant|associate|clerk|officer|secretary|driver|technician|operator|guard|storekeeper|accountant|translator|interpreter|cashier|receptionist|mechanic|messenger|cleaner|cook|nurse|aide|attendant|coordinator|supervisor|specialist|analyst|administrator|support|agent|keeper|worker|monitor)$/i;
+
+/**
+ * The grade a title part ends with (TITLE_END_GRADE_RE), or null. A bare grade written without a hyphen
+ * or space ("G5", "P4") counts only after a job word, never after "the", "to", "of"…: "Liaison Officer to
+ * the G5" names the G5 Sahel group, not a grade. A bare "G" grade needs a job word right before it
+ * ("Assistant G5"); with a hyphen or space ("G-5", "G 5") the grade is written as one.
+ */
+function endGradeOf(segment: string): string | null {
+  const m = segment.match(TITLE_END_GRADE_RE);
+  if (!m) return null;
+  const grade = m[1];
+  if (/-/.test(grade)) return grade;
+  const before = segment.slice(0, segment.length - grade.length).trim().split(/\s+/).pop()?.replace(/[)\]]$/, "") ?? "";
+  if (NOT_BEFORE_A_GRADE.test(before)) return null;
+  if (/^G\d$/i.test(grade) && !ROLE_BEFORE_G.test(before)) return null;
+  return grade;
+}
+
 /** On a "Grade:" line only: also the World Bank Group's GA to GK and the African Development Bank's PL1 to PL8. */
 const GRADE_RE = new RegExp(`\\b(${UN_EU_GRADE_SOURCE}|G[A-K]|PL-?[1-8])\\b`);
 /**
@@ -374,7 +416,7 @@ export function detectGrade(title: string, gradeLabel: string | null): string | 
     .concat(title.split(/\s[-–—|]\s|,|\/|\s\|\s/))
     .map((x) => x.trim());
   const titleGrade = segments.find((x) => TITLE_SEGMENT_GRADE_RE.test(x));
-  const endGrade = titleGrade ? null : segments.map((x) => x.match(TITLE_END_GRADE_RE)?.[1]).find(Boolean) ?? null;
+  const endGrade = titleGrade ? null : segments.map((x) => endGradeOf(x)).find(Boolean) ?? null;
   const m = (gradeLabel && gradeLabel.match(GRADE_RE)) || (titleGrade ? titleGrade.match(TITLE_SEGMENT_GRADE_RE) : null) || title.match(EU_TITLE_GRADE_RE) || (endGrade ? [endGrade, endGrade] : null);
   return m ? normalizeGrade(m[1]) : null;
 }
@@ -602,36 +644,74 @@ export function withoutPlaceholderParts(value: string | null | undefined): strin
 }
 
 /** Duty-station names shared by places in different countries: never a country on their own. */
-export const AMBIGUOUS_CITIES = /^(valencia|san jos[eé]|santiago|c[oó]rdoba|m[eé]rida|le[oó]n|san juan|victoria|kingston|georgetown|hamilton|tripoli|santa cruz|la paz|barcelona|cartagena|granada|toledo|alexandria|san fernando|trinidad|concepci[oó]n|salamanca)(?!\p{L})/iu;
+export const AMBIGUOUS_CITIES = /^(valencia|san jos[eé]|santiago|c[oó]rdoba|m[eé]rida|le[oó]n|san juan|victoria|kingston|georgetown|hamilton|tripoli|santa cruz|la paz|barcelona|cartagena|granada|toledo|alexandria|san fernando|trinidad|concepci[oó]n|salamanca|jalal-?abad)(?!\p{L})/iu;
+
+/** The US states (and DC), for "Lebanon, New Hampshire" and "Paris, Texas": a state there means the United States, never the country of the same name. */
+const US_STATES = new Set(["alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york state", "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont", "virginia", "washington state", "west virginia", "wisconsin", "wyoming", "district of columbia"]);
+/** The states' two-letter codes that are not also a country's code ("TX", but not "GA", Gabon, or "CA", Canada). */
+const US_STATE_CODES = new Set(["AK", "AZ", "CT", "FL", "HI", "IA", "KS", "KY", "MI", "MO", "NH", "NJ", "NM", "NV", "NY", "OH", "OK", "OR", "RI", "TX", "UT", "VT", "WA", "WI", "WV", "WY", "DC"]);
+/** "US", "U.S.", "USA" as a part on its own. */
+const US_PART = /^(?:u\.?\s?s\.?(?:\s?a\.?)?|united states(?: of america)?)$/i;
 
 /**
- * The country (and town) a short place text names for certain, or null. Each comma-separated part
- * counts only when the WHOLE part is a place name ("Brussels", "Belgium", "Nairobi Kenya"): "San José
- * del Guaviare" is not San José, and "Niger Delta" is not Niger. A town found in several countries
- * ("Tripoli", "Santiago", "Valencia") names none on its own. All parts together must name exactly
- * one country.
+ * The country (and town) a short place text names for certain, or null. Each part (split on ",", ";",
+ * "/", "|" and dashes) counts only when the WHOLE part is a place name ("Brussels", "Belgium", "Nairobi
+ * Kenya"): "San José del Guaviare" is not San José, and "Niger Delta" is not Niger. A town found in
+ * several countries ("Tripoli", "Santiago", "Valencia") names none on its own. All towns and countries
+ * named, joined by any of those or by "or", "and", "&", must be in exactly one country: "Rome; Geneva",
+ * "Geneva or Nairobi" name no single place. Two towns in one country give the country and no town. A US
+ * state after a comma ("Lebanon, New Hampshire", "Paris, Texas") means the United States, or nothing
+ * when that is not said: never the country of the same name ("Georgia" after a comma counts as the
+ * country only with a town we know there: "Tbilisi, Georgia").
  */
 export function certainPlace(value: string | null | undefined): { countryCode: string; city: string | null } | null {
   // Notes in brackets are not part of the name ("KARSHI (Karshkadarya region)", "Geneva (hybrid)").
   const v = (value ?? "").replace(/\([^()]*\)/g, " ").replace(/\s+/g, " ").trim().replace(/[.;]+$/, "");
   if (!v || v.length > 120 || !isPlaceText(v)) return null;
   const countries = new Set<string>();
-  let city: string | null = null;
-  let cityCountry: string | null = null;
-  for (const part of v.split(/\s*[,;/|]\s*|\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean)) {
+  const towns = new Set<string>();
+  let ambiguousTown = false;
+  let usState = false;
+  let georgiaAfterComma = false;
+  const parts = v.split(/\s*[,;/|]\s*|\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean);
+  for (const [i, part] of parts.entries()) {
+    const norm = normalizeForCompare(part);
+    if (US_PART.test(part)) { countries.add("US"); continue; }
+    // After a comma, a US state: the United States, never the country of the same name.
+    if (i > 0) {
+      if (norm === "georgia") { georgiaAfterComma = true; continue; }
+      if (US_STATES.has(norm) || US_STATE_CODES.has(part)) { usState = true; continue; }
+    }
     // In a labelled place a part that is exactly a country's name is that country ("Lebanon", "Niger", "Georgia").
-    const exact = COUNTRY_NAMES.get(normalizeForCompare(part));
+    const exact = COUNTRY_NAMES.get(norm);
     if (exact) { countries.add(exact); continue; }
     const whole = placeOnly(part);
     if (!whole) continue;
     for (const c of whole.countries) countries.add(c);
-    if (whole.city && !city) { city = whole.city; cityCountry = AMBIGUOUS_CITIES.test(whole.city) ? null : DUTY_STATIONS[whole.city] ?? null; }
+    for (const t of whole.cities) {
+      towns.add(t);
+      if (AMBIGUOUS_CITIES.test(t)) ambiguousTown = true;
+    }
   }
-  if (countries.size > 1) return null;
-  const code = countries.size === 1 ? [...countries][0] : cityCountry;
-  if (!code) return null;
-  // A known duty station in another country than the one named settles nothing ("Paris, United States").
-  if (city && !AMBIGUOUS_CITIES.test(city) && DUTY_STATIONS[city] && DUTY_STATIONS[city] !== code) return null;
+  // Every town we know is in its own country: towns and countries must all agree.
+  const townCountries = new Set([...towns].filter((t) => !AMBIGUOUS_CITIES.test(t)).map((t) => DUTY_STATIONS[t]).filter(Boolean));
+  if (georgiaAfterComma) {
+    // "Tbilisi, Georgia" is the country; "Atlanta, Georgia" or a town we don't know is not said for certain.
+    if (townCountries.size === 1 && townCountries.has("GE")) countries.add("GE");
+    else return null;
+  }
+  if (usState) {
+    if (countries.size === 0 && townCountries.size === 0) return null; // "Springfield, Illinois": not said in so many words
+    countries.add("US");
+  }
+  const all = new Set([...countries, ...townCountries]);
+  if (all.size !== 1) return null;
+  // A town several countries share, beside another town, settles nothing ("Santiago or Lima").
+  if (ambiguousTown && towns.size > 1) return null;
+  const code = [...all][0];
+  // A town several countries share counts only with its country named ("San José, Costa Rica").
+  if (ambiguousTown && countries.size === 0) return null;
+  const city = towns.size === 1 ? [...towns][0] : null;
   return { countryCode: code, city };
 }
 
@@ -727,14 +807,16 @@ export function isPlaceText(value: string | null | undefined): boolean {
  * A title segment counts as a place only if it consists of place names and
  * nothing else ("Nairobi, Kenya" yes; "Paris Agreement" or "New Mexico" no).
  */
-function placeOnly(segment: string): { countries: string[]; city: string | null } | null {
+function placeOnly(segment: string): { countries: string[]; city: string | null; cities: string[] } | null {
   let rest = ` ${normalizeForCompare(segment)} `;
   const countries: string[] = [];
   let city: string | null = null;
+  const cities: string[] = [];
   for (const m of CITY_MATCHERS) {
     const hit = rest.match(m.re);
     if (hit && hit.index !== undefined) {
       city ??= m.value;
+      cities.push(m.value);
       rest = rest.slice(0, hit.index) + " " + rest.slice(hit.index + hit[0].length);
     }
   }
@@ -750,7 +832,7 @@ function placeOnly(segment: string): { countries: string[]; city: string | null 
   if (leftover) return null;
   const words = normalizeForCompare(segment);
   if (!city && countries.length === 1 && AMBIGUOUS_PLACES.has(words)) return null;
-  return { countries, city };
+  return { countries, city, cities };
 }
 
 /** The place a title's last parts name ("Officer (NO-3), Maseru – Lesotho"): country code, city and the part as written. */
@@ -759,8 +841,13 @@ export function placeFromTitle(title: string): { countryCode: string | null; cit
   for (const seg of [...titleTailSegments(title), ...commaParts]) {
     const place = placeOnly(seg);
     if (place && (place.countries.length === 1 || place.city)) {
-      const city = place.city;
-      return { countryCode: place.countries.length === 1 ? place.countries[0] : city ? DUTY_STATIONS[city] ?? null : null, city, locationText: seg };
+      // A town several countries share ("Santiago", "Tripoli", "Valencia", "San José") names a country only
+      // with its country named beside it; towns in different countries ("Geneva or Nairobi") name none.
+      if (place.countries.length !== 1 && place.cities.some((c) => AMBIGUOUS_CITIES.test(c))) continue;
+      const townCountries = new Set(place.cities.filter((c) => !AMBIGUOUS_CITIES.test(c)).map((c) => DUTY_STATIONS[c]).filter(Boolean));
+      if (new Set([...place.countries, ...townCountries]).size > 1) continue;
+      const city = place.cities.length === 1 ? place.city : null;
+      return { countryCode: place.countries.length === 1 ? place.countries[0] : city ? DUTY_STATIONS[city] ?? null : [...townCountries][0] ?? null, city, locationText: seg };
     }
   }
   // Anywhere in the title, when it names exactly one country ("CFRA Project BURUNDI", "(Ukraine Nationals Only)").
@@ -1023,11 +1110,15 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   let knownCity: string | null = null;
   if (cityLabel || locLabel) {
     knownCity = findCity((cityLabel ?? locLabel)!);
+    // Towns (or a town and a country) in different countries ("Rome; Geneva", "Geneva or Nairobi"): no town, no country.
+    if (knownCity && placesDisagree((cityLabel ?? locLabel)!)) knownCity = null;
     // A name several countries share ("San José", "Tripoli", "Santiago", "Valencia") settles nothing without
     // its country: "Duty station: San José del Guaviare" is not San José, Costa Rica.
     if (knownCity && AMBIGUOUS_CITIES.test(knownCity) && countries.length === 0) knownCity = null;
   } else for (const seg of titleTailSegments(title)) {
     const place = placeOnly(seg);
+    // A town several countries share ("… – Tripoli") names no country unless one is named ("Tripoli, Libya").
+    if (place?.city && AMBIGUOUS_CITIES.test(place.city) && countries.length === 0) break;
     if (place?.city) { knownCity = place.city; if (!locationText) locationText = seg; break; }
   }
   // "Duty Station: PARIS" with "(Côte d'Ivoire)" in the title: the labelled duty station decides the country.
@@ -1119,13 +1210,17 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   if (publishedAt && publishedAt.getTime() > Date.now() + 36 * 3600_000) publishedAt = null; // future dates are not trusted
   const dateOrder = numericOrderFor(applyHost);
   let deadline = extractDeadline(head, dateOrder) ?? extractDeadline(title, dateOrder);
+  // More than about a year ahead, or a year behind, is not a closing date (a contract's end, a typing
+  // slip). Any other labelled closing date in the past is kept, however recent the feed's date: an item
+  // found after its closing date is imported as closed, and a feed that dates an edit today never makes a
+  // closed vacancy open with no closing date. (The feed's date is when the item last changed, not when the
+  // vacancy was published, so it can't tell a posting date from a closing date; extractDeadline's label
+  // rules do. sync.ts also never reopens a closed listing whose item stops giving its date.)
   if (deadline) {
-    const ref = publishedAt ?? new Date();
     const d = new Date(`${deadline}T00:00:00Z`).getTime();
-    if (d < ref.getTime() - 7 * 86400_000 || d > ref.getTime() + 400 * 86400_000) deadline = null; // implausible
+    const ref = (publishedAt ?? new Date()).getTime();
+    if (d < Math.min(ref, Date.now()) - 365 * 86400_000 || d > ref + 400 * 86400_000) deadline = null;
   }
-  // Never a closing date before the day the item was published: that is the posting date, read by mistake.
-  deadline = notBeforePublished(deadline, publishedAt);
 
   // Content (only what the feed's policy allows)
   const policy = feed.contentPolicy;

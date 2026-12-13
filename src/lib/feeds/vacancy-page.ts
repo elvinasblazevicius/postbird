@@ -62,7 +62,8 @@ export function smartRecruitersApiUrl(url: string): string | null {
 export function workdayApiUrl(url: string, sharedAddress: boolean = IMPORT_SETTINGS.vacancyPages.workdaySharedAddress): string | null {
   const m = url.match(/^https:\/\/(([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/job\/([^?#]+)/i);
   // The same public job data on Workday's shared address (wd3.myworkdaysite.com), which answers the
-  // import where an employer's own Workday address turns it away with "429 Too Many Requests".
+  // import where an employer's own Workday address turns it away with a bot check (a Cloudflare
+  // challenge: HTTP 429 with "cf-mitigated: challenge", not a rate limit). Off unless allowed (see the setting).
   if (m) return sharedAddress ? `https://${m[3].toLowerCase()}.myworkdaysite.com/wday/cxs/${m[2]}/${m[4]}/job/${m[5]}` : `https://${m[1]}/wday/cxs/${m[2]}/${m[4]}/job/${m[5]}`;
   const site = url.match(/^https:\/\/(wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/?#]+)\/([^/?#]+)\/job\/([^?#]+)/i);
   return site ? `https://${site[1]}/wday/cxs/${site[2]}/${site[3]}/job/${site[4]}` : null;
@@ -297,10 +298,14 @@ export function factsFromText(title: string, url: string, html: string): PageFac
 /**
  * A labelled closing date further down the page than the import looks in a feed item, or in a
  * part of the page outside its main content (a side panel with "Application deadline", a header
- * with "Closing at"). Still only a date that follows a closing-date label.
+ * with "Closing at"). Still only a date that follows a closing-date label, read line by line with the
+ * same rules as the import (extractDeadline): a row of labels ("Posted on | Application deadline")
+ * over a row of dates gives none, and neither does a date under another date's label. The page is
+ * never run together into one line, which would pair the closing-date label with the posting date.
  */
 function labelledDeadlineAnywhere(main: string, html: string, order?: NumericOrder): string | null {
-  return plausibleDeadline(extractDeadline(flatText(main), order)) ?? plausibleDeadline(extractDeadline(flatText(html.slice(0, 600_000)), order));
+  return plausibleDeadline(extractDeadline(htmlToText(main), order))
+    ?? plausibleDeadline(extractDeadline(htmlToText(html.slice(0, 600_000).replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")), order));
 }
 
 /** A page's text on one line, scripts and styles left out. */
