@@ -405,7 +405,7 @@ describe("emails that lead to a checkout or to billing", () => {
 
   it("the account link email is worded for its purpose", () => {
     const links = { accountUrl: "https://x.test/account?t=" + "a".repeat(64), unsubscribeUrl: "https://x.test/u" };
-    expect(accountLinkEmail(links).subject).toBe(`Your ${siteConfig.name} account link`);
+    expect(accountLinkEmail(links).subject).toBe(`Your ${siteConfig.name} sign-in link`);
     const cancel = accountLinkEmail({ ...links, purpose: "cancel" });
     expect(cancel.subject).toBe(`Your link to cancel your ${siteConfig.name} plan`);
     expect(cancel.text).toContain("Cancel plan");

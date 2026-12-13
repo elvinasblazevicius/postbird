@@ -157,7 +157,10 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
     await sql`update locks set locked_until = null, holder = null`;
   });
 
-  describe("webhook → subscriber", () => {
+  /** The sign-in link in an email (/account/signin?k=…), or null. */
+const signInKey = (text: string | undefined) => text?.match(/\/account\/signin\?k=([0-9a-f]{64})/)?.[1] ?? null;
+
+describe("webhook → subscriber", () => {
     let ref = "";
 
     it("a checkout creates a pending subscriber with its first search, and sends no email", async () => {
@@ -357,7 +360,10 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(byTo["weekly@example.org"].text).toContain("Senior nurse");
       for (const m of sent) {
         expect(m.text).not.toMatch(/demo|Nurse closed|Accountant|Nurse old/);
-        expect(m.text).toContain("/account?t=");
+        // Alert emails get forwarded: their link manages the alerts only, never one that signs in.
+        expect(m.text).toContain("/alerts/manage?token=");
+        expect(m.text).not.toContain("/account?t=");
+        expect(m.text).not.toContain("/account/signin");
         expect(m.headers?.["List-Unsubscribe"]).toContain("/api/unsubscribe?token=");
       }
       const unsent = await sql`select count(*)::int as n from saved_searches where last_sent_at is null and subscriber_id in (${dailyId}, ${weeklyId})`;
@@ -639,7 +645,21 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(await account.sendAccountLink("rotate@example.org")).toBe(true);
       const [{ manage_token: same }] = await sql`select manage_token from subscribers where id = ${acct.id}`;
       expect(same).toBe(acct.manage_token);
-      expect(sent[0].text).toContain(`/account?t=${same}`);
+      // A sign-in link (24 hours) that opens this account; not used up when opened, gone once expired.
+      const key = signInKey(sent[0].text);
+      expect(await account.redeemSignInLink(key)).toBe(same);
+      expect(await account.redeemSignInLink(key)).toBe(same);
+      expect(await account.redeemSignInLink("0".repeat(64))).toBeNull();
+      expect(await account.redeemSignInLink(same)).toBeNull(); // the account link itself isn't a sign-in link
+      expect(await account.signInLinkEmail(key)).toBe("rotate@example.org");
+      await sql`update sign_in_links set expires_at = now() - interval '1 minute' where subscriber_id = ${acct.id}`;
+      expect(await account.redeemSignInLink(key)).toBeNull();
+      expect(await account.signInLinkEmail(key)).toBeNull();
+      // Expired links are cleared a day after they expire.
+      await sql`update sign_in_links set expires_at = now() - interval '2 days' where subscriber_id = ${acct.id}`;
+      await account.forgetExpiredSignInLinks();
+      expect(await sql`select 1 from sign_in_links where subscriber_id = ${acct.id}`).toHaveLength(0);
+      expect(sent[0].text).not.toContain(`/account?t=`);
       expect(sent[0].key).toMatch(new RegExp(`^account-link:${acct.id}:[0-9a-f]{16}$`));
       // A stranger asking again for the same address changes nothing either.
       expect(await account.sendAccountLink("rotate@example.org")).toBe(true);
@@ -647,7 +667,12 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
 
       // "Sign out on all devices": a new link; the old one, in every browser and email, stops working.
       expect(await account.replaceAccountLink("not-a-token")).toBe(false);
+      // A sign-in link not yet used stops working too.
+      expect(await account.sendAccountLink("rotate@example.org")).toBe(true);
+      const unused = signInKey(sent.at(-1)?.text);
+      expect(await account.redeemSignInLink(unused)).toBe(acct.manage_token);
       expect(await account.replaceAccountLink(acct.manage_token)).toBe(true);
+      expect(await account.redeemSignInLink(unused)).toBeNull();
       const [{ manage_token: fresh }] = await sql`select manage_token from subscribers where id = ${acct.id}`;
       expect(fresh).not.toBe(acct.manage_token);
       expect(account.isManageToken(fresh)).toBe(true);
@@ -662,7 +687,8 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
         values ('rotation-check', 'Rotation check officer', 'https://example.org/rotation-check', 'example.org', 'hash-rotation-check', 'active', now() - interval '1 hour', now() - interval '1 hour')`;
       await digest.runAlerts();
       const alert = sent.find((m) => m.to === "rotate@example.org");
-      expect(alert?.text).toContain(`/account?t=${fresh}`);
+      expect(alert?.text).toContain("/alerts/manage?token=");
+      expect(alert?.text).not.toContain(fresh);
       expect(alert?.key).toMatch(/^alerts:[0-9a-f]{40}$/);
     });
 
@@ -934,7 +960,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(sent.filter((m) => m.to === "capped@example.org")).toHaveLength(account.ACCOUNT_LINKS_PER_DAY);
       // The link is never replaced by emailing it: the last emailed link is the current one.
       const [{ manage_token }] = await sql`select manage_token from subscribers where email = 'capped@example.org'`;
-      expect(sent.filter((m) => m.to === "capped@example.org").at(-1)?.text).toContain(`/account?t=${manage_token}`);
+      expect(await account.redeemSignInLink(signInKey(sent.filter((m) => m.to === "capped@example.org").at(-1)?.text))).toBe(manage_token);
       // An address without an account gets the same answer.
       for (let i = 0; i < 7; i++) expect(await account.sendAccountLink("nobody-here@example.org")).toBe(true);
       // Another address is not affected.
@@ -1073,7 +1099,7 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect((await sql`select manage_token from subscribers where id = ${r.id}`)[0].manage_token).toBe(r.manage_token);
       const m = sent.find((x) => x.to === "keep-link@example.org")!;
       expect(m.subject).toBe("Your link to cancel your 193 Flags plan");
-      expect(m.text).toContain(`/account?t=${r.manage_token}`);
+      expect(await account.redeemSignInLink(signInKey(m.text))).toBe(r.manage_token);
     });
 
     it("the trial form with an address that has a plan resends the current link and never replaces it", async () => {
@@ -1089,8 +1115,8 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(mails).toHaveLength(2);
       for (const m of mails) {
         expect(m.subject).toBe("You already have 193 Flags Premium");
-        expect(m.text).toContain(`/account?t=${r.manage_token}`);
-        expect(m.text).toContain("your current account link");
+        expect(await account.redeemSignInLink(signInKey(m.text))).toBe(r.manage_token);
+        expect(m.text).toContain("works for 24 hours");
         expect(m.text).not.toContain("no longer work");
       }
       // Each send has its own key, so the second isn't taken for a repeat of the first.

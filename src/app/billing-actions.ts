@@ -205,12 +205,14 @@ export async function removeSearchAction(_prev: FormState, form: FormData): Prom
 
 export async function frequencyAction(_prev: FormState, form: FormData): Promise<FormState> {
   return guarded("frequency", async () => {
-    const acct = await accountFrom(form);
+    // The account page (its link, "t"), or the alerts page from an alert email (the unsubscribe token).
+    const acct = (await accountFrom(form)) ?? (await findByUnsubscribeToken(form.get("token")));
     if (!acct) return INVALID_LINK;
     const f = String(form.get("frequency") ?? "");
     if (f !== "daily" && f !== "weekly") return { status: "error", message: "Choose daily or weekly." };
     await sql`update subscribers set frequency = ${f} where id = ${acct.id}`;
-    refresh();
+    // The alerts page has taken its token out of the address: drawn again, it couldn't find the subscriber (the form shows the choice itself).
+    if (!form.get("token")) refresh();
     return { status: "success", message: f === "daily" ? "You'll get at most one email a day." : "You'll get at most one email a week." };
   });
 }
@@ -302,15 +304,26 @@ export async function restartPlanAction(_prev: FormState, form: FormData): Promi
   redirect(target); // outside try: redirect() works by throwing
 }
 
+/** "Email me a sign-in link" on the alerts page (an alert email's link): the full account, by email. */
+export async function unsubscribeSignInLinkAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return emailLinkFromAlerts(form, "manage");
+}
+
 /**
- * "Cancel my plan" on the unsubscribe page. Its token is the unsubscribe
- * link's, which is in every email and never changes, so it doesn't open
- * billing itself: it emails the account link, worded for cancelling.
+ * "Email me a link to cancel" on the unsubscribe and alerts pages. Its token is the unsubscribe
+ * link's, which is in every email and never changes, so it doesn't open billing itself: it emails a
+ * sign-in link, worded for cancelling.
  */
 export async function unsubscribeCancelLinkAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return emailLinkFromAlerts(form, "cancel");
+}
+
+async function emailLinkFromAlerts(form: FormData, purpose: "manage" | "cancel"): Promise<FormState> {
   const sub = await orError("cancel link", findByUnsubscribeToken(form.get("token")));
   if (sub === "error") return { status: "error", message: SERVER_ERROR };
   if (!sub) return { status: "error", message: "This link isn't valid any more. Use the link in your latest email from us." };
+  // Signing in from here goes to the account page: a "back to" page saved by an earlier sign-in form is dropped.
+  (await cookies()).delete(RETURN_COOKIE);
   const h = await headers();
   const limit = await safeRateLimit(`account-login:${clientIp(h)}`, 5, 3600);
   if (limit === "error") return { status: "error", message: SERVER_ERROR };
@@ -322,13 +335,13 @@ export async function unsubscribeCancelLinkAction(_prev: FormState, form: FormDa
     if (await rateLimit(`account-link:${sub.email}`, 3, 3600)) {
       const email = sub.email;
       after(async () => {
-        await sendAccountLink(email, "cancel").catch((e: Error) => console.error("cancel link failed", e.message));
+        await sendAccountLink(email, purpose).catch((e: Error) => console.error("account link failed", e.message));
       });
     }
   } catch (e) {
     console.error("cancel link failed", (e as Error).message);
   }
-  return { status: "success", message: "We've emailed you a link to cancel your plan." };
+  return { status: "success", message: purpose === "cancel" ? "We've emailed you a link to cancel your plan." : "We've emailed you a sign-in link. It works for 24 hours." };
 }
 
 const LOGIN_MESSAGE = "If this address has an account with us, we've emailed it the link. It can take a minute or two to arrive; check your spam folder too.";

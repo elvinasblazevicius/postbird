@@ -30,11 +30,11 @@ export default function AccountLoginPage() {
         You&apos;re signed in on this browser. <Link href="/account" className="font-semibold text-accent underline underline-offset-2">Go to your account</Link>
       </p>
       <p className="mt-3 text-lg text-slate">
-        There&apos;s no password: enter the address you get our emails at and we&apos;ll email you a private link to your account, where you see your plan and billing and your CV matches, change your searches,
+        There&apos;s no password: enter the address you get our emails at and we&apos;ll email you a sign-in link (it works for 24 hours) to your account, where you see your plan and billing and your CV matches, change your searches,
         switch between daily and weekly emails, or unsubscribe. Once you open the link, this browser stays signed in.
       </p>
 
-      <section aria-label="Email me my account link" className="mt-6 rounded-xl border border-rule p-5 sm:p-6">
+      <section aria-label="Email me a sign-in link" className="mt-6 rounded-xl border border-rule p-5 sm:p-6">
         <AccountLinkForm />
         {privacy}
       </section>

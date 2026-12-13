@@ -171,7 +171,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
             <div className={real ? "mt-1" : "mt-3"}><Rows rows={rows} /></div>
             {moreCount > 0 ? <p className="mt-2 text-xs font-medium text-slate">{moreLabel(moreCount)}</p> : null}
           </div>
-          <p className="border-t border-rule px-4 py-2.5 text-xs text-slate">{kind === "weekly" ? "Change your search · Unsubscribe" : "Your account · Unsubscribe"}</p>
+          <p className="border-t border-rule px-4 py-2.5 text-xs text-slate">{kind === "weekly" ? "Change your search · Unsubscribe" : "Manage your alerts · Unsubscribe"}</p>
         </div>
       </figure>
     </section>

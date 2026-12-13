@@ -105,8 +105,8 @@ export default function TermsPage() {
             </ul>
             <h3 id="cancel" className="scroll-mt-24 pt-1 text-lg font-semibold">Canceling</h3>
             <p>
-              Cancel any time: open your account (the link is in every alert email, or{" "}
-              <a className="text-accent underline" href="/account/login">get your account link by email</a>) and choose &quot;Cancel plan&quot;. You can also
+              Cancel any time: sign in to your account and choose &quot;Cancel plan&quot;. To sign in, <a className="text-accent underline" href="/account/login">get a sign-in link by email</a>,
+              or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You can also
               cancel from the link in Paddle&apos;s receipt email
               {mail ? <>, or email us at <a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a> and we&apos;ll cancel it for you</> : null}. Your alerts continue until the end of the period you have paid for, and you are not charged again.
               Unsubscribing from our emails does not cancel your plan.

@@ -36,7 +36,7 @@ export default function HelpPage() {
           a: (
             <>
               Right, there isn&apos;t one. On the <Link href="/account/login" className={link}>Sign in</Link> page, enter the address you get our emails at, and we email you a
-              private link to your account. Open it and this browser stays signed in. The account link in our emails signs you in too.
+              sign-in link. It works for 24 hours: open it on each device you use, and each one stays signed in.
             </>
           ),
         },
@@ -51,11 +51,15 @@ export default function HelpPage() {
         },
         {
           q: "How do I sign in on my phone as well?",
-          a: <>Open the Sign in page on the phone, or the account link in one of our emails there. Each device stays signed in to the same account, with the same saved vacancies and searches.</>,
+          a: <>Open the sign-in link from your email on the phone too, within 24 hours, or ask for a new one there. Each device stays signed in to the same account, with the same saved jobs and searches.</>,
         },
         {
-          q: "I forwarded an email, or signed in on someone else's device.",
-          a: <>On your account page, choose &quot;Sign out on all devices&quot;. Every device is signed out and the links in your older emails stop working; then ask for a new link on the Sign in page.</>,
+          q: "Can I forward an alert email?",
+          a: <>Yes. Links in alert emails don&apos;t sign in: &quot;Manage your alerts&quot; only changes your searches and emails. Your saved jobs, CV and plan need a sign-in link, which we email only to you.</>,
+        },
+        {
+          q: "I signed in on someone else's device.",
+          a: <>On your account page, choose &quot;Sign out on all devices&quot;. Every device is signed out; then ask for a new sign-in link.</>,
         },
         {
           q: "I signed in, but I'm signed out again.",

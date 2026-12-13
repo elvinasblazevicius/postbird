@@ -179,7 +179,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
             trialUrl: checkout.has(c.id) ? continueUrl(checkout.get(c.id)!) : o.trialUrl,
             // One free trial per person: someone who had a plan isn't offered another trial.
             hadTrial: hadTrialBefore(c, elsewhere.has(c.id)),
-            accountUrl: absoluteUrl(`/account?t=${c.manage_token}`),
+            accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`),
             unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${c.unsubscribe_token}`),
           }),
           headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
@@ -412,7 +412,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
         const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
         return {
           to: c.email,
-          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, reminders: o.reminders, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/account?t=${c.manage_token}`), unsubscribeUrl }),
+          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, reminders: o.reminders, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`), unsubscribeUrl }),
           headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           idempotencyKey: o.key,
         };
@@ -519,7 +519,7 @@ export async function runAlerts(opts: { limit?: number } = {}): Promise<AlertsRe
             // New since the earliest window of the subscriber's searches, and never listed before.
             const since = new Date(Math.min(...items.map((x) => x.l.since.getTime())));
             const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: STRONG, listedAfter: since, excludeDemo: true }));
-            if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl(`/account/matches?t=${token}`), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
+            if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl("/account/matches"), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
           }
           // A saved vacancy in today's reminder isn't listed again below it (and doesn't count as new there).
           const remind = reminders.get(sub.id) ?? [];
@@ -584,7 +584,7 @@ export async function runSavedReminders(): Promise<{ sent: number; failed: numbe
       const keys = part.map((s) => `remind:${s.id}:${createHash("sha256").update(due.get(s.id)!.map((j) => j.id).sort().join(",")).digest("hex").slice(0, 32)}`);
       const msgs: OutgoingEmail[] = part.map((s, k) => ({
         to: s.email,
-        ...savedReminderEmail({ jobs: due.get(s.id)!, accountUrl: absoluteUrl(`/account?t=${s.manage_token}`), unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${s.unsubscribe_token}`) }),
+        ...savedReminderEmail({ jobs: due.get(s.id)!, accountUrl: absoluteUrl(`/alerts/manage?token=${s.unsubscribe_token}`), unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${s.unsubscribe_token}`) }),
         headers: { "List-Unsubscribe": `<${absoluteUrl(`/api/unsubscribe?token=${s.unsubscribe_token}`)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         idempotencyKey: keys[k],
       }));

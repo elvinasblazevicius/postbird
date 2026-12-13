@@ -275,7 +275,10 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: false, used: true });
   });
 
-  describe("pressing the continue button", () => {
+  /** The sign-in link in an email (/account/signin?k=…), or null. */
+const signInKey = (text: string | undefined) => text?.match(/\/account\/signin\?k=([0-9a-f]{64})/)?.[1] ?? null;
+
+describe("pressing the continue button", () => {
     const hashOf = async (token: string) => (await import("node:crypto")).createHash("sha256").update(token).digest("hex");
     let id: number;
     beforeAll(async () => {
@@ -346,7 +349,8 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     expect(toLive.subject).toBe("You already have 193 Flags Premium");
     const [{ manage_token }] = await sql`select manage_token from subscribers where id = ${live.id}`;
     expect(manage_token).toBe(live.manage_token); // anyone can type the address here: the current link, not replaced
-    expect(toLive.text).toContain(`/account?t=${manage_token}`);
+    const { redeemSignInLink } = await import("@/lib/account");
+    expect(await redeemSignInLink(signInKey(toLive.text))).toBe(manage_token);
     expect(toLive.text).not.toContain("/account/continue");
     expect(linkToken("down@example.org")).toMatch(/^[\w-]{32}$/);
     // A new address goes straight to the trial checkout.
@@ -510,7 +514,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     const m = sent.find((x) => x.to === "paying@example.org")!;
     expect(m.subject).toBe("Your link to cancel your 193 Flags plan");
     expect(m.text).toContain("Cancel plan");
-    expect(m.text).toMatch(/\/account\?t=[0-9a-f]{64}/);
+    expect(signInKey(m.text)).toMatch(/^[0-9a-f]{64}$/);
     // A malformed token isn't looked up.
     expect(await actions.unsubscribeCancelLinkAction({ status: "idle", message: "" }, form({ token: "bad\u0000token-xxxxxxxxxxxxxx" })))
       .toMatchObject({ status: "error" });
@@ -631,6 +635,27 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
   });
 
   // ── Errors shown on Admin → Overview ───────────────────────
+
+  it("the alerts page (an alert email's link) changes daily or weekly and emails a sign-in link, with only the unsubscribe token", async () => {
+    await sql`delete from rate_limits`;
+    const email = "alerts-page@example.org";
+    const [s] = await sql<{ id: number; manage_token: string }[]>`
+      insert into subscribers (email, status, confirmed_at, billing_status, frequency, unsubscribe_token)
+      values (${email}, 'confirmed', now(), 'active', 'daily', ${tok(email)}) returning id::int as id, manage_token`;
+    const fd = (f: Record<string, string>) => { const d = new FormData(); for (const [k, v] of Object.entries(f)) d.set(k, v); return d; };
+    const idle = { status: "idle" as const, message: "" };
+    expect((await actions.frequencyAction(idle, fd({ token: tok(email), frequency: "weekly" }))).status).toBe("success");
+    expect((await sql`select frequency from subscribers where id = ${s.id}`)[0].frequency).toBe("weekly");
+    expect((await actions.frequencyAction(idle, fd({ token: "not-a-token", frequency: "daily" }))).status).toBe("error");
+    sent.length = 0;
+    expect((await actions.unsubscribeSignInLinkAction(idle, fd({ token: tok(email) }))).status).toBe("success");
+    await settle();
+    const m = sent.find((x) => x.to === email)!;
+    expect(m.subject).toBe("Your 193 Flags sign-in link");
+    const { redeemSignInLink } = await import("@/lib/account");
+    expect(await redeemSignInLink(signInKey(m.text))).toBe(s.manage_token);
+    expect((await actions.unsubscribeSignInLinkAction(idle, fd({ token: "not-a-token" }))).status).toBe("error");
+  });
 
   it("a webhook event that fails unexpectedly is recorded once per message, counted, and can be marked as dealt with", async () => {
     const ops = await import("@/lib/ops-events");
