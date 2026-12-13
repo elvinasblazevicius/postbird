@@ -581,12 +581,12 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
  * `part`: "keywords" is only the keywords field (shown openly in the free weekly card); "places"
  * only the organization and location fields (folded under "Change" there); "all" both.
  */
-export function WatchFieldset({ facets, filters, hint, hideLegend = false, part = "all" }: { facets: FacetData; filters: JobFilters; hint?: React.ReactNode; hideLegend?: boolean; part?: "all" | "keywords" | "places" }) {
+export function WatchFieldset({ facets, filters, hint, hideLegend = false, part = "all", keywordsLabel = "Keywords", keywordsPlaceholder = "e.g. data analyst, WASH, monitoring" }: { facets: FacetData; filters: JobFilters; hint?: React.ReactNode; hideLegend?: boolean; part?: "all" | "keywords" | "places"; keywordsLabel?: string; keywordsPlaceholder?: string }) {
   const keywords = (
     <div>
-      <label htmlFor="watch-q" className="mb-1.5 block text-sm font-medium text-ink">Keywords{part === "keywords" ? <span className="font-normal text-slate"> (optional)</span> : null}</label>
+      <label htmlFor="watch-q" className="mb-1.5 block text-sm font-medium text-ink">{keywordsLabel}{part === "keywords" ? <span className="font-normal text-slate"> (optional)</span> : null}</label>
       {/* type="search" and autoComplete off: browsers otherwise offer (or fill in) the email address here. */}
-      <input id="watch-q" name="watch_q" type="search" defaultValue={filters.q ?? ""} maxLength={120} placeholder="e.g. data analyst, WASH, monitoring" className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
+      <input id="watch-q" name="watch_q" type="search" defaultValue={filters.q ?? ""} maxLength={120} placeholder={keywordsPlaceholder} className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
     </div>
   );
   if (part === "keywords") return keywords;

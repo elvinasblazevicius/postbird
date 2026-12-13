@@ -103,17 +103,14 @@ export default async function TrialPage({ searchParams }: Props) {
                   <a href="/pricing/trial?restart=search#alert-signup" className="font-medium text-accent underline underline-offset-2">Start over with other keywords</a>
                 </p>
               ) : (
-                // Folded: the plan, the address and the button come first; keywords are one tap away.
-                <details className="group rounded-xl border border-rule" open={restart}>
-                  <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 px-4 py-2 text-[0.95rem] text-ink [&::-webkit-details-marker]:hidden">
-                    <span>Alerts follow: <FollowsLabel initial="all new vacancies" /></span>
-                    <span className="font-medium text-accent underline underline-offset-2 group-open:hidden">Add keywords</span>
-                  </summary>
-                  <div className="space-y-1.5 border-t border-rule px-4 pb-4 pt-3">
-                    <WatchFields part="keywords" search={null} searchLabel={null} />
-                    <p className="text-sm text-slate">Leave empty for every new vacancy. You can add more searches later.</p>
-                  </div>
-                </details>
+                // Open and optional, above the plans: without keywords the daily email carries every new vacancy
+                // (well over a hundred a day), so the choice is in view rather than behind a link.
+                <div>
+                  <WatchFields part="keywords" search={null} searchLabel={null} keywordsLabel="What jobs do you want?" keywordsPlaceholder="e.g. data analyst, procurement" />
+                  <p className="mt-1.5 text-sm text-slate">Leave empty to get every new vacancy. You can change this later.</p>
+                  {/* Not shown: it keeps the example email's "your emails will follow…" note in step with the field. */}
+                  <span hidden><FollowsLabel initial="all new vacancies" /></span>
+                </div>
               )
             }
           />

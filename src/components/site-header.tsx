@@ -47,7 +47,7 @@ export async function SiteHeader() {
       <div className="mx-auto flex h-[72px] max-w-[78rem] items-center justify-between gap-3 px-4 sm:px-6 md:gap-6">
         <HomeLink className="group flex items-center gap-3 text-ink no-underline" ariaLabel={`${siteConfig.name} home`}>
           <BrandMark className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
-          <span className="font-display text-[1.3rem] font-semibold leading-none tracking-[-0.015em]">{siteConfig.name}</span>
+          <span className="whitespace-nowrap font-display text-[1.3rem] font-semibold leading-none tracking-[-0.015em]">{siteConfig.name}</span>
         </HomeLink>
 
         <nav aria-label="Main" className="hidden items-center gap-4 whitespace-nowrap md:flex lg:gap-6">

@@ -10,9 +10,9 @@ import { WatchFieldset, type FacetData } from "./search-forms";
  * search) to start from scratch instead. `fold`: just the fields, for the free weekly form, which
  * folds them under "Narrow it down (optional)" and shows the carried-over search above its email field.
  */
-export async function WatchFields({ search, searchLabel, hint, resetHref, fold = false, part = "all" }: { search: string | null; searchLabel: string | null; hint?: string; resetHref?: string; fold?: boolean; part?: "all" | "keywords" | "places" }) {
+export async function WatchFields({ search, searchLabel, hint, resetHref, fold = false, part = "all", keywordsLabel, keywordsPlaceholder }: { search: string | null; searchLabel: string | null; hint?: string; resetHref?: string; fold?: boolean; part?: "all" | "keywords" | "places"; keywordsLabel?: string; keywordsPlaceholder?: string }) {
   const filters = search ? filtersFromQuery(search) : {};
-  if (part === "keywords") return <WatchFieldset facets={{ orgs: [], countries: [], regions: [], categories: [], grades: [] }} filters={filters} part="keywords" />;
+  if (part === "keywords") return <WatchFieldset facets={{ orgs: [], countries: [], regions: [], categories: [], grades: [] }} filters={filters} part="keywords" keywordsLabel={keywordsLabel} keywordsPlaceholder={keywordsPlaceholder} />;
   const [orgs, open, regions] = await Promise.all([
     alertOrganizations().catch(() => []),
     countryFacets(false).catch(() => []),
