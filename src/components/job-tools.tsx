@@ -167,19 +167,25 @@ const Bookmark = ({ filled }: { filled: boolean }) => (
  * The header's link to /saved with how many vacancies are saved (in the account, or in this
  * browser from before). Nothing at all while none are saved or before the list has been read.
  */
-export function SavedCount({ className = "px-2" }: { className?: string }) {
+/**
+ * The header's link to saved jobs. Signed in, it is always there (an empty bookmark until something is
+ * saved), with room kept for the count, so saving the first vacancy doesn't shift the menu sideways.
+ * Signed out it shows only for vacancies still kept in this browser from before saving needed an account.
+ */
+export function SavedCount({ className = "px-2", label = false }: { className?: string; label?: boolean }) {
   const list = useSavedJobs();
   const n = list?.length ?? 0;
-  if (!n) return null;
   return (
     <Link
       href="/saved"
-      aria-label={`Saved jobs: ${n}`}
+      data-signed-in-only={n ? undefined : ""}
+      aria-label={n ? `Saved jobs: ${n}` : "Saved jobs"}
       title="Saved jobs"
       className={`inline-flex items-center gap-1 rounded-lg py-2 text-sm font-semibold text-accent hover:bg-tint ${className}`}
     >
-      <Bookmark filled />
-      <span className="tabular-nums">{n}</span>
+      <Bookmark filled={n > 0} />
+      {label ? <span className="max-lg:hidden">Saved</span> : null}
+      <span className="inline-block min-w-[2ch] tabular-nums">{n || ""}</span>
     </Link>
   );
 }

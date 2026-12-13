@@ -60,7 +60,7 @@ export async function SiteHeader() {
               <NavLink href={n.href}>{n.label}</NavLink>
             </span>
           ))}
-          <SavedCount className="-mx-2 px-2" />
+          <SavedCount className="-mx-2 px-2" label />
           <span className="h-6 w-px bg-rule max-lg:hidden" aria-hidden="true" />
           {/* Existing subscribers: no password; the sign-in page emails their private account link. */}
           {/* A member's browser (premium-member.tsx) shows the Premium pill instead of these three. */}
