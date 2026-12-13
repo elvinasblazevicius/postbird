@@ -68,7 +68,7 @@ export async function saveCv(subscriberId: number, text: string, fileName: strin
     insert into subscriber_cvs (subscriber_id, cv_text, file_name, facts, updated_at, ai_consent_at)
     values (${subscriberId}, ${clean}, ${fileName}, ${sql.json(facts as never)}, now(), ${consent})
     on conflict (subscriber_id) do update set cv_text = excluded.cv_text, file_name = excluded.file_name, facts = excluded.facts, updated_at = now(),
-      ai_consent_at = case when ${aiConsent ?? null}::boolean then coalesce(subscriber_cvs.ai_consent_at, excluded.ai_consent_at) else subscriber_cvs.ai_consent_at end`;
+      ai_consent_at = case when ${aiConsent ?? null}::boolean then excluded.ai_consent_at else subscriber_cvs.ai_consent_at end`;
   await sql`delete from cv_job_reviews where subscriber_id = ${subscriberId}`;
   return facts;
 }
@@ -86,6 +86,8 @@ export async function setAiConsent(subscriberId: number, on: boolean): Promise<v
 }
 
 export async function deleteCv(subscriberId: number): Promise<void> {
+  // A free CV check's count goes with the CV; that the check was used stays, so it is offered once.
+  await sql`update subscribers set free_cv_check_count = null where id = ${subscriberId} and free_cv_check_count is not null`.catch(() => {});
   await sql`delete from cv_job_reviews where subscriber_id = ${subscriberId}`;
   await sql`delete from cv_matches where subscriber_id = ${subscriberId}`;
   await sql`delete from subscriber_cvs where subscriber_id = ${subscriberId}`;

@@ -104,7 +104,7 @@ export default async function PricingPage() {
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]}
         intro={
           siteConfig.freeWeeklyEmail
-            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Search and every filter are free, with a weekly email for your saved searches. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} searches for you: AI checks each vacancy's requirements against your CV and shows which you qualify for and what's missing, new matches come every day, and you get a reminder before vacancies you saved close.`
+            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Search and every filter are free, with a weekly email for your saved searches. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} searches for you: AI checks each vacancy's requirements against your CV and shows which fit your CV and what's missing, new matches come every day, and you get a reminder before vacancies you saved close.`
             : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`
         }
       >
@@ -183,7 +183,7 @@ export default async function PricingPage() {
               "Every vacancy, search and filter",
               "Save as many searches as you like",
               ...(siteConfig.freeWeeklyEmail ? ["A weekly email with their new matches, every Monday"] : []),
-              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check on your account page: the three vacancies for your search that fit your CV best, with what you meet and what's missing"] : []),
+              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check on your account page: the three open vacancies, those for your search first, that fit your CV best, with what you meet and what's missing"] : []),
             ].map((f) => (
               <li key={f} className="flex gap-2.5"><Check />{f}</li>
             ))}

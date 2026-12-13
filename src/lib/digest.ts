@@ -351,6 +351,8 @@ export async function sendFirstMatches(subscriberId: number): Promise<"sent" | "
         trialUrl: weeklyTrialUrl(rows),
         hadTrial: hadTrialBefore(c, elsewhere.has(subscriberId)),
         first: true,
+        // The free CV check is offered only while this month's checks aren't used up.
+        offerCvCheck: await import("@/lib/matching/free-check").then((m) => m.freeCheckBudgetOpen()).catch(() => false),
         accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`),
         unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${c.unsubscribe_token}`),
       }),

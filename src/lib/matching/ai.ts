@@ -28,7 +28,20 @@ export type AiJob = {
   /** The vacancy's text: the employer's page, or the feed's description. */
   text: string;
 };
-export type Usage = { calls: number; failed: number; usd: number };
+/**
+ * `failed`: calls that got no usable answer; `outage`, among them, the ones where the service itself was unavailable
+ * (too busy, an error on its side, no answer in time, or out of credit): the matching run stops then and tries again
+ * at the next run. A call refused for its content (another 4xx) is not an outage: its vacancies wait a day as before.
+ */
+export type Usage = { calls: number; failed: number; usd: number; outage?: number };
+
+/** A call the service couldn't answer, with its HTTP status (0: no answer at all). */
+class AiCallError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+const isOutage = (e: unknown) => !(e instanceof AiCallError) || e.status === 429 || e.status === 529 || e.status >= 500 || e.status === 402 || e.status === 0;
 export type Ai = {
   screen(cv: string, jobs: AiJob[]): Promise<Map<number, number>>;
   review(cv: string, job: AiJob): Promise<{ score: number; reasons: Reason[] } | null>;
@@ -141,6 +154,7 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    // Text cut to a length can end in half a character (an emoji, say), which the API refuses: made well-formed first.
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
@@ -149,8 +163,8 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
       messages: [{
         role: "user",
         content: [
-          { type: "text", text: `The candidate's CV (contact details removed):\n<cv>\n${cv}\n</cv>`, cache_control: { type: "ephemeral" } },
-          { type: "text", text: rest },
+          { type: "text", text: `The candidate's CV (contact details removed):\n<cv>\n${cv.toWellFormed()}\n</cv>`, cache_control: { type: "ephemeral" } },
+          { type: "text", text: rest.toWellFormed() },
         ],
       }],
     }),
@@ -165,8 +179,10 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
   if (!res.ok) {
     const body = (await res.text()).slice(0, 300);
     // No credit left or over the spend limit: a red warning on the admin page at once (src/lib/ai-credit.ts).
-    if (isCreditError("claude", res.status, body)) await noteOutOfCredit("claude");
-    throw new Error(`Anthropic HTTP ${res.status}: ${body.slice(0, 200)}`);
+    const noCredit = isCreditError("claude", res.status, body);
+    if (noCredit) await noteOutOfCredit("claude");
+    // Out of credit counts as an outage (nothing can be matched until it is topped up), whatever its status.
+    throw new AiCallError(`Anthropic HTTP ${res.status}: ${body.slice(0, 200)}`, noCredit ? 402 : res.status);
   }
   const data = (await res.json()) as {
     content?: { type: string; text?: string }[];
@@ -187,7 +203,7 @@ async function ask(key: string, model: string, system: string, cv: string, rest:
  */
 export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: string) => void, opts: { screenThinking?: boolean } = {}): Ai | null {
   if (!key) return null;
-  const usage: Usage = { calls: 0, failed: 0, usd: 0 };
+  const usage: Usage = { calls: 0, failed: 0, usd: 0, outage: 0 };
   const call = async (model: string, system: string, cv: string, rest: string, maxTokens: number, think = true): Promise<unknown> => {
     usage.calls++;
     try {
@@ -198,6 +214,7 @@ export function anthropicAi(key = process.env.ANTHROPIC_API_KEY, debug?: (s: str
       return json;
     } catch (e) {
       usage.failed++;
+      if (isOutage(e)) usage.outage = (usage.outage ?? 0) + 1;
       console.error("AI matching call failed:", (e as Error).message);
       return null;
     }

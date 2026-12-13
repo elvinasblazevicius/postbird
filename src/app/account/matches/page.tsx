@@ -8,7 +8,8 @@ import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { cvMatchedJobs } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
-import { FREE_CHECK, freeCheckState } from "@/lib/matching/free-check";
+import { FREE_CHECK, freeCheckState, hasNamedSearch } from "@/lib/matching/free-check";
+import { freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { GOOD } from "@/lib/matching/score";
 import { formatDate, siteConfig } from "@/lib/site";
 
@@ -33,17 +34,17 @@ export default async function MatchesPage() {
   }
   const premium = LIVE_STATUSES.includes(acct.billing_status);
   // Without a plan: the result of the one free CV check (src/lib/matching/free-check.ts), if it was used.
-  const free = !premium && FREE_CHECK.enabled ? await freeCheckState(acct.id).catch(() => null) : null;
+  // Only for a confirmed address, as on the account page.
+  const free = !premium && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
   const cv = premium || free?.usedAt ? await getCv(acct.id) : null;
-  const jobs = !cv ? [] : premium ? await cvMatchedJobs(acct.id, { limit: 100, minScore: GOOD }) : free?.doneAt ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }) : [];
+  const jobs = !cv ? [] : premium ? await cvMatchedJobs(acct.id, { limit: 100, minScore: GOOD }) : free?.doneAt && acct.billing_status === "none" ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }) : [];
 
   let note: string;
-  if (free?.doneAt && cv) {
-    note = jobs.length
-      ? `Your free CV check compared your CV with ${free.count ?? "the"} open ${free.count === 1 ? "vacancy" : "vacancies"} for your search. ${jobs.length === 1 ? "This one fits" : `These ${jobs.length} fit`} best.`
-      : `Your free CV check compared your CV with ${free.count ?? "the"} open ${free.count === 1 ? "vacancy" : "vacancies"} for your search. None is a close fit right now.`;
-  } else if (free?.usedAt && !free.doneAt && cv?.ai_consent_at) note = "Your free CV check is running. It's ready within about two hours, and we'll email you.";
-  else if (free && !free.doneAt) note = "Add your CV on your account page for one free check: the vacancies for your search that fit it best, with what you meet and what's missing.";
+  if (free?.doneAt && cv && acct.billing_status === "none") {
+    note = `Your free CV check compared your CV with ${freeCheckScope(free.count ?? 0, await hasNamedSearch(acct.id))}. ${freeCheckVerdict(jobs.map((j) => j.match_score))}`;
+  } else if (free?.doneAt) note = cv ? "You've used your free CV check." : "You've used your free CV check, and your CV has been deleted.";
+  else if (free?.usedAt && cv?.ai_consent_at) note = free.slow ? "Your free CV check is taking longer than usual. We'll email you as soon as it's ready." : "Your free CV check is running. It's ready within about two hours, and we'll email you.";
+  else if (free) note = "Add your CV on your account page for one free CV check: the vacancies that fit it best, with what you meet and what's missing.";
   else if (!premium) note = `Matching vacancies to your CV is part of ${siteConfig.premium.name}.`;
   else if (!cv) note = "Add your CV on your account page, and the vacancies that fit it are listed here.";
   else if (!cv.ai_consent_at) note = "Turn on AI matching on your account page, and the vacancies that fit your CV are listed here.";
@@ -66,7 +67,7 @@ export default async function MatchesPage() {
           ))}
         </ol>
       ) : null}
-      {free?.doneAt ? (
+      {free?.doneAt && acct.billing_status === "none" ? (
         <div className="mt-8 rounded-xl border border-rule bg-mist p-5">
           <p className="font-semibold text-ink">This was your one free CV check.</p>
           <p className="mt-1 text-[0.95rem] text-ink">
@@ -75,11 +76,11 @@ export default async function MatchesPage() {
           <p className="mt-3"><Link href="/pricing" className="btn btn-primary">See {siteConfig.premium.name}</Link></p>
         </div>
       ) : null}
-      <p className="mt-8 text-sm text-slate">
+      {jobs.length ? <p className="mt-8 text-sm text-slate">
         AI checks each vacancy&apos;s requirements against your CV: a tick for met, a half circle for partly met, a cross for missing, a question mark for
         what to check yourself.{" "}
         It&apos;s a guide, not a verdict: read each vacancy before you apply.
-      </p>
+      </p> : null}
     </div>
   );
 }

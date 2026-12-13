@@ -4,7 +4,8 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
 import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
-import { matchLabel, matchSteps, type Reason } from "@/lib/matching/score";
+import { freeCheckPreview, freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
+import { fitLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -192,7 +193,7 @@ const MATCH_REASONS_SHOWN = 3;
 function matchHtml(j: JobListItem): string {
   const m = j as JobListItem & Matched;
   if (typeof m.match_score !== "number") return "";
-  const label = matchLabel(m.match_score) ?? "Possible match";
+  const label = fitLabel(m.match_score);
   const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN)
     .map((r) => `<div style="font-size:13px;line-height:1.45;color:${C.ink};margin:2px 0 0"><span style="color:${markOf(r).color};font-weight:700">${markOf(r).glyph}</span>&nbsp; ${esc(r.text)}</div>`)
     .join("");
@@ -205,7 +206,7 @@ function matchText(j: JobListItem): string {
   const m = j as JobListItem & Matched;
   if (typeof m.match_score !== "number") return "";
   const reasons = (m.match_reasons ?? []).slice(0, MATCH_REASONS_SHOWN).map((r) => `\n  ${r.level ? markOf(r).word : r.ok ? "Fits" : "Check"}: ${r.text}`).join("");
-  return `\n${matchLabel(m.match_score) ?? "Possible match"}${reasons}`;
+  return `\n${fitLabel(m.match_score)}${reasons}`;
 }
 
 function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing", tags?: Map<number, string>): string {
@@ -249,7 +250,7 @@ const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing", 
  * `closedBefore`: matches of the past week that closed before this email (closedMatchIds in
  * src/lib/jobs.ts); said in the line that offers daily alerts, never in the first email.
  */
-export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean; first?: boolean; closedBefore?: number }) {
+export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean; first?: boolean; closedBefore?: number; offerCvCheck?: boolean }) {
   // One search: one list, as always. Several saved searches: a section for each (the daily alerts' layout).
   const multi = opts.groups.length > 1;
   const all = !multi && opts.search === "";
@@ -283,8 +284,8 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     : all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
   const heading = opts.first ? (all ? "This past week's vacancies" : "Your first matches") : "This week's new vacancies";
   // In the first email, once the plan can be bought: the free CV check (src/lib/matching/free-check.ts), on the account page.
-  const cvCheck = opts.first && BILLING_LIVE
-    ? { lead: "Which of these do you qualify for? Check your CV once, free: AI compares it with the vacancies for your search and shows the three that fit best, with what you meet and what's missing.", link: "Open your account", url: absoluteUrl("/account") }
+  const cvCheck = opts.first && BILLING_LIVE && opts.offerCvCheck !== false
+    ? { lead: "How well does your CV fit? Check it once, free: AI compares it with open vacancies, those for your search first, and shows the three that fit best, with what you meet and what's missing.", link: "Open your account", url: absoluteUrl("/account") }
     : null;
   // After the first email, when the next ones come.
   const next = opts.first ? " After this, your email comes on Mondays, and only when there are new matches." : "";
@@ -549,24 +550,23 @@ export function savedReminderEmail(opts: { jobs: JobListItem[]; accountUrl: stri
  * best, each with its verdict, and where to read what is met and what is missing. `checked`: how many
  * vacancies the CV was compared with. One calm line about the plan, which does this every day.
  */
-export function freeCvCheckEmail(opts: { jobs: JobListItem[]; checked: number; matchesUrl: string; pricingUrl: string; accountUrl: string; unsubscribeUrl: string }) {
+export function freeCvCheckEmail(opts: { jobs: JobListItem[]; checked: number; hasSearch: boolean; matchesUrl: string; pricingUrl: string; accountUrl: string; unsubscribeUrl: string }) {
   const n = opts.jobs.length;
-  const subject = "Your CV check is ready";
-  const lead = n
-    ? `We compared your CV with ${opts.checked} open ${opts.checked === 1 ? "vacancy" : "vacancies"} for your search. ${n === 1 ? "This one fits" : `These ${n} fit`} best, with the requirements you meet and what's missing.`
-    : `We compared your CV with ${opts.checked} open ${opts.checked === 1 ? "vacancy" : "vacancies"} for your search, and none is a close fit right now. A wider search on the site may find more.`;
+  const scores = opts.jobs.map((j) => (j as Matched).match_score ?? 0);
+  const subject = "Your free CV check is ready";
+  const lead = `We compared your CV with ${freeCheckScope(opts.checked, opts.hasSearch)}. ${freeCheckVerdict(scores)}${n ? "" : " A wider search on the site may find more."}`;
   const plan = `${siteConfig.premium.name} compares your CV with every new vacancy, every day, and emails you the ones that fit.`;
-  const keep = "We delete your CV 30 days after you added it, unless you start a plan. You can delete it sooner on your account page.";
+  const keep = `We delete your CV 30 days after you added it, unless you start ${siteConfig.premium.name}. You can delete it sooner on your account page.`;
   const html = layout(
     subject,
-    `${h1("Your CV check is ready")}
+    `${h1("Your free CV check is ready")}
      <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(lead)}</p>
      ${n ? jobRowsHtml(opts.jobs, "alert") : ""}
      <p style="margin:20px 0 0">${button(opts.matchesUrl, n ? "Open your CV check" : "Open your account")}</p>
      <p style="font-size:14px;line-height:1.6;color:${C.slate};margin:24px 0 0">${esc(plan)} <a href="${esc(opts.pricingUrl)}" style="color:${C.accent};font-weight:600">See ${esc(siteConfig.premium.name)}</a></p>
      <p style="font-size:13px;line-height:1.6;color:${C.slate};margin:12px 0 0">${esc(keep)}</p>`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl, "alerts"),
-    n ? `${n === 1 ? "One vacancy fits" : `${n} vacancies fit`} best: see what you meet and what's missing.` : "None is a close fit right now.",
+    freeCheckPreview(scores),
   );
   const text = `${subject}\n\n${lead}${n ? `\n\n${jobRowsText(opts.jobs, "alert")}` : ""}\n\nYour CV check: ${opts.matchesUrl}\n\n${plan} ${opts.pricingUrl}\n\n${keep}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;
   return { subject, html, text };

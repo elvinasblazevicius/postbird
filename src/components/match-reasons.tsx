@@ -1,4 +1,4 @@
-import { matchLabel, matchSteps, type Reason } from "@/lib/matching/score";
+import { fitLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
 /** How many reasons a card shows: the most telling ones come first (score.ts orders them). */
 const SHOWN = 5;
@@ -27,11 +27,11 @@ const KIND: Record<Kind, { color: string; sr: string; icon: React.ReactNode }> =
 
 /** "Strong match" and why: each requirement met, partly met, missing or to check, under a vacancy's card. */
 export function MatchReasons({ score, reasons }: { score: number; reasons: Reason[] }) {
-  const label = matchLabel(score);
+  const label = fitLabel(score);
   return (
     <div className="mt-1.5 rounded-lg bg-mist px-4 py-2.5 text-sm">
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-ink">
-        {label ?? "Possible match"} <MatchSteps score={score} />
+        {label} <MatchSteps score={score} />
       </p>
       {reasons.length ? (
         <ul className="mt-1 space-y-0.5">

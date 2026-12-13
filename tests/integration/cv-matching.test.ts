@@ -142,7 +142,7 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     await sql`update subscriber_cvs set matched_at = null where subscriber_id = ${subId}`;
     const down = fakeAi();
     // The service is down or out of credit: the call throws inside the AI client, which counts it as failed.
-    down.ai.screen = async () => { down.ai.usage.failed++; return new Map(); };
+    down.ai.screen = async () => { down.ai.usage.failed++; down.ai.usage.outage = (down.ai.usage.outage ?? 0) + 1; return new Map(); };
     await runMatching({ ai: down.ai });
     expect(await sql`select 1 from cv_job_reviews r join jobs j on j.id = r.job_id where j.slug = 'outage'`).toHaveLength(0);
     expect((await getCv(subId))?.matched_at).toBeNull(); // not "matched" with a vacancy never looked at
@@ -254,8 +254,9 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
       expect((await free.freeCheckState(id)).doneAt).toBeTruthy();
       expect(await cvMatchedJobs(id, { limit: 5, minScore: 0 })).toHaveLength(2);
       const mail = sent.find((m) => m.to === "free-check@example.org")!;
-      expect(mail.text).toContain("Your CV check is ready");
-      expect(mail.text).toContain("We compared your CV with 3 open vacancies for your search. These 2 fit best, with the requirements you meet and what's missing.");
+      expect(mail.text).toContain("Your free CV check is ready");
+      // The stand-in AI reviews at 86: a close fit. The search found one vacancy, so the rest are the newest.
+      expect(mail.text).toContain("We compared your CV with 3 open vacancies, those for your search first. These 2 fit best, with the requirements you meet and what's missing.");
       expect(mail.text).toContain("Fraud Investigator");
       expect(mail.text).toContain("http://localhost:3000/account/matches");
       expect(mail.text).not.toMatch(/account\?t=|signin\?k=/);
@@ -275,32 +276,71 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
       const free = await import("@/lib/matching/free-check");
       const { saveCv } = await import("@/lib/matching/cv");
       const { runMatching } = await import("@/lib/matching/run");
+      // On its own state, whatever ran before.
+      await sql`delete from ai_spend`;
+      Object.assign(free.FREE_CHECK, { perDay: 20 });
       const waiting = await freeSub("free-waiting@example.org");
       expect(await free.claimFreeCheck(waiting)).toBe("claimed");
       await saveCv(waiting, CV, "cv.pdf", true);
       // The free checks' share (a quarter of $20) is used up: this one waits, and no new one is taken.
-      await sql`update ai_spend set usd = 5 where provider = 'claude_free'`;
+      await sql`insert into ai_spend (month, provider, usd, calls) values (date_trunc('month', now())::date, 'claude_free', 5, 1)`;
       const { ai, seen } = pricedAi();
       expect(await runMatching({ ai })).toMatchObject({ freeChecks: 0 });
       expect(seen.screened).toHaveLength(0);
       const late = await freeSub("free-late@example.org");
-      expect(await free.claimFreeCheck(late)).toBe("full");
+      expect(await free.claimFreeCheck(late)).toBe("full-month");
       expect((await free.freeCheckState(late)).usedAt).toBeNull();
-      // With room in the budget again, the day's limit still holds.
+      // With room in the budget again, the day's limit still holds (one claim today is already one too many at 1).
       await sql`update ai_spend set usd = 0.02 where provider = 'claude_free'`;
-      Object.assign(free.FREE_CHECK, { perDay: 2 });
-      expect(await free.claimFreeCheck(late)).toBe("full");
+      Object.assign(free.FREE_CHECK, { perDay: 1 });
+      expect(await free.claimFreeCheck(late)).toBe("full-day");
       Object.assign(free.FREE_CHECK, { perDay: 20 });
       expect(await free.claimFreeCheck(late)).toBe("claimed");
       // Someone with a plan is matched as a member, never as a free check.
       const [paid] = await sql`
         insert into subscribers (email, status, confirmed_at, billing_status, unsubscribe_token)
         values ('free-paid@example.org', 'confirmed', now(), 'active', ${"unsub-free-paid".padEnd(24, "x")}) returning id::int as id`;
-      expect(await free.claimFreeCheck(paid.id)).toBe("full");
+      expect(await free.claimFreeCheck(paid.id)).toMatch(/^full-/);
       // The one waiting runs now.
       const next = pricedAi();
       expect(await runMatching({ ai: next.ai })).toMatchObject({ freeChecks: 1 });
       expect((await free.freeCheckState(waiting)).doneAt).toBeTruthy();
+    });
+
+    it("isn't done while its best few couldn't be reviewed; gives the check back after days with nothing rated; a plan started meanwhile gets a member's first day", async () => {
+      const free = await import("@/lib/matching/free-check");
+      const { saveCv, getCv } = await import("@/lib/matching/cv");
+      const { runMatching } = await import("@/lib/matching/run");
+      await sql`delete from ai_spend`;
+      Object.assign(free.FREE_CHECK, { perDay: 20, screenMax: 4, fillTo: 3, reviews: 2 });
+      // Reviews whose answers can't be used: screened, but not done (and tried again later), not "none is a close fit".
+      const a = await freeSub("free-unreadable@example.org");
+      expect(await free.claimFreeCheck(a)).toBe("claimed");
+      await saveCv(a, CV, "cv.pdf", true);
+      const bad = pricedAi();
+      bad.ai.review = async () => null;
+      await runMatching({ ai: bad.ai });
+      expect((await free.freeCheckState(a)).doneAt).toBeNull();
+      expect(bad.seen.screened.length).toBeGreaterThan(0);
+      // Every screening answer unusable for days: given back, not used up.
+      const b = await freeSub("free-nothing@example.org");
+      expect(await free.claimFreeCheck(b)).toBe("claimed");
+      await saveCv(b, CV, "cv.pdf", true);
+      const blank = pricedAi();
+      blank.ai.screen = async () => new Map();
+      await runMatching({ ai: blank.ai });
+      expect((await free.freeCheckState(b)).doneAt).toBeNull();
+      await sql`update subscribers set free_cv_check_at = now() - interval '4 days' where id = ${b}`;
+      await runMatching({ ai: blank.ai });
+      expect(await free.freeCheckState(b)).toMatchObject({ usedAt: null, doneAt: null });
+      // A plan starts while the first one is still waiting: the check closes, the CV is matched as a member's from the start.
+      await sql`update subscribers set billing_status = 'active' where id = ${a}`;
+      const member = pricedAi();
+      await runMatching({ ai: member.ai });
+      expect((await free.freeCheckState(a)).doneAt).toBeTruthy();
+      // A member's first day: many reviews (up to the screened ones above the bar), not the few-a-day of later days.
+      expect(member.seen.reviewed.length).toBeGreaterThan(0);
+      expect((await getCv(a))?.matched_at).toBeTruthy();
     });
   });
 });

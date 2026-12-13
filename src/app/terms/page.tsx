@@ -80,7 +80,7 @@ export default function TermsPage() {
           <>
             <p>
               {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before vacancies you saved close and vacancies
-              checked by AI against your CV. The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
+              checked by AI against your CV. Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
               each vacancy before you apply. Our order process is conducted by our online reseller Paddle.com, which is the merchant of
               record for all orders and handles payment, invoices, sales tax and VAT. Paddle&apos;s{" "}
               <a className="text-accent underline" href="https://www.paddle.com/legal/checkout-buyer-terms" rel="noopener">buyer terms</a> also apply to your purchase.

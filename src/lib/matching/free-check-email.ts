@@ -7,7 +7,7 @@ import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { freeCvCheckEmail } from "@/lib/email-templates";
 import { cvMatchedJobs } from "@/lib/jobs";
 import { absoluteUrl } from "@/lib/site";
-import { FREE_CHECK } from "./free-check";
+import { FREE_CHECK, hasNamedSearch } from "./free-check";
 
 export async function sendFreeCheckEmail(subscriberId: number): Promise<boolean> {
   if (!isEmailConfigured()) return false;
@@ -21,6 +21,7 @@ export async function sendFreeCheckEmail(subscriberId: number): Promise<boolean>
     ...freeCvCheckEmail({
       jobs,
       checked: s.checked ?? 0,
+      hasSearch: await hasNamedSearch(subscriberId),
       matchesUrl: absoluteUrl("/account/matches"),
       pricingUrl: absoluteUrl("/pricing?utm_source=cv-check&utm_medium=email"),
       accountUrl: absoluteUrl(`/alerts/manage?token=${s.unsubscribe_token}`),

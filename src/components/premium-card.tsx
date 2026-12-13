@@ -11,9 +11,9 @@ import { TrackedLink } from "./tracking";
 export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus"; text: React.ReactNode; note?: string };
 
 export function premiumItems(opts: { every?: React.ReactNode; reminder?: string; cv?: string } = {}): PremiumItem[] {
-  // What no free email does comes first: which vacancies you qualify for, and what is missing.
+  // What no free email does comes first: which vacancies fit your CV, and what is missing.
   return [
-    { icon: "cv", text: opts.cv ?? "See which vacancies you qualify for: AI checks every vacancy's requirements against your CV and shows what you meet and what's missing" },
+    { icon: "cv", text: opts.cv ?? "See which vacancies fit your CV: AI checks every vacancy's requirements against your CV and shows what you meet and what's missing" },
     { icon: "bell", text: opts.every ?? "New matches every day, so you can apply early" },
     { icon: "clock", text: opts.reminder ?? "A reminder 3 days before a vacancy you saved closes" },
   ];

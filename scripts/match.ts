@@ -13,7 +13,7 @@ if (process.argv.includes("--count")) {
   liveCvCount()
     .catch(() => 0)
     .then(async (n) => { console.log(n); await getSql().end(); });
-} else runMatching({ log: (s) => console.log(s), onFreeCheckDone: async (id) => { await sendFreeCheckEmail(id); } })
+} else runMatching({ log: (s) => console.log(s), onFreeCheckDone: async (id) => { if (!(await sendFreeCheckEmail(id))) console.log(`Free check ${id}: the "ready" email was not sent (email not set up, or sending failed); the result is on the account page.`); } })
   .then(async (r) => {
     console.log(JSON.stringify(r, null, 2));
     await getSql().end();
