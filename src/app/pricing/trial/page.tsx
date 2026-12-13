@@ -47,7 +47,9 @@ export default async function TrialPage({ searchParams }: Props) {
 
   return (
     <>
+      {/* The heading in the same centred column as the form below, so the page reads as one column, not two. */}
       <PageHeader
+        width="max-w-2xl"
         compact={BILLING_LIVE}
         title={BILLING_LIVE ? `Start your ${p.trialDays}-day free trial` : `${p.name} launch soon`}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }, { href: "/pricing/trial", label: BILLING_LIVE ? "Free trial" : "Early access" }]}
