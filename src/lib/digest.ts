@@ -49,7 +49,7 @@ export function weekStart(d: Date): Date {
   return t;
 }
 
-/** The free weekly email goes out on this day (UTC; 1 = Monday). The scheduled job runs every day at 06:23 UTC. */
+/** The free weekly email goes out on this day (UTC; 1 = Monday). The scheduled job runs every day from 06:23 UTC (two later runs the same day are fallbacks). */
 export const WEEKLY_SEND_DAY = 1;
 /**
  * The last day (UTC; 3 = Wednesday) a week's email may still start when no run
@@ -298,14 +298,16 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
  */
 const JOBS_PER_SEARCH = 20;
 /**
- * When a subscriber is due. Daily: once per calendar day (UTC), and not within 6 hours of the last email.
- * GitHub starts the scheduled email runs anywhere from on time to many hours late, so a fixed "20 hours
- * since the last one" skipped a day whenever one day's run was late and the next day's less late; by the
- * calendar day, the first run of each day sends. The 6 hours keep a run that slipped past midnight and the
- * new day's first run from sending twice in a row. Weekly: 6 days, so a late run last week can't push
- * this week's email to tomorrow.
+ * When a subscriber is due, by "alert days": days that start at 06:00 UTC, when the first email run of the
+ * day is scheduled. Daily: once per alert day, and not within 6 hours of the last email. Weekly: 7 alert
+ * days after the last one, so the weekday holds. GitHub starts the scheduled email runs anywhere from on
+ * time to many hours late, so a fixed "20 hours since the last one" skipped a day whenever one day's run
+ * was late and the next day's less late; by the alert day, the first run of each day sends, and a run that
+ * started so late that it crossed midnight still belongs to the day it was meant for.
  */
-const MIN_HOURS_BETWEEN = { daily: 6, weekly: 144 } as const;
+const ALERT_DAY_STARTS_HOUR_UTC = 6;
+const MIN_HOURS_BETWEEN_DAILY = 6;
+const WEEKLY_ALERT_DAYS = 7;
 /** At most this many alert searches run at once (each takes up to two of the pool's connections, see src/lib/db.ts). */
 const ALERT_SEARCH_CONCURRENCY = 4;
 /** First email for a search: vacancies first seen in the last day or week. */
@@ -372,11 +374,14 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
         and exists (select 1 from saved_searches ss where ss.subscriber_id = s.id)
         and ((select case
                  when l.last is null then true
-                 when s.frequency = 'daily' then (l.last at time zone 'utc')::date < (${now}::timestamptz at time zone 'utc')::date
-                                              and l.last <= ${now}::timestamptz - make_interval(hours => ${MIN_HOURS_BETWEEN.daily}::int)
-                 else l.last <= ${now}::timestamptz - make_interval(hours => ${MIN_HOURS_BETWEEN.weekly}::int)
+                 when s.frequency = 'daily' then l.last_day < l.today
+                                              and l.last <= ${now}::timestamptz - make_interval(hours => ${MIN_HOURS_BETWEEN_DAILY}::int)
+                 else l.today - l.last_day >= ${WEEKLY_ALERT_DAYS}::int
                end
-               from (select max(ss.last_sent_at) as last from saved_searches ss where ss.subscriber_id = s.id) l)
+               from (select max(ss.last_sent_at) as last,
+                            ((max(ss.last_sent_at) - make_interval(hours => ${ALERT_DAY_STARTS_HOUR_UTC}::int)) at time zone 'utc')::date as last_day,
+                            ((${now}::timestamptz - make_interval(hours => ${ALERT_DAY_STARTS_HOUR_UTC}::int)) at time zone 'utc')::date as today
+                     from saved_searches ss where ss.subscriber_id = s.id) l)
              or (s.plan_started_at is not null
                  and not exists (select 1 from saved_searches ss where ss.subscriber_id = s.id and ss.last_sent_at >= s.plan_started_at)))
       order by s.id

@@ -392,21 +392,28 @@ describe.skipIf(!TEST_DB)("paid alerts (database)", () => {
       expect(row.still_due).toBe(true);
     });
 
-    it("a daily subscriber is due once per calendar day (UTC), however late each day's run starts", async () => {
-      const before = await sql`select id, last_sent_at from saved_searches where subscriber_id = ${dailyId}`;
-      const dueAt = async (last: string, now: string) => {
-        await sql`update saved_searches set last_sent_at = ${last}::timestamptz where subscriber_id = ${dailyId}`;
+    it("a daily subscriber is due once per alert day (from 06:00 UTC), however late each day's run starts; a weekly one after 7 alert days", async () => {
+      const before = await sql`select id, last_sent_at from saved_searches where subscriber_id in (${dailyId}, ${weeklyId})`;
+      const dueAt = async (who: number, last: string, now: string) => {
+        // Only this subscriber counts: the other's last email is set to the run's own time.
+        await sql`update saved_searches set last_sent_at = ${now}::timestamptz where subscriber_id in (${dailyId}, ${weeklyId})`;
+        await sql`update saved_searches set last_sent_at = ${last}::timestamptz where subscriber_id = ${who}`;
         return (await digest.runAlerts({ now: new Date(now) })).due;
       };
       try {
         // Yesterday's run was 17 hours late, today's less so: 8 hours apart, but a new day (the old 20-hour rule skipped today).
-        expect(await dueAt("2026-05-01T23:43:00Z", "2026-05-02T08:00:00Z")).toBe(1);
+        expect(await dueAt(dailyId, "2026-05-01T23:43:00Z", "2026-05-02T08:00:00Z")).toBe(1);
         // A second run later the same day finds nobody due.
-        expect(await dueAt("2026-05-02T08:00:00Z", "2026-05-02T19:54:00Z")).toBe(0);
-        // A run that slipped past midnight, 2.5 hours after the last email: not twice in a row.
-        expect(await dueAt("2026-05-01T22:00:00Z", "2026-05-02T00:30:00Z")).toBe(0);
+        expect(await dueAt(dailyId, "2026-05-02T08:00:00Z", "2026-05-02T19:54:00Z")).toBe(0);
+        // A fallback run so late that it crossed midnight still belongs to yesterday: not a second email 8 hours after the first.
+        expect(await dueAt(dailyId, "2026-05-01T17:00:00Z", "2026-05-02T01:23:00Z")).toBe(0);
+        // Yesterday's email went out past midnight; today's first run is under 6 hours later: not twice in a row.
+        expect(await dueAt(dailyId, "2026-05-02T03:30:00Z", "2026-05-02T06:31:00Z")).toBe(0);
         // The usual case: about a day apart.
-        expect(await dueAt("2026-05-01T06:40:00Z", "2026-05-02T06:31:00Z")).toBe(1);
+        expect(await dueAt(dailyId, "2026-05-01T06:40:00Z", "2026-05-02T06:31:00Z")).toBe(1);
+        // Weekly: Monday to the next Sunday is 6 days, not due; the next Monday is, even when last week's run was late.
+        expect(await dueAt(weeklyId, "2026-05-04T06:40:00Z", "2026-05-10T09:30:00Z")).toBe(0);
+        expect(await dueAt(weeklyId, "2026-05-04T21:40:00Z", "2026-05-11T06:31:00Z")).toBe(1);
       } finally {
         for (const r of before) await sql`update saved_searches set last_sent_at = ${r.last_sent_at} where id = ${r.id}`;
       }

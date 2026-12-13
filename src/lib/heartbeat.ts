@@ -11,7 +11,7 @@ import type { BillingSafetyResult } from "@/lib/billing/subscriptions";
 
 export const DAILY_JOB_KEY = "last_daily_job_at";
 export const BILLING_SAFETY_KEY = "last_billing_safety";
-/** The job runs once a day; past this many hours without a run, it has stopped. */
+/** The job runs at least once a day (up to three times: the later runs are fallbacks); past this many hours without a run, it has stopped. */
 export const DAILY_JOB_STALE_HOURS = 26;
 
 /** Whether a run at `at` is recent enough. Pure, so it is unit-tested. */
@@ -21,14 +21,33 @@ export function dailyJobFresh(at: Date | string | null, now = Date.now()): boole
   return Number.isFinite(t) && now - t <= DAILY_JOB_STALE_HOURS * 3600_000;
 }
 
-/** Stores the heartbeat and this run's billing safety counts (call only after a successful run). */
+/** Whether a run's billing safety checks did anything (any count above zero, at any depth). Pure, so it is unit-tested. */
+export function billingSafetyActed(v: unknown): boolean {
+  if (typeof v === "number") return v > 0;
+  if (v && typeof v === "object") return Object.values(v).some(billingSafetyActed);
+  return false;
+}
+
+/**
+ * Stores the heartbeat and this run's billing safety counts (call only after a successful run). The job
+ * runs up to three times a day: a later run that did nothing doesn't replace, within 20 hours, the counts
+ * of an earlier one that did, so Admin → Overview still shows what the day's checks changed.
+ */
 export async function recordDailyJob(billing: BillingSafetyResult, db: Db = sql): Promise<void> {
   const counts = JSON.stringify(billing);
   await db`
-    insert into settings (key, value, updated_at) values
-      (${DAILY_JOB_KEY}, ${new Date().toISOString()}, now()),
-      (${BILLING_SAFETY_KEY}, ${counts}, now())
+    insert into settings (key, value, updated_at) values (${DAILY_JOB_KEY}, ${new Date().toISOString()}, now())
     on conflict (key) do update set value = excluded.value, updated_at = now()`;
+  if (billingSafetyActed(billing)) {
+    await db`
+      insert into settings (key, value, updated_at) values (${BILLING_SAFETY_KEY}, ${counts}, now())
+      on conflict (key) do update set value = excluded.value, updated_at = now()`;
+  } else {
+    await db`
+      insert into settings (key, value, updated_at) values (${BILLING_SAFETY_KEY}, ${counts}, now())
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+      where settings.updated_at < now() - interval '20 hours'`;
+  }
 }
 
 export type DailyJobStatus = { at: Date | null; billing: BillingSafetyResult | null };

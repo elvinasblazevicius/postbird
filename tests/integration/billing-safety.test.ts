@@ -579,7 +579,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       expect(welcome.text).toContain("once a day");
       sent.length = 0;
 
-      // The next daily run: due at once (the weekly email went out within the last 20 hours), and
+      // The next daily run: due at once (the weekly email went out earlier the same day), and
       // only the vacancy first seen after the weekly email.
       await digest.runAlerts();
       expect(sent.filter((m) => m.to === "weekly-upgrade@example.org")).toHaveLength(1);

@@ -1,4 +1,4 @@
-# Runs the vacancy import every 2 hours and the emails once a day,
+# Runs the vacancy import every 2 hours and the emails daily (up to three runs a day, see below),
 # directly against the database (no website time limits, works on any host).
 #
 # Repository secrets needed (Settings → Secrets and variables → Actions):
@@ -33,9 +33,9 @@ on:
     # free subscriber at most once per ISO week; later runs only retry a week
     # that started and failed.
     # Three times, because GitHub starts scheduled runs hours late or drops them: the first run of
-    # the day sends (a daily subscriber is due once per calendar day, src/lib/digest.ts), and the
-    # later ones find nobody due and only retry what failed. Every email schedule is at minute 23:
-    # the steps below tell an email run from an import run by that.
+    # the day sends (a daily subscriber is due once per day, src/lib/digest.ts). A later run sends
+    # only to subscribers who had nothing new earlier that day, and retries what failed. Every email
+    # schedule is at minute 23: the steps below tell an email run from an import run by that.
     - cron: "23 6 * * *"
     - cron: "23 9 * * *"
     - cron: "23 12 * * *"
