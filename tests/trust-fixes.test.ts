@@ -103,3 +103,12 @@ describe("site defaults and share previews", () => {
     expect(m.twitter).toMatchObject({ card: "summary_large_image", title: `Pricing | ${siteConfig.name}`, description: "Plans and prices." });
   });
 });
+
+describe("billing safety counts kept through the day's later runs", () => {
+  it("tells a run that did something from one that did nothing", async () => {
+    const { billingSafetyActed } = await import("@/lib/heartbeat");
+    expect(billingSafetyActed({ unconfirmed: { canceled: 0, failed: 0 }, cancelRetries: { done: 0, failed: 0 } })).toBe(false);
+    expect(billingSafetyActed({ unconfirmed: { canceled: 1, failed: 0 }, cancelRetries: { done: 0, failed: 0 } })).toBe(true);
+    expect(billingSafetyActed({ skipped: "No Paddle API key." })).toBe(false);
+  });
+});

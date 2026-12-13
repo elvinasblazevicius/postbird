@@ -848,7 +848,7 @@ export async function pendingCancels(opts: { exclude?: string[]; only?: string[]
     order by p.updated_at limit ${limit}`;
 }
 
-/** A trial at an address nobody confirmed is canceled once it ends within this many days (the daily job runs once a day). */
+/** A trial at an address nobody confirmed is canceled once it ends within this many days (the daily job runs at least once a day). */
 export { UNCONFIRMED_CANCEL_DAYS };
 
 export type BillingSafetyResult =
