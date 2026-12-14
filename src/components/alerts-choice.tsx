@@ -53,7 +53,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
   const daily = BILLING_LIVE ? (
     <PremiumCard
       badge={`${p.trialDays} days free`}
-      lead={`${siteConfig.name} searches for you.`}
+      lead="We find the vacancies that fit you."
       items={premiumItems({
         every: searchLabel ? <>New matches every day for <strong data-follows-copy="">{searchLabel}</strong></> : undefined,
       })}
@@ -67,7 +67,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
         <strong className="text-lg text-ink">{p.name}</strong>
         <span className="rounded-md bg-gold px-2 py-0.5 text-xs font-bold text-ink">Coming soon</span>
       </div>
-      <p className="text-[0.95rem] leading-snug text-ink">{siteConfig.name} searches for you.</p>
+      <p className="text-[0.95rem] leading-snug text-ink">We find the vacancies that fit you.</p>
       <ul className="space-y-1.5 text-sm leading-snug text-tint-ink">
         {[
           item("Every day", "when"),
