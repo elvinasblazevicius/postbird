@@ -167,6 +167,7 @@ export function parseFeed(body: string): ParsedFeed {
   if (trimmed.startsWith("{")) return parseJsonFeed(trimmed);
   // What came back instead (a quota or sign-in message, say), so the reason shows in Admin. Never the
   // address (it can hold a token): only the start of the reply, on one line, cut short.
+  if (/^stream not found/i.test(trimmed)) throw new FeedParseError("Inoreader says \"Stream not found!\": the folder or tag this feed reads was renamed or deleted, or its output feed was turned off. Copy the output feed address again in Inoreader and paste it here.");
   if (!trimmed.startsWith("<")) throw new FeedParseError(`The response is not a feed (expected XML or JSON). It began: "${trimmed.slice(0, 120).replace(/\s+/g, " ")}"`);
 
   const valid = XMLValidator.validate(trimmed);
