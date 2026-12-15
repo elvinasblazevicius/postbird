@@ -179,8 +179,8 @@ export async function saveSearchFromJobsAction(_prev: FormState, form: FormData)
     const replace = parseId(form.get("replace"));
     if (replace !== null) {
       const r = await replaceSavedSearch(acct.id, replace, search);
-      if (!r.ok) return { status: "error", message: r.error === "gone" ? "That alert was already removed. Add this search as a new one instead." : r.error };
-      return { status: "success", message: "unchanged" in r ? "Your alert already uses this search." : "Alert updated. Its new vacancies come with your next email." };
+      if (!r.ok) return { status: "error", message: "gone" };
+      return { status: "success", message: r.unchanged ? "Your alert already uses this search." : r.merged ? "You already had an alert for this search, so the two are now one." : "Alert updated. Its new vacancies come with your next email." };
     }
     const res = await addSavedSearch(acct.id, search);
     if (!res.ok) return { status: "error", message: res.error };

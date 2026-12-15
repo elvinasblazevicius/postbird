@@ -85,7 +85,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
             // The same chip as a chosen place or organization (multi-combobox.tsx) and the Filters line above the results (ChipLink in jobs-browser.tsx).
             <li key={k} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink hover:border-accent">
               <span className="min-w-0 truncate">{k}</span>
-              <button type="button" onClick={() => remove(k)} aria-label={`Remove ${k}`} className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper text-accent before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white">
+              <button type="button" onClick={() => remove(k)} aria-label={`Remove ${k}`} className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper text-accent before:absolute before:-inset-2.5 before:content-[''] hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white">
                 <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
               </button>
             </li>

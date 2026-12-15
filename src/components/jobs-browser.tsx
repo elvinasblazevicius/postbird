@@ -3,11 +3,11 @@ import { splitKeywords } from "@/lib/keywords";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { categoryBySlug } from "@/config/categories";
-import { COUNTRIES, countryBySlug } from "@/config/countries";
+import { countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { andList, orList, placeNames, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
-import { activeFilterCount, alertOrganizations, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
+import { activeFilterCount, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
@@ -16,7 +16,7 @@ import { JobList } from "./job-card";
 import { FilterForm, type HideOption } from "./search-forms";
 import { TrackedLink } from "./tracking";
 import { FreeWeeklyForm } from "./token-forms";
-import { SaveSearchButton } from "./account-forms";
+import { EditAlertBar, SaveSearchButton } from "./account-forms";
 import { describeSearch } from "@/lib/saved-searches";
 import { TrackOnMount } from "./tracking";
 
@@ -161,13 +161,6 @@ function ChipLink({ chip }: { chip: Chip }) {
 /** Keeps the option chosen in the form visible even when no job matches it with the other filters. */
 async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<FilteredFacets> {
   const out = { ...f };
-  // Every organization that has had a vacancy here, and every country, stays a choice when nothing of it is open
-  // today (a search or an alert can wait for it): listed after the ones with open vacancies, as "(0)".
-  const known = await alertOrganizations().catch(() => []);
-  const have = new Set(out.orgs.map((o) => o.slug));
-  out.orgs = [...out.orgs, ...known.filter((o) => !have.has(o.slug)).map((o) => ({ slug: o.slug, name: o.name, count: 0 }))];
-  const haveC = new Set(out.countries.map((c) => c.slug));
-  out.countries = [...out.countries, ...COUNTRIES.filter((c) => !haveC.has(c.slug)).sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ code: c.code, slug: c.slug, name: c.name, count: 0 }))];
   const missing = (filters.org ?? []).filter((slug) => !f.orgs.some((o) => o.slug === slug));
   if (missing.length) {
     const orgs = await getOrganizations(missing).catch(() => []);
@@ -422,6 +415,8 @@ export async function JobsBrowser({
       {/* The search on this page, for the header's "Get job alerts" button (src/components/site-nav.tsx). */}
       <div hidden data-alert-search={generalAlert ? "" : alertSearch} />
       <section aria-labelledby="results-heading" className="max-lg:border-t max-lg:border-rule max-lg:pt-5">
+        {/* "Edit" from the account page: saves this search over that alert (also when nothing matches yet). */}
+        <EditAlertBar search={alertSearch} />
         {chips.length ? (
           // On phones the keyword is already in the search box above: its chip is left out there (and the row, when it is the only one).
           <div className="mb-4 max-lg:hidden">

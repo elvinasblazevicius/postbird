@@ -163,7 +163,7 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
   // Without counts (the alert sign-up, where every country is offered): "Kenya", not "Kenya (0)".
   const groups = counts ? placeChoices(facets) : placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
   return (
-    <MultiCombobox name={name} label={label} idPrefix={idPrefix} groups={groups} chosen={chosen} max={MAX_PLACES} chipsBelow={chipsBelow}
+    <MultiCombobox name={name} label={label} idPrefix={idPrefix} groups={groups} chosen={chosen} max={MAX_PLACES} chipsBelow={chipsBelow} extra={counts ? { list: "countries", label: "No open vacancies now" } : undefined}
       placeholder={placeholder} itemNoun="place" itemsNoun="places" anyHint="Jobs in any of the places you choose"
       noMatchHint="Looking for remote work? Tick “Remote only”.">
       <RepeatSelect name={name} label={label} idPrefix={idPrefix} chosen={chosen} groups={placeGroups(facets)} max={MAX_PLACES}
@@ -193,7 +193,7 @@ export function OrgFields({ facets, filters, idPrefix, name = "org", counts = tr
   const orgs = [...facets.orgs.filter((o) => o.count > 0 || chosen.includes(o.slug)), ...facets.orgs.filter((o) => o.count === 0 && !chosen.includes(o.slug))];
   const options = orgs.map((o) => ({ value: o.slug, label: counts ? withCount(o.name, o.count) : o.name }));
   return (
-    <MultiCombobox name={name} label="Organization" idPrefix={idPrefix} chipsBelow={chipsBelow} noMatchHint={counts ? undefined : "We don’t receive its vacancies yet. Try its name as a keyword."} groups={[{ label: "", options: orgs.map((o) => ({ value: o.slug, name: o.name, count: counts ? o.count : undefined, keys: orgKeys(o.name) })) }]}
+    <MultiCombobox name={name} label="Organization" idPrefix={idPrefix} chipsBelow={chipsBelow} extra={counts ? { list: "orgs", label: "No open vacancies now" } : undefined} noMatchHint={counts ? undefined : "We don’t receive its vacancies yet. Try its name as a keyword."} groups={[{ label: "", options: orgs.map((o) => ({ value: o.slug, name: o.name, count: counts ? o.count : undefined, keys: orgKeys(o.name) })) }]}
       chosen={chosen} max={MAX_ORGS} placeholder={placeholder} itemNoun="organization" itemsNoun="organizations" anyHint="Jobs at any of the organizations you choose">
       <RepeatSelect name={name} label="Organization" idPrefix={idPrefix} chosen={chosen} groups={[{ label: "", options }]} max={MAX_ORGS}
         anyLabel="Any organization" chooseLabel="Choose an organization" addLabel="Add another organization" addHint="Jobs at any of the organizations you choose" removeLabel="Remove this organization" itemNoun="organization" />
@@ -392,11 +392,11 @@ function UnstatedToggle({ filters, idPrefix }: { filters: JobFilters; idPrefix: 
 
 /** The home search's "Hide" options, all on one line under the fields (the jobs page's Hide group, in short). */
 const HERO_HIDE: { name: string; label: string; hint?: string }[] = [
+  { name: "hidelocal", label: "Local-only posts", hint: "usually open only to nationals or residents" },
   { name: "hideintern", label: "Internships and traineeships" },
-  { name: "hidelocal", label: "Local-only posts", hint: "National Officer, General Service and other posts usually open only to nationals or residents" },
   { name: "hideconsult", label: "Consultancies" },
   { name: "hidevol", label: "Volunteer posts" },
-  { name: "hidesecond", label: "Secondments", hint: "Posts for people nominated by their government or employer, such as Seconded National Experts" },
+  { name: "hidesecond", label: "Secondments", hint: "nominated by a government or employer" },
 ];
 
 /** Homepage search: What / Where / Search; every other filter under "More filters" so jobs stay close to the top. */
@@ -422,17 +422,22 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* Level with the fields: below the height of their labels (which phones hide). */}
         <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
       </div>
-      {/* Every "Hide" option together on one line across the form (as the jobs page groups them): short labels, the full
-          meaning on hover and for screen readers. */}
-      <fieldset className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <legend className="float-left mr-1 text-sm font-medium text-ink">Hide:</legend>
-        {HERO_HIDE.map((h) => (
-          <label key={h.name} htmlFor={`hero-${h.name}`} title={h.hint} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink">
-            <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" aria-describedby={h.hint ? `hero-${h.name}-hint` : undefined} />
-            {h.label}
-            {h.hint ? <span id={`hero-${h.name}-hint`} className="sr-only">{h.hint}</span> : null}
-          </label>
-        ))}
+      {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
+          option reads as "show only"; the two that need it say what they are in a few words. */}
+      <fieldset className="mt-3 rounded-lg bg-mist px-3 py-2">
+        <legend className="sr-only">Hide</legend>
+        {/* "Hide" in a column of its own on wider screens, the options flowing beside it; above them on phones. */}
+        <div className="sm:grid sm:grid-cols-[auto_1fr] sm:gap-x-4">
+          <span aria-hidden="true" className="block pt-1 text-sm font-semibold text-ink sm:flex sm:min-h-11 sm:items-center sm:pt-0">Hide</span>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
+            {HERO_HIDE.map((h) => (
+              <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">
+                <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+                <span>{h.label}{h.hint ? <span className="text-slate"> ({h.hint})</span> : null}</span>
+              </label>
+            ))}
+          </div>
+        </div>
       </fieldset>
       {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
           label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in

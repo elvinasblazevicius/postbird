@@ -214,17 +214,24 @@ export async function addWeeklySearch(subscriberId: number, search: string, db: 
 }
 
 /**
- * "Edit" an alert: the saved search `id` takes the new search (already normalized), in one
- * transaction. The same search as before changes nothing; a search already saved under another
- * alert simply leaves that one (the two become one). The old one goes first, so the limit can't block it.
+ * "Edit" an alert: the saved search `id` takes the new search (already normalized), changed in place so
+ * it keeps its id, its place in the list and when it was last sent (no extra email because of the edit).
+ * The same search as before changes nothing; a search already saved as another alert merges into that
+ * one (this one is removed).
  */
-export async function replaceSavedSearch(subscriberId: number, id: number, search: string): Promise<AddSearchResult | { ok: true; unchanged: true } | { ok: false; error: "gone" }> {
+export async function replaceSavedSearch(subscriberId: number, id: number, search: string): Promise<{ ok: true; unchanged?: true; merged?: true } | { ok: false; error: "gone" }> {
   return sql.begin(async (tx) => {
     const [old] = await tx<{ search: string }[]>`select search from saved_searches where id = ${id} and subscriber_id = ${subscriberId} for update`;
     if (!old) return { ok: false as const, error: "gone" as const };
     if (old.search === search) return { ok: true as const, unchanged: true as const };
-    await tx`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId}`;
-    return addSavedSearch(subscriberId, search, tx);
+    const [dupe] = await tx`select 1 from saved_searches where subscriber_id = ${subscriberId} and search = ${search} and id <> ${id}`;
+    if (dupe) {
+      await tx`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId}`;
+      return { ok: true as const, merged: true as const };
+    }
+    const label = (await describeSearch(search)) ?? "All new vacancies";
+    await tx`update saved_searches set search = ${search}, label = ${label} where id = ${id} and subscriber_id = ${subscriberId}`;
+    return { ok: true as const };
   });
 }
 

@@ -50,7 +50,7 @@ function planLines(a: Account): string[] {
   } else if (a.billing_status === "trialing" && a.trial_ends_at) {
     // A date already past (Paddle hasn't confirmed the end yet): said in the past tense.
     const past = new Date(a.trial_ends_at).getTime() < Date.now();
-    lines.push(a.cancel_at ? (past ? `Your trial ended on ${formatDate(a.trial_ends_at)} and didn't renew. Nothing is charged.` : `Your trial ends on ${formatDate(a.trial_ends_at)} and won't renew. Nothing more will be charged.`) : `Your free trial ends on ${formatDate(a.trial_ends_at)}. Your first payment is taken then unless you cancel before.`);
+    lines.push(a.cancel_at ? (past ? `Your trial ended on ${formatDate(a.trial_ends_at)} and didn't renew. Nothing is charged.` : `Your trial ends on ${formatDate(a.trial_ends_at)} and won't renew. Nothing more will be charged.`) : past ? `Your free trial ended on ${formatDate(a.trial_ends_at)}, and your first payment is being processed.` : `Your free trial ends on ${formatDate(a.trial_ends_at)}. Your first payment is taken then unless you cancel before.`);
   } else if (a.billing_status === "active" && a.current_period_end) {
     lines.push(a.cancel_at ? (new Date(a.cancel_at).getTime() < Date.now() ? `Canceled: your plan ended on ${formatDate(a.cancel_at)} and didn't renew.` : `Canceled: your plan stays on until ${formatDate(a.cancel_at)} and won't renew.`) : `Renews on ${formatDate(a.current_period_end)}.`);
   } else if (a.billing_status === "past_due") {
@@ -197,8 +197,8 @@ export default async function AccountPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {/* Edit: the search page with this alert's filters; its button then saves the changes over this alert. */}
-                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&alert=1#search-alert`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
-                  <RemoveSearchButton t={acct.manage_token} id={s.id} />
+                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(s.label || "All new vacancies")}`} aria-label={`Edit alert: ${s.label || "All new vacancies"}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
+                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={s.label || "All new vacancies"} />
                 </div>
               </li>
             ))}

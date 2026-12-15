@@ -295,11 +295,12 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
  * at the top. A search's results whose titles hold the words come first (searchJobs); the first one
  * that only mentions them in its description gets a line above it.
  */
-export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource, promo, showNew = true }: { jobs: JobListItem[]; headingLevel?: 2 | 3; /** Off when sorted newest first. */ showNew?: boolean; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once per page: right after the first EU institution's vacancy, otherwise after the 8th. */ bookSource?: string; /** One card after this many vacancies (the Premium card), never right next to the book. */ promo?: { after: number; node: React.ReactNode } }) {
+export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource, promo, showNew = true }: { jobs: JobListItem[]; headingLevel?: 2 | 3; /** Off when sorted newest first. */ showNew?: boolean; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once per page: right after the first EU institution's vacancy, otherwise after the 8th (lists of 4 or more). */ bookSource?: string; /** One card after this many vacancies (the Premium card), never right next to the book. */ promo?: { after: number; node: React.ReactNode } }) {
   const folded = foldSameVacancies(jobs);
-  // Right after the first EU institution's vacancy; with none on the page, after the 8th result (or the last of a shorter list).
+  // Right after the first EU institution's vacancy; with none on the page, after the 8th result (or the last of a list
+  // of at least 4: a short, unrelated list isn't padded with it).
   const firstEu = bookSource ? folded.findIndex(({ job }) => isEuInstitution(job.org_type)) : -1;
-  const bookAfter = !bookSource || !folded.length ? -1 : firstEu >= 0 ? firstEu : Math.min(7, folded.length - 1);
+  const bookAfter = !bookSource ? -1 : firstEu >= 0 ? firstEu : folded.length >= 4 ? Math.min(7, folded.length - 1) : -1;
   let promoAfter = promo && folded.length > promo.after ? promo.after - 1 : -1;
   if (promoAfter >= 0 && bookAfter >= 0 && Math.abs(promoAfter - bookAfter) <= 2) promoAfter = bookAfter + 3 < folded.length - 1 ? bookAfter + 3 : -1;
   const extraAt = phoneExtra ? Math.min(phoneExtra.after, folded.length) : -1;

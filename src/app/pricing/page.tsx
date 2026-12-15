@@ -98,11 +98,11 @@ export default async function PricingPage() {
   // The three steps, in order (a real sequence): each marked in one of the logo's three colours.
   const steps = siteConfig.freeWeeklyEmail
     ? [
-        { color: "bg-[#1e7f7a]", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Keywords, places, organizations, grades: every filter counts.` },
+        { color: "bg-[#1e7f7a]", ink: "text-white", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Use any filter: keywords, places, organizations, grades.` },
         BILLING_LIVE
-          ? { color: "bg-[#0b63ce]", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
-          : { color: "bg-[#0b63ce]", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
-        { color: "bg-[#e8a825]", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
+          ? { color: "bg-[#0b63ce]", ink: "text-white", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
+          : { color: "bg-[#0b63ce]", ink: "text-white", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
+        { color: "bg-[#e8a825]", ink: "text-ink", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
       ]
     : [];
 
@@ -110,7 +110,7 @@ export default async function PricingPage() {
     <>
       {/* The top band: what Premium does, the two ways in, and the real email on a phone beside it. */}
       <header className="bg-ink text-white">
-        <div className="wrap grid items-center gap-10 pb-12 pt-7 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-16 lg:pb-16">
+        <div className="wrap grid items-start gap-10 pb-12 pt-7 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-16 lg:pb-16">
           <div>
             <Breadcrumbs dark items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
             <h1 className="mt-5 max-w-2xl text-white sm:text-[2.75rem]">
@@ -154,7 +154,7 @@ export default async function PricingPage() {
               </div>
             ) : null}
             {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
-              <p className="mt-3 text-sm text-white/65">Card needed for the trial. Cancel any time in the trial and pay nothing.</p>
+              <p className="mt-3 text-sm text-white/65">Card required for the trial. Cancel any time in the trial and pay nothing.</p>
             ) : null}
           </div>
           <AlertExample variant="phone" />
@@ -167,7 +167,7 @@ export default async function PricingPage() {
           <ol className="mt-6 grid gap-6 md:grid-cols-3">
             {steps.map((st, i) => (
               <li key={st.title} className="rounded-2xl border border-rule bg-paper p-6">
-                <span aria-hidden="true" className={`inline-flex h-9 w-9 items-center justify-center rounded-full font-display text-lg font-semibold text-white ${st.color}`}>{i + 1}</span>
+                <span aria-hidden="true" className={`inline-flex h-9 w-9 items-center justify-center rounded-full font-display text-lg font-semibold ${st.ink} ${st.color}`}>{i + 1}</span>
                 <h3 className="mt-4 text-lg font-semibold text-ink">{st.title}</h3>
                 <p className="mt-1.5 leading-relaxed text-slate">{st.text}</p>
               </li>

@@ -322,7 +322,7 @@ export default async function AdminHome({ searchParams }: Props) {
   if (!lastOk) warnings.push(<>No successful import yet. Use &quot;Import now&quot; to run the first one.</>);
   // Imports that run but fail on a feed say so (the feed warning above); otherwise the schedule itself may have stopped.
   else if (olderThanHours(lastOk.started_at, 8)) warnings.push(feeds.erroring
-    ? <>No import has succeeded for over 8 hours, because of the feed above: no new vacancies arrive until it is fixed.</>
+    ? <>No import has succeeded for over 8 hours. Fix the feed problem above first (no new vacancies arrive until then); if it persists, also check that the scheduled sync (GitHub Actions) is running.</>
     : <>The last successful import was over 8 hours ago. Check that the scheduled sync (GitHub Actions) is running.</>);
   if (dailyJob && !dailyJobFresh(dailyJob.at)) {
     warnings.push(dailyJob.at

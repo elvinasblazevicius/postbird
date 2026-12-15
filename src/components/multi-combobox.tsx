@@ -33,7 +33,22 @@ function useHydrated() {
  * chip has its own remove button. Additions and removals are announced in a polite live region.
  * In a form with AutoSubmit (the desktop filter panel), a change applies at once (data-autosubmit).
  */
-export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, max, placeholder, itemNoun, itemsNoun, anyHint, noMatchHint, children, chipsBelow = false }: {
+/** Choices with nothing open today, fetched once when the picker is first used (/api/filter-options): which list, and its group's label. */
+export type ComboExtra = { list: "orgs" | "countries"; label: string };
+
+let extraLists: Promise<{ orgs: [string, string][]; countries: [string, string, string][] }> | null = null;
+/** The lists, asked for once per page (shared by every picker on it). */
+function loadExtraLists() {
+  extraLists ??= fetch("/api/filter-options").then((r) => (r.ok ? r.json() : { orgs: [], countries: [] })).catch(() => {
+    extraLists = null;
+    return { orgs: [], countries: [] };
+  });
+  return extraLists;
+}
+
+export function MultiCombobox({ name, label, idPrefix, groups: given, chosen: initial, max, placeholder, itemNoun, itemsNoun, anyHint, noMatchHint, children, chipsBelow = false, extra }: {
+  /** Also offer every organization or country with nothing open today, in a group of its own after the others. */
+  extra?: ComboExtra;
   /** Under "No … match": what to do instead (the alert sign-up: try the name as a keyword). */
   noMatchHint?: string;
   /** The chosen ones under the field instead of above it (the home search, where fields sit side by side). */
@@ -62,6 +77,20 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
   const [announce, setAnnounce] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const changeRef = useRef<HTMLDivElement>(null);
+
+  // The extra choices (see `extra`), once fetched: those not already listed, as "(0)".
+  const [extraOptions, setExtraOptions] = useState<ComboOption[]>([]);
+  const wantExtra = () => {
+    if (!extra || extraOptions.length) return;
+    void loadExtraLists().then((l) => {
+      const have = new Set(given.flatMap((g) => g.options.map((o) => o.value)));
+      const opts = extra.list === "orgs"
+        ? l.orgs.map(([value, n]) => ({ value, name: n, count: 0 }))
+        : l.countries.map(([value, n, code]) => ({ value, name: n, count: 0, flag: code }));
+      setExtraOptions(opts.filter((o) => !have.has(o.value)));
+    });
+  };
+  const groups = useMemo(() => (extra && extraOptions.length ? [...given, { label: extra.label, options: extraOptions }] : given), [given, extra, extraOptions]);
 
   const byValue = useMemo(() => new Map(groups.flatMap((g) => g.options.map((o) => [o.value, o] as const))), [groups]);
   const nameOf = (v: string) => byValue.get(v)?.name ?? v;
@@ -211,7 +240,7 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
                 type="button"
                 onClick={() => remove(v)}
                 aria-label={`Remove ${nameOf(v)}`}
-                className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper text-accent before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white"
+                className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-paper text-accent before:absolute before:-inset-2.5 before:content-[''] hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white"
               >
                 <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
               </button>
@@ -247,7 +276,7 @@ export function MultiCombobox({ name, label, idPrefix, groups, chosen: initial, 
             setOpen(true);
             setActive(0);
           }}
-          onFocus={() => setOpen(false)}
+          onFocus={() => { setOpen(false); wantExtra(); }}
           onClick={() => !full && setOpen((o) => !o)}
           onBlur={() => {
             setOpen(false);

@@ -11,7 +11,7 @@ export function cappedCount(n: number): string {
 }
 
 /** Vacancies the example lists for its search (the rest are behind "See all"); a short list keeps the phone screen readable. */
-const EXAMPLE_ROWS = 4;
+const EXAMPLE_ROWS = 3;
 /** Vacancies in the example's CV section (daily only). */
 const CV_ROWS = 2;
 
@@ -100,7 +100,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
   });
 
   const caption = [
-    pastWeek ? "built from the past week's listings (a quiet day had too few)" : kind === "daily" ? "built from today's listings" : "built from this week's listings",
+    pastWeek ? "built from the past week's listings, as today had few new ones" : kind === "daily" ? "built from today's listings" : "built from this week's listings",
     ownLabel ? "for your search" : topCategory ? `for a sample search (${label})` : null,
     cv.length ? "with a sample CV" : null,
   ].filter(Boolean).join(", ");
@@ -126,7 +126,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
         </div>
       </div>
       <figcaption className={`mt-3 text-center text-xs leading-relaxed ${variant === "phone" ? "text-white/75" : "text-slate"}`}>
-        Example email, {caption}.
+        Example email, {caption}. Scroll it to see it all.
       </figcaption>
     </figure>
   );
