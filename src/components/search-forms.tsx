@@ -390,6 +390,15 @@ function UnstatedToggle({ filters, idPrefix }: { filters: JobFilters; idPrefix: 
   );
 }
 
+/** The home search's "Hide" options, all on one line under the fields (the jobs page's Hide group, in short). */
+const HERO_HIDE: { name: string; label: string; hint?: string }[] = [
+  { name: "hideintern", label: "Internships and traineeships" },
+  { name: "hidelocal", label: "Local-only posts", hint: "National Officer, General Service and other posts usually open only to nationals or residents" },
+  { name: "hideconsult", label: "Consultancies" },
+  { name: "hidevol", label: "Volunteer posts" },
+  { name: "hidesecond", label: "Secondments", hint: "Posts for people nominated by their government or employer, such as Seconded National Experts" },
+];
+
 /** Homepage search: What / Where / Search; every other filter under "More filters" so jobs stay close to the top. */
 export function HeroSearch({ facets }: { facets: FacetData }) {
   return (
@@ -400,7 +409,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         <div>
           <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
         </div>
-        {/* Where, with the two most-used switches under it, level with the hint and "In job titles only" under What. */}
+        {/* Where, with "Remote only" under it, level with the hint and "In job titles only" under What. */}
         <div>
           <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
@@ -408,15 +417,23 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
               <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
               Remote only
             </label>
-            <label htmlFor="hero-hideintern" className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input id="hero-hideintern" type="checkbox" name="hideintern" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Hide internships and traineeships
-            </label>
           </div>
         </div>
         {/* Level with the fields: below the height of their labels (which phones hide). */}
         <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
       </div>
+      {/* Every "Hide" option together on one line across the form (as the jobs page groups them): short labels, the full
+          meaning on hover and for screen readers. */}
+      <fieldset className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <legend className="float-left mr-1 text-sm font-medium text-ink">Hide:</legend>
+        {HERO_HIDE.map((h) => (
+          <label key={h.name} htmlFor={`hero-${h.name}`} title={h.hint} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink">
+            <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" aria-describedby={h.hint ? `hero-${h.name}-hint` : undefined} />
+            {h.label}
+            {h.hint ? <span id={`hero-${h.name}-hint`} className="sr-only">{h.hint}</span> : null}
+          </label>
+        ))}
+      </fieldset>
       {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
           label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
           globals.css shows them while it is ticked. Works without JavaScript. */}
@@ -457,30 +474,6 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* The rest of the jobs page's filters, so "More filters" holds them all. */}
         <div className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-2 sm:items-start">
           <OrgFields facets={facets} filters={{}} idPrefix="hero-x" exclude chipsBelow />
-          <div className="grid gap-2 sm:mt-[1.625rem]">
-            <label htmlFor="hero-hidelocal" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-              <input id="hero-hidelocal" type="checkbox" name="hidelocal" value="1" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              <span>
-                Hide local-only posts
-                <span className="block text-xs text-slate">National Officer, General Service and other posts usually open only to nationals or residents</span>
-              </span>
-            </label>
-            <label htmlFor="hero-hideconsult" className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-              <input id="hero-hideconsult" type="checkbox" name="hideconsult" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Hide consultancies
-            </label>
-            <label htmlFor="hero-hidevol" className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-              <input id="hero-hidevol" type="checkbox" name="hidevol" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Hide volunteer posts
-            </label>
-            <label htmlFor="hero-hidesecond" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-rule bg-paper px-3 py-2.5 text-[0.95rem] text-ink">
-              <input id="hero-hidesecond" type="checkbox" name="hidesecond" value="1" className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              <span>
-                Hide secondments
-                <span className="block text-xs text-slate">Posts for people nominated by their government or employer, such as Seconded National Experts</span>
-              </span>
-            </label>
-          </div>
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
         <button type="submit" className="btn btn-primary mt-5 w-full lg:hidden">Search jobs</button>

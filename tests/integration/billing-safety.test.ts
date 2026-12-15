@@ -262,14 +262,14 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
   });
 
   describe("plans past their end whose cancel event never arrived", () => {
-    it("are ended once Paddle says canceled; one Paddle doesn't know is left for the owner; a free plan is left alone", async () => {
-      const add = (email: string, sub: string | null, gift = false) => sql`
+    it("are ended once Paddle says canceled; one Paddle doesn't know is ended a week after its end (before that, left for the owner); a free plan is left alone", async () => {
+      const add = (email: string, sub: string | null, gift = false, daysAgo = 20) => sql`
         insert into subscribers (email, status, confirmed_at, billing_status, plan, plan_interval, plan_gift, paddle_subscription_id, cancel_at, trial_ends_at, unsubscribe_token)
-        values (${email}, 'confirmed', now() - interval '30 days', 'trialing', 'premium', 'quarter', ${gift}, ${sub}, now() - interval '20 days', now() - interval '20 days', ${tok(email)})`;
+        values (${email}, 'confirmed', now() - interval '30 days', 'trialing', 'premium', 'quarter', ${gift}, ${sub}, now() - make_interval(days => ${daysAgo}), now() - make_interval(days => ${daysAgo}), ${tok(email)})`;
       await sql`delete from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o0%'`;
       canceledInPaddle.add("sub_01hv8x29kz0t586xy6zn1a7o01");
       await add("ended-trial@example.org", "sub_01hv8x29kz0t586xy6zn1a7o01");
-      await add("old-test-sub@example.org", "sub_01hv8x29kz0t586xy6zn1a7o02");
+      await add("old-test-sub@example.org", "sub_01hv8x29kz0t586xy6zn1a7o02", false, 3);
       await add("given-plan@example.org", null, true);
       const res = await billing.runBillingSafety() as { overdue: unknown };
       expect(res.overdue).toEqual({ ended: 1, running: 0, unchecked: 1 });
@@ -278,10 +278,15 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       // Ended as Paddle's own "canceled" event would (the plan too), and the unknown one is reported to the owner.
       expect(rows[0].plan).toBe("free");
       expect((await sql`select message from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o02%'`).length).toBe(1);
+      // A week past its end and still unknown to Paddle: ended here (it was already set not to renew), and the owner told.
+      await sql`update subscribers set cancel_at = now() - interval '8 days' where email = 'old-test-sub@example.org'`;
+      expect((await billing.runBillingSafety() as { overdue: unknown }).overdue).toEqual({ ended: 1, running: 0, unchecked: 0 });
+      expect((await sql`select billing_status, plan from subscribers where email = 'old-test-sub@example.org'`)[0]).toEqual({ billing_status: "canceled", plan: "free" });
+      expect((await sql`select message from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o02%ended here%'`).length).toBe(1);
       // Paddle down: nothing is changed, and it is tried again the next day.
       await add("paddle-down@example.org", "sub_01hv8x29kz0t586xy6zn1a7o03");
       paddleDown = true;
-      try { expect((await billing.runBillingSafety() as { overdue: unknown }).overdue).toEqual({ ended: 0, running: 0, unchecked: 2 }); } finally { paddleDown = false; }
+      try { expect((await billing.runBillingSafety() as { overdue: unknown }).overdue).toEqual({ ended: 0, running: 0, unchecked: 1 }); } finally { paddleDown = false; }
       expect((await sql`select billing_status from subscribers where email = 'paddle-down@example.org'`)[0].billing_status).toBe("trialing");
       await sql`delete from subscribers where email in ('ended-trial@example.org', 'old-test-sub@example.org', 'given-plan@example.org', 'paddle-down@example.org')`;
       await sql`delete from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o0%'`;

@@ -968,7 +968,19 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
     } catch (e) {
       overdue.unchecked++;
       if (e instanceof PaddleApiError && e.status === 404) {
-        await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) is past its scheduled end but Paddle doesn't know it (an old test subscription, or the wrong Paddle key in this job). Check it in Paddle and end the plan by hand if it no longer runs.`);
+        // A week past the end it was canceled for, and Paddle doesn't know the subscription (an old test one, or
+        // the wrong key): it is ended here. It was already set not to renew, so nothing would be charged either way.
+        const ended = await sql`
+          update subscribers set billing_status = 'canceled', plan = 'free', canceled_at = coalesce(canceled_at, cancel_at)
+          where id = ${p.id} and paddle_subscription_id = ${p.sub} and billing_status = any(${LIVE_STATUSES})
+            and cancel_at < now() - interval '7 days' returning id`;
+        if (ended.length) {
+          overdue.unchecked--;
+          overdue.ended++;
+          await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) was over a week past the end it was canceled for, and Paddle doesn't know it (an old test subscription, or the wrong Paddle key in this job). The plan was ended here; nothing more is charged.`);
+        } else {
+          await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) is past its scheduled end but Paddle doesn't know it (an old test subscription, or the wrong Paddle key in this job). If it's still unknown a week after that end, the daily check ends the plan here.`);
+        }
       }
       continue;
     }

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { findByManageToken } from "@/lib/account";
 import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { changeSavedJobs, cleanSavedJob, listSavedJobs, MAX_SAVED_JOBS } from "@/lib/saved-jobs";
+import { changeSavedJobs, cleanSavedJob, listSavedJobs, MAX_SAVED_JOBS, withClosed } from "@/lib/saved-jobs";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ const noStore = { "Cache-Control": "no-store" };
 export async function GET() {
   const acct = await account();
   if (!acct) return NextResponse.json({ error: "not signed in" }, { status: 401, headers: noStore });
-  return NextResponse.json({ jobs: await listSavedJobs(acct.id) }, { headers: noStore });
+  return NextResponse.json({ jobs: await withClosed(await listSavedJobs(acct.id)) }, { headers: noStore });
 }
 
 export async function POST(req: Request) {
@@ -40,5 +40,5 @@ export async function POST(req: Request) {
   const upsert = upsertRaw.map(cleanSavedJob).filter((x) => x !== null);
   const remove = (Array.isArray(body?.remove) ? body.remove.slice(0, MAX_SAVED_JOBS) : []).filter((x): x is number => Number.isSafeInteger(x) && x > 0);
   if (upsert.length !== upsertRaw.length) return NextResponse.json({ error: "bad vacancy" }, { status: 400 });
-  return NextResponse.json({ jobs: await changeSavedJobs(acct.id, upsert, remove) }, { headers: noStore });
+  return NextResponse.json({ jobs: await withClosed(await changeSavedJobs(acct.id, upsert, remove)) }, { headers: noStore });
 }

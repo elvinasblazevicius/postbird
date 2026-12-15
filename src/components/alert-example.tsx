@@ -1,45 +1,29 @@
-import Link from "next/link";
 import siteConfig from "@site-config";
 import { filtersFromQuery, searchJobs, type JobListItem } from "@/lib/jobs";
 import { describeSearch } from "@/lib/saved-searches";
-import { displayGrade, isLocalOnly, localOnlyShort } from "@/lib/grades";
-import { categoryName, formatDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
-
-
-/** Used only when there are no listings to build the example from. Clearly labelled as illustrative. */
-const ILLUSTRATIVE = [
-  { title: "Programme Officer (Education)", meta: "A UN agency · Nairobi, Kenya · P-3 · Closes in 3 weeks" },
-  { title: "Monitoring and Evaluation Specialist", meta: "An international NGO · Remote / home-based · Closes in 2 weeks" },
-  { title: "Finance Associate", meta: "A development bank · Manila, Philippines · Closes in 10 days" },
-];
-
-/** "UNICEF · Nairobi, Kenya · P-3 · Closes 30 Nov 2026": the same compact line as the emails (jobMeta in src/lib/email-templates.ts). */
-function jobMeta(j: JobListItem): string {
-  const where = locationLabel(j);
-  return [j.org_name, where === NOT_SPECIFIED ? null : where, displayGrade(j), localOnlyShort(j), j.deadline ? `Closes ${formatDate(j.deadline)}` : null]
-    .filter(Boolean)
-    .join(" · ");
-}
+import { isLocalOnly } from "@/lib/grades";
+import { absoluteUrl, categoryName } from "@/lib/site";
+import { exampleEmail } from "@/lib/example-email";
 
 /** A count in a subject line, capped so it stays short: "26", "999+". */
 export function cappedCount(n: number): string {
   return n > 999 ? "999+" : n.toLocaleString("en-US");
 }
 
-/** Rows the example shows before "+N more". */
-const EXAMPLE_ROWS = 3;
+/** Vacancies the example lists for its search (the rest are behind "See all"); a short list keeps the phone screen readable. */
+const EXAMPLE_ROWS = 4;
+/** Vacancies in the example's CV section (daily only). */
+const CV_ROWS = 2;
 
 /**
- * The rows for the example: newest first, listings with a grade first (an international grade, as
- * local-only posts are already left out by the search where that applies), at most EXAMPLE_ROWS.
+ * The rows for the example: for a keyword search in its best-match order, otherwise international
+ * graded posts first (a showcase, not every new vacancy). Rows with an employer and a clean title.
  */
-function pickRows(jobs: JobListItem[], keepOrder = false): JobListItem[] {
-  // Rows with an employer and a clean title; for a keyword search in its best-match order, otherwise
-  // international graded posts first (a showcase, not every new vacancy).
+function pickRows(jobs: JobListItem[], keepOrder: boolean, max: number): JobListItem[] {
   const clean = jobs.filter((j) => !looksGarbled(j.title) && j.org_name);
-  if (keepOrder) return clean.slice(0, EXAMPLE_ROWS);
+  if (keepOrder) return clean.slice(0, max);
   const graded = clean.filter((j) => j.grade && !isLocalOnly(j));
-  return [...graded, ...clean.filter((j) => !graded.includes(j))].slice(0, EXAMPLE_ROWS);
+  return [...graded, ...clean.filter((j) => !graded.includes(j))].slice(0, max);
 }
 
 /** Titles whose source left placeholders empty ("(NO-)", "( days)", a lone "#"): not shown in the example. */
@@ -52,29 +36,25 @@ export function moreLabel(n: number): string {
   return n > 999 ? "999+ more" : `+${n.toLocaleString("en-US")} more`;
 }
 
-function Rows({ rows }: { rows: { key: string | number; title: string; meta: string; href?: string }[] }) {
-  return (
-    <ul className="border-t border-rule">
-      {rows.map((r) => (
-        <li key={r.key} className="border-b border-rule py-2">
-          {r.href ? (
-            <Link href={r.href} className="text-[0.94rem] font-semibold leading-snug text-ink hover:text-accent hover:underline">{r.title}</Link>
-          ) : (
-            <p className="text-[0.94rem] font-semibold leading-snug text-ink">{r.title}</p>
-          )}
-          <p className="text-xs leading-snug text-slate">{r.meta}</p>
-        </li>
-      ))}
-    </ul>
-  );
-}
+/** Professional posts only (no internships or unpaid roles), so the sample shows the kind of job people come for. */
+const showcase = (j: JobListItem) => j.job_type !== "Internship" && j.job_type !== "Volunteer" && !/\b(intern(ship)?|unpaid|trainee)\b/i.test(j.title);
+
+/** What each part of the email does, beside the phone. Colours as in the email: the closing-date labels, the CV fit, the brand. */
+const NOTES = {
+  closing: { dot: "bg-[#e8a825]", title: "Closing dates at a glance", text: "Red when a vacancy closes today or tomorrow, amber within a week." },
+  cv: { dot: "bg-[#0a7a55]", title: "Best fits for your CV", text: "AI checks each vacancy's requirements against your CV and shows what you meet and what's missing." },
+  monday: { dot: "bg-[#0a7a55]", title: "Every Monday, free", text: "The past week's new vacancies for your search, and no email when there's nothing new." },
+  apply: { dot: "bg-[#0b63ce]", title: "Apply on the employer's site", text: "Every vacancy links to the employer's own page. We never take applications or charge fees." },
+};
 
 /**
- * "What an alert looks like": a rendered copy of the alert email (the layout of alertEmail /
- * weeklyEmail in src/lib/email-templates.ts: subject and the new matches), filled with current
- * listings. `kind` "weekly" shows the free weekly email instead.
+ * "What an alert looks like": the real alert email (alertEmail / weeklyEmail in
+ * src/lib/email-templates.ts, see src/lib/example-email.ts) filled with current listings, on a phone
+ * screen. `kind` "weekly" shows the free weekly email. `variant` "phone": the phone alone with a one-line
+ * caption (the Pricing page's top band); "full": heading, and notes beside the phone; "side": heading, the
+ * phone, and the notes under it, for a narrow column (the trial page).
  */
-export async function AlertExample({ heading = "What an alert looks like", kind = "daily", search }: { heading?: string; kind?: "daily" | "weekly"; search?: string | null }) {
+export async function AlertExample({ heading = "What an alert looks like", kind = "daily", search, variant = "full" }: { heading?: string; kind?: "daily" | "weekly"; search?: string | null; variant?: "full" | "phone" | "side" }) {
   // Weekly: the open listings posted in the past 7 days (as the weekly email). Daily: a search that leaves out local-only
   // posts (the hidelocal filter, the SQL rule), with what was posted in the past day, or the past week on a quiet day.
   // Demo listings never count. With `search` (the visitor's own), the example follows it.
@@ -95,85 +75,112 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
     all = pastWeek ? await pick("7") : first;
   }
   const ownLabel = own && all.items.length ? await describeSearch(search!).catch(() => null) : null;
-  // The subject and heading speak of "your search" only for a search the example really follows.
-  // Without the visitor's search: shown as one saved search, as a subscriber would set it up: the
-  // field of work most of these new listings are in (a handful of matches, not every new vacancy).
+  // Without the visitor's search: shown as one saved search, as a subscriber would set it up: the field
+  // of work most of these new listings are in (a handful of matches, not every new vacancy).
   const counts = new Map<string, number>();
-  // Professional posts only (no internships or unpaid roles), so the sample shows the kind of job people come for.
-  const showcase = (j: JobListItem) => j.job_type !== "Internship" && j.job_type !== "Volunteer" && !/\b(intern(ship)?|unpaid|trainee)\b/i.test(j.title);
   if (!ownLabel) for (const j of all.items) if (j.category && j.category !== "other" && j.category !== "administration" && showcase(j)) counts.set(j.category, (counts.get(j.category) ?? 0) + 1);
-  // The example search is the field of work with the most new posts.
   const topCategory = ownLabel ? null : [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  // "Your search" only for a search the example really follows: the visitor's own, or the one it shows as an example search.
-  const yours = Boolean(ownLabel);
   const inSearch = topCategory ? all.items.filter((j) => j.category === topCategory && showcase(j)) : all.items;
-  const found = topCategory ? { items: inSearch, total: inSearch.length } : all;
-  const jobs = pickRows(found.items, Boolean(own?.q));
-  const real = jobs.length > 0;
-  const n = real ? Math.max(found.total, jobs.length) : ILLUSTRATIVE.length;
-  const moreCount = real ? n - jobs.length : 0;
-  const label = ownLabel
-    ? `Your search: ${ownLabel}`
-    : topCategory
-      ? `Example search: ${categoryName(topCategory)}${kind === "daily" ? ", local-only posts hidden" : ""}`
-      : kind === "daily" ? "All new vacancies, without local-only posts" : "All new vacancies";
-  const matchWord = real && yours ? `${n === 1 ? "vacancy matches" : "vacancies match"} your search` : n === 1 ? "vacancy" : "vacancies";
-  const subject = kind === "weekly"
-    ? `${cappedCount(n)} new ${matchWord} this week`
-    : pastWeek && real
-      ? `Example: ${cappedCount(n)} new ${n === 1 ? "vacancy" : "vacancies"} this week`
-      : `${real ? "" : "Example: "}${cappedCount(n)} new ${matchWord}`;
+  const total = topCategory ? inSearch.length : all.total;
+  const rows = pickRows(inSearch, Boolean(own?.q), EXAMPLE_ROWS);
+  // No listings at all (an empty database): no example rather than a made-up one.
+  if (!rows.length) return null;
+
+  const query = ownLabel ? search! : topCategory ? `category=${encodeURIComponent(topCategory)}${kind === "daily" ? "&hidelocal=1" : ""}` : kind === "daily" ? "hidelocal=1" : "";
+  const label = ownLabel ?? (topCategory ? categoryName(topCategory) : "All new vacancies");
+  // The CV section: other current graded posts (not already in the search section), with a sample CV's fit.
+  const listed = new Set(rows.map((j) => j.id));
+  const cv = kind === "daily" ? pickRows(all.items.filter((j) => !listed.has(j.id) && showcase(j)), false, CV_ROWS) : [];
+  const email = exampleEmail({
+    kind,
+    group: { label, url: absoluteUrl(`/jobs${query ? `?${query}` : ""}`), jobs: rows, total: Math.max(total, rows.length) },
+    cv,
+    pastWeek,
+    searchLabel: ownLabel || topCategory ? label : "",
+  });
+
+  const caption = [
+    pastWeek ? "built from the past week's listings (a quiet day had too few)" : kind === "daily" ? "built from today's listings" : "built from this week's listings",
+    ownLabel ? "for your search" : topCategory ? `for a sample search (${label})` : null,
+    cv.length ? "with a sample CV" : null,
+  ].filter(Boolean).join(", ");
+
+  const phone = (
+    <figure className="mx-auto w-full max-w-[340px]">
+      {/* A phone's frame (a plain shape, drawn in CSS), the inbox line, then the email itself. */}
+      <div className="rounded-[2.2rem] bg-ink p-2 shadow-[0_24px_60px_-20px_rgba(11,31,58,0.55)] ring-1 ring-white/10">
+        <div className="overflow-hidden rounded-[1.75rem] bg-paper">
+          <div className="border-b border-rule bg-page px-4 pb-2.5 pt-3">
+            <div aria-hidden="true" className="mx-auto mb-2.5 h-1.5 w-14 rounded-full bg-ink/15" />
+            <p className="text-xs font-semibold text-ink">{siteConfig.name}</p>
+            <p className="mt-0.5 truncate text-[0.85rem] font-semibold leading-snug text-ink">{email.subject}</p>
+          </div>
+          <iframe
+            srcDoc={email.html}
+            title={`Example email: ${email.subject}`}
+            // No scripts; its links may open in this page, only when clicked.
+            sandbox="allow-top-navigation-by-user-activation allow-popups"
+            loading="lazy"
+            className="block h-[540px] w-full border-0 bg-page"
+          />
+        </div>
+      </div>
+      <figcaption className={`mt-3 text-center text-xs leading-relaxed ${variant === "phone" ? "text-white/75" : "text-slate"}`}>
+        Example email, {caption}.
+      </figcaption>
+    </figure>
+  );
+
+  if (variant === "phone") return phone;
+
   const intro = ownEmpty
     ? `Nothing new matches your search ${kind === "daily" ? "in the past week" : "this week"}, so this example is built from other current listings. Your emails follow your own search, and when nothing new matches, we don’t send one.`
-    : !real
-      ? "Illustrative example"
-      : pastWeek
-        ? "An example built from the past week’s listings (a quiet day had too few to show)."
-        : "Example built from current listings";
-  const rows = real
-    ? jobs.map((j) => ({ key: j.id, title: j.title, meta: jobMeta(j), href: jobPath(j) }))
-    : ILLUSTRATIVE.map((j) => ({ key: j.title, title: j.title, meta: j.meta }));
+    : kind === "daily"
+      ? "The real email, filled with current listings. Scroll it as you would in your inbox."
+      : "The real weekly email, filled with this week’s listings.";
+  const notes = kind === "daily" ? [NOTES.closing, NOTES.cv, NOTES.apply] : [NOTES.monday, NOTES.closing, NOTES.apply];
+  const stale = ownEmpty ? null : (
+    // Shown by FollowsLabel (src/components/follows-label.tsx) once the visitor changes the search above; not
+    // when the example already says it isn't built from their search.
+    <p data-example-stale="" hidden className="mt-1 text-sm text-ink">
+      {search ? "This example was built for the search you arrived with. Your emails will follow the search you set above." : topCategory ? "This example uses a sample search. Your emails will follow the search you set above." : "This example shows all new vacancies. Your emails will follow the search you set above."}
+    </p>
+  );
+  const noteList = (small: boolean) => (
+    <ul className={small ? "space-y-3" : "space-y-5"}>
+      {notes.map((n) => (
+        <li key={n.title} className="flex gap-3">
+          <span aria-hidden="true" className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${n.dot}`} />
+          <span>
+            <span className={`block font-semibold text-ink ${small ? "text-[0.95rem]" : ""}`}>{n.title}</span>
+            <span className={`block leading-relaxed text-slate ${small ? "text-sm" : "text-[0.95rem]"}`}>{n.text}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (variant === "side") {
+    return (
+      <section aria-labelledby="sample-heading">
+        <h2 id="sample-heading" className="h2-sub text-ink">{heading}</h2>
+        {ownEmpty ? <p className="mt-1 text-sm text-slate">{intro}</p> : null}
+        {stale}
+        <div className="mt-4">{phone}</div>
+        <div className="mt-6">{noteList(true)}</div>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="sample-heading">
       <h2 id="sample-heading" className="h2-sub text-ink">{heading}</h2>
       <p className="mt-1 text-sm text-slate">{intro}</p>
-      {/* Shown by FollowsLabel (src/components/follows-label.tsx) once the visitor changes the search above; not
-          when the example already says it isn't built from their search. */}
-      {ownEmpty ? null : (
-        <p data-example-stale="" hidden className="mt-1 text-sm text-ink">
-          {search ? "This example was built for the search you arrived with. Your emails will follow the search you set above." : topCategory ? "This example uses a sample search. Your emails will follow the search you set above." : "This example shows all new vacancies. Your emails will follow the search you set above."}
-        </p>
-      )}
-      <figure className="mt-3 rounded-xl border border-rule bg-mist p-2 sm:p-3">
-        <figcaption className="px-2 pb-2 pt-1 text-xs leading-relaxed text-slate">
-          <span className="block"><span className="text-ink">From:</span> {siteConfig.name}</span>
-          <span className="block"><span className="text-ink">Subject:</span> <span className="font-semibold text-ink">{subject}</span></span>
-        </figcaption>
-        <div className="rounded-lg border border-rule bg-paper">
-          <p className="border-b border-rule px-4 py-2.5 font-display text-lg font-semibold text-brand">{siteConfig.name}</p>
-          <div className="px-4 py-4">
-            <p className="font-display text-[1.3rem] font-semibold leading-tight text-ink">
-              {kind === "weekly" ? "This week’s new vacancies" : "New vacancies for your saved searches"}
-            </p>
-            <p className="mt-1 text-sm text-slate">
-              {kind === "weekly"
-                ? `New on ${siteConfig.name} this week${real && yours ? " that match your search" : topCategory ? " for an example search" : ""}. Apply on each employer’s own website.`
-                : pastWeek && real
-                  ? `New on ${siteConfig.name} in the past week. Apply on each employer’s own website.`
-                  : `New on ${siteConfig.name} since yesterday’s email. Apply on each employer’s own website.`}
-            </p>
-            {real ? (
-              <p className="mt-4 text-[0.95rem] font-semibold text-ink">
-                {label} <span className="font-normal text-slate">({cappedCount(n)} new)</span>
-              </p>
-            ) : null}
-            <div className={real ? "mt-1" : "mt-3"}><Rows rows={rows} /></div>
-            {moreCount > 0 ? <p className="mt-2 text-xs font-medium text-slate">{moreLabel(moreCount)}</p> : null}
-          </div>
-          <p className="border-t border-rule px-4 py-2.5 text-xs text-slate">Manage your alerts · Unsubscribe</p>
-        </div>
-      </figure>
+      {stale}
+      <div className="mt-5 grid items-center gap-8 sm:grid-cols-[minmax(0,340px)_1fr]">
+        {phone}
+        {noteList(false)}
+      </div>
     </section>
   );
 }

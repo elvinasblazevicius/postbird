@@ -3,11 +3,11 @@ import { splitKeywords } from "@/lib/keywords";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { categoryBySlug } from "@/config/categories";
-import { countryBySlug } from "@/config/countries";
+import { COUNTRIES, countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { andList, orList, placeNames, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
-import { activeFilterCount, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
+import { activeFilterCount, alertOrganizations, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
@@ -161,6 +161,13 @@ function ChipLink({ chip }: { chip: Chip }) {
 /** Keeps the option chosen in the form visible even when no job matches it with the other filters. */
 async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<FilteredFacets> {
   const out = { ...f };
+  // Every organization that has had a vacancy here, and every country, stays a choice when nothing of it is open
+  // today (a search or an alert can wait for it): listed after the ones with open vacancies, as "(0)".
+  const known = await alertOrganizations().catch(() => []);
+  const have = new Set(out.orgs.map((o) => o.slug));
+  out.orgs = [...out.orgs, ...known.filter((o) => !have.has(o.slug)).map((o) => ({ slug: o.slug, name: o.name, count: 0 }))];
+  const haveC = new Set(out.countries.map((c) => c.slug));
+  out.countries = [...out.countries, ...COUNTRIES.filter((c) => !haveC.has(c.slug)).sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ code: c.code, slug: c.slug, name: c.name, count: 0 }))];
   const missing = (filters.org ?? []).filter((slug) => !f.orgs.some((o) => o.slug === slug));
   if (missing.length) {
     const orgs = await getOrganizations(missing).catch(() => []);
@@ -195,6 +202,8 @@ function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }
           label="What"
           labelClassName="mb-1.5 block text-sm font-medium text-ink max-lg:sr-only"
           inputClassName="field"
+          // The keywords chosen sit under the box (as in the home search), so on phones the box and Search share a line.
+          chipsBelow
         />
       </div>
       <button type="submit" form={formId} className="btn btn-primary self-start lg:hidden">Search</button>

@@ -4,9 +4,8 @@ import type { Metadata } from "next";
 import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
 import Link from "next/link";
 import { AlertExample } from "@/components/alert-example";
-import { CoverageLine } from "@/components/coverage-line";
 import { coverage, COVERAGE_CAVEAT, oneEmailLine } from "@/lib/coverage";
-import { PageHeader } from "@/components/page-header";
+import { Breadcrumbs } from "@/components/page-header";
 import { TrackedLink } from "@/components/tracking";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EARLY_ACCESS_BUTTON, earlyAccessLine, ONE_TRIAL_RULE, TAX_LINE } from "@/lib/early-access-copy";
@@ -96,34 +95,87 @@ export default async function PricingPage() {
     ["Are you part of the UN?", <>No. {siteConfig.name} is independent and not affiliated with the United Nations, the EU or any employer listed.</>],
   ];
 
+  // The three steps, in order (a real sequence): each marked in one of the logo's three colours.
+  const steps = siteConfig.freeWeeklyEmail
+    ? [
+        { color: "bg-[#1e7f7a]", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Keywords, places, organizations, grades: every filter counts.` },
+        { color: "bg-[#0b63ce]", title: "Get new matches every morning", text: `Each with its closing date${BILLING_LIVE ? ", and with Premium, how well it fits your CV" : ""}. No email on a day with nothing new.` },
+        { color: "bg-[#e8a825]", title: "Apply on the employer's site", text: "Early, before the vacancy closes. We remind you 3 days before a vacancy you saved closes." },
+      ]
+    : [];
+
   return (
     <>
-      <PageHeader
-       
-        title={siteConfig.freeWeeklyEmail ? "Apply early to the vacancies that fit you" : "Plans and pricing"}
-        crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]}
-        intro={
-          siteConfig.freeWeeklyEmail
-            ? `${share ? `${share} vacancies close within a week of being posted. ` : ""}Search and every filter are free, with a weekly email for your saved searches. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} searches for you: AI checks each vacancy's requirements against your CV and shows which fit your CV and what's missing, new matches come every day, and you get a reminder before vacancies you saved close.`
-            : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`
-        }
-      >
-        {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
-          // Both ways in on the first screen: the trial, and the free email for those who don't want a card on file.
-          <div data-premium-promo="" className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="btn btn-gold">
-              Start {p.trialDays}-day free trial
-            </TrackedLink>
-            <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline underline-offset-2">Prefer free? Get the weekly email, no card needed</Link>
+      {/* The top band: what Premium does, the two ways in, and the real email on a phone beside it. */}
+      <header className="bg-ink text-white">
+        <div className="wrap grid items-center gap-10 pb-12 pt-7 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-16 lg:pb-16">
+          <div>
+            <Breadcrumbs dark items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
+            <h1 className="mt-5 max-w-2xl text-white sm:text-[2.75rem]">
+              {siteConfig.freeWeeklyEmail ? "Apply early to the vacancies that fit you" : "Plans and pricing"}
+            </h1>
+            <p className="mt-4 max-w-xl text-lg leading-relaxed text-white/80">
+              {siteConfig.freeWeeklyEmail
+                ? `Search and every filter are free. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} sends new matches every morning, checks each vacancy's requirements against your CV, and reminds you before vacancies you saved close.`
+                : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
+            </p>
+            {share || cov ? (
+              // Real numbers only, from the listings (closingWithinWeekShare and coverage).
+              <dl className="mt-8 flex flex-wrap gap-x-10 gap-y-5">
+                {share ? (
+                  <div className="max-w-[15rem]">
+                    <dt className="sr-only">Vacancies that close within a week</dt>
+                    <dd>
+                      <span className="block font-display text-3xl font-semibold text-[#f3c35a]">{share.replace(/ of$/, "")}</span>
+                      <span className="mt-1 block text-sm leading-snug text-white/75">vacancies close within a week of being posted</span>
+                    </dd>
+                  </div>
+                ) : null}
+                {cov ? (
+                  <div className="max-w-[15rem]">
+                    <dt className="sr-only">Organizations covered</dt>
+                    <dd>
+                      <span className="block font-display text-3xl font-semibold text-white">{cov.count}</span>
+                      <span className="mt-1 block text-sm leading-snug text-white/75">organizations with open vacancies here</span>
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
+            {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
+              // Both ways in on the first screen: the trial, and the free email for those who don't want a card on file.
+              <div data-premium-promo="" className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="btn btn-gold">
+                  Try {p.name} free for {p.trialDays} days
+                </TrackedLink>
+                <Link href="/jobs?alert=1#search-alert" className="font-semibold text-white underline underline-offset-4 hover:text-[#f3c35a]">Prefer free? Get the weekly email</Link>
+              </div>
+            ) : null}
+            {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
+              <p className="mt-3 text-sm text-white/65">Card needed for the trial. Cancel any time in the trial and pay nothing.</p>
+            ) : null}
           </div>
-        ) : null}
-      </PageHeader>
-      <div className="wrap pt-8 max-sm:hidden">
-        <CoverageLine />
-      </div>
-      {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
-      <div className="wrap grid gap-6 py-12 md:grid-cols-2">
+          <AlertExample variant="phone" />
+        </div>
+      </header>
 
+      {steps.length ? (
+        <section className="wrap pt-12" aria-labelledby="how-heading">
+          <h2 id="how-heading" className="text-ink">How it works</h2>
+          <ol className="mt-6 grid gap-6 md:grid-cols-3">
+            {steps.map((st, i) => (
+              <li key={st.title} className="rounded-2xl border border-rule bg-paper p-6">
+                <span aria-hidden="true" className={`inline-flex h-9 w-9 items-center justify-center rounded-full font-display text-lg font-semibold text-white ${st.color}`}>{i + 1}</span>
+                <h3 className="mt-4 text-lg font-semibold text-ink">{st.title}</h3>
+                <p className="mt-1.5 leading-relaxed text-slate">{st.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
+      <div className="wrap grid gap-6 py-12 md:grid-cols-2" id="plans">
         {BILLING_LIVE ? (
           <PremiumCard
             size="lg"
@@ -194,24 +246,18 @@ export default async function PricingPage() {
         </section>
       </div>
 
-      <div className="wrap grid gap-8 md:grid-cols-[1fr_1.35fr]">
-        <section aria-labelledby="why-heading">
-          <h2 id="why-heading" className="h2-sub text-ink">Why alerts help</h2>
-          {/* Each line checked against the code: the organization count is computed (src/lib/coverage.ts), the 3-day section is
-              closingSoonForAlert (src/lib/jobs.ts), local-only posts are the hidelocal filter, and copies of one vacancy on several
-              sites are merged by the import (fingerprint in src/lib/feeds/extract.ts and sync.ts). */}
-          <ul className="mt-3 space-y-2.5 leading-relaxed text-ink">
-            {[
-              oneEmailLine(cov),
-              "A search can leave out local-only posts: those usually open only to nationals or residents of the duty-station country.",
-              "When we find the same vacancy on more than one site, we list it once (matched by organization and vacancy number, or by title, place and closing date).",
-            ].map((line) => (
-              <li key={line} className="flex gap-2.5"><Check />{line}</li>
-            ))}
-          </ul>
-        </section>
-        <AlertExample />
-      </div>
+      <section className="wrap-text pb-4" aria-labelledby="why-heading">
+        <h2 id="why-heading" className="h2-sub text-ink">Why alerts help</h2>
+        <ul className="mt-3 space-y-2.5 leading-relaxed text-ink">
+          {[
+            oneEmailLine(cov),
+            "A search can leave out local-only posts: those usually open only to nationals or residents of the duty-station country.",
+            "When we find the same vacancy on more than one site, we list it once (matched by organization and vacancy number, or by title, place and closing date).",
+          ].map((line) => (
+            <li key={line} className="flex gap-2.5"><Check />{line}</li>
+          ))}
+        </ul>
+      </section>
 
       <Testimonials className="wrap pt-12" />
 

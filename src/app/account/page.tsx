@@ -40,14 +40,19 @@ const STATUS_TEXT: Record<Account["billing_status"], string> = {
   canceled: "Canceled",
 };
 
+/** A plan date already past (the end not yet confirmed by Paddle): shown in the past tense. */
+const isPast = (d: Date | string) => new Date(d).getTime() < Date.now();
+
 function planLines(a: Account): string[] {
   const lines: string[] = [];
   if (a.plan_gift && a.billing_status === "active") {
     lines.push("Your daily alerts are free: nothing is charged, now or later.");
   } else if (a.billing_status === "trialing" && a.trial_ends_at) {
-    lines.push(a.cancel_at ? `Your trial ends on ${formatDate(a.trial_ends_at)} and won't renew. Nothing more will be charged.` : `Your free trial ends on ${formatDate(a.trial_ends_at)}. Your first payment is taken then unless you cancel before.`);
+    // A date already past (Paddle hasn't confirmed the end yet): said in the past tense.
+    const past = new Date(a.trial_ends_at).getTime() < Date.now();
+    lines.push(a.cancel_at ? (past ? `Your trial ended on ${formatDate(a.trial_ends_at)} and didn't renew. Nothing is charged.` : `Your trial ends on ${formatDate(a.trial_ends_at)} and won't renew. Nothing more will be charged.`) : `Your free trial ends on ${formatDate(a.trial_ends_at)}. Your first payment is taken then unless you cancel before.`);
   } else if (a.billing_status === "active" && a.current_period_end) {
-    lines.push(a.cancel_at ? `Canceled: your plan stays on until ${formatDate(a.cancel_at)} and won't renew.` : `Renews on ${formatDate(a.current_period_end)}.`);
+    lines.push(a.cancel_at ? (new Date(a.cancel_at).getTime() < Date.now() ? `Canceled: your plan ended on ${formatDate(a.cancel_at)} and didn't renew.` : `Canceled: your plan stays on until ${formatDate(a.cancel_at)} and won't renew.`) : `Renews on ${formatDate(a.current_period_end)}.`);
   } else if (a.billing_status === "past_due") {
     lines.push("Your last payment didn't go through, so alerts are on hold. Update your card under “Manage billing” to restart them.");
   } else if (a.billing_status === "paused") {
@@ -105,9 +110,9 @@ export default async function AccountPage() {
   const planTile = {
     value: paying ? (acct.plan_gift ? `${siteConfig.premium.name}, free` : siteConfig.premium.name) : "Free",
     detail:
-      acct.billing_status === "trialing" && acct.trial_ends_at ? (acct.cancel_at ? `Trial ends ${formatDate(acct.trial_ends_at)}` : `Trial until ${formatDate(acct.trial_ends_at)}`)
+      acct.billing_status === "trialing" && acct.trial_ends_at ? (acct.cancel_at ? `${isPast(acct.trial_ends_at) ? "Trial ended" : "Trial ends"} ${formatDate(acct.trial_ends_at)}` : `Trial until ${formatDate(acct.trial_ends_at)}`)
       : acct.billing_status === "active" && acct.plan_gift ? "Nothing to pay"
-      : acct.billing_status === "active" && acct.current_period_end ? (acct.cancel_at ? `Ends ${formatDate(acct.cancel_at)}` : `Renews ${formatDate(acct.current_period_end)}`)
+      : acct.billing_status === "active" && acct.current_period_end ? (acct.cancel_at ? `${isPast(acct.cancel_at) ? "Ended" : "Ends"} ${formatDate(acct.cancel_at)}` : `Renews ${formatDate(acct.current_period_end)}`)
       : acct.billing_status === "none" ? (BILLING_LIVE && !hadPlan ? `Try ${siteConfig.premium.name} free` : "No plan")
       : STATUS_TEXT[acct.billing_status],
   };
@@ -180,7 +185,8 @@ export default async function AccountPage() {
         {searches.length ? (
           <ul className="mt-5 divide-y divide-rule border-y border-rule">
             {searches.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              // The buttons keep their own column, so they line up however long the search's description is.
+              <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 py-3">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">{s.label || "All new vacancies"}</p>
                   <p className="text-sm text-slate">
@@ -189,7 +195,11 @@ export default async function AccountPage() {
                     <Link href={s.search ? `/jobs?${s.search}` : "/jobs"} className="text-accent underline underline-offset-2">See matching jobs</Link>
                   </p>
                 </div>
-                <RemoveSearchButton t={acct.manage_token} id={s.id} />
+                <div className="flex items-center gap-2">
+                  {/* Edit: the search page with this alert's filters; its button then saves the changes over this alert. */}
+                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&alert=1#search-alert`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
+                  <RemoveSearchButton t={acct.manage_token} id={s.id} />
+                </div>
               </li>
             ))}
           </ul>

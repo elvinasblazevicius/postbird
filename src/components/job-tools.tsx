@@ -32,7 +32,8 @@ export const STAGES: { value: Stage; label: string }[] = [
   { value: "offer", label: "Offer" },
   { value: "closed", label: "Not selected or withdrew" },
 ];
-export type SavedJob = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: Stage; stageAt?: string };
+/** `closed`: set by the account when the vacancy has closed or is no longer listed (not counted in the header). */
+export type SavedJob = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: Stage; stageAt?: string; closed?: true };
 
 /** The account answered "not signed in" (401) while this browser still had its signed-in mark. */
 let signedOut = false;
@@ -203,8 +204,9 @@ export function useSignedIn(): boolean {
   return useSyncExternalStore(subscribe, signedIn, () => false);
 }
 
-const Bookmark = ({ filled }: { filled: boolean }) => (
-  <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+/** `large`: the card's save button (22px, easy to spot and tap); otherwise text-sized (16px). */
+const Bookmark = ({ filled, large = false }: { filled: boolean; large?: boolean }) => (
+  <svg viewBox="0 0 16 16" className={`${large ? "h-[22px] w-[22px]" : "h-4 w-4"} shrink-0`} aria-hidden="true">
     <path d="M4 2.5h8v11l-4-2.8-4 2.8z" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
   </svg>
 );
@@ -219,8 +221,9 @@ const Bookmark = ({ filled }: { filled: boolean }) => (
  * Signed out it shows only for vacancies still kept in this browser from before saving needed an account.
  */
 export function SavedCount({ className = "px-2", label = false }: { className?: string; label?: boolean }) {
+  // Only vacancies still open: a closed one stays on /saved until removed, but isn't counted here.
   const list = useSavedJobs();
-  const n = list?.length ?? 0;
+  const n = list?.filter((j) => !j.closed).length ?? 0;
   return (
     <Link
       href="/saved"
@@ -365,7 +368,7 @@ export function SaveButton({ job, compact = false }: { job: Omit<SavedJob, "save
           // A 44×44px tap area, without a border: one quiet icon per card.
           className={`relative z-10 flex h-11 w-11 items-center justify-center rounded-[10px] bg-transparent transition-[color,background-color,border-color,transform] duration-150 hover:bg-tint active:scale-90 ${saved ? "text-accent motion-safe:animate-[save-pop_220ms_ease-out]" : "text-tint-ink hover:text-accent"}`}
         >
-          <Bookmark filled={saved} />
+          <Bookmark filled={saved} large />
         </button>
         {prompt}
       </>

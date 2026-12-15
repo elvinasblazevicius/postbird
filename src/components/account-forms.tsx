@@ -13,7 +13,7 @@ const initial: FormState = { status: "idle", message: "" };
 
 const field = "field";
 const primary = "btn btn-primary";
-const secondary = "rounded-lg border border-rule bg-paper px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60";
+const secondary = "rounded-lg border border-rule bg-paper min-h-11 px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60";
 
 function Message({ state }: { state: FormState }) {
   if (state.status === "idle") return null;
@@ -42,11 +42,22 @@ export function RemoveSearchButton({ t, id }: { t: string; id: number }) {
  */
 export function SaveSearchButton({ search }: { search: string }) {
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
+  // "Edit" on the account page opens this page with ?edit=<alert>: the button then saves the search over that alert.
+  // Read here, not on the server, so a cached copy of the page still works.
+  const [replace, setReplace] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("edit");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after the page loads
+    if (id && /^\d{1,12}$/.test(id)) setReplace(id);
+  }, []);
   return (
     <form action={action} className="mt-3">
       <input type="hidden" name="search" value={search} />
+      {replace ? <input type="hidden" name="replace" value={replace} /> : null}
       <button disabled={pending || state.status === "success"} className={primary}>
-        {pending ? "Adding…" : state.status === "success" ? "Added" : "Add this search to my alerts"}
+        {replace
+          ? pending ? "Saving…" : state.status === "success" ? "Saved" : "Save changes to this alert"
+          : pending ? "Adding…" : state.status === "success" ? "Added" : "Add this search to my alerts"}
       </button>
       <Message state={state} />
       {state.status === "success" ? (

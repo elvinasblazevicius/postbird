@@ -4,11 +4,19 @@
  * /api/saved-jobs; everything it sends is checked here.
  */
 import { sql } from "@/lib/db";
+import { openIds } from "@/lib/jobs";
 
 export const MAX_SAVED_JOBS = 100;
 const STAGES = new Set(["saved", "applied", "interview", "offer", "closed"]);
 
-export type SavedJobRow = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: string; stageAt?: string };
+export type SavedJobRow = { id: number; path: string; title: string; org: string | null; savedAt: string; stage?: string; stageAt?: string; closed?: true };
+
+/** Marks the vacancies that have closed or are no longer listed (`closed`), so the header counts only open ones. */
+export async function withClosed(rows: SavedJobRow[]): Promise<SavedJobRow[]> {
+  const open = await openIds(rows.map((r) => r.id)).catch(() => null);
+  if (!open) return rows;
+  return rows.map((r) => (open.has(r.id) ? r : { ...r, closed: true as const }));
+}
 
 const isoOrNull = (v: unknown): string | null => {
   if (typeof v !== "string" || v.length > 40) return null;

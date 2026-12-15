@@ -213,6 +213,21 @@ export async function addWeeklySearch(subscriberId: number, search: string, db: 
   await addSavedSearch(subscriberId, search, db);
 }
 
+/**
+ * "Edit" an alert: the saved search `id` takes the new search (already normalized), in one
+ * transaction. The same search as before changes nothing; a search already saved under another
+ * alert simply leaves that one (the two become one). The old one goes first, so the limit can't block it.
+ */
+export async function replaceSavedSearch(subscriberId: number, id: number, search: string): Promise<AddSearchResult | { ok: true; unchanged: true } | { ok: false; error: "gone" }> {
+  return sql.begin(async (tx) => {
+    const [old] = await tx<{ search: string }[]>`select search from saved_searches where id = ${id} and subscriber_id = ${subscriberId} for update`;
+    if (!old) return { ok: false as const, error: "gone" as const };
+    if (old.search === search) return { ok: true as const, unchanged: true as const };
+    await tx`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId}`;
+    return addSavedSearch(subscriberId, search, tx);
+  });
+}
+
 export async function removeSavedSearch(subscriberId: number, id: number): Promise<boolean> {
   const rows = await sql`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId} returning id`;
   return rows.length === 1;

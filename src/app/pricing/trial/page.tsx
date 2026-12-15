@@ -69,7 +69,9 @@ export default async function TrialPage({ searchParams }: Props) {
         }
         note={BILLING_LIVE ? INDEPENDENCE_NOTE : undefined}
       />
-      <div className="wrap-text py-6 sm:py-12">
+      {/* Wide screens: the form, with the real example email on a phone beside it; phones: the example after the form. */}
+      <div className="wrap py-6 sm:py-12 lg:grid lg:grid-cols-[minmax(0,46rem)_340px] lg:justify-between lg:gap-14">
+      <div>
         <CoverageLine className="mb-6 max-sm:hidden" />
         {BILLING_LIVE ? (
           // Phones: the header's intro is hidden (compact), so the offer in one line, with the form right below.
@@ -124,9 +126,12 @@ export default async function TrialPage({ searchParams }: Props) {
             instead. No card needed.
           </p>
         ) : null}
-        <div className="mt-12">
-          <AlertExample heading="What a daily alert looks like" search={search} />
-        </div>
+      </div>
+        <aside className="mt-12 lg:mt-0">
+          <div className="lg:sticky lg:top-24">
+            <AlertExample heading="What a daily alert looks like" search={search} variant="side" />
+          </div>
+        </aside>
       </div>
     </>
   );

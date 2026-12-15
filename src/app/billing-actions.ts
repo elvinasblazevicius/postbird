@@ -22,7 +22,7 @@ import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor
 import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { RETURN_COOKIE, RETURN_MAX_AGE, safeReturnPath } from "@/lib/return-to";
-import { addSavedSearch, normalizeSearch, removeSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
+import { addSavedSearch, normalizeSearch, removeSavedSearch, replaceSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
 import { parseId, siteConfig } from "@/lib/site";
 import type { FormState } from "@/app/actions";
@@ -175,6 +175,13 @@ export async function saveSearchFromJobsAction(_prev: FormState, form: FormData)
     if (!acct || acct.status !== "confirmed") return { status: "error", message: "Sign in on this browser first: open the sign-in link we email you." };
     const search = normalizeSearch(String(form.get("search") ?? ""));
     if (search === null) return { status: "error", message: "This search can't be saved. Change a filter and try again." };
+    // From "Edit" on the account page: this search replaces that alert's.
+    const replace = parseId(form.get("replace"));
+    if (replace !== null) {
+      const r = await replaceSavedSearch(acct.id, replace, search);
+      if (!r.ok) return { status: "error", message: r.error === "gone" ? "That alert was already removed. Add this search as a new one instead." : r.error };
+      return { status: "success", message: "unchanged" in r ? "Your alert already uses this search." : "Alert updated. Its new vacancies come with your next email." };
+    }
     const res = await addSavedSearch(acct.id, search);
     if (!res.ok) return { status: "error", message: res.error };
     return { status: "success", message: res.added ? "Added to your alerts. Its new vacancies come with your next email." : "This search is already in your alerts." };

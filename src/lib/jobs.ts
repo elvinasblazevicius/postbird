@@ -1269,6 +1269,14 @@ export async function getJob(id: number): Promise<JobDetail | null> {
   return job;
 }
 
+/** Which of these ids are open listings now (any number of ids; the header's saved count). */
+export async function openIds(ids: number[]): Promise<Set<number>> {
+  const list = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0 && n < 1e12))];
+  if (!list.length) return new Set();
+  const rows = await sql<{ id: number }[]>`select j.id::int as id from jobs j where ${isOpen()} and j.id = any(${list})`;
+  return new Set(rows.map((r) => r.id));
+}
+
 /** The open listings among these ids (the shortlist on /saved; at most 100). */
 export async function openJobsByIds(ids: number[]): Promise<JobListItem[]> {
   // At most 12 digits (see parseId in src/lib/site.ts): a larger number would overflow bigint and fail the query.
