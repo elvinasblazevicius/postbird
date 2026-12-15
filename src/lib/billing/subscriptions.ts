@@ -952,7 +952,7 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
   // renew) that still show as running here: Paddle's "canceled" event never arrived. Paddle is asked and
   // its current state is applied exactly as a webhook would be (plan, analytics, the owner's notice; a
   // plan the customer resumed gets its cancel date cleared). A subscription Paddle doesn't know (an old
-  // test one, or the wrong key) is never ended here: the owner is told instead.
+  // test one, or the wrong key) is reported to the owner, and ended here once it is over a week past that end.
   const overdue = { ended: 0, running: 0, unchecked: 0 };
   const past = await sql<{ id: number; sub: string | null }[]>`
     select id::int as id, paddle_subscription_id as sub from subscribers

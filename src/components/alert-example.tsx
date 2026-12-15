@@ -44,7 +44,7 @@ const NOTES = {
   closing: { dot: "bg-[#e8a825]", title: "Closing dates at a glance", text: "Red when a vacancy closes today or tomorrow, amber within a week." },
   cv: { dot: "bg-[#0a7a55]", title: "Best fits for your CV", text: "AI checks each vacancy's requirements against your CV and shows what you meet and what's missing." },
   monday: { dot: "bg-[#0a7a55]", title: "Every Monday, free", text: "The past week's new vacancies for your search, and no email when there's nothing new." },
-  apply: { dot: "bg-[#0b63ce]", title: "Apply on the employer's site", text: "Every vacancy links to the employer's own page. We never take applications or charge fees." },
+  apply: { dot: "bg-[#0b63ce]", title: "Apply on the employer's site", text: "Every vacancy links to the employer's own page. We never take applications or charge application fees." },
 };
 
 /**
@@ -119,7 +119,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
             srcDoc={email.html}
             title={`Example email: ${email.subject}`}
             // No scripts; its links may open in this page, only when clicked.
-            sandbox="allow-top-navigation-by-user-activation allow-popups"
+            sandbox="allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox"
             loading="lazy"
             className="block h-[540px] w-full border-0 bg-page"
           />

@@ -99,8 +99,10 @@ export default async function PricingPage() {
   const steps = siteConfig.freeWeeklyEmail
     ? [
         { color: "bg-[#1e7f7a]", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Keywords, places, organizations, grades: every filter counts.` },
-        { color: "bg-[#0b63ce]", title: "Get new matches every morning", text: `Each with its closing date${BILLING_LIVE ? ", and with Premium, how well it fits your CV" : ""}. No email on a day with nothing new.` },
-        { color: "bg-[#e8a825]", title: "Apply on the employer's site", text: "Early, before the vacancy closes. We remind you 3 days before a vacancy you saved closes." },
+        BILLING_LIVE
+          ? { color: "bg-[#0b63ce]", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
+          : { color: "bg-[#0b63ce]", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
+        { color: "bg-[#e8a825]", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
       ]
     : [];
 

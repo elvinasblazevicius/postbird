@@ -45,6 +45,8 @@ export function exampleLinks(html: string, jobs: JobListItem[], pastWeek: boolea
   const paths = new Map(jobs.map((j) => [String(j.id), absoluteUrl(jobPath(j))]));
   const go = new RegExp(`${escapeRe(absoluteUrl("/api/go/"))}(\\d+)\\?from=[a-z]+`, "g");
   let out = html.replace(go, (m, id: string) => paths.get(id) ?? absoluteUrl("/jobs"));
+  // The CV section shows a sample CV's fit, so it doesn't claim an AI check ran.
+  out = out.replace("AI checked each one&#39;s requirements against your CV.", "Sample: how the fit looks for an example CV.").replace("AI checked each one's requirements against your CV.", "Sample: how the fit looks for an example CV.");
   if (pastWeek) out = out.replaceAll("since yesterday&#39;s email", "in the past week").replaceAll("since yesterday's email", "in the past week");
   // Links open in the page around the example (the frame allows that only on a click).
   return out.replace("<head>", `<head><base target="_top">`);
