@@ -91,9 +91,10 @@ export function EditAlertBar({ search }: { search: string }) {
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address or this tab's storage after the page loads
   useEffect(() => setEditing(readEditing()), []);
+  // Done once it is saved, or the alert no longer exists; after any other error the visitor can try again.
   useEffect(() => {
-    if (state.status !== "idle") stopEditing();
-  }, [state.status]);
+    if (state.status === "success" || (state.status === "error" && state.message === "gone")) stopEditing();
+  }, [state.status, state.message]);
   if (!editing) return null;
   const gone = state.status === "error" && state.message === "gone";
   return (
@@ -103,7 +104,7 @@ export function EditAlertBar({ search }: { search: string }) {
           {state.message} <a href="/account#alerts" className="font-medium text-accent underline underline-offset-2">See your alerts</a>
         </p>
       ) : gone ? (
-        <p className="text-[0.95rem] text-ink" role="status">That alert was already removed. To keep this search, use “Get alerts for this search” to add it as a new one.</p>
+        <p className="text-[0.95rem] text-ink" role="status">That alert was already removed. To keep this search, add it as a new alert with the alerts button on this page.</p>
       ) : (
         <form action={action} className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <input type="hidden" name="search" value={search} />

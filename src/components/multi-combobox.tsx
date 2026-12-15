@@ -36,10 +36,14 @@ function useHydrated() {
 /** Choices with nothing open today, fetched once when the picker is first used (/api/filter-options): which list, and its group's label. */
 export type ComboExtra = { list: "orgs" | "countries"; label: string };
 
-let extraLists: Promise<{ orgs: [string, string][]; countries: [string, string, string][] }> | null = null;
+let extraLists: Promise<{ orgs: [string, string, string[]][]; countries: [string, string, string, string[]][] }> | null = null;
 /** The lists, asked for once per page (shared by every picker on it). */
 function loadExtraLists() {
-  extraLists ??= fetch("/api/filter-options").then((r) => (r.ok ? r.json() : { orgs: [], countries: [] })).catch(() => {
+  extraLists ??= fetch("/api/filter-options").then((r) => {
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  }).catch(() => {
+    // Asked again the next time a picker is used.
     extraLists = null;
     return { orgs: [], countries: [] };
   });
@@ -85,8 +89,8 @@ export function MultiCombobox({ name, label, idPrefix, groups: given, chosen: in
     void loadExtraLists().then((l) => {
       const have = new Set(given.flatMap((g) => g.options.map((o) => o.value)));
       const opts = extra.list === "orgs"
-        ? l.orgs.map(([value, n]) => ({ value, name: n, count: 0 }))
-        : l.countries.map(([value, n, code]) => ({ value, name: n, count: 0, flag: code }));
+        ? l.orgs.map(([value, n, keys]) => ({ value, name: n, count: 0, keys }))
+        : l.countries.map(([value, n, code, keys]) => ({ value, name: n, count: 0, flag: code, keys }));
       setExtraOptions(opts.filter((o) => !have.has(o.value)));
     });
   };

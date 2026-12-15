@@ -108,6 +108,13 @@ export const metadata: Metadata = {
   appleWebApp: { title: siteConfig.shortName, statusBarStyle: "default" },
 };
 
+/**
+ * The loading bar before the page's scripts have loaded (a phone on a slow connection, tapping Search at
+ * once): a search form sent the ordinary way still shows the bar. Once NavProgress (src/components/nav-progress.tsx)
+ * is running (window.__navReady) it does this itself, and knows when to stop. Cleared when a page comes back from the browser's back/forward cache.
+ */
+const EARLY_PROGRESS_SCRIPT = `(function(){var d=document.documentElement;document.addEventListener("submit",function(e){if(window.__navReady)return;var f=e.target;if(f&&f.method&&f.method.toLowerCase()==="get"&&f.target!=="_blank")d.setAttribute("data-navigating","")},true);addEventListener("pageshow",function(e){if(e.persisted)d.removeAttribute("data-navigating")})})();`;
+
 export const viewport: Viewport = {
   themeColor: siteConfig.colors.brand,
   width: "device-width",
@@ -129,7 +136,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${publicSans.variable} ${publicSansExt.variable} ${heading.variable} ${headingExt.variable} ${headingVi.variable} antialiased`} style={brandVars}>
       <head>
         {/* Before paint: a Premium member's browser hides the Premium promotions (src/components/premium-member.tsx). */}
-        <script dangerouslySetInnerHTML={{ __html: PREMIUM_MARK_SCRIPT + SIGNED_IN_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: PREMIUM_MARK_SCRIPT + SIGNED_IN_SCRIPT + EARLY_PROGRESS_SCRIPT }} />
       </head>
       <body className="flex min-h-dvh flex-col">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-paper focus:px-3 focus:py-2">

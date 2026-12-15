@@ -24,6 +24,8 @@ export function NavProgress() {
   useEffect(endWait, [pathname, search]);
 
   useEffect(() => {
+    // From now on this handles the bar (the early script in src/app/layout.tsx steps aside).
+    (window as unknown as { __navReady?: boolean }).__navReady = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onClick = (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

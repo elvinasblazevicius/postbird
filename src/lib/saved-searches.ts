@@ -230,7 +230,16 @@ export async function replaceSavedSearch(subscriberId: number, id: number, searc
       return { ok: true as const, merged: true as const };
     }
     const label = (await describeSearch(search)) ?? "All new vacancies";
-    await tx`update saved_searches set search = ${search}, label = ${label} where id = ${id} and subscriber_id = ${subscriberId}`;
+    try {
+      await tx`savepoint edit_alert`;
+      await tx`update saved_searches set search = ${search}, label = ${label} where id = ${id} and subscriber_id = ${subscriberId}`;
+    } catch (e) {
+      // Saved as another alert a moment ago (two edits at once): the two become one.
+      if ((e as { code?: string }).code !== "23505") throw e;
+      await tx`rollback to savepoint edit_alert`;
+      await tx`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId}`;
+      return { ok: true as const, merged: true as const };
+    }
     return { ok: true as const };
   });
 }

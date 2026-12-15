@@ -355,7 +355,7 @@ html[data-filtering] section[aria-labelledby="results-heading"] { opacity: 0.5; 
    (src/components/nav-progress.tsx, auto-submit.tsx). It appears after a short wait, so a page
    that arrives at once shows no bar at all. */
 .nav-progress {
-  position: fixed; inset: 0 0 auto 0; z-index: 60; height: 3px; pointer-events: none;
+  position: fixed; inset: 0 0 auto 0; z-index: 60; height: 4px; pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--highlight) 30%, var(--brand) 70%, transparent);
   background-size: 50% 100%; background-repeat: no-repeat; background-position: -50% 0;
   opacity: 0;
