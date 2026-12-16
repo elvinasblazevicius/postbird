@@ -110,8 +110,12 @@ export default async function PricingPage() {
     <>
       {/* The top band: what Premium does, the two ways in, and the real email on a phone beside it. */}
       {/* Light, as the home page's top, so the navy Premium card stands out where it overlaps the band. */}
-      <header className="border-b border-sky-rule bg-sky-wash">
-        <div className="wrap pb-16 pt-6">
+      <header className="relative overflow-hidden border-b border-sky-rule bg-sky-wash">
+        {/* The site's dotted world map (white dots), faint, beside the headline on wide screens only: it says
+            "worldwide" without competing with the plans. Phones keep the band plain so the plans start sooner. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/world-dots.svg" alt="" aria-hidden="true" className="world-dots -top-4 right-[-6rem] hidden h-[calc(100%+2rem)] w-auto opacity-80 lg:block" />
+        <div className="wrap relative pb-16 pt-6">
           <div>
             <Breadcrumbs items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
             <h1 className="mt-4 max-w-3xl text-ink">
