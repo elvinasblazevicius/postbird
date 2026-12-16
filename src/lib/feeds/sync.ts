@@ -367,6 +367,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
              case when last_status = 'ok' then last_synced_at end as last_ok_at
         from feeds where is_active order by id`;
     result.feedsTotal = feeds.length;
+    const activeFeedIds = new Set(feeds.map((f) => Number(f.id)));
     if (feeds.length === 0) notes.push("No active feeds. Add one in Admin → Feeds or set INOREADER_FEED_URLS.");
 
     const today = new Date().toISOString().slice(0, 10);
@@ -487,7 +488,8 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
             j = withPageFacts(j, ex);
             touched.push({ job_id: id, feed_id: feedId, item_guid: j.guid, item_url: j.applyUrl, source_title: j.sourceTitle });
 
-            const isPrimary = ex.primary_feed_id === null || Number(ex.primary_feed_id) === feedId;
+            // A listing whose feed was switched off (or removed) is taken over by the feed that still lists it.
+            const isPrimary = ex.primary_feed_id === null || Number(ex.primary_feed_id) === feedId || !activeFeedIds.has(Number(ex.primary_feed_id));
             if (matchedBy === "fingerprint" && sourcesForFeed.has(id)) { result.unchanged++; continue; } // already merged earlier
             if (matchedBy === "fingerprint" || (!isPrimary && !sourcesForFeed.has(id))) {
               // The same vacancy reached us through another feed or another website.
