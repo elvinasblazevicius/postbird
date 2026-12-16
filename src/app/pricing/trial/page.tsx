@@ -91,6 +91,18 @@ export default async function TrialPage({ searchParams }: Props) {
             </p>
           </div>
         ) : null}
+        {/* Without JavaScript the form can't be sent and the card checkout can't open: say so. */}
+        <noscript>
+          <p className="mb-4 rounded-xl border border-rule bg-candy-soft p-4 text-[0.95rem] text-ink">
+            Starting the free trial needs JavaScript: the card checkout runs in your browser. Turn JavaScript on
+            {siteConfig.freeWeeklyEmail ? (
+              <>
+                , or{" "}
+                <a href={`/jobs?${search ? `${search}&` : ""}alert=1#search-alert`} className="font-semibold text-accent underline">get the free weekly email</a>, which works without it.
+              </>
+            ) : "."}
+          </p>
+        </noscript>
         <div id="alert-signup" className="scroll-mt-24">
           <PremiumInterestForm
             source={search || restart ? "search-alert" : remindJob ? "deadline-reminder" : "pricing"}

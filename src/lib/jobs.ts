@@ -185,7 +185,9 @@ export function filtersFromQuery(query: string): JobFilters {
 /** Read filters from the URL, ignoring anything invalid. */
 export function parseFilters(sp: SP): JobFilters {
   const f: JobFilters = {};
-  const q = first(sp.q);
+  // Several "q" values are one keyword list: before the page's scripts have loaded (or without them),
+  // the search box sends what was typed and the keywords already chosen separately (keyword-field.tsx).
+  const q = (Array.isArray(sp.q) ? sp.q : [sp.q]).map(first).filter(Boolean).join(", ");
   if (q) f.q = q.slice(0, 240);
   const orgs = slugs(sp.org).filter((org) => /^[a-z0-9-]{1,80}$/.test(org));
   if (orgs.length) f.org = tidyList(orgs);

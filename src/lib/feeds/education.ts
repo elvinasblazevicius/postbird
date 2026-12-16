@@ -85,8 +85,11 @@ async function askEducation(title: string, excerpt: string): Promise<{ level?: u
  * time. Without DEEPSEEK_API_KEY it does nothing. A listing whose AI call fails stays unchecked
  * for the next run.
  */
-export async function fillEducation(limit: number, parallel = 8): Promise<{ checked: number; found: number; failed: number }> {
+/** Stops starting new questions after `deadlineMs` (the rest wait for the next import), so a big
+ * backlog can't outlast the import's lock. */
+export async function fillEducation(limit: number, parallel = 8, deadlineMs = 4 * 60_000): Promise<{ checked: number; found: number; failed: number }> {
   const out = { checked: 0, found: 0, failed: 0 };
+  const stopAt = Date.now() + deadlineMs;
   if (!process.env.DEEPSEEK_API_KEY) return out;
   const due = await sql<{ id: number; title: string; page_text: string | null; description_html: string | null }[]>`
     select id, title, page_text, description_html from jobs
@@ -94,7 +97,7 @@ export async function fillEducation(limit: number, parallel = 8): Promise<{ chec
     order by first_seen_at desc limit ${limit}`;
   let next = 0;
   async function worker() {
-    while (next < due.length) {
+    while (next < due.length && Date.now() < stopAt) {
       const j = due[next++];
       const text = (j.page_text ?? htmlToText(j.description_html ?? "")).trim();
       const excerpt = educationExcerpt(text);

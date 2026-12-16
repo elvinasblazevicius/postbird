@@ -424,7 +424,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       </div>
       {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
           option reads as "show only"; the two that need it say what they are in a few words. */}
-      <fieldset className="mt-3 rounded-lg bg-mist px-3 py-2">
+      <fieldset data-hero-hide="" className="mt-3 rounded-lg bg-mist px-3 py-2">
         <legend className="sr-only">Hide</legend>
         {/* "Hide" in a column of its own on wider screens, the options flowing beside it; above them on phones. */}
         <div className="sm:grid sm:grid-cols-[auto_1fr] sm:gap-x-4">

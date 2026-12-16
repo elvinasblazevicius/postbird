@@ -411,6 +411,12 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 #hero-search:has(#hero-more:checked) [data-more-closed] { display: none; }
 #hero-search:has(#hero-more:checked) [data-more-chevron] { transform: rotate(180deg); }
 #hero-search:has(#hero-more:focus-visible) label[for="hero-more"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Phones: What, Where and Search fill the first screen, with the newest jobs right under them; "Hide" and
+   Organization join the other filters behind "More filters" (its button stays in view). */
+@media (max-width: 639.98px) {
+  #hero-search:not(:has(#hero-more:checked)) [data-hero-hide],
+  #hero-search:not(:has(#hero-more:checked)) [data-hero-org] > :first-child { display: none; }
+}
 /* Its hint ("You can choose several") is in the Organization box's placeholder; screen readers still get it. */
 #hero-search [data-hero-org] [data-combobox-hint] {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;

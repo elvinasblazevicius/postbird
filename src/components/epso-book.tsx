@@ -32,7 +32,7 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
           <p className="mt-0.5 text-sm text-tint-ink">{EPSO_BOOK.title}: 400+ questions, 3 timed mock exams.</p>
           <p className="mt-1 text-xs text-slate">Our own book, published by {siteConfig.operator.name}. Not affiliated with EPSO.</p>
           {/* Phones: the button under the text (no room beside it). */}
-          <TrackedLink href={EPSO_BOOK.href} event="book_click" source={source} target="_blank" rel="sponsored nofollow noopener" className="btn btn-primary mt-2.5 sm:hidden">
+          <TrackedLink href={EPSO_BOOK.href} event="book_click" source={source} target="_blank" rel="sponsored nofollow noopener" className="btn btn-outline mt-2.5 sm:hidden">
             Get it on Amazon
             <span className="sr-only"> (opens Amazon in a new tab)</span>
             <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
@@ -44,7 +44,7 @@ export function EpsoBook({ className = "", source, compact = false }: { classNam
           source={source}
           target="_blank"
           rel="sponsored nofollow noopener"
-          className="btn btn-primary hidden shrink-0 whitespace-nowrap sm:inline-flex"
+          className="btn btn-outline hidden shrink-0 whitespace-nowrap sm:inline-flex"
         >
           Get it on Amazon
           <span className="sr-only"> (opens Amazon in a new tab)</span>

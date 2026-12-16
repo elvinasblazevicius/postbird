@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+
+const noSubscribe = () => () => {};
 import { splitKeywords } from "@/lib/keywords";
 
 
@@ -46,6 +48,9 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   // What was typed while the search this field started was loading (see `refocus`).
   const [text, setText] = useState(() => (refocus && refocus.id === id && Date.now() <= refocus.until ? refocus.text : ""));
   const hintId = useId();
+  // False in the server's HTML and until the page's scripts have taken over the field: until then the
+  // box itself is sent as a keyword, so a search typed early (a slow phone, or no JavaScript) still counts.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const value = [...chips, text.trim()].filter(Boolean).join(", ");
 
   // Takes the cursor back after the search it started rebuilt the form (see `refocus`).
@@ -128,6 +133,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           autoComplete="off"
           className={`${inputClassName} ${text.trim() ? "pr-[5.5rem]" : ""}`}
           form={form}
+          name={hydrated ? undefined : name}
         />
         {text.trim() ? (
           <button type="button" onClick={add} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-brand px-3 py-1 text-sm font-semibold text-white hover:bg-accent">

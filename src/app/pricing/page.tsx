@@ -123,7 +123,8 @@ export default async function PricingPage() {
             </p>
             {share || cov ? (
               // Real numbers only, from the listings (closingWithinWeekShare and coverage).
-              <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4">
+              // Hidden on phones, so the plans and the price start on the first screen.
+              <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 max-sm:hidden">
                 {share ? (
                   <div className="max-w-[15rem]">
                     <dt className="sr-only">Vacancies that close within a week</dt>
@@ -157,6 +158,8 @@ export default async function PricingPage() {
             className="md:order-2"
             memberView
             badge={`${p.trialDays} days free`}
+            // Phones: the price in one line under the name, on the first screen (the full price list is further down the card).
+            lead={<span className="sm:hidden">{p.plans.map((pl) => `${pl.price} ${pl.per === "month" ? "a month" : `for ${pl.per}`}`).join(", or ")}</span>}
             items={[
               ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),
               ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),

@@ -32,12 +32,14 @@ export function landingMetadata(opts: { title: string; description: string; path
   const hasExtra = Object.entries(opts.filters).some(([k, v]) => k !== "page" && v);
   const thin = opts.count < LISTING_SETTINGS.minJobsForIndexedLandingPage;
   const canonical = opts.filters.page ? jobsUrl({ page: opts.filters.page }, opts.path) : opts.path;
+  // Page 2 onwards is indexable with its own canonical, so it gets its own title (as /jobs does).
+  const title = opts.filters.page && opts.filters.page > 1 ? `${opts.title} — page ${opts.filters.page}` : opts.title;
   return {
-    title: opts.title,
+    title,
     description: opts.description,
     alternates: hasExtra ? undefined : { canonical },
     robots: thin || hasExtra || opts.noindex ? { index: false, follow: true } : undefined,
-    openGraph: { title: opts.title, description: opts.description, url: opts.path },
+    openGraph: { title, description: opts.description, url: opts.path },
   };
 }
 
