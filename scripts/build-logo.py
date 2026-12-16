@@ -3,10 +3,10 @@
 # (public/email-logo.png, icon-192.png, icon-512.png, icon-maskable-512.png and src/app/apple-icon.png;
 # needs rsvg-convert, from librsvg). After a change to the drawing, raise the email logo's ?v= number in
 # src/lib/email-templates.ts so mail programs fetch the new picture.
-# Colours of option B (chosen 16 December 2026): bright sky blue, coral and sunflower on navy poles. The names
-# below keep their old roles (first, second and third flag).
-INK="#0B1F3A"; TEAL="#0A9EF7"; BLUE="#F96A62"; GOLD="#FDC433"
-DARK={"ink":"#F2F4F8","teal":"#4DB8FF","blue":"#FF8A82","gold":"#FFD45C"}
+# Colours of option B (chosen 16 December 2026): bright sky blue and coral on navy poles; the third flag stays the
+# site's one gold (--gold, tests/card-facts.test.ts). The names below keep their old roles (first, second, third flag).
+INK="#0B1F3A"; TEAL="#0A9EF7"; BLUE="#F96A62"; GOLD="#E8A825"
+DARK={"ink":"#F2F4F8","teal":"#4DB8FF","blue":"#FF8A82","gold":"#F2BC4A"}
 BOTTOM=58.5
 def flag(x0,y0,w,h,a,wave=True):
     x1=x0+w
