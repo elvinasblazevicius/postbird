@@ -154,9 +154,22 @@ function knownOrgByAccount(account: string): KnownOrg | undefined {
  * The employer from its account on a recruitment service, where the address names it:
  * jobs.smartrecruiters.com/{account}/…, apply.workable.com/{account}/…, jobs.jobvite.com/{account}/….
  */
+/**
+ * The Oracle recruiting site that UNDP shares with UN Women and UNFPA names each one's site in the address
+ * (…/CandidateExperience/en/sites/CX_1001/job/38543). CX_1's "/requisitions/" addresses also carry other
+ * employers' posts, so only its "/job/" ones are UNDP's.
+ */
+const UNDP_ORACLE_SITES: Record<string, string> = { CX_1001: "UN Women", CX_2003: "UNFPA" };
+
 export function knownOrgByAtsPath(url: string): KnownOrg | undefined {
   try {
     const u = new URL(url);
+    if (/^estm\.fa\.em2\.oraclecloud\.com$/i.test(u.hostname)) {
+      const site = u.pathname.match(/\/sites\/(CX_\d+)\/(requisitions\/)?job\//);
+      if (!site) return undefined;
+      const name = UNDP_ORACLE_SITES[site[1]] ?? (site[1] === "CX_1" && !site[2] ? "UNDP" : undefined);
+      return name ? knownOrgByName(name) : undefined;
+    }
     // Workday's shared address names the employer's account after /recruiting/ (wd3.myworkdaysite.com/recruiting/wfp/…).
     if (/(^|\.)myworkdaysite\.com$/i.test(u.hostname)) {
       const tenant = u.pathname.match(/^\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/]+)/)?.[1];
@@ -556,7 +569,7 @@ export function knownOrgFromTitle(title: string): KnownOrg | undefined {
   if (!org) for (const seg of titleTailSegments(title)) { org = knownOrgByName(seg); if (org) break; }
   // "Project Associate at Transparency International (Secretariat)"
   if (!org) {
-    const at = title.match(/\s(?:at|@)\s+(\p{Lu}.{2,80})$/u)?.[1];
+    const at = title.match(/\s(?:at|@)\s+(?:the\s+)?(\p{Lu}.{2,80})$/u)?.[1];
     if (at) org = knownOrgByName(at) ?? knownOrgByName(at.replace(/\s*\([^()]*\)\s*$/, ""));
   }
   if (!org) {
@@ -575,6 +588,45 @@ export function knownOrgFromTitle(title: string): KnownOrg | undefined {
     }
   }
   return org;
+}
+
+/**
+ * An employer named by the reference code in a title: "Administrative Officer – EUAA/2026/CA/008",
+ * "Cedefop/2026/07/AD: …", "Ref. eu-LISA/26/TA/AD10/21.1", "F4E/TA/AST4/2026/0300", "(26/EJ/08)" (Eurojust).
+ */
+export function orgFromTitleCodes(title: string): KnownOrg | undefined {
+  if (/\(\d{2}\/EJ\/\d{1,3}\)/.test(title)) return knownOrgByName("Eurojust");
+  for (const m of title.matchAll(/(?:^|[\s(–—:.])([A-Za-z][A-Za-z0-9-]{1,11})\/(?=[A-Z0-9]{2})/g)) {
+    const org = knownOrgByName(m[1]);
+    if (org) return org;
+  }
+  return undefined;
+}
+
+/**
+ * The employer a vacancy's own page or description names most, for a listing nothing else names: full
+ * names and names of several words, and one-word names of 5 letters or more ("Europol"), written as in the list.
+ * Short acronyms are left out ("WHO WE ARE"). Only when one organization is named at least twice and more
+ * often than any other.
+ */
+let ORG_TEXT_PATTERNS: { org: KnownOrg; res: RegExp[] }[] | null = null;
+
+export function orgFromText(text: string | null | undefined): KnownOrg | undefined {
+  if (!text) return undefined;
+  ORG_TEXT_PATTERNS ??= KNOWN_ORGS.map((org) => ({
+    org,
+    res: [...new Set([org.name, org.short, ...(org.aliases ?? [])].map((n) => n?.trim()).filter((n): n is string => !!n && (/\s/.test(n) ? n.length >= 8 : n.length >= 5 && !/^[A-Z0-9-]+$/.test(n))))]
+      .map((name) => new RegExp(`(?<![\\p{L}\\d])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "gu")),
+  }));
+  const counts: { org: KnownOrg; n: number }[] = [];
+  for (const { org, res } of ORG_TEXT_PATTERNS) {
+    let n = 0;
+    for (const re of res) n += (text.match(re) ?? []).length;
+    if (n) counts.push({ org, n });
+  }
+  counts.sort((a, b) => b.n - a.n);
+  const [top, next] = counts;
+  return top && top.n >= 2 && (!next || top.n > next.n) ? top.org : undefined;
 }
 
 function titleTailSegments(title: string): string[] {
@@ -645,7 +697,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   const hostOrg = knownOrgByHost(applyHost) ?? knownOrgByAtsPath(applyUrl);
   const authorOrg = knownOrgByName(raw.author);
   const sourceOrg = knownOrgByName(raw.sourceTitle?.replace(/\b(jobs?|careers?|vacanc(y|ies)|opportunities|rss|feed)\b/gi, ""));
-  const titleOrg = knownOrgFromTitle(title);
+  const titleOrg = knownOrgFromTitle(title) ?? orgFromTitleCodes(title);
 
   // UN Careers names the hiring entity under "Department/Office" ("United Nations Environment
   // Programme"): it wins over the site's own name (UN Secretariat) when it is a known organization.

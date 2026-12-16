@@ -15,7 +15,7 @@ import { countryByCode } from "@/config/countries";
 import { stripBoardText } from "@/lib/board-text";
 import { factsFromPage } from "./vacancy-page";
 import { isGuideLink } from "./employer-link";
-import { isUnitCode, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromTitleAndLink, toOrgRef, withoutTrailingPlace } from "./extract";
+import { isUnitCode, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromText, orgFromTitleAndLink, orgFromTitleCodes, toOrgRef, withoutTrailingPlace } from "./extract";
 import { cleanTitle, completeCutTitle, stripOrgFromTitle } from "./title";
 
 export type TidyResult = { checked: number; titles: number; employers: number; descriptions: number; grades: number; places: number; links: number; deadlines: number; lines: string[] };
@@ -53,9 +53,25 @@ const TITLE_EMPLOYERS = [{ re: /^UN Women\b/, name: "UN Women" }, { re: /^UN-Hab
 const restoreTitle = (title: string, org: string | null) =>
   /^United Nations Secretariat$/i.test(org ?? "") && /^Habitat\s/.test(title) ? `UN-${title}` : title;
 
+/**
+ * EuroJobSites names the employer in its titles: "Legal Policy Intern – CCBE – Council of Bars and Law Societies
+ * of Europe, Brussels" (role – acronym – full name, town). The full name, when the acronym's letters start it
+ * or it is the acronym's spelled-out form, is taken as written.
+ */
+export function boardTitleOrg(title: string, host: string | null): string | null {
+  if (!/(^|\.)eurojobsites\.com$/i.test(host ?? "")) return null;
+  const m = title.match(/\s[–—-]\s([A-Z][A-Za-z0-9&]{1,11})\s[–—-]\s([^,–—]{4,100}?)(?:,\s*[^,–—]{2,40})?$/);
+  // A full name that itself holds dashes ("Zentralverband der Elektro – und Digitalindustrie"): the acronym.
+  if (!m) return title.match(/\s[–—-]\s([A-Z][A-Z0-9&]{2,11})\s[–—-]\s\p{Lu}/u)?.[1] ?? null;
+  const name = m[2].replace(/\s+[–—-]\s+/g, " – ").trim();
+  return /\p{Lu}/u.test(name[0]) ? name : null;
+}
+
 async function tidyTitlesAndEmployers(out: TidyResult, dryRun: boolean) {
-  const jobs = await sql<{ id: number; title: string; apply_url: string | null; apply_host: string | null; org_name: string | null; org_short: string | null; org_slug: string | null }[]>`
-    select j.id::int, j.title, j.apply_url, j.apply_host, o.name as org_name, o.short_name as org_short, o.slug as org_slug
+  const jobs = await sql<{ id: number; title: string; apply_url: string | null; apply_host: string | null; org_name: string | null; org_short: string | null; org_slug: string | null; text: string | null }[]>`
+    select j.id::int, j.title, j.apply_url, j.apply_host, o.name as org_name, o.short_name as org_short, o.slug as org_slug,
+           -- What the employer's page (or else the feed) says, only for listings still without an employer.
+           case when j.organization_id is null then left(coalesce(nullif(j.page_text, ''), j.description_html), 30000) end as text
       from jobs j left join organizations o on o.id = j.organization_id
      where j.status = 'active' and not j.is_demo`;
   out.checked = jobs.length;
@@ -75,8 +91,8 @@ async function tidyTitlesAndEmployers(out: TidyResult, dryRun: boolean) {
     const current = replace ? null : j.org_name;
     const found = misfiled ? knownOrgByName(canonical!.name) : current
       ? undefined
-      : knownOrgByHost(j.apply_host ?? "") ?? knownOrgByAtsPath(j.apply_url ?? "") ?? knownOrgFromTitle(j.title);
-    const named = !found && !current ? orgFromTitleAndLink(j.title, j.apply_url) : null;
+      : knownOrgByHost(j.apply_host ?? "") ?? knownOrgByAtsPath(j.apply_url ?? "") ?? knownOrgFromTitle(j.title) ?? orgFromTitleCodes(j.title) ?? orgFromText(j.text);
+    const named = !found && !current ? orgFromTitleAndLink(j.title, j.apply_url) ?? boardTitleOrg(j.title, j.apply_host) : null;
     const orgRef = found ? toOrgRef(found.name) : named ? toOrgRef(named) : null;
     const orgName = current ?? orgRef?.name ?? null;
     const known = orgName ? knownOrgByName(orgName) : undefined;
