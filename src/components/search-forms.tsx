@@ -427,11 +427,12 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* The "More filters" tick box sits before everything it opens (Hide, Organization, the panel), so keyboard and
           screen-reader users reach them next. A fixed name: from the label it would read "Fewer filters, checked" once open. */}
       <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-hide hero-more-panel" aria-label="More filters" />
-      <fieldset id="hero-hide" data-hero-hide="" className="mt-3 rounded-lg bg-mist px-3 py-2">
+      {/* The tinted box hangs out by its own padding (-mx-3 px-3), so "Hide" and its tick boxes line up with
+          "In job titles only" and the rest of the form's left edge. "Hide" is a line above the options. */}
+      <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 pb-1 pt-2.5">
         <legend className="sr-only">Hide</legend>
-        {/* "Hide" in a column of its own on wider screens, the options flowing beside it; above them on phones. */}
-        <div className="sm:grid sm:grid-cols-[auto_1fr] sm:gap-x-4">
-          <span aria-hidden="true" className="block pt-1 text-sm font-semibold text-ink sm:flex sm:min-h-11 sm:items-center sm:pt-0">Hide</span>
+        <div>
+          <span aria-hidden="true" className="block text-sm font-semibold text-ink">Hide</span>
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
             {HERO_HIDE.map((h) => (
               <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">

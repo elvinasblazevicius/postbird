@@ -178,11 +178,12 @@ export default async function PricingPage() {
               // Plain price text: the plan is chosen at the trial form, not here.
               <dl className="mt-4 grid grid-cols-2 gap-3">
                 {[...p.plans].reverse().map((plan) => (
-                  <div key={plan.label} className={`rounded-xl p-3.5 ${plan.note ? "bg-white/10 ring-2 ring-gold" : "bg-white/5 ring-1 ring-white/20"}`}>
+                  // The "Best value" badge sits on the tile's top edge, so both tiles' names and prices line up.
+                  <div key={plan.label} className={`relative rounded-xl p-3.5 ${plan.note ? "mt-2 bg-white/10 ring-2 ring-gold" : "mt-2 bg-white/5 ring-1 ring-white/20"}`}>
                     <dt className="text-sm font-medium text-[#c9d7f5]">
                       {plan.label}
                       {plan.note ? (
-                        <span className="mt-1 block w-fit rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-sm:hidden">Best value: {plan.note.toLowerCase()}</span><span className="sm:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
+                        <span className="absolute -top-2.5 right-3 rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-sm:hidden">Best value: {plan.note.toLowerCase()}</span><span className="sm:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
                       ) : null}
                     </dt>
                     <dd className="mt-1.5">
