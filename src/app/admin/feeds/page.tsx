@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 type FeedRow = {
   id: number; name: string; url: string; default_organization: string | null; content_policy: string; is_active: boolean; from_env: boolean;
-  last_synced_at: Date | null; last_status: string | null; last_error: string | null; last_item_count: number | null; active_jobs: number;
+  last_synced_at: Date | null; last_status: string | null; last_error: string | null; last_item_count: number | null; active_jobs: number; has_sources: boolean;
 };
 
 const POLICY_HELP: Record<string, string> = {
@@ -26,7 +26,8 @@ function maskUrl(url: string) {
 export default async function FeedsPage() {
   await requireAdmin();
   const feeds = await sql<FeedRow[]>`
-    select f.*, (select count(*)::int from job_sources s join jobs j on j.id = s.job_id where s.feed_id = f.id and j.status = 'active') as active_jobs
+    select f.*, (select count(*)::int from job_sources s join jobs j on j.id = s.job_id where s.feed_id = f.id and j.status = 'active') as active_jobs,
+           exists(select 1 from job_sources s where s.feed_id = f.id) as has_sources
     from feeds f order by f.is_active desc, f.id`;
   // Feeds that read without an error but are empty or bring nothing new (the same rule as the overview's warning).
   const quiet = new Map<number, string>();
@@ -90,9 +91,9 @@ export default async function FeedsPage() {
             </form>
             <form action={deleteFeedAction} className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-rule pt-3">
               <input type="hidden" name="id" value={f.id} />
-              <ConfirmTick>{f.from_env || f.active_jobs > 0 || f.last_synced_at ? "Turn this feed off" : "Remove this feed"}</ConfirmTick>
+              <ConfirmTick>{f.from_env || f.has_sources ? "Turn this feed off" : "Remove this feed"}</ConfirmTick>
               <button className={`${smallBtn} text-sm hover:border-red-700 hover:text-red-700`}>
-                {f.from_env ? "Turn off (it comes from the site's settings)" : f.active_jobs > 0 || f.last_synced_at ? "Turn off (it has been imported from)" : "Remove feed"}
+                {f.from_env ? "Turn off (it comes from the site's settings)" : f.has_sources ? "Turn off (it has been imported from)" : "Remove feed"}
               </button>
               <span className="text-xs text-slate">Jobs already imported stay until they close.</span>
             </form>
