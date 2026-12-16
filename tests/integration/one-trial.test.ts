@@ -683,6 +683,15 @@ describe("pressing the continue button", () => {
     await ops.resolveOpsEvent(open[0].id);
     expect((await ops.openOpsEvents()).filter((o) => o.source === "webhook")).toHaveLength(0);
   });
+  it("\"Mark all dealt with\" clears the errors the list showed, not one that arrived since", async () => {
+    const ops = await import("@/lib/ops-events");
+    await ops.recordOpsEvent("sync", "first problem");
+    await ops.recordOpsEvent("sync", "second problem");
+    const shown = (await ops.openOpsEvents()).filter((o) => o.source === "sync").map((o) => o.id);
+    await ops.recordOpsEvent("sync", "a new problem");
+    await ops.resolveOpsEvents(shown);
+    expect((await ops.openOpsEvents()).filter((o) => o.source === "sync").map((o) => o.message)).toEqual(["a new problem"]);
+  });
   it("the account page's trial and restart buttons go straight to the continue page, with the address's terms", async () => {
     /** The redirect target of a server action (redirect() works by throwing). */
     const redirectOf = async (p: Promise<unknown>) => {

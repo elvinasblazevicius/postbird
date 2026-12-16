@@ -15,7 +15,8 @@ import { metaAdInsights } from "@/lib/meta-ads";
 import { withAdNames, type CampaignRow } from "@/lib/campaign-view";
 import { DAILY_JOB_STALE_HOURS, dailyJobFresh, readDailyJob, type DailyJobStatus } from "@/lib/heartbeat";
 import { describeSearch } from "@/lib/saved-searches";
-import { resolveBillingFlagAction, resolveOpsEventAction, sendTestEmailAction } from "./actions";
+import { resolveAllOpsEventsAction, resolveBillingFlagAction, resolveOpsEventAction, sendTestEmailAction } from "./actions";
+import { DealtWithButton } from "@/components/dealt-with-button";
 import { aiSpendStrict, NO_AI_SPEND } from "./ai-spend";
 import { BillingSelfCheck } from "./billing-check";
 import { attempt, attentionState, type CheckFailure } from "./checks";
@@ -378,7 +379,15 @@ export default async function AdminHome({ searchParams }: Props) {
           {warnings.length ? <ul className="list-disc space-y-1 pl-5 text-sm text-ink">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul> : null}
           {opsEvents.length ? (
             <div className={warnings.length ? "mt-4" : ""}>
-              <h3 className="mb-2 text-sm font-semibold text-ink">Errors to look at ({opsEvents.length})</h3>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
+                <h3 className="text-sm font-semibold text-ink">Errors to look at ({opsEvents.length})</h3>
+                {opsEvents.length > 1 ? (
+                  <form action={resolveAllOpsEventsAction}>
+                    <input type="hidden" name="ids" value={opsEvents.map((o) => o.id).join(",")} />
+                    <DealtWithButton className={DEALT_WITH} label="Mark all dealt with" />
+                  </form>
+                ) : null}
+              </div>
               <Table stack head={["Last seen", "Where", "What happened", "Times", ""]}>
                 {opsEvents.map((o) => (
                   <tr key={o.id}>
@@ -389,7 +398,7 @@ export default async function AdminHome({ searchParams }: Props) {
                     <td className="px-4 py-2">
                       <form action={resolveOpsEventAction}>
                         <input type="hidden" name="id" value={o.id} />
-                        <button className={DEALT_WITH}>Mark dealt with</button>
+                        <DealtWithButton className={DEALT_WITH} />
                       </form>
                     </td>
                   </tr>
@@ -415,7 +424,7 @@ export default async function AdminHome({ searchParams }: Props) {
                         <form action={resolveBillingFlagAction}>
                           <input type="hidden" name="subscription_id" value={f.subscription_id} />
                           <input type="hidden" name="kind" value={f.kind} />
-                          <button className={DEALT_WITH}>Mark dealt with</button>
+                          <DealtWithButton className={DEALT_WITH} />
                         </form>
                       )}
                     </td>

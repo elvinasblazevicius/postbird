@@ -48,6 +48,11 @@ export async function resolveOpsEvent(id: number): Promise<void> {
   await sql`update ops_events set resolved_at = now() where id = ${id} and resolved_at is null`;
 }
 
+/** Several errors at once (Admin → Overview's "Mark all dealt with": the ones it showed). */
+export async function resolveOpsEvents(ids: number[]): Promise<void> {
+  await sql`update ops_events set resolved_at = now() where id = any(${ids}::bigint[]) and resolved_at is null`;
+}
+
 /** Resolved rows are kept 90 days (called by the scheduled clean-up). */
 export async function purgeOpsEvents(): Promise<void> {
   await sql`delete from ops_events where resolved_at < now() - interval '90 days'`;

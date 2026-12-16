@@ -346,6 +346,16 @@ export async function resolveOpsEventAction(form: FormData): Promise<void> {
   redirect("/admin");
 }
 
+/** Admin → Overview: every error the list showed, at once; one that arrived since stays (kept 90 days, as single ones are). */
+export async function resolveAllOpsEventsAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const ids = String(form.get("ids") ?? "").split(",").map((v) => parseId(v)).filter((v): v is number => !!v).slice(0, 100);
+  const { resolveOpsEvents } = await import("@/lib/ops-events");
+  if (ids.length) await resolveOpsEvents(ids);
+  revalidatePath("/admin");
+  redirect("/admin");
+}
+
 /** Admin → Feedback: shows a shared experience on the site (only one its author agreed to have quoted), or hides it again. */
 export async function approveTestimonialAction(form: FormData): Promise<void> {
   await requireAdmin();
