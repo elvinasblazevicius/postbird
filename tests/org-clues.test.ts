@@ -21,8 +21,11 @@ describe("employers of listings their feed doesn't name", () => {
     expect(orgFromTitleCodes("Head of Sector Operational Reporting, Training and Expertise (26/EJ/08)")?.name).toBe("Eurojust");
     expect(orgFromTitleCodes("Senior Policy Expert – PRSP SRRR TA-56-2026")).toBeUndefined();
     expect(orgFromTitleCodes("Monitoring and Evaluation Officer, M&E/Reporting")).toBeUndefined();
+    expect(orgFromTitleCodes("Liaison Officer UN/EU Relations")).toBeUndefined();
+    expect(orgFromTitleCodes("Legal Officer ICC/ICTY")).toBeUndefined();
   });
   it("names in the title", () => {
+    expect(knownOrgFromTitle("Trade Policy Manager – ICC")?.name).not.toBe("International Criminal Court");
     expect(knownOrgFromTitle("CDT – 2027 – 2028 Traineeship Call")?.name).toBe("Translation Centre for the Bodies of the EU");
     expect(knownOrgFromTitle("Corporate Applications Senior Specialist at the European University Institute")?.name).toBe("European University Institute");
     expect(knownOrgFromTitle("Senior Specialist-Europol Financial Intelligence Public-Private Partnership (EFIPPP) Manager, Stakeholder Management Team, Financial Crime Unit (AD6) | Europol")?.name).toBe("Europol");
@@ -41,10 +44,16 @@ describe("employers of listings their feed doesn't name", () => {
     expect(orgFromText("WHO WE ARE. We are the Anti-Money Laundering Authority. WHO can apply")).toBeUndefined();
     expect(orgFromText("Europol and Eurojust work together. Europol, Eurojust.")).toBeUndefined();
     expect(orgFromText("The International Criminal Court is ... The International Criminal Court offers")?.name).toBe("International Criminal Court");
+    expect(orgFromText("The United Nations Development Programme (UNDP) is hiring. United Nations Development Programme staff ... The United Nations does not charge a fee. The United Nations ...")?.name).toBe("UNDP");
+    expect(orgFromText("We work with United Nations agencies and the United Nations system.")).toBeUndefined();
+    expect(orgFromText(`Ministry of Health is recruiting. ${"x ".repeat(2500)} The project is financed by the World Bank. Procurement follows World Bank guidelines.`)).toBeUndefined();
   });
   it("EuroJobSites titles", () => {
     expect(boardTitleOrg("Legal Policy Intern – CCBE – Council of Bars and Law Societies of Europe, Brussels", "www.eurojobsites.com")).toBe("Council of Bars and Law Societies of Europe");
     expect(boardTitleOrg("EU Environmental Policy Advisor/in/Manager/in – ZVEI – Zentralverband der Elektro – und Digitalindustrie, Brussels", "www.eurojobsites.com")).toBe("ZVEI");
     expect(boardTitleOrg("Legal Policy Intern – CCBE – Council of Bars, Brussels", "example.org")).toBeNull();
+    expect(boardTitleOrg("Public Affairs Manager – ECPA – Brussels", "www.eurojobsites.com")).toBe("ECPA");
+    expect(boardTitleOrg("Policy Advisor – Energy – Brussels", "www.eurojobsites.com")).toBeNull();
+    expect(boardTitleOrg("Administrative & Communications Trainee (CIP) – CITA – International Motor Vehicle Inspection Committee, Brussels", "www.eurojobsites.com")).toBe("International Motor Vehicle Inspection Committee");
   });
 });

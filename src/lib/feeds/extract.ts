@@ -598,7 +598,9 @@ export function knownOrgFromTitle(title: string): KnownOrg | undefined {
  */
 export function orgFromTitleCodes(title: string): KnownOrg | undefined {
   if (/\(\d{2}\/EJ\/\d{1,3}\)/.test(title)) return knownOrgByName("Eurojust");
-  for (const m of title.matchAll(/(?:^|[\s(–—:.])([A-Za-z][A-Za-z0-9-]{1,11})\/(?=[A-Z0-9]{2})/g)) {
+  for (const m of title.matchAll(/(?:^|[\s(–—:.])([A-Za-z][A-Za-z0-9-]{2,11})\/(?=[A-Z0-9]{2})/g)) {
+    // Not a pair of names such as "UN/EU Relations" or "ICC/ICTY": a code goes on with a number or a contract code.
+    if (!/^(?:\d|(?:CA|TA|AD|AST|SNE|FG|CAST|TRAINEE)\b)/i.test(title.slice(m.index! + m[0].length))) continue;
     const org = knownOrgByName(m[1]);
     if (org) return org;
   }
@@ -606,29 +608,35 @@ export function orgFromTitleCodes(title: string): KnownOrg | undefined {
 }
 
 /**
- * The employer a vacancy's own page or description names most, for a listing nothing else names: full
- * names and names of several words, and one-word names of 5 letters or more ("Europol"), written as in the list.
- * Short acronyms are left out ("WHO WE ARE"). Only when one organization is named at least twice and more
- * often than any other.
+ * The employer a vacancy's own page or description names most, for a listing nothing else names. Only the
+ * page's opening part is read (where the employer presents the post), so a funder or partner named further on
+ * ("financed by the World Bank") doesn't count. Names are counted longest first and each match is then blanked,
+ * so "United Nations Development Programme" counts for UNDP and not also for "United Nations". Full names and
+ * names of several words, and one-word names of 5 letters or more ("Europol"), written as in the list; short
+ * acronyms are left out ("WHO WE ARE"), and so is a bare "United Nations" (it is in every UN body's name and
+ * boilerplate). Only when one organization is named at least twice and more often than any other.
  */
-let ORG_TEXT_PATTERNS: { org: KnownOrg; res: RegExp[] }[] | null = null;
+let ORG_TEXT_PATTERNS: { org: KnownOrg; re: RegExp; len: number }[] | null = null;
+const TEXT_HEAD_CHARS = 4000;
+const NOT_A_TEXT_CLUE = new Set(["united nations", "un secretariat"]);
 
 export function orgFromText(text: string | null | undefined): KnownOrg | undefined {
   if (!text) return undefined;
-  ORG_TEXT_PATTERNS ??= KNOWN_ORGS.map((org) => ({
-    org,
-    res: [...new Set([org.name, org.short, ...(org.aliases ?? [])].map((n) => n?.trim()).filter((n): n is string => !!n && (/\s/.test(n) ? n.length >= 8 : n.length >= 5 && !/^[A-Z0-9-]+$/.test(n))))]
-      .map((name) => new RegExp(`(?<![\\p{L}\\d])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "gu")),
-  }));
-  const counts: { org: KnownOrg; n: number }[] = [];
-  for (const { org, res } of ORG_TEXT_PATTERNS) {
-    let n = 0;
-    for (const re of res) n += (text.match(re) ?? []).length;
-    if (n) counts.push({ org, n });
+  ORG_TEXT_PATTERNS ??= KNOWN_ORGS.flatMap((org) =>
+    [...new Set([org.name, org.short, ...(org.aliases ?? [])].map((n) => n?.trim()).filter((n): n is string =>
+      !!n && !NOT_A_TEXT_CLUE.has(n.toLowerCase()) && (/\s/.test(n) ? n.length >= 8 : n.length >= 5 && !/^[A-Z0-9-]+$/.test(n))))]
+      .map((name) => ({ org, len: name.length, re: new RegExp(`(?<![\\p{L}\\d])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "gu") })),
+  ).sort((a, b) => b.len - a.len);
+  let head = text.slice(0, TEXT_HEAD_CHARS);
+  const counts = new Map<KnownOrg, number>();
+  for (const { org, re } of ORG_TEXT_PATTERNS) {
+    head = head.replace(re, (m) => {
+      counts.set(org, (counts.get(org) ?? 0) + 1);
+      return " ".repeat(m.length);
+    });
   }
-  counts.sort((a, b) => b.n - a.n);
-  const [top, next] = counts;
-  return top && top.n >= 2 && (!next || top.n > next.n) ? top.org : undefined;
+  const [top, next] = [...counts].sort((a, b) => b[1] - a[1]);
+  return top && top[1] >= 2 && (!next || top[1] > next[1]) ? top[0] : undefined;
 }
 
 function titleTailSegments(title: string): string[] {

@@ -208,7 +208,7 @@ export const KNOWN_ORGS: KnownOrg[] = [
   { name: "International Maritime Organization", short: "IMO", type: "UN system", aliases: ["IMO"], domains: ["imo.org"], site: { country: "GB", city: "London" } },
   { name: "Cedefop", short: "Cedefop", type: "EU institution", aliases: ["European Centre for the Development of Vocational Training"], domains: ["cedefop.europa.eu"], site: { country: "GR", city: "Thessaloniki" } },
   { name: "European University Institute", short: "EUI", type: "EU institution", aliases: ["EUI"], domains: ["eui.eu"], site: { country: "IT", city: "Florence" } },
-  { name: "International Criminal Court", short: "ICC", type: "International organization", aliases: ["ICC", "Cour pénale internationale"], domains: ["icc-cpi.int"] },
+  { name: "International Criminal Court", badge: "ICC", type: "International organization", aliases: ["Cour pénale internationale"], domains: ["icc-cpi.int"] },
   { name: "UNRISD", short: "UNRISD", type: "UN system", aliases: ["United Nations Research Institute for Social Development"], domains: ["unrisd.org"], site: { country: "CH", city: "Geneva" } },
   { name: "European Southern Observatory", short: "ESO", type: "International organization", aliases: ["ESO"], domains: ["eso.org"] },
 ];
