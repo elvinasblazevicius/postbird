@@ -144,11 +144,14 @@ export async function deleteFeedAction(form: FormData) {
   await requireAdmin();
   const id = parseId(form.get("id"));
   if (id === null || !ticked(form)) return;
-  const [feed] = await sql<{ from_env: boolean }[]>`select from_env from feeds where id = ${id}`;
+  const [feed] = await sql<{ from_env: boolean; used: boolean }[]>`
+    select from_env, exists (select 1 from job_sources s where s.feed_id = feeds.id) as used from feeds where id = ${id}`;
   if (!feed) return;
   await transaction(async (tx) => {
-    if (feed.from_env) {
-      // It would come back from INOREADER_FEED_URLS on the next sync, so switch it off instead.
+    if (feed.from_env || feed.used) {
+      // From INOREADER_FEED_URLS it would come back on the next sync; with vacancies imported from it, deleting
+      // it would also delete every vacancy's record of where it came from (job_sources). So it is switched off
+      // instead: no longer read, its vacancies kept until they close.
       await tx`update feeds set is_active = false, updated_at = now() where id = ${id}`;
     } else {
       await tx`delete from feeds where id = ${id}`;

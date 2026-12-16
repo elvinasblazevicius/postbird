@@ -90,9 +90,9 @@ export default async function FeedsPage() {
             </form>
             <form action={deleteFeedAction} className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-rule pt-3">
               <input type="hidden" name="id" value={f.id} />
-              <ConfirmTick>{f.from_env ? "Turn this feed off" : "Remove this feed"}</ConfirmTick>
+              <ConfirmTick>{f.from_env || f.active_jobs > 0 || f.last_synced_at ? "Turn this feed off" : "Remove this feed"}</ConfirmTick>
               <button className={`${smallBtn} text-sm hover:border-red-700 hover:text-red-700`}>
-                {f.from_env ? "Turn off (it comes from the site's settings)" : "Remove feed"}
+                {f.from_env ? "Turn off (it comes from the site's settings)" : f.active_jobs > 0 || f.last_synced_at ? "Turn off (it has been imported from)" : "Remove feed"}
               </button>
               <span className="text-xs text-slate">Jobs already imported stay until they close.</span>
             </form>
