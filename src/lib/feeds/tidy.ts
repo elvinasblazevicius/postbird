@@ -64,7 +64,11 @@ export function boardTitleOrg(title: string, host: string | null): string | null
   // A full name that itself holds dashes ("Zentralverband der Elektro – und Digitalindustrie"): the acronym.
   if (!m) return title.match(/\s[–—-]\s([A-Z][A-Z0-9&]{2,11})\s[–—-]\s\p{Lu}/u)?.[1] ?? null;
   const name = m[2].replace(/\s+[–—-]\s+/g, " – ").trim();
-  return /\p{Lu}/u.test(name[0]) ? name : null;
+  // The full name only when it reads as one: three words or more and not a place ("Frankfurt am Main");
+  // otherwise the acronym itself if it is one ("ECPA – Brussels"), never a town or a field ("Energy – Brussels").
+  const acronym = m[1];
+  if (name.split(/\s+/).length >= 3 && !placeFromTitle(name)) return name;
+  return /^[A-Z][A-Z0-9&]{1,11}$/.test(acronym) ? acronym : null;
 }
 
 async function tidyTitlesAndEmployers(out: TidyResult, dryRun: boolean) {

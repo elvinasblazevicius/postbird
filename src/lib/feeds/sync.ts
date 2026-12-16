@@ -727,7 +727,11 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     // inside the website's 10-second limit.
     if (isCli) {
       const failed = await retentionCleanup();
-      if (failed.length) notes.push(`Clean-up of old records left for the next run: ${failed.join("; ")}.`);
+      if (failed.length) {
+        notes.push(`Clean-up of old records left for the next run: ${failed.join("; ")}.`);
+        // Some of these are deletions the privacy policy promises: one that keeps failing must be seen on Admin → Overview.
+        await recordOpsEvent("sync", `Clean-up of old records failed (retried next run): ${failed.join("; ")}`).catch(() => {});
+      }
     }
   } catch (e) {
     result.status = "failed";
