@@ -28,6 +28,7 @@ describe("employers of listings their feed doesn't name", () => {
     expect(knownOrgFromTitle("Senior Specialist-Europol Financial Intelligence Public-Private Partnership (EFIPPP) Manager, Stakeholder Management Team, Financial Crime Unit (AD6) | Europol")?.name).toBe("Europol");
   });
   it("career sites", () => {
+    expect(knownOrgByAtsPath("https://career5.successfactors.eu/sfcareer/jobreqcareer?jobId=24642&company=1657261P")?.name).toBe("International Criminal Court");
     expect(knownOrgByHost("careers.unu.edu")?.name).toBe("United Nations University");
     expect(knownOrgByHost("e-recruitment.unitar.org")?.name).toBe("UNITAR");
     expect(knownOrgByHost("recruit.imo.org")?.name).toBe("International Maritime Organization");

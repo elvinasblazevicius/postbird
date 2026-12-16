@@ -164,6 +164,8 @@ const UNDP_ORACLE_SITES: Record<string, string> = { CX_1001: "UN Women", CX_2003
 export function knownOrgByAtsPath(url: string): KnownOrg | undefined {
   try {
     const u = new URL(url);
+    // The International Criminal Court's SuccessFactors account (its own pages name it; seen Dec 2026).
+    if (/^career\d*\.successfactors\.eu$/i.test(u.hostname) && u.searchParams.get("company") === "1657261P") return knownOrgByName("International Criminal Court");
     if (/^estm\.fa\.em2\.oraclecloud\.com$/i.test(u.hostname)) {
       const site = u.pathname.match(/\/sites\/(CX_\d+)\/(requisitions\/)?job\//);
       if (!site) return undefined;
