@@ -47,6 +47,11 @@ on:
         default: sync
         type: choice
         options: [sync, digest, match, setup, diagnose, billing-check, sources, feed-coverage, data-audit, tidy-jobs-dry-run, tidy-jobs, copy-database, ai-fill-trial, ai-match-trial]
+      catch_up_since:
+        description: "sync only: read the feeds back to this date and time (ISO, e.g. 2026-12-14T00:00:00Z) after an outage"
+        required: false
+        default: ""
+        type: string
 
 # actions: read lets the job check that CI passed for this commit before it applies migrations.
 permissions:
@@ -125,6 +130,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           INOREADER_FEED_URLS: ${{ secrets.INOREADER_FEED_URLS }}
+          FEED_CATCH_UP_SINCE: ${{ inputs.catch_up_since }}
           ANALYTICS_SALT: ${{ secrets.ANALYTICS_SALT }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: ${{ secrets.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN }}

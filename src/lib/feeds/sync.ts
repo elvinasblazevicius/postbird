@@ -367,6 +367,16 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
              case when last_status = 'ok' then last_synced_at end as last_ok_at
         from feeds where is_active order by id`;
     result.feedsTotal = feeds.length;
+    // What "since the last import" means for the catch-up read (mayHaveGap): the feed's own last good import; for a
+    // feed never read before (a replacement for one that failed), the site's last good import from any feed; and
+    // FEED_CATCH_UP_SINCE (an ISO date, the workflow's "catch_up_since") reaches further back once, after an outage.
+    const [{ site_ok: siteLastOk }] = await sql<{ site_ok: Date | null }[]>`select max(last_synced_at) as site_ok from feeds where last_status = 'ok'`;
+    const forcedRaw = Date.parse(process.env.FEED_CATCH_UP_SINCE ?? "");
+    const forced = Number.isFinite(forcedRaw) ? new Date(forcedRaw) : null;
+    const gapSince = (own: Date | null): Date | null => {
+      const base = own ?? siteLastOk;
+      return forced && (!base || forced < new Date(base)) ? forced : base;
+    };
     const activeFeedIds = new Set(feeds.map((f) => Number(f.id)));
     if (feeds.length === 0) notes.push("No active feeds. Add one in Admin → Feeds or set INOREADER_FEED_URLS.");
 
@@ -386,13 +396,13 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
           throw new Error("Inoreader has suspended this feed: exporting RSS needs an active Inoreader Pro plan. Nothing was imported or removed.");
         }
         // More new items than one read reaches? Scheduled import: read further back once; warn if still short.
-        if (isCli && mayHaveGap(parsed.items, IMPORT_SETTINGS.inoreaderItems, feed.last_ok_at)) {
+        if (isCli && mayHaveGap(parsed.items, IMPORT_SETTINGS.inoreaderItems, gapSince(feed.last_ok_at))) {
           try {
             parsed = parseFeed(await fetchFeedText(feed.url, undefined, IMPORT_SETTINGS.inoreaderCatchUpItems));
           } catch (e) {
             notes.push(`Feed "${feed.name}": reading further back failed (${(e as Error).message}); imported the first ${parsed.items.length}.`);
           }
-          if (mayHaveGap(parsed.items, IMPORT_SETTINGS.inoreaderCatchUpItems, feed.last_ok_at)) {
+          if (mayHaveGap(parsed.items, IMPORT_SETTINGS.inoreaderCatchUpItems, gapSince(feed.last_ok_at))) {
             const msg = `Feed "${feed.name}" had more new items since the last import than one import reads (${IMPORT_SETTINGS.inoreaderCatchUpItems}); some older ones may have been missed. Run the import more often or raise inoreaderCatchUpItems in src/config/import.ts.`;
             notes.push(msg);
             await recordOpsEvent("sync", msg).catch(() => {});
