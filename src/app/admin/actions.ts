@@ -7,7 +7,7 @@ import { ALL_CATEGORIES } from "@/config/categories";
 import { IMPORT_SETTINGS } from "@/config/import";
 import { isBillingFlagKind } from "@/lib/billing/statuses";
 import { ADMIN_COOKIE, checkPassword, createAdminSession, isAdminConfigured, revokeAllSessions, verifyAdminSession } from "@/lib/admin-auth";
-import { sql, transaction, type Db } from "@/lib/db";
+import { sql, transaction } from "@/lib/db";
 import { OWNER_COOKIE, OWNER_COOKIE_MAX_AGE } from "@/lib/owner";
 import { batchKey, isEmailConfigured, sendBatch, sendEmail, type OutgoingEmail } from "@/lib/email";
 import { confirmationEmail } from "@/lib/email-templates";
@@ -126,19 +126,12 @@ export async function updateFeedAction(form: FormData) {
         default_organization = ${String(form.get("default_organization") ?? "").trim().slice(0, 120) || null},
         content_policy = ${policy}, is_active = ${active}, updated_at = now()
       where id = ${id}`;
-    if (!active) await releaseFeedJobs(tx, id);
   });
   revalidatePath("/admin/feeds");
 }
 
-/**
- * A switched-off or deleted feed no longer supplies its listings' data: the
- * next feed that still lists them takes them over (see primary_feed_id in
- * src/lib/feeds/sync.ts).
- */
-async function releaseFeedJobs(db: Db, feedId: number) {
-  await db`update jobs set primary_feed_id = null where primary_feed_id = ${feedId}`;
-}
+// A switched-off feed's listings are taken over by the next feed that still lists them, during the import
+// (isPrimary in src/lib/feeds/sync.ts), not here: updating every listing took longer than a page request may.
 
 export async function deleteFeedAction(form: FormData) {
   await requireAdmin();
@@ -156,7 +149,6 @@ export async function deleteFeedAction(form: FormData) {
     } else {
       await tx`delete from feeds where id = ${id}`;
     }
-    await releaseFeedJobs(tx, id);
   });
   revalidatePath("/admin/feeds");
 }

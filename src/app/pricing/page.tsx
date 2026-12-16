@@ -110,25 +110,25 @@ export default async function PricingPage() {
     <>
       {/* The top band: what Premium does, the two ways in, and the real email on a phone beside it. */}
       <header className="bg-ink text-white">
-        <div className="wrap grid items-start gap-10 pb-12 pt-7 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-16 lg:pb-16">
+        <div className="wrap pb-16 pt-6">
           <div>
             <Breadcrumbs dark items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
-            <h1 className="mt-5 max-w-2xl text-white sm:text-[2.75rem]">
+            <h1 className="mt-4 max-w-3xl text-white">
               {siteConfig.freeWeeklyEmail ? "Apply early to the vacancies that fit you" : "Plans and pricing"}
             </h1>
-            <p className="mt-4 max-w-xl text-lg leading-relaxed text-white/80">
+            <p className="mt-3 max-w-xl leading-relaxed text-white/80 sm:text-lg">
               {siteConfig.freeWeeklyEmail
-                ? `Search and every filter are free. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} sends new matches every morning, checks each vacancy's requirements against your CV, and reminds you before vacancies you saved close.`
+                ? `Search and every filter are free. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} adds daily matches, AI matching to your CV and deadline reminders.`
                 : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
             </p>
             {share || cov ? (
               // Real numbers only, from the listings (closingWithinWeekShare and coverage).
-              <dl className="mt-8 flex flex-wrap gap-x-10 gap-y-5">
+              <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4">
                 {share ? (
                   <div className="max-w-[15rem]">
                     <dt className="sr-only">Vacancies that close within a week</dt>
                     <dd>
-                      <span className="block font-display text-3xl font-semibold text-[#f3c35a]">{share.replace(/ of$/, "")}</span>
+                      <span className="block font-display text-2xl font-semibold text-[#f3c35a]">{share.replace(/ of$/, "")}</span>
                       <span className="mt-1 block text-sm leading-snug text-white/75">vacancies close within a week of being posted</span>
                     </dd>
                   </div>
@@ -137,47 +137,19 @@ export default async function PricingPage() {
                   <div className="max-w-[15rem]">
                     <dt className="sr-only">Organizations covered</dt>
                     <dd>
-                      <span className="block font-display text-3xl font-semibold text-white">{cov.count}</span>
+                      <span className="block font-display text-2xl font-semibold text-white">{cov.count}</span>
                       <span className="mt-1 block text-sm leading-snug text-white/75">organizations with open vacancies here</span>
                     </dd>
                   </div>
                 ) : null}
               </dl>
             ) : null}
-            {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
-              // Both ways in on the first screen: the trial, and the free email for those who don't want a card on file.
-              <div data-premium-promo="" className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-                <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing-hero" className="btn btn-gold">
-                  Try {p.name} free for {p.trialDays} days
-                </TrackedLink>
-                <Link href="/jobs?alert=1#search-alert" className="font-semibold text-white underline underline-offset-4 hover:text-[#f3c35a]">Prefer free? Get the weekly email</Link>
-              </div>
-            ) : null}
-            {siteConfig.freeWeeklyEmail && BILLING_LIVE ? (
-              <p className="mt-3 text-sm text-white/65">Card required for the trial. Cancel any time in the trial and pay nothing.</p>
-            ) : null}
           </div>
-          <AlertExample variant="phone" />
         </div>
       </header>
 
-      {steps.length ? (
-        <section className="wrap pt-12" aria-labelledby="how-heading">
-          <h2 id="how-heading" className="text-ink">How it works</h2>
-          <ol className="mt-6 grid gap-6 md:grid-cols-3">
-            {steps.map((st, i) => (
-              <li key={st.title} className="rounded-2xl border border-rule bg-paper p-6">
-                <span aria-hidden="true" className={`inline-flex h-9 w-9 items-center justify-center rounded-full font-display text-lg font-semibold ${st.ink} ${st.color}`}>{i + 1}</span>
-                <h3 className="mt-4 text-lg font-semibold text-ink">{st.title}</h3>
-                <p className="mt-1.5 leading-relaxed text-slate">{st.text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
-
       {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
-      <div className="wrap grid gap-6 py-12 md:grid-cols-2" id="plans">
+      <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2" id="plans">
         {BILLING_LIVE ? (
           <PremiumCard
             size="lg"
@@ -229,7 +201,7 @@ export default async function PricingPage() {
             <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
           </section>
         )}
-        <section className="flex flex-col self-start rounded-2xl border border-rule p-7 md:order-1" aria-labelledby="plan-free">
+        <section className="flex flex-col self-start rounded-2xl border border-rule bg-paper p-7 shadow-sm md:order-1" aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-ink">Free</h2>
           <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>
           <ul className="mt-6 space-y-3 text-ink">
@@ -247,6 +219,26 @@ export default async function PricingPage() {
           </Link>
         </section>
       </div>
+
+      {/* The real alert email on a phone, with what each part does. */}
+      <div className="wrap pb-4">
+        <AlertExample heading={`What a daily ${p.name} email looks like`} />
+      </div>
+
+      {steps.length ? (
+        <section className="wrap pt-12" aria-labelledby="how-heading">
+          <h2 id="how-heading" className="text-ink">How it works</h2>
+          <ol className="mt-6 grid gap-6 md:grid-cols-3">
+            {steps.map((st, i) => (
+              <li key={st.title} className="rounded-2xl border border-rule bg-paper p-6">
+                <span aria-hidden="true" className={`inline-flex h-9 w-9 items-center justify-center rounded-full font-display text-lg font-semibold ${st.ink} ${st.color}`}>{i + 1}</span>
+                <h3 className="mt-4 text-lg font-semibold text-ink">{st.title}</h3>
+                <p className="mt-1.5 leading-relaxed text-slate">{st.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       <section className="wrap-text pb-4" aria-labelledby="why-heading">
         <h2 id="why-heading" className="h2-sub text-ink">Why alerts help</h2>
