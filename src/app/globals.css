@@ -416,6 +416,8 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 @media (max-width: 639.98px) {
   #hero-search:not(:has(#hero-more:checked)) [data-hero-hide],
   #hero-search:not(:has(#hero-more:checked)) [data-hero-org] > :first-child { display: none; }
+  /* A hidden Hide option or organization that is on still shows on the closed button. */
+  #hero-search:has([data-hero-hide] input:checked, [data-hero-org] input[type="hidden"][name="org"]) [data-more-on] { display: inline; }
 }
 /* Its hint ("You can choose several") is in the Organization box's placeholder; screen readers still get it. */
 #hero-search [data-hero-org] [data-combobox-hint] {

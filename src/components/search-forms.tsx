@@ -424,7 +424,10 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       </div>
       {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
           option reads as "show only"; the two that need it say what they are in a few words. */}
-      <fieldset data-hero-hide="" className="mt-3 rounded-lg bg-mist px-3 py-2">
+      {/* The "More filters" tick box sits before everything it opens (Hide, Organization, the panel), so keyboard and
+          screen-reader users reach them next. A fixed name: from the label it would read "Fewer filters, checked" once open. */}
+      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-hide hero-more-panel" aria-label="More filters" />
+      <fieldset id="hero-hide" data-hero-hide="" className="mt-3 rounded-lg bg-mist px-3 py-2">
         <legend className="sr-only">Hide</legend>
         {/* "Hide" in a column of its own on wider screens, the options flowing beside it; above them on phones. */}
         <div className="sm:grid sm:grid-cols-[auto_1fr] sm:gap-x-4">
@@ -442,8 +445,6 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
           label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
           globals.css shows them while it is ticked. Works without JavaScript. */}
-      {/* A fixed name: from the label it would read "Fewer filters, checked" once open. */}
-      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-more-panel" aria-label="More filters" />
       <div data-hero-org="" className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
         <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow placeholder="Any organization (choose several)" />
         <div>
@@ -455,7 +456,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
               <circle cx="7" cy="10" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
               <circle cx="15" cy="14.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
             </svg>
-            <span data-more-closed="">More filters</span>
+            <span data-more-closed="">More filters<span data-more-on="" className="hidden"> (on)</span></span>
             <span data-more-open="">Fewer filters</span>
             <svg data-more-chevron="" viewBox="0 0 12 12" className="h-3 w-3 transition-transform" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           </label>

@@ -120,11 +120,12 @@ export const CLEANUP_RESERVE_MS = 2_500;
 
 /** Website-triggered runs hold the lock briefly, so a run the host kills mid-way blocks the next one for at most a minute. */
 // The scheduled import can run 30+ minutes after an outage (catch-up reads, pages, AI), so its lock
-// outlasts it; a crashed run's lock still frees itself in time for the next schedule.
-const LOCK_MINUTES = { cli: 40, website: 1 } as const;
+// lasts as long as the GitHub job may (timeout-minutes: 45 in scheduled.yml). A crashed run's lock can
+// then make the next scheduled run skip once.
+const LOCK_MINUTES = { cli: 45, website: 1 } as const;
 
 /** Runs still "running" after this long were stopped by the host (time limit) and are marked as failed. */
-const STALE_RUN_MINUTES = 30;
+const STALE_RUN_MINUTES = 46;
 
 // ── Feeds from environment variables ─────────────────────────
 

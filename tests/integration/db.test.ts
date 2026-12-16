@@ -165,8 +165,8 @@ describe.skipIf(!TEST_DB)("database integration", () => {
       expect(lock.locked_until).toBeNull();
     });
 
-    it("marks runs left 'running' for more than 30 minutes as failed", async () => {
-      const [{ id }] = await sql`insert into sync_runs (trigger, started_at) values ('manual', now() - interval '31 minutes') returning id`;
+    it("marks runs left 'running' for more than 46 minutes as failed", async () => {
+      const [{ id }] = await sql`insert into sync_runs (trigger, started_at) values ('manual', now() - interval '47 minutes') returning id`;
       const [{ id: recent }] = await sql`insert into sync_runs (trigger, started_at) values ('manual', now() - interval '1 minute') returning id`;
       await sync.runSync("cli");
       const [row] = await sql`select status, finished_at from sync_runs where id = ${id}`;

@@ -187,7 +187,11 @@ export function parseFilters(sp: SP): JobFilters {
   const f: JobFilters = {};
   // Several "q" values are one keyword list: before the page's scripts have loaded (or without them),
   // the search box sends what was typed and the keywords already chosen separately (keyword-field.tsx).
-  const q = (Array.isArray(sp.q) ? sp.q : [sp.q]).map(first).filter(Boolean).join(", ");
+  // Repeats (a keyword typed again before the page loaded) are dropped, ignoring case.
+  const qs = (Array.isArray(sp.q) ? sp.q : [sp.q]).map(first).filter(Boolean);
+  const q = qs.length > 1
+    ? splitKeywords(qs.join(", ")).filter((k, i, all) => all.findIndex((o) => o.toLowerCase() === k.toLowerCase()) === i).slice(0, 8).join(", ")
+    : qs.join(", ");
   if (q) f.q = q.slice(0, 240);
   const orgs = slugs(sp.org).filter((org) => /^[a-z0-9-]{1,80}$/.test(org));
   if (orgs.length) f.org = tidyList(orgs);

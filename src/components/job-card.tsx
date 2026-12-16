@@ -322,7 +322,7 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
             <JobCard job={j} headingLevel={headingLevel} posts={posts} showNew={showNew} />
           </li>
           {i === promoAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}>{promo!.node}</li> : null}
-          {i === bookAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}><EpsoBook compact source={bookSource!} /></li> : null}
+          {i === bookAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}><EpsoBook compact quiet source={bookSource!} /></li> : null}
         </Fragment>
       ))}
       {extraAt === folded.length && extraAt >= 0 ? <li className="sm:hidden">{phoneExtra!.node}</li> : null}

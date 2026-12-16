@@ -11,6 +11,9 @@ describe("several q values", () => {
     expect(parseFilters({ q: ["", "nurse"] }).q).toBe("nurse");
     expect(parseFilters({ q: ["", " "] }).q).toBeUndefined();
   });
+  it("drop a keyword sent twice, ignoring case", () => {
+    expect(parseFilters({ q: ["nurse", "Nurse, midwife"] }).q).toBe("nurse, midwife");
+  });
   it("leave a single value as it was", () => {
     expect(parseFilters({ q: "data analyst" }).q).toBe("data analyst");
   });
