@@ -24,7 +24,7 @@ export function EpsoBook({ className = "", source, compact = false, quiet = fals
   if (compact) {
     // In a list of vacancies, right after an EU institution's: one short row, plainly marked as our own book.
     return (
-      <aside aria-label="EPSO test preparation" className={`flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
+      <aside aria-label="EPSO test preparation, our book" className={`flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={EPSO_BOOK.cover} alt="" width={64} height={102} className="h-[90px] w-14 shrink-0 rounded sm:h-[102px] sm:w-16 shadow-[0_2px_8px_rgba(11,31,58,0.18)]" loading="lazy" />
         <div className="min-w-0 flex-1">

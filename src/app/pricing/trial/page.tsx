@@ -51,7 +51,7 @@ export default async function TrialPage({ searchParams }: Props) {
       <PageHeader
        
         compact={BILLING_LIVE}
-        title={BILLING_LIVE ? `Start your ${p.trialDays}-day free trial` : `${p.name} launch soon`}
+        title={BILLING_LIVE ? `Start your ${p.trialDays}-day free trial` : `${p.name} launches soon`}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }, { href: "/pricing/trial", label: BILLING_LIVE ? "Free trial" : "Early access" }]}
         intro={
           BILLING_LIVE ? (
@@ -61,7 +61,7 @@ export default async function TrialPage({ searchParams }: Props) {
             </>
           ) : (
           <>
-            {p.name} aren&apos;t open yet: we&apos;re checking whether enough people want them before we build billing. Join early access and
+            {p.name} isn&apos;t open yet: we&apos;re checking whether enough people want it before we build billing. Join early access and
             you&apos;ll get one email offering the {p.trialDays}-day free trial when it opens. If we decide not to launch, we&apos;ll tell you
             and delete your address. No card, nothing charged now.
           </>

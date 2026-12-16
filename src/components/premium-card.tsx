@@ -33,7 +33,11 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
   );
 }
 
-export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, size = "md", className = "", headingId, promo = false, price = false, memberView = false }: {
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, trust, size = "md", className = "", headingId, promo = false, price = false, memberView = false, pricesFirst = false }: {
+  /** The price list and the button right under the name, then what you get (the pricing page: price and button on the first screen). */
+  pricesFirst?: boolean;
+  /** A short reassurance under the button ("Secure checkout by Paddle · Cancel anytime"). */
+  trust?: React.ReactNode;
   /** The price in large type above the button (the pricing page shows its own price list instead). */
   price?: boolean;
   /** A promotion members don't need (hidden in their browser, see premium-member.tsx). */
@@ -55,8 +59,24 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
   headingId?: string;
 }) {
   const lg = size === "lg";
+  const memberLink = memberView ? (
+    <div data-premium-only="" className={`relative ${pricesFirst ? "mt-5" : "mt-auto pt-5"}`}>
+      <Link href="/account" className="btn w-full bg-white text-ink hover:bg-[#e8eefc]">
+        Manage your alerts and plan
+      </Link>
+    </div>
+  ) : null;
+  const button = (space: string) => (
+    <div data-premium-promo={memberView ? "" : undefined} className={`relative ${space}`}>
+      <TrackedLink href={cta.href} event="premium_cta_click" source={cta.source} className="btn btn-gold w-full">
+        {cta.label}
+      </TrackedLink>
+      {trust ? <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-xs font-medium text-white">{trust}</p> : null}
+      {footnote ? <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">{footnote}</p> : null}
+    </div>
+  );
   return (
-    <section aria-labelledby={headingId} data-premium-promo={promo ? "" : undefined} className={`relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] ${lg ? "p-6 sm:p-7" : "p-4 sm:p-5"} ${className}`}>
+    <section aria-labelledby={headingId} data-premium-promo={promo ? "" : undefined} className={`on-dark relative flex flex-col overflow-hidden rounded-2xl bg-[#0A2566] text-white shadow-[0_10px_30px_rgba(10,37,102,0.28)] ${lg ? "p-6 sm:p-7" : "p-4 sm:p-5"} ${className}`}>
       {/* A soft light in the corner, so the card reads as the richer option. */}
       <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-2">
@@ -65,6 +85,14 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
         {memberView ? <span data-premium-only="" className="rounded-full bg-[#d8f5e3] px-2.5 py-0.5 text-xs font-bold text-[#0f5132]">Your current plan</span> : null}
       </div>
       {lead ? <p className="relative mt-1 text-[0.95rem] text-[#c9d7f5]">{lead}</p> : null}
+      {pricesFirst ? (
+        <>
+          {extra ? <div className="relative">{extra}</div> : null}
+          {memberLink}
+          {button("mt-5")}
+          <h3 className="relative mt-7 border-t border-white/15 pt-5 text-base font-semibold text-white">What you get</h3>
+        </>
+      ) : null}
       <ul className={`relative mt-3 ${lg ? "space-y-3.5 text-base" : "space-y-2.5 text-[0.95rem]"}`}>
         {items.map((it, i) => (
           <li key={i} className="flex gap-2.5">
@@ -77,7 +105,7 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
         ))}
       </ul>
       {children}
-      {extra ? <div className="relative">{extra}</div> : null}
+      {!pricesFirst && extra ? <div className="relative">{extra}</div> : null}
       {price ? (
         <p className="relative mt-5 border-t border-white/15 pt-4">
           <span className="font-display text-[2rem] font-bold leading-none">{siteConfig.premium.plans[0].price}</span>
@@ -87,24 +115,12 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
           </span>
         </p>
       ) : null}
-      {memberView ? (
-        <div data-premium-only="" className="relative mt-auto pt-5">
-          <Link href="/account" className="btn w-full bg-white text-ink hover:bg-[#e8eefc]">
-            Manage your alerts and plan
-          </Link>
-        </div>
-      ) : null}
-      <div data-premium-promo={memberView ? "" : undefined} className="relative mt-auto pt-5">
-        <TrackedLink
-          href={cta.href}
-          event="premium_cta_click"
-          source={cta.source}
-          className="btn btn-gold w-full"
-        >
-          {cta.label}
-        </TrackedLink>
-        {footnote ? <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">{footnote}</p> : null}
-      </div>
+      {pricesFirst ? null : (
+        <>
+          {memberLink}
+          {button("mt-auto pt-5")}
+        </>
+      )}
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { coverage, COVERAGE_CAVEAT, oneEmailLine } from "@/lib/coverage";
 import { Breadcrumbs } from "@/components/page-header";
 import { TrackedLink } from "@/components/tracking";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { CARD_STATEMENT_LINE, EARLY_ACCESS_BUTTON, earlyAccessLine, ONE_TRIAL_RULE, TAX_LINE } from "@/lib/early-access-copy";
+import { CARD_STATEMENT_LINE, EARLY_ACCESS_BUTTON, earlyAccessLine, ONE_TRIAL_RULE, TAX_LINE, UNCONFIRMED_CANCEL_DAYS } from "@/lib/early-access-copy";
 import { siteConfig } from "@/lib/site";
 import { closingWithinWeekShare } from "@/lib/jobs";
 
@@ -41,7 +41,7 @@ export default async function PricingPage() {
     ? [
         [
           "How does the free trial work?",
-          <>Your {p.trialDays} days start today. We&apos;ll email you a link to confirm your address; your alerts start once you confirm. You pay $0 during the trial, and a card is needed to start. If you don&apos;t cancel before your trial ends (we show the date before you start and email you about 3 days ahead), the plan you chose starts automatically. {ONE_TRIAL_RULE}</>,
+          <>Your {p.trialDays} days start today. We&apos;ll email you a link to confirm your address; your alerts start once you confirm (a trial still unconfirmed {UNCONFIRMED_CANCEL_DAYS} days before it ends is cancelled, and nothing is charged). You pay $0 during the trial, and a card is needed to start. If you don&apos;t cancel before your trial ends (we show the date before you start and email you about 3 days ahead), the plan you chose starts automatically. {ONE_TRIAL_RULE}</>,
         ],
         [
           "How do I cancel?",
@@ -157,28 +157,32 @@ export default async function PricingPage() {
             headingId="plan-premium"
             className="md:order-2"
             memberView
+            pricesFirst
             badge={`${p.trialDays} days free`}
-            // Phones: the price in one line under the name, on the first screen (the full price list is further down the card).
-            lead={<span className="sm:hidden">{p.plans.map((pl) => `${pl.price} ${pl.per === "month" ? "a month" : `for ${pl.per}`}`).join(", or ")}</span>}
+            trust={
+              <>
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                Secure checkout by Paddle · Cancel anytime · Refund within 14 days
+              </>
+            }
             items={[
               ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),
               ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
             ]}
             extra={
               // Plain price text: the plan is chosen at the trial form, not here.
-              <dl className="mt-6 space-y-3 border-t border-white/15 pt-5">
+              <dl className="mt-4 grid grid-cols-2 gap-3">
                 {[...p.plans].reverse().map((plan) => (
-                  <div key={plan.label}>
+                  <div key={plan.label} className={`rounded-xl p-3.5 ${plan.note ? "bg-white/10 ring-2 ring-gold" : "bg-white/5 ring-1 ring-white/20"}`}>
                     <dt className="text-sm font-medium text-[#c9d7f5]">
                       {plan.label}
                       {plan.note ? (
-                        <span className="mt-1 block w-fit rounded-full bg-[#d8f5e3] px-2 py-0.5 text-xs font-semibold text-[#0f5132] sm:ml-2 sm:mt-0 sm:inline-block">Best value: {plan.note.toLowerCase()}</span>
+                        <span className="mt-1 block w-fit rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-sm:hidden">Best value: {plan.note.toLowerCase()}</span><span className="sm:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
                       ) : null}
                     </dt>
-                    <dd className="mt-0.5">
-                      <span className="font-display text-3xl font-semibold">{plan.price}</span>{" "}
-                      <span className="text-[#c9d7f5]">{plan.per === "month" ? "a month" : `for ${plan.per}`}</span>
-                      {"perMonth" in plan && plan.perMonth ? <span className="block text-sm text-[#c9d7f5]">That&apos;s {plan.perMonth} a month.</span> : null}
+                    <dd className="mt-1.5">
+                      <span className="font-display text-3xl font-semibold leading-none">{plan.price}</span>
+                      <span className="mt-1 block text-sm text-[#c9d7f5]">{plan.per === "month" ? "a month" : `for ${plan.per}`}{"perMonth" in plan && plan.perMonth ? `, ${plan.perMonth} a month` : ""}</span>
                     </dd>
                   </div>
                 ))}
@@ -204,22 +208,23 @@ export default async function PricingPage() {
             <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
           </section>
         )}
-        <section className="flex flex-col self-start rounded-2xl border border-rule bg-paper p-7 shadow-sm md:order-1" aria-labelledby="plan-free">
+        <section className="flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1" aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-ink">Free</h2>
-          <p className="mt-2"><span className="font-display text-4xl font-semibold text-ink">$0</span></p>
-          <ul className="mt-6 space-y-3 text-ink">
+          <p className="mt-4"><span className="font-display text-4xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
+          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline mt-5">
+            {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
+          </Link>
+          <h3 className="mt-7 border-t border-rule pt-5 text-base font-semibold text-ink">What you get</h3>
+          <ul className="mt-3 space-y-3 text-ink">
             {[
               "Every vacancy, search and filter",
               "Save as many searches as you like",
               ...(siteConfig.freeWeeklyEmail ? ["A weekly email with their new matches, every Monday"] : []),
-              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check: the 3 open vacancies that fit your CV best, with what you meet and what's missing"] : []),
+              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check: your 3 best-fitting open vacancies"] : []),
             ].map((f) => (
               <li key={f} className="flex gap-2.5"><Check />{f}</li>
             ))}
           </ul>
-          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline mt-8">
-            {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
-          </Link>
         </section>
       </div>
 
@@ -243,12 +248,11 @@ export default async function PricingPage() {
         </section>
       ) : null}
 
-      <section className="wrap-text pb-4" aria-labelledby="why-heading">
+      <section className="wrap-text pb-4 pt-12" aria-labelledby="why-heading">
         <h2 id="why-heading" className="h2-sub text-ink">Why alerts help</h2>
         <ul className="mt-3 space-y-2.5 leading-relaxed text-ink">
           {[
             oneEmailLine(cov),
-            "A search can leave out local-only posts: those usually open only to nationals or residents of the duty-station country.",
             "When we find the same vacancy on more than one site, we list it once (matched by organization and vacancy number, or by title, place and closing date).",
           ].map((line) => (
             <li key={line} className="flex gap-2.5"><Check />{line}</li>

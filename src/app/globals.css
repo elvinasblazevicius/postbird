@@ -212,6 +212,10 @@ body {
   :where(.bg-candy-band) :where(.bg-paper, .bg-white, .on-light) :focus-visible {
     outline-color: var(--accent);
   }
+  /* On the navy Premium card and other dark surfaces the blue ring would vanish too. */
+  :where(.on-dark) :focus-visible {
+    outline-color: #ffffff;
+  }
   /* Placeholders in the same readable grey everywhere (7.8:1 on white). */
   ::placeholder {
     color: var(--slate);
@@ -417,7 +421,7 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
   #hero-search:not(:has(#hero-more:checked)) [data-hero-hide],
   #hero-search:not(:has(#hero-more:checked)) [data-hero-org] > :first-child { display: none; }
   /* A hidden Hide option or organization that is on still shows on the closed button. */
-  #hero-search:has([data-hero-hide] input:checked, [data-hero-org] input[type="hidden"][name="org"]) [data-more-on] { display: inline; }
+  #hero-search:has([data-hero-hide] input:checked, [data-hero-org] input[type="hidden"][name="org"], [data-hero-org] select[name="org"] option:checked:not([value=""]), #hero-more-panel input:checked, #hero-more-panel option:checked:not([value=""])) [data-more-on] { display: inline; }
 }
 /* Its hint ("You can choose several") is in the Organization box's placeholder; screen readers still get it. */
 #hero-search [data-hero-org] [data-combobox-hint] {
