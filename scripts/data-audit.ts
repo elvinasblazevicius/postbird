@@ -59,10 +59,15 @@ async function main() {
   console.log(`"no longer open" in description: ${ln}, in page text: ${lp}`);
 
   section("No employer (count, then samples: id | apply host | title)");
-  const noOrg = await sql<{ id: number; apply_host: string | null; source_host: string | null; title: string }[]>`
-    select id::int, apply_host, source_host, title from jobs j where ${open} and organization_id is null order by id desc`;
+  const noOrg = await sql<{ id: number; apply_host: string | null; source_host: string | null; title: string; apply_url: string | null; page_result: string | null; ai: boolean; named: string | null }[]>`
+    select id::int, apply_host, source_host, title, left(apply_url, 160) as apply_url, page_result, ai_checked_at is not null as ai,
+           substring(coalesce(page_text, '') from '(UN Women|UNFPA|UNDP|UNOPS|UNICEF|UNHCR|UNV|UNCDF|UN-Habitat|UNEP|WHO|ILO|UNESCO|IOM|WFP|FAO)') as named
+      from jobs j where ${open} and organization_id is null order by apply_host, id desc`;
   console.log(`${noOrg.length} without an employer`);
-  for (const r of noOrg.slice(0, 80)) console.log(`#${r.id} | ${r.apply_host} | ${r.source_host} | ${r.title}`);
+  const byHost = new Map<string, number>();
+  for (const r of noOrg) byHost.set(r.apply_host ?? "-", (byHost.get(r.apply_host ?? "-") ?? 0) + 1);
+  console.log([...byHost].sort((x, y) => y[1] - x[1]).map(([h, n]) => `${n} × ${h}`).join("\n"));
+  for (const r of noOrg.slice(0, 200)) console.log(`#${r.id} | ${r.apply_url ?? r.apply_host} | page ${r.page_result ?? "-"} | ai ${r.ai ? "yes" : "no"} | text names ${r.named ?? "-"} | ${r.title}`);
 
   section("Likely duplicates (same employer, title and country)");
   for (const r of await sql<{ ids: number[]; title: string; deadlines: string[] }[]>`
