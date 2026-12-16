@@ -109,14 +109,15 @@ export default async function PricingPage() {
   return (
     <>
       {/* The top band: what Premium does, the two ways in, and the real email on a phone beside it. */}
-      <header className="bg-ink text-white">
+      {/* Light, as the home page's top, so the navy Premium card stands out where it overlaps the band. */}
+      <header className="border-b border-sky-rule bg-sky-wash">
         <div className="wrap pb-16 pt-6">
           <div>
-            <Breadcrumbs dark items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
-            <h1 className="mt-4 max-w-3xl text-white">
+            <Breadcrumbs items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
+            <h1 className="mt-4 max-w-3xl text-ink">
               {siteConfig.freeWeeklyEmail ? "Apply early to the vacancies that fit you" : "Plans and pricing"}
             </h1>
-            <p className="mt-3 max-w-xl leading-relaxed text-white/80 sm:text-lg">
+            <p className="mt-3 max-w-xl leading-relaxed text-tint-ink sm:text-lg">
               {siteConfig.freeWeeklyEmail
                 ? `Search and every filter are free. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} adds daily matches, AI matching to your CV and deadline reminders.`
                 : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
@@ -129,8 +130,8 @@ export default async function PricingPage() {
                   <div className="max-w-[15rem]">
                     <dt className="sr-only">Vacancies that close within a week</dt>
                     <dd>
-                      <span className="block font-display text-2xl font-semibold text-[#f3c35a]">{share.replace(/ of$/, "")}</span>
-                      <span className="mt-1 block text-sm leading-snug text-white/75">vacancies close within a week of being posted</span>
+                      <span className="block font-display text-2xl font-semibold text-ink">{share.replace(/ of$/, "")}</span>
+                      <span className="mt-1 block text-sm leading-snug text-tint-ink">vacancies close within a week of being posted</span>
                     </dd>
                   </div>
                 ) : null}
@@ -138,8 +139,8 @@ export default async function PricingPage() {
                   <div className="max-w-[15rem]">
                     <dt className="sr-only">Organizations covered</dt>
                     <dd>
-                      <span className="block font-display text-2xl font-semibold text-white">{cov.count}</span>
-                      <span className="mt-1 block text-sm leading-snug text-white/75">organizations with open vacancies here</span>
+                      <span className="block font-display text-2xl font-semibold text-ink">{cov.count}</span>
+                      <span className="mt-1 block text-sm leading-snug text-tint-ink">organizations with open vacancies here</span>
                     </dd>
                   </div>
                 ) : null}
