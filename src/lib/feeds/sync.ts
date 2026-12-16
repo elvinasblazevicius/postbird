@@ -722,7 +722,10 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     if (shown || stillHeld) notes.push(`New listings: ${shown} shown once their details were looked for${stillHeld ? `, ${stillHeld} still being filled in (shown within ${HOLD_MAX_HOURS} hours at most)` : ""}.`);
     // Retention clean-up only in the scheduled import (every 2 hours), never
     // inside the website's 10-second limit.
-    if (isCli) await retentionCleanup();
+    if (isCli) {
+      const failed = await retentionCleanup();
+      if (failed.length) notes.push(`Clean-up of old records left for the next run: ${failed.join("; ")}.`);
+    }
   } catch (e) {
     result.status = "failed";
     notes.push(`Sync stopped: ${(e as Error).message}`);
@@ -754,31 +757,53 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
 }
 
 /** Deletes old listings, logs, analytics and unused organizations. */
-async function retentionCleanup(): Promise<void> {
-  await sql`
-    delete from jobs
-    where status in ('expired', 'archived')
-      and greatest(coalesce(deadline::timestamptz, last_seen_at), updated_at) < now() - make_interval(days => ${IMPORT_SETTINGS.deleteClosedAfterDays})`;
-  await sql`delete from sync_items where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepImportLogsDays})`;
-  await sql`delete from sync_runs where started_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepImportLogsDays * 3})`;
-  await sql`delete from events where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepAnalyticsDays})`;
+/**
+ * Each clean-up step runs on its own: a slow one (12-second query limit) is noted and retried
+ * next run instead of failing the whole import after its work is done. Returns the failed steps.
+ */
+async function retentionCleanup(): Promise<string[]> {
+  const failed: string[] = [];
+  const step = async (name: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (e) {
+      failed.push(`${name} (${(e as Error).message.slice(0, 80)})`);
+    }
+  };
+  // Old closed vacancies go in batches, so one run with many never hits the query limit.
+  await step("old closed vacancies", async () => {
+    for (let i = 0; i < 20; i++) {
+      const gone = await sql`
+        delete from jobs where id in (
+          select id from jobs
+          where status in ('expired', 'archived')
+            and greatest(coalesce(deadline::timestamptz, last_seen_at), updated_at) < now() - make_interval(days => ${IMPORT_SETTINGS.deleteClosedAfterDays})
+          limit 200)
+        returning id`;
+      if (gone.length < 200) break;
+    }
+  });
+  await step("import logs", () => sql`delete from sync_items where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepImportLogsDays})`);
+  await step("import runs", () => sql`delete from sync_runs where started_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepImportLogsDays * 3})`);
+  await step("old visit counts", () => sql`delete from events where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepAnalyticsDays})`);
   // Privacy policy: a Microsoft click id kept with the visit counts becomes "present" after 90 days.
-  await reduceOldClickIds();
+  await step("old click ids", () => reduceOldClickIds());
   // Organizations whose icon was blocked are kept, so the block survives while they have no listings.
-  await sql`delete from organizations o where not o.logo_blocked and not exists (select 1 from jobs j where j.organization_id = o.id)`;
+  await step("organizations without listings", () => sql`delete from organizations o where not o.logo_blocked and not exists (select 1 from jobs j where j.organization_id = o.id)`);
   // Hashed abuse-protection keys are kept at most 24 hours.
-  await cleanupRateLimits();
+  await step("abuse-protection keys", () => cleanupRateLimits());
   // Privacy policy: unconfirmed sign-ups and unsubscribed addresses go after 30 days.
-  await purgeStaleSubscribers();
+  await step("stale sign-ups", () => purgeStaleSubscribers());
   // Errors marked as dealt with on Admin → Overview.
-  await purgeOpsEvents();
+  await step("dealt-with errors", () => purgeOpsEvents());
   // The visits' connection codes, needed only to leave out the owner's visits that day (src/lib/analytics.ts).
-  await forgetOldNetworks().catch((e) => console.warn("connection codes not cleared:", (e as Error).message));
-  await forgetExpiredSignInLinks().catch((e) => console.warn("old sign-in links not cleared:", (e as Error).message));
+  await step("connection codes", () => forgetOldNetworks());
+  await step("old sign-in links", () => forgetExpiredSignInLinks());
   // Which vacancies paid alerts already listed: alerts only list vacancies first seen since the last
   // email, so after 120 days a record can't stop anything any more.
-  await sql`delete from alert_closing_sent where sent_at < now() - interval '60 days'`;
-  await sql`delete from alert_jobs_sent where sent_at < now() - interval '120 days'`;
+  await step("closing reminders sent", () => sql`delete from alert_closing_sent where sent_at < now() - interval '60 days'`);
+  await step("alert vacancies sent", () => sql`delete from alert_jobs_sent where sent_at < now() - interval '120 days'`);
+  return failed;
 }
 
 /** Exposed for tests. */
