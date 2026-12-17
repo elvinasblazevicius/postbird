@@ -18,6 +18,8 @@ export type Account = {
   status: "pending" | "confirmed" | "unsubscribed";
   /** Signed up (and confirmed) for the free weekly email; only sent while there is no plan. */
   weekly_email: boolean;
+  /** CV matches from anywhere, not only the places of the saved searches (src/lib/jobs.ts cvMatchScope). */
+  cv_match_anywhere?: boolean;
   frequency: "daily" | "weekly";
   billing_status: BillingStatus;
   plan_interval: PlanInterval | null;
@@ -47,7 +49,8 @@ export async function findByManageToken(t: unknown): Promise<Account | null> {
   if (!isManageToken(t)) return null;
   const [row] = await sql<Account[]>`
     select id::int as id, email, status, weekly_email, frequency, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, canceled_at, confirmed_at, plan_gift,
-           paddle_customer_id, paddle_customer_verified_at, paddle_subscription_id, unconfirmed_trial_sub, unsubscribe_token, manage_token
+           paddle_customer_id, paddle_customer_verified_at, paddle_subscription_id, unconfirmed_trial_sub, unsubscribe_token, manage_token,
+           coalesce(cv_match_anywhere, false) as cv_match_anywhere
     from subscribers where manage_token = ${t}`;
   return row ?? null;
 }

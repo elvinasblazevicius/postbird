@@ -48,7 +48,7 @@ export default async function MatchesPage() {
   else if (!premium) note = `Matching vacancies to your CV is part of ${siteConfig.premium.name}.`;
   else if (!cv) note = "Add your CV on your account page, and the vacancies that fit it are listed here.";
   else if (!cv.ai_consent_at) note = "Turn on AI matching on your account page, and the vacancies that fit your CV are listed here.";
-  else if (!cv.matched_at || cv.matched_at < cv.updated_at) note = "Your CV is being matched against every open vacancy. The list is ready within about two hours.";
+  else if (!cv.matched_at || cv.matched_at < cv.updated_at) note = "Your CV is being matched against the open vacancies. The list is ready within about two hours.";
   else if (!jobs.length) note = "No open vacancy fits your CV well right now. New vacancies are matched every few hours.";
   else note = `${jobs.length} open ${jobs.length === 1 ? "vacancy fits" : "vacancies fit"} your CV, best first. Updated ${formatDate(cv.matched_at)}; new vacancies are matched every few hours.`;
 

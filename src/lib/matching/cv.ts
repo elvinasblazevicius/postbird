@@ -85,6 +85,12 @@ export async function setAiConsent(subscriberId: number, on: boolean): Promise<v
   }
 }
 
+/** CV matches from anywhere (`on`) or only in the places of the member's saved searches; matched again at the next run. */
+export async function setCvMatchAnywhere(subscriberId: number, on: boolean): Promise<void> {
+  await sql`update subscribers set cv_match_anywhere = ${on} where id = ${subscriberId}`;
+  await sql`update subscriber_cvs set matched_at = null where subscriber_id = ${subscriberId}`;
+}
+
 export async function deleteCv(subscriberId: number): Promise<void> {
   // A free CV check's count goes with the CV; that the check was used stays, so it is offered once.
   await sql`update subscribers set free_cv_check_count = null where id = ${subscriberId} and free_cv_check_count is not null`.catch(() => {});

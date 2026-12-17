@@ -3,7 +3,7 @@
 /** The CV forms on the account page: upload (or paste) and delete. See src/app/cv-actions.ts. */
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/actions";
-import { deleteCvAction, saveCvAction, setAiMatchingAction } from "@/app/cv-actions";
+import { deleteCvAction, saveCvAction, setAiMatchingAction, setCvAnywhereAction } from "@/app/cv-actions";
 
 const initial: FormState = { status: "idle", message: "" };
 const primary = "btn btn-primary";
@@ -78,6 +78,33 @@ export function CvDeleteButton({ t }: { t: string }) {
 }
 
 /** Turning AI matching on for a saved CV (the button is the consent), or off. */
+/**
+ * Where CV matches come from: the places of the member's saved searches (the default), or anywhere.
+ * `places`: whether any saved search names a place (without one, matches are worldwide anyway).
+ */
+export function CvPlacesForm({ t, anywhere, places }: { t: string; anywhere: boolean; places: boolean }) {
+  const [state, action, pending] = useActionState(setCvAnywhereAction, initial);
+  return (
+    <form action={action} className="mt-2">
+      <input type="hidden" name="t" value={t} />
+      <input type="hidden" name="anywhere" value={anywhere ? "off" : "on"} />
+      <p className="text-sm text-slate">
+        {anywhere
+          ? "CV matches come from vacancies anywhere."
+          : places
+            ? "CV matches stay in the places of your saved searches, and leave out posts open only to nationals elsewhere."
+            : "CV matches come from anywhere: none of your saved searches names a place. They leave out posts open only to nationals."}{" "}
+        {anywhere || places ? (
+          <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60 relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']">
+            {pending ? "Saving…" : anywhere ? "Keep them to my searches' places" : "Show matches from anywhere"}
+          </button>
+        ) : null}
+      </p>
+      <Message state={state} />
+    </form>
+  );
+}
+
 export function AiMatchingForm({ t, on }: { t: string; on: boolean }) {
   const [state, action, pending] = useActionState(setAiMatchingAction, initial);
   return (

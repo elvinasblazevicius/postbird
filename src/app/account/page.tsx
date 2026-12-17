@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
-import { AiMatchingForm, CvDeleteButton, CvUploadForm } from "@/components/cv-forms";
+import { AiMatchingForm, CvDeleteButton, CvPlacesForm, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
 import { findByManageToken, type Account } from "@/lib/account";
@@ -11,7 +11,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
-import { cvMatchedJobs } from "@/lib/jobs";
+import { cvMatchedJobs, filtersFromQuery } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
 import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/free-check";
@@ -244,8 +244,12 @@ export default async function AccountPage() {
             </p>
             {describeFacts(cv.facts) ? <p className="text-sm text-slate">We read: {describeFacts(cv.facts)}.</p> : null}
             <AiMatchingForm t={acct.manage_token} on={aiOn} />
+            {aiOn ? (
+              <CvPlacesForm t={acct.manage_token} anywhere={!!acct.cv_match_anywhere}
+                places={searches.some((s) => { const f = filtersFromQuery(s.search); return !!(f.country?.length || f.region?.length || f.remote); })} />
+            ) : null}
             {!aiOn ? null : !matchesReady ? (
-              <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against every open vacancy. The list is ready within about two hours.</p>
+              <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against the open vacancies. The list is ready within about two hours.</p>
             ) : topMatches.length ? (
               <ul className="mt-4 divide-y divide-rule border-y border-rule">
                 {topMatches.map((j) => (
