@@ -469,3 +469,38 @@ form[data-live=""] [data-show-jobs] { display: none; }
 
 /* A browser that opened its account link (src/lib/account-session.ts): "Your account" instead of "Sign in". */
 html:not([data-signed-in]) [data-signed-in-only], html[data-signed-in] [data-signed-out-only] { display: none; }
+
+@layer components {
+  /* Home hero, wide screens: the waving flag ribbon beside the headline (src/components/hero-countries.tsx). */
+  .flag-ribbon {
+    display: flex;
+    padding-block: 0.875rem; /* room for the wave and the tilt: the mask cuts anything outside this box */
+    margin-block: -0.875rem; /* ...without pushing the search box down */
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.1rem;
+    opacity: 0.7;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  }
+  .flag-ribbon-row { display: flex; }
+  .flag-ribbon-flag {
+    position: relative;
+    display: block;
+    width: 4.25rem;
+    height: 2.85rem;
+    margin-right: 0.55rem;
+    transform: translateY(var(--lift)) rotate(var(--tilt));
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(11, 31, 58, 0.1), 0 8px 16px -6px rgba(11, 31, 58, 0.25);
+  }
+  .flag-ribbon-flag img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* A soft fold: light and shade across each flag, as fabric catches the light. */
+  .flag-ribbon-flag::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 30%, rgba(11,31,58,0.14) 55%, rgba(255,255,255,0.18) 80%, rgba(11,31,58,0.08) 100%);
+  }
+}

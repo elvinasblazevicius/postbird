@@ -7,6 +7,7 @@ import { AlertsChoice } from "@/components/alerts-choice";
 import { JobList } from "@/components/job-card";
 import { Flag } from "@/components/flag";
 import { HeroFlags } from "@/components/hero-flags";
+import { HeroCountries, HeroFlagRibbon } from "@/components/hero-countries";
 import { HeroSearch } from "@/components/search-forms";
 import { WEEK_IN_REVIEW_MIN, WeekInReviewStrip } from "@/components/week-in-review";
 import { jobsUrl, type WeekInReview } from "@/lib/jobs";
@@ -120,14 +121,14 @@ export default async function HomePage() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(websiteLd) }} />
 
-      {/* Hero: a light sky field, the search in a white card, and beside it the flags of the places these employers post. */}
+      {/* Hero: a light sky field, the search in a white card, and beside it where the jobs are now. */}
       <section className="border-b border-sky-rule bg-sky-wash">
-        {/* Wide screens: two columns. The headline, the search box and the notes share the left one; the flags stand in
-            the right one beside the search box only, from its top edge to its bottom edge (the same grid row). */}
+        {/* Wide screens: two columns. The headline, the search box and the notes share the left one; in the right one, a
+            flag ribbon stands beside the headline and the "Where the jobs are now" card beside the search box (same rows). */}
         <div className="hero-row wrap grid grid-cols-1 pb-7 pt-6 sm:pb-10 sm:pt-11 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:gap-x-14">
           {/* The headline gets the width to fit on two lines on a laptop screen, so the first jobs show sooner. */}
           <div className="min-w-0 lg:col-start-1">
-            <HeroFlags strip className="mb-3 lg:hidden" />
+            <HeroFlags className="mb-3 lg:hidden" />
             <h1 className="h1-home max-w-[24ch] text-ink">{copy.headline}</h1>
             {/* What the headline doesn't say: how much is here. "Updated every 2 hours" is in the facts strip below. */}
             <p className="measure mt-4 hidden text-lg leading-relaxed text-tint-ink sm:block">
@@ -142,8 +143,10 @@ export default async function HomePage() {
           <div className="hero-card mt-5 min-w-0 rounded-2xl bg-paper p-3 shadow-[0_10px_30px_rgba(11,99,206,0.14)] sm:mt-7 sm:p-4 lg:col-start-1 lg:row-start-2">
             <HeroSearch facets={{ orgs, countries, regions, categories, types, grades, langs, exps, orgTypes }} />
           </div>
-          {/* Wide screens: the flags in an even grid beside the search box (phones have the strip above the headline). */}
-          <HeroFlags className="hero-flags mt-7 max-lg:hidden lg:col-start-2 lg:row-start-2" />
+          {/* Wide screens: a waving flag ribbon beside the headline, and beside the search box the countries with the
+              most open vacancies (phones have the flag strip above the headline). */}
+          <HeroFlagRibbon className="hero-flags max-lg:hidden lg:col-start-2 lg:row-start-1" />
+          <HeroCountries countries={countries} className="hero-flags mt-7 max-lg:hidden lg:col-start-2 lg:row-start-2" />
           <div className="min-w-0 lg:col-start-1 lg:row-start-3">
             {/* The one thing only the paid plan does, said once under the search. */}
             <p className="mt-4 flex measure items-start gap-2 text-[0.95rem] leading-relaxed text-ink">
