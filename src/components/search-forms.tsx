@@ -535,7 +535,24 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           <input type="checkbox" name="remote" value="1" defaultChecked={!!filters.remote} className="h-4 w-4 accent-[var(--accent)]" />
           Remote only
         </label>
-      ) : null}
+      ) : (
+        // On Remote jobs the filter is the page itself: shown ticked, in the same place, and "Show all locations"
+        // goes to all jobs with the other filters kept (a link, so it works without JavaScript too).
+        <a
+          href={jobsUrl({ ...filters, remote: undefined, page: undefined })}
+          className="flex items-start gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink hover:bg-mist"
+          aria-label="Remote only is on for this page. Show jobs in every location instead"
+        >
+          <span aria-hidden="true" className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-accent text-white">
+            <svg viewBox="0 0 12 12" className="h-3 w-3"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+          {/* The way back on its own line under the label, so neither wraps in the narrow filter column. */}
+          <span>
+            <span className="block">Remote only</span>
+            <span className="block text-sm font-medium text-accent underline-offset-2 hover:underline">Show all locations</span>
+          </span>
+        </a>
+      )}
       {hideOptions.length ? (
         <fieldset className="rounded-lg border border-rule px-3 py-2">
           {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
