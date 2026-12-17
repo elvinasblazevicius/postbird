@@ -657,7 +657,7 @@ export default async function AdminHome({ searchParams }: Props) {
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Premium button clicks" value={funnel.period.premiumClicks} hint={`clicks on buttons that lead to Premium; ${funnel.period.trials} free trials started${ev.waitlist_signups ? `; ${ev.waitlist_signups} joined early access` : ""}`} />
           <Stat label="EPSO book clicks" value={ev.book} hint="Clicks on the book box (EU institution pages). Sales show in your KDP reports." />
-          <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing and others) on vacancy pages. Earnings show in each partner's dashboard." />
+          <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing, Wise) on vacancy pages. Earnings show in each partner's dashboard." />
         </div>
         {waitlist.confirmed + waitlist.pending > 0 ? (
           <p className="mt-3 text-sm text-slate">

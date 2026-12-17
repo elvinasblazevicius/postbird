@@ -1,12 +1,16 @@
+import { isLocalOnly } from "@/lib/grades";
 import { CONSULT_TITLE, INTERN_TITLE, type JobListItem } from "@/lib/jobs";
 
 /**
  * SafetyWing pays 10% of Nomad Insurance Essential and Complete purchases, renewals included, for up to a year.
+ * Wise (affiliate programme on Partnerize, EUR payouts) pays per new customer who makes a cross-currency transfer.
  *
  * Partner (affiliate) offers: at most one per vacancy page, chosen by what the vacancy is
  * (src/components/partner-card.tsx), never in emails, and hidden from Premium members. Links are
  * the partners' own tracking links from Nueva Nova LLC's affiliate accounts. Partners' rules:
- * SafetyWing and italki allow no paid advertising of their links (so never in Meta ads).
+ * SafetyWing, italki and Wise allow no paid advertising of their links (so never in Meta ads, and Meta ads never point
+ * straight to a partner). Wise also forbids comparison claims against competitors without its approval, so its copy says
+ * only what Wise does (mid-market rate, a fee shown upfront), never "cheaper than banks".
  */
 export type Partner = {
   id: string;
@@ -16,13 +20,13 @@ export type Partner = {
   copy: (job: PartnerJob) => { title: string; text: string };
   cta: string;
   /** An icon for the banner (src/components/partner-card.tsx). */
-  icon?: "shield";
+  icon?: "shield" | "exchange";
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
   offer?: { code: string; text: string; how: string[] };
   /** Does this vacancy call for this offer? */
   fits: (job: PartnerJob) => boolean;
 };
-export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only">;
+export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only"> & { grade?: string | null };
 
 // The SQL patterns (src/lib/jobs.ts) in JavaScript: Postgres word edges \m and \M become \b.
 const jsWords = (pg: string) => new RegExp(pg.replace(/\\[mM]/g, "\\b"), "i");
@@ -55,7 +59,23 @@ export const PARTNERS: Partner[] = [
       ],
     },
     // Consultancies and internships abroad: not local-only posts (people at home) or remote work.
-    fits: (j) => !j.local_only && !j.is_remote && (isIntern(j) || isConsult(j)),
+    // Local posts (by the vacancy text, grade or title: the site's "local-only" rule, src/lib/grades.ts) are left out.
+    fits: (j) => !isLocalOnly({ ...j, grade: j.grade ?? null }) && !j.is_remote && (isIntern(j) || isConsult(j)),
+  },
+  {
+    id: "wise",
+    name: "Wise",
+    href: "https://wise.prf.hn/click/camref:1100l6AvfG",
+    icon: "exchange",
+    // International posts and remote contracts with these employers are usually paid in US dollars, euros or Swiss francs,
+    // often not the currency people live or send money home in. Comes after SafetyWing: one offer per page.
+    copy: (j) => j.is_remote
+      ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs. Wise converts at the mid-market rate, with the fee shown upfront." }
+      : { title: "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs. Wise lets you hold several currencies and convert at the mid-market rate, with the fee shown upfront." },
+    cta: "See how Wise works",
+    // Anything not limited to people already in the country (posts abroad and remote work), except remote internships,
+    // which are often unpaid.
+    fits: (j) => !isLocalOnly({ ...j, grade: j.grade ?? null }) && !(j.is_remote && isIntern(j)),
   },
 ];
 

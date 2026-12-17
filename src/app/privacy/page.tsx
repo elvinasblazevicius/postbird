@@ -221,7 +221,7 @@ export default function PrivacyPage() {
 
         <H2>Partner links</H2>
         <p>
-          Some vacancy pages show one offer from a partner whose service fits the vacancy, such as health insurance for consultants (SafetyWing). These are
+          Some vacancy pages show one offer from a partner whose service fits the vacancy, such as health insurance for consultants (SafetyWing) or an account for being paid in another currency (Wise). These are
           affiliate links: if you buy through one, the partner may pay us a commission, at no extra cost to you. The link takes you to the partner&apos;s site,
           which may set its own cookies to record that you came from us and has its own privacy policy. We only count the click, as described above. Premium
           members see no partner offers.

@@ -19,7 +19,12 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
         <div className="flex min-w-0 flex-[999_1_16rem] items-start gap-3">
           <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper text-brand">
             <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
-              <path d="M10 2.8 4 5v4.6c0 3.6 2.6 6.3 6 7.6 3.4-1.3 6-4 6-7.6V5z" /><path d="M10 7.2v5.2M7.4 9.8h5.2" />
+              {p.icon === "exchange" ? (
+                // Two arrows passing each other: money changing currency.
+                <><path d="M4 7h11.5M12.5 4l3 3-3 3" /><path d="M16 13H4.5M7.5 10l-3 3 3 3" /></>
+              ) : (
+                <><path d="M10 2.8 4 5v4.6c0 3.6 2.6 6.3 6 7.6 3.4-1.3 6-4 6-7.6V5z" /><path d="M10 7.2v5.2M7.4 9.8h5.2" /></>
+              )}
             </svg>
           </span>
           <div className="min-w-0">
