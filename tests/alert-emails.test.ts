@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { alertEmail, alertListing, capGroups, CV_MATCHES_LISTED, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import type { JobListItem } from "@/lib/jobs";
+import { absoluteUrl } from "@/lib/site";
 
 const LONG = "Senior Programme Management Officer for Monitoring, Evaluation, Accountability and Learning (MEAL) in Humanitarian Coordination & Resilience Programmes <Regional Hub>, with travel to field locations across the Sahel";
 
@@ -201,7 +202,7 @@ describe("stop one search from an email", () => {
     const mail = alertEmail({ groups: linked, frequency: "daily", accountUrl: "https://x/a", unsubscribeUrl: "https://x/u" });
     expect(mail.html).toContain("Stop a search:");
     expect(mail.html).toContain("/alerts/unsubscribe?token=tok-0123456789abcdefghij&amp;search=12");
-    expect(mail.text).toContain("Stop WASH: http://localhost:3000/alerts/unsubscribe?token=tok-0123456789abcdefghij&search=11");
+    expect(mail.text).toContain(`Stop WASH: ${absoluteUrl("/alerts/unsubscribe?token=tok-0123456789abcdefghij&search=11")}`);
   });
 
   it("offers nothing with a single search (Unsubscribe covers it)", () => {
