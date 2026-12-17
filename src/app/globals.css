@@ -206,10 +206,10 @@ body {
   }
   /* On the blue band the blue ring would barely show, so it is white there. Inside a light card on
    * the band (white, or marked .on-light) the ring sits on a light surface again and stays blue. */
-  :where(.bg-candy-band) :focus-visible {
+  :where(.bg-candy-band, .hero-blue) :focus-visible {
     outline-color: #ffffff;
   }
-  :where(.bg-candy-band) :where(.bg-paper, .bg-white, .on-light) :focus-visible {
+  :where(.bg-candy-band, .hero-blue) :where(.bg-paper, .bg-white, .on-light) :focus-visible {
     outline-color: var(--accent);
   }
   /* On the navy Premium card and other dark surfaces the blue ring would vanish too. */
@@ -345,7 +345,7 @@ a {
   }
 }
 
-/* Home search: the fields sit in a white card on the light hero, so they need no special colours. */
+/* Home search: the fields sit in a white card on the blue hero, so they need no special colours. */
 #hero-search summary:not(.more-toggle):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -503,4 +503,24 @@ html:not([data-signed-in]) [data-signed-in-only], html[data-signed-in] [data-sig
     inset: 0;
     background: linear-gradient(100deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 30%, rgba(11,31,58,0.14) 55%, rgba(255,255,255,0.18) 80%, rgba(11,31,58,0.08) 100%);
   }
+
+  /* Home hero: deep brand blue on a diagonal, lighter behind the flags. The glow sits behind the flag ribbon
+     on wide screens; below 1024px, where the headline runs under it, it is smaller and fainter. White text
+     passes AA everywhere: body text at least 4.8:1, the headline at least 4.5:1. */
+  .hero-blue {
+    background-color: #0b5cc4;
+    background-image:
+      radial-gradient(30rem 18rem at 95% 0%, rgba(63, 182, 255, 0.4) 0%, transparent 65%),
+      linear-gradient(120deg, #0a4fa8 0%, #0b5cc4 45%, #0d72dc 100%);
+  }
+  @media (min-width: 1024px) {
+    .hero-blue {
+      background-image:
+        radial-gradient(46rem 26rem at 88% 8%, rgba(63, 182, 255, 0.55) 0%, transparent 65%),
+        linear-gradient(120deg, #0a4fa8 0%, #0b5cc4 45%, #0d72dc 100%);
+    }
+  }
+  /* The ribbon was faded for the pale sky; on the blue, any see-through flag turns blue-tinted (a violet Swiss
+     flag), so the flags show true: no fading, and no fade-out at the row ends either. */
+  .hero-blue .flag-ribbon { opacity: 1; -webkit-mask-image: none; mask-image: none; }
 }

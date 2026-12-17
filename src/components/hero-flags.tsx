@@ -7,14 +7,14 @@
  */
 const CODES = ["us", "gb", "ch", "ke", "fr", "de", "it", "at", "jp", "in", "br", "za", "ng", "eg"];
 
-/** The flat flag: rounded by 2–3px with a hairline edge, so white and pale flags keep their outline on the sky. */
+/** The flat flag: rounded by 2–3px with a hairline edge, so white and pale flags keep their outline on the blue hero. */
 const FLAT = "block shrink-0 rounded-[3px] object-cover shadow-[0_0_0_1px_rgba(11,31,58,0.12)]";
 
-// One row of small flags, in view without scrolling; it fades out at the right edge (as many as the width
-// holds), so it never wraps or pushes the search down much.
+// One row of small flags, in view without scrolling: as many whole flags as the width holds (the rest wrap onto a
+// second line that is cut off), so no flag is half-shown or faded into the blue behind it.
 export function HeroFlags({ className = "" }: { className?: string }) {
   return (
-    <div aria-hidden="true" className={`flex gap-1.5 overflow-hidden p-px [mask-image:linear-gradient(to_right,#000_80%,transparent)] ${className}`}>
+    <div aria-hidden="true" className={`flex h-[26px] flex-wrap gap-x-1.5 gap-y-4 overflow-hidden p-px ${className}`}>
       {CODES.map((code) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img key={code} src={`/flags/${code}.svg`} alt="" width={32} height={24} decoding="async" className={`h-6 w-8 ${FLAT}`} />

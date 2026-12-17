@@ -12,7 +12,7 @@ export function HeroCountries({ countries, className = "" }: { countries: Countr
   const top = [...countries].sort((a, b) => b.count - a.count).slice(0, 8);
   if (top.length < 4) return null;
   return (
-    <section aria-labelledby="where-now-h" className={`flex min-w-0 flex-col rounded-2xl bg-paper px-5 pb-3 pt-4 shadow-[0_10px_30px_rgba(11,99,206,0.14)] ${className}`}>
+    <section aria-labelledby="where-now-h" className={`flex min-w-0 flex-col rounded-2xl bg-paper px-5 pb-3 pt-4 text-ink shadow-[0_14px_34px_rgba(4,32,84,0.28)] ${className}`}>
       <h2 id="where-now-h" className="h2-sub text-ink">Where the jobs are now</h2>
       <ul className="mt-2 flex-1 divide-y divide-rule border-t border-rule">
         {top.map((c) => (
