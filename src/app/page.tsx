@@ -145,7 +145,7 @@ export default async function HomePage() {
           </div>
           {/* Wide screens: a waving flag ribbon beside the headline, and beside the search box the countries with the
               most open vacancies (phones have the flag strip above the headline). */}
-          <HeroFlagRibbon className="hero-flags max-lg:hidden lg:col-start-2 lg:row-start-1" />
+          <HeroFlagRibbon className="max-lg:hidden lg:col-start-2 lg:row-start-1" />
           <HeroCountries countries={countries} className="hero-flags mt-7 max-lg:hidden lg:col-start-2 lg:row-start-2" />
           <div className="min-w-0 lg:col-start-1 lg:row-start-3">
             {/* The one thing only the paid plan does, said once under the search. */}

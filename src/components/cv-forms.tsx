@@ -88,12 +88,12 @@ export function CvPlacesForm({ t, anywhere, places }: { t: string; anywhere: boo
       <input type="hidden" name="t" value={t} />
       <input type="hidden" name="anywhere" value={anywhere ? "off" : "on"} />
       <p className="text-sm text-slate">
-        {anywhere
-          ? "CV matches come from anywhere. They follow the Hide choices all your searches make, and leave out local-only posts except in countries a search names."
-          : places
-            ? "CV matches stay in the places your saved searches name and follow the Hide choices all of them make. Local-only posts are left out, except in countries a search names."
-            : "No saved search names a place, so CV matches come from anywhere. They leave out local-only posts, and follow any Hide choice all your searches make."}{" "}
-        {anywhere || places ? (
+        {!places
+          ? "No saved search names a place, so CV matches come from anywhere. They leave out local-only posts, and follow any Hide choice all your searches make."
+          : anywhere
+            ? "CV matches come from anywhere. They follow the Hide choices all your searches make, and leave out local-only posts except in countries a search names."
+            : "CV matches stay in the places your saved searches name and follow the Hide choices all of them make. Local-only posts are left out, except in countries a search names."}{" "}
+        {places ? (
           <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60 relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']">
             {pending ? "Saving…" : anywhere ? "Keep them to my searches' places" : "Show matches from anywhere"}
           </button>

@@ -6,10 +6,11 @@ import { cookies } from "next/headers";
 import { findByManageToken } from "@/lib/account";
 import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
-import { cvMatchedJobs } from "@/lib/jobs";
+import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
 import { FREE_CHECK, freeCheckState, hasNamedSearch } from "@/lib/matching/free-check";
 import { freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
+import { listSavedSearches } from "@/lib/saved-searches";
 import { GOOD } from "@/lib/matching/score";
 import { formatDate, siteConfig } from "@/lib/site";
 
@@ -49,7 +50,13 @@ export default async function MatchesPage() {
   else if (!cv) note = "Add your CV on your account page, and the vacancies that fit it are listed here.";
   else if (!cv.ai_consent_at) note = "Turn on AI matching on your account page, and the vacancies that fit your CV are listed here.";
   else if (!cv.matched_at || cv.matched_at < cv.updated_at) note = "Your CV is being matched against the open vacancies. The list is ready within about two hours.";
-  else if (!jobs.length) note = "No open vacancy fits your CV well right now. New vacancies are matched every few hours.";
+  else if (!jobs.length) {
+    // Matching keeps to the places of the member's searches unless they chose anywhere; say so, and how to widen it.
+    const placed = !acct.cv_match_anywhere && (await listSavedSearches(acct.id)).some((s) => { const f = withSearchIntent(filtersFromQuery(s.search)); return !!(f.country?.length || f.region?.length || f.remote); });
+    note = placed
+      ? "No open vacancy in the places you search fits your CV well right now. New vacancies are matched every few hours, and you can choose matches from anywhere on your account page."
+      : "No open vacancy fits your CV well right now. New vacancies are matched every few hours.";
+  }
   else note = `${jobs.length} open ${jobs.length === 1 ? "vacancy fits" : "vacancies fit"} your CV, best first. Updated ${formatDate(cv.matched_at)}; new vacancies are matched every few hours.`;
 
   return (
