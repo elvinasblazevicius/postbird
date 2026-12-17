@@ -383,7 +383,7 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
   const billing = `${trial} ${CARD_STATEMENT_LINE}`;
   const steps: [string, string][] = [
     ["Search the jobs and choose \u201cGet alerts for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
-    ["Add your CV on your account page", "and each new vacancy is checked against it, requirement by requirement."],
+    ["Add your CV on your account page", "and new vacancies in the places you search are checked against it, requirement by requirement."],
     ["Save vacancies you like", "and we remind you 3 days before each one closes."],
   ];
   const lead = "We'll email you once a day with new vacancies that match your saved searches, each with its closing date. The first comes with the next daily send, if there is something new for you. You can switch to one email a week on your account page.";
@@ -556,7 +556,7 @@ export function freeCvCheckEmail(opts: { jobs: JobListItem[]; checked: number; h
   const scores = opts.jobs.map((j) => (j as Matched).match_score ?? 0);
   const subject = "Your free CV check is ready";
   const lead = `We compared your CV with ${freeCheckScope(opts.checked, opts.hasSearch)}. ${freeCheckVerdict(scores)}${n ? "" : " A wider search on the site may find more."}`;
-  const plan = `${siteConfig.premium.name} compares your CV with every new vacancy, every day, and emails you the ones that fit.`;
+  const plan = `${siteConfig.premium.name} compares your CV with new vacancies in the places you search, every day, and emails you the ones that fit.`;
   const keep = `We delete your CV 30 days after you added it, unless you start ${siteConfig.premium.name}. You can delete it sooner on your account page.`;
   const html = layout(
     subject,

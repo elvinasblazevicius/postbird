@@ -77,7 +77,6 @@ export function CvDeleteButton({ t }: { t: string }) {
   );
 }
 
-/** Turning AI matching on for a saved CV (the button is the consent), or off. */
 /**
  * Where CV matches come from: the places of the member's saved searches (the default), or anywhere.
  * `places`: whether any saved search names a place (without one, matches are worldwide anyway).
@@ -90,10 +89,10 @@ export function CvPlacesForm({ t, anywhere, places }: { t: string; anywhere: boo
       <input type="hidden" name="anywhere" value={anywhere ? "off" : "on"} />
       <p className="text-sm text-slate">
         {anywhere
-          ? "CV matches come from vacancies anywhere."
+          ? "CV matches come from anywhere. They follow the Hide choices all your searches make, and leave out local-only posts except in countries a search names."
           : places
-            ? "CV matches stay in the places of your saved searches, and leave out posts open only to nationals elsewhere."
-            : "CV matches come from anywhere: none of your saved searches names a place. They leave out posts open only to nationals."}{" "}
+            ? "CV matches stay in the places your saved searches name and follow the Hide choices all of them make. Local-only posts are left out, except in countries a search names."
+            : "No saved search names a place, so CV matches come from anywhere. They leave out local-only posts, and follow any Hide choice all your searches make."}{" "}
         {anywhere || places ? (
           <button disabled={pending} className="text-accent underline underline-offset-2 disabled:opacity-60 relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']">
             {pending ? "Saving…" : anywhere ? "Keep them to my searches' places" : "Show matches from anywhere"}
@@ -105,6 +104,7 @@ export function CvPlacesForm({ t, anywhere, places }: { t: string; anywhere: boo
   );
 }
 
+/** Turning AI matching on for a saved CV (the button is the consent), or off. */
 export function AiMatchingForm({ t, on }: { t: string; on: boolean }) {
   const [state, action, pending] = useActionState(setAiMatchingAction, initial);
   return (

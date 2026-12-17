@@ -30,6 +30,8 @@ describe.skipIf(!TEST_DB)("CV match scope (database)", () => {
     await add("hawassa-unv", "ET", { local: true });
     await add("vilnius-national", "LT", { grade: "G-5" });
     await add("home-based", null, { location: "Home Based" });
+    await add("nairobi-p3", "KE", { grade: "P-3" });
+    await add("nairobi-national", "KE", { grade: "NO-B" });
   });
 
   afterAll(async () => {
@@ -52,13 +54,17 @@ describe.skipIf(!TEST_DB)("CV match scope (database)", () => {
   });
 
   it("is worldwide without any place, or with 'anywhere', but never shows local-only posts elsewhere", async () => {
-    expect(await inScope(["q=data"])).toEqual(["brussels-consultant", "geneva-p3", "home-based", "kabul-p3"]);
-    expect(await inScope(["q=data&region=europe"], true)).toEqual(["brussels-consultant", "geneva-p3", "home-based", "kabul-p3"]);
-    expect(await inScope([])).toEqual(["brussels-consultant", "geneva-p3", "home-based", "kabul-p3"]);
+    expect(await inScope(["q=data"])).toEqual(["brussels-consultant", "geneva-p3", "home-based", "kabul-p3", "nairobi-p3"]);
+    expect(await inScope(["q=data&region=europe"], true)).toEqual(["brussels-consultant", "geneva-p3", "home-based", "kabul-p3", "nairobi-p3"]);
+    expect(await inScope([])).toEqual(["brussels-consultant", "geneva-p3", "home-based", "kabul-p3", "nairobi-p3"]);
   });
 
   it("keeps local-only posts in a country a search names by name", async () => {
     expect(await inScope(["q=data&country=lithuania"])).toEqual(["vilnius-national"]);
+  });
+
+  it("reads a place typed as a search word, as the alerts do", async () => {
+    expect(await inScope(["q=data officer kenya"])).toEqual(["nairobi-national", "nairobi-p3"]);
   });
 
   it("adds remote posts when a search asks for remote only", async () => {

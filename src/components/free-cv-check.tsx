@@ -54,7 +54,7 @@ export function FreeCvCheck({ t, state, cv, matches, planHref, hasSearch, open, 
           <p className={intro}>{cv ? "You've used your free CV check." : "You've used your free CV check, and your CV has been deleted."}</p>
         )}
         <p className="mt-4 text-[0.95rem] text-ink">
-          {name} compares your CV with every new vacancy, every day, and emails you the ones that fit. <a href={planHref} className={link}>See Plan and billing</a>.
+          {name} compares your CV with new vacancies in the places you search, every day, and emails you the ones that fit. <a href={planHref} className={link}>See Plan and billing</a>.
         </p>
         {cv ? <div className="mt-4"><CvDeleteButton t={t} /></div> : null}
         {cv ? kept : null}
@@ -87,7 +87,7 @@ export function FreeCvCheck({ t, state, cv, matches, planHref, hasSearch, open, 
   if (!open) {
     return (
       <p className={intro}>
-        This month&apos;s free CV checks are used up. They open again on {freeCheckReopens()}. {name} compares your CV with every new vacancy, every day.{" "}
+        This month&apos;s free CV checks are used up. They open again on {freeCheckReopens()}. {name} compares your CV with new vacancies in the places you search, every day.{" "}
         <a href={planHref} className={link}>See Plan and billing</a>.
       </p>
     );

@@ -887,14 +887,17 @@ export const VOLUNTEER_TITLE = "\\m(unv|un volunteers?|united nations volunteers
 export const INTERN_TITLE = "\\m(interns?|internships?|trainees?|traineeships?|stagiaires?|pasantias?|pasantes?|practicas profesionales|blue book)\\M";
 
 /**
- * Which vacancies a member's CV is matched against (src/lib/matching/run.ts), from their saved searches:
+ * Which vacancies a member's CV is matched against (src/lib/matching/run.ts), from their saved searches
+ * (read like the alerts read them, so a place typed as a search word counts):
  * - places: the places their searches name (countries, regions, "remote only"), all of them together; a search
  *   without a place doesn't widen this, and with no place in any search (or `anywhere`) it is worldwide;
  * - Hide choices (local-only posts, internships, consultancies, volunteer posts, secondments) that every search makes;
  * - local-only and nationals-only posts only in a country a search names by name: elsewhere the member is
  *   almost never eligible, so such a post is noise however well it fits.
  */
-export function cvMatchScope(searches: JobFilters[], anywhere: boolean): Frag {
+export function cvMatchScope(input: JobFilters[], anywhere: boolean): Frag {
+  // Read like the alerts read them: a place or "remote" typed as a search word ("data officer kenya") counts.
+  const searches = input.map(withSearchIntent);
   const conds = searches.map((f) => filterConditions(f));
   let w: Frag = sql`true`;
   const places = conds.flatMap((c): Frag[] => (c.where && c.remote ? [sql`(${c.where} and ${c.remote})`] : c.where ? [c.where] : c.remote ? [c.remote] : []));

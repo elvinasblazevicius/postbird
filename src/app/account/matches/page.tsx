@@ -71,7 +71,7 @@ export default async function MatchesPage() {
         <div className="mt-8 rounded-xl border border-rule bg-mist p-5">
           <p className="font-semibold text-ink">This was your one free CV check.</p>
           <p className="mt-1 text-[0.95rem] text-ink">
-            {siteConfig.premium.name} compares your CV with every new vacancy, every day, and emails you the ones that fit.
+            {siteConfig.premium.name} compares your CV with new vacancies in the places you search, every day, and emails you the ones that fit.
           </p>
           <p className="mt-3"><Link href="/pricing" className="btn btn-gold">See {siteConfig.premium.name}</Link></p>
         </div>

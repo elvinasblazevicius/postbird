@@ -288,7 +288,8 @@ type Scored = { rows: { job_id: number; score: number; reasons: unknown }[]; don
 async function memberCvScope(subscriberId: number) {
   const [rows, [sub]] = await Promise.all([
     sql<{ search: string }[]>`select search from saved_searches where subscriber_id = ${subscriberId}`,
-    sql<{ anywhere: boolean }[]>`select coalesce(cv_match_anywhere, false) as anywhere from subscribers where id = ${subscriberId}`,
+    // Before migration 065 is applied (the scheduled jobs run main's code minutes before it), as if not chosen.
+    sql<{ anywhere: boolean }[]>`select coalesce(cv_match_anywhere, false) as anywhere from subscribers where id = ${subscriberId}`.catch(() => [{ anywhere: false }]),
   ]);
   return { cond: cvMatchScope(rows.map((r) => filtersFromQuery(r.search)), sub?.anywhere ?? false) };
 }

@@ -11,7 +11,7 @@ import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { planDescription } from "@/lib/early-access-copy";
-import { cvMatchedJobs, filtersFromQuery } from "@/lib/jobs";
+import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
 import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/free-check";
@@ -246,7 +246,7 @@ export default async function AccountPage() {
             <AiMatchingForm t={acct.manage_token} on={aiOn} />
             {aiOn ? (
               <CvPlacesForm t={acct.manage_token} anywhere={!!acct.cv_match_anywhere}
-                places={searches.some((s) => { const f = filtersFromQuery(s.search); return !!(f.country?.length || f.region?.length || f.remote); })} />
+                places={searches.some((s) => { const f = withSearchIntent(filtersFromQuery(s.search)); return !!(f.country?.length || f.region?.length || f.remote); })} />
             ) : null}
             {!aiOn ? null : !matchesReady ? (
               <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against the open vacancies. The list is ready within about two hours.</p>

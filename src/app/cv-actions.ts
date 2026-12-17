@@ -25,7 +25,7 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
     // Without a plan: the one free check, for a confirmed address, while it hasn't run yet.
     if (!live) {
       if (!FREE_CHECK.enabled || acct.status !== "confirmed" || acct.billing_status !== "none") return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
-      if ((await freeCheckState(acct.id)).doneAt) return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with every new vacancy.` };
+      if ((await freeCheckState(acct.id)).doneAt) return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with new vacancies in the places you search, every day.` };
     }
     if ((await safeRateLimit(`cv:${acct.id}`, 10, 3600)) === "limited") return { status: "error", message: "You've changed your CV many times this hour. Try again later." };
     const file = form.get("file");
@@ -45,7 +45,7 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
     if (!live) {
       // Taken only now, with a CV that could be read: "full" takes nothing (today's or this month's free checks are used up).
       const claim = await claimFreeCheck(acct.id);
-      if (claim === "used") return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with every new vacancy.` };
+      if (claim === "used") return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with new vacancies in the places you search, every day.` };
       if (claim === "full-day") return { status: "error", message: "Today's free CV checks are used up, so your CV wasn't saved. Please try again tomorrow." };
       if (claim === "full-month") return { status: "error", message: `This month's free CV checks are used up, so your CV wasn't saved. Please try again from ${freeCheckReopens()}.` };
     }
