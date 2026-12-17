@@ -10,6 +10,30 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
   const p = partnerFor(job);
   if (!p) return null;
   const { title, text } = p.copy(job);
+  if (p.banner) {
+    // The partner's own banner, unchanged, as the link: one line of our context above it, the disclosure below.
+    const b = p.banner;
+    return (
+      <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className={`rounded-xl border border-sky-rule bg-sky-wash px-4 py-3.5 ${className}`}>
+        <p className="leading-snug text-ink"><span className="font-bold">{title}</span> <span className="text-slate">{text}</span></p>
+        <TrackedLink
+          href={p.href}
+          event="partner_click"
+          source={`${p.id}:${source}`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          className="mt-3 block"
+        >
+          <picture>
+            <source media="(min-width: 640px)" srcSet={b.wide} width={b.wideSize[0]} height={b.wideSize[1]} />
+            <img src={b.narrow} width={b.narrowSize[0]} height={b.narrowSize[1]} alt={b.alt} loading="lazy" decoding="async" className="block h-auto w-full" />
+          </picture>
+          <span className="sr-only"> (opens {p.name} in a new tab)</span>
+        </TrackedLink>
+        <p className="mt-2 text-xs text-slate">{p.name} partner link: we may earn a commission.</p>
+      </aside>
+    );
+  }
   return (
     <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className={`relative overflow-hidden rounded-xl border border-sky-rule bg-sky-wash bg-[linear-gradient(105deg,var(--sky-wash)_35%,#a9d8fb)] px-4 py-3.5 ${className}`}>
       {/* The site's own dotted world map (white dots) behind the right side: draws the eye, says "abroad". */}
@@ -19,7 +43,12 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
         <div className="flex min-w-0 flex-[999_1_16rem] items-start gap-3">
           <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper text-brand">
             <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
-              <path d="M10 2.8 4 5v4.6c0 3.6 2.6 6.3 6 7.6 3.4-1.3 6-4 6-7.6V5z" /><path d="M10 7.2v5.2M7.4 9.8h5.2" />
+              {p.icon === "exchange" ? (
+                // Two arrows passing each other: money changing currency.
+                <><path d="M4 7h11.5M12.5 4l3 3-3 3" /><path d="M16 13H4.5M7.5 10l-3 3 3 3" /></>
+              ) : (
+                <><path d="M10 2.8 4 5v4.6c0 3.6 2.6 6.3 6 7.6 3.4-1.3 6-4 6-7.6V5z" /><path d="M10 7.2v5.2M7.4 9.8h5.2" /></>
+              )}
             </svg>
           </span>
           <div className="min-w-0">

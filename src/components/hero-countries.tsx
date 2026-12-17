@@ -3,6 +3,22 @@ import { Flag } from "@/components/flag";
 
 type Country = { slug: string; code: string; name: string; count: number };
 
+/** Short names for the few countries whose full name doesn't fit a row of the card (the link still goes to the full page). */
+const SHORT: Record<string, string> = {
+  CD: "DR Congo",
+  CF: "Central African Rep.",
+  GB: "United Kingdom",
+  KP: "North Korea",
+  KR: "South Korea",
+  LA: "Laos",
+  MK: "North Macedonia",
+  PS: "Palestine",
+  SY: "Syria",
+  TZ: "Tanzania",
+  VE: "Venezuela",
+  VN: "Vietnam",
+};
+
 /**
  * Wide screens, beside the home search: "Where the jobs are now", the eight countries with the most open
  * vacancies right now, each a link to its page, and a link to every location. Live numbers, so every flag
@@ -18,8 +34,8 @@ export function HeroCountries({ countries, className = "" }: { countries: Countr
         {top.map((c) => (
           <li key={c.slug}>
             <Link prefetch={false} href={`/locations/${c.slug}`} className="group flex min-h-11 items-center gap-3 py-2 text-ink">
-              <Flag code={c.code} className="!h-6 !w-9 shadow-[0_0_0_1px_rgba(14,27,44,0.15)]" />
-              <span className="min-w-0 flex-1 truncate font-medium group-hover:text-accent">{c.name}</span>
+              <Flag code={c.code} className="!h-6 !w-8 object-cover" />
+              <span title={c.name} className="min-w-0 flex-1 truncate font-medium group-hover:text-accent">{SHORT[c.code.toUpperCase()] ?? c.name}</span>
               <span className="rounded-full bg-tint px-2.5 py-0.5 text-sm font-semibold tabular-nums text-accent">
                 {c.count.toLocaleString("en-US")}
                 <span className="sr-only"> open {c.count === 1 ? "vacancy" : "vacancies"}</span>

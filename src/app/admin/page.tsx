@@ -75,7 +75,7 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where type = 'waitlist_signup')::int as waitlist_signups
       from events where ${period.range("created_at")}`,
     // Day by day (hour by hour for today or yesterday), in the admin's time zone.
-    sql<{ day: string; future: boolean; visitors: number; visitors_new: number; visitors_returning: number; organic: number; ads: number; countries: [string, number][] | null; pageviews: number; job_views: number; apply: number; book: number; signups: number }[]>`
+    sql<{ day: string; future: boolean; visitors: number; visitors_new: number; visitors_returning: number; organic: number; ads: number; countries: [string, number][] | null; pageviews: number; job_views: number; apply: number; book: number; partner: number; safetywing: number; wise: number; signups: number; trials: number; paid: number }[]>`
       with b as (
         select g as start, g + ${period.hourly ? sql`interval '1 hour'` : sql`interval '1 day'`} as stop
         from generate_series(${period.from}, ${period.hourly ? sql`${period.from} + interval '23 hours'` : sql`${period.until} - interval '1 second'`},
@@ -107,7 +107,13 @@ export default async function AdminHome({ searchParams }: Props) {
              count(*) filter (where e.type = 'job_view')::int as job_views,
              count(*) filter (where e.type = 'apply_click')::int as apply,
              count(*) filter (where e.type = 'book_click')::int as book,
+             count(*) filter (where e.type = 'partner_click')::int as partner,
+             -- Each partner on its own line: the click's source starts with the partner's id (src/lib/partners.ts).
+             count(*) filter (where e.type = 'partner_click' and e.props->>'source' like 'safetywing:%')::int as safetywing,
+             count(*) filter (where e.type = 'partner_click' and e.props->>'source' like 'wise:%')::int as wise,
              count(*) filter (where e.type = 'alert_signup')::int as signups,
+             count(*) filter (where e.type = 'trial_started')::int as trials,
+             count(*) filter (where e.type = 'first_payment')::int as paid,
              coalesce(max(src.organic), 0)::int as organic,
              coalesce(max(src.ads), 0)::int as ads,
              cc.countries
@@ -348,7 +354,8 @@ export default async function AdminHome({ searchParams }: Props) {
   const attentionCount = warnings.length + opsEvents.length + flags.length;
 
   // Newest first; hours with no activity are left out. Only the last 7 rows unless asked for all.
-  const dayRows = [...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.signups > 0);
+  const dayRows = [...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.partner + d.signups + d.trials + d.paid > 0);
+  const timeLabel = (d: { day: string }) => (period.hourly ? d.day : dayLabel(d.day));
   const showAllDays = sp.rows === "all";
   const rate = share;
   const oneDay = period.days === 1;
@@ -500,17 +507,40 @@ export default async function AdminHome({ searchParams }: Props) {
         <VisitsLine points={daily.map((d) => ({ label: period.hourly ? d.day : dayLabel(d.day), organic: d.organic, ads: d.ads, future: d.future }))} />
       </Card>
 
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <TimeChart
+          title={period.hourly ? "Sign-ups, by hour" : "Sign-ups, by day"}
+          labels={daily.map(timeLabel)}
+          future={daily.map((d) => d.future)}
+          series={[
+            { name: "Free sign-ups (alerts)", color: "var(--brand)", values: daily.map((d) => d.signups) },
+            { name: "Paid-plan trials started", color: "#E8A825", values: daily.map((d) => d.trials), dashed: true },
+            { name: "First payments", color: "#1f8a4c", values: daily.map((d) => d.paid) },
+          ]}
+        />
+        <TimeChart
+          title={period.hourly ? "Book and partner clicks, by hour" : "Book and partner clicks, by day"}
+          labels={daily.map(timeLabel)}
+          future={daily.map((d) => d.future)}
+          series={[
+            { name: "EPSO book clicks", color: "var(--brand)", values: daily.map((d) => d.book) },
+            { name: "SafetyWing clicks", color: "#e05a47", values: daily.map((d) => d.safetywing), dashed: true },
+            { name: "Wise clicks", color: "#1f8a4c", values: daily.map((d) => d.wise) },
+          ]}
+        />
+      </div>
+
       <Fold title={period.hourly ? "Hour by hour" : "Day by day"}>
-        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Not from ads", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Alert sign-ups"]}>
+        <Table head={[period.hourly ? "Hour" : "Day", "Visitors", "Countries", "New", "Returning", "Not from ads", "From ads", "Page views", "Job views", "Apply clicks", "Book clicks", "Partner clicks", "Alert sign-ups", "Trials", "First payments"]}>
           {(showAllDays ? dayRows : dayRows.slice(0, 7)).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
               <td className="px-4 py-2 tabular-nums">{d.visitors}</td>
               <td className="px-4 py-2"><Countries list={d.countries} /></td>
-              {[d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.signups].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {[d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.partner, d.signups, d.trials, d.paid].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
             </tr>
           ))}
-          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={12} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
+          {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={15} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
         </Table>
         {!showAllDays && dayRows.length > 7 ? (
           <A href={`/admin?period=${period.key}&rows=all`} className={`mt-2 inline-block text-sm font-medium text-accent hover:underline ${tap}`}>
@@ -657,7 +687,7 @@ export default async function AdminHome({ searchParams }: Props) {
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Premium button clicks" value={funnel.period.premiumClicks} hint={`clicks on buttons that lead to Premium; ${funnel.period.trials} free trials started${ev.waitlist_signups ? `; ${ev.waitlist_signups} joined early access` : ""}`} />
           <Stat label="EPSO book clicks" value={ev.book} hint="Clicks on the book box (EU institution pages). Sales show in your KDP reports." />
-          <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing and others) on vacancy pages. Earnings show in each partner's dashboard." />
+          <Stat label="Partner link clicks" value={ev.partner} hint="Clicks on partner offers (SafetyWing, Wise) on vacancy pages. Earnings show in each partner's dashboard." />
         </div>
         {waitlist.confirmed + waitlist.pending > 0 ? (
           <p className="mt-3 text-sm text-slate">
@@ -898,6 +928,80 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
       ))}
     </svg>
     </div>
+  );
+}
+
+/**
+ * Small counts over time as lines (sign-ups, trials, payments; book and partner clicks), in the same style as the
+ * visitors chart: each line's total in the legend, whole-number scale, future hours left out. Every day (or hour) has a
+ * hover band that lights up and shows all its numbers; on short ranges (14 points or fewer) the numbers are also written
+ * above the points. Plain SVG, drawn on the server.
+ */
+function TimeChart({ title, labels, future, series }: {
+  title: string;
+  labels: string[];
+  future: boolean[];
+  series: { name: string; color: string; values: number[]; dashed?: boolean }[];
+}) {
+  if (!labels.length) return null;
+  const drawnCount = future.findIndex(Boolean) === -1 ? labels.length : future.findIndex(Boolean);
+  const W = 520, H = 170, L = 26, R = 8, T = 14, B = 24;
+  // Headroom above the highest point, so its number clears the scale's top label; an even top keeps the middle line whole.
+  const high = Math.max(2, Math.ceil(Math.max(...series.flatMap((s) => s.values.slice(0, drawnCount))) * 1.2));
+  const top = high % 2 ? high + 1 : high;
+  const x = (i: number) => L + (labels.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (labels.length - 1));
+  const y = (v: number) => T + (H - T - B) * (1 - v / top);
+  const path = (v: number[]) => v.slice(0, drawnCount).map((n, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(n).toFixed(1)}`).join("");
+  const ticks = [0, Math.round(labels.length / 2) - 1, labels.length - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
+  const total = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  return (
+    <Card className="max-sm:p-4">
+      <div className="text-sm text-slate">{title}</div>
+      <div className="mt-1 flex min-h-[3.25rem] flex-wrap content-start gap-x-4 gap-y-1 text-xs text-slate">
+        {series.map((s) => (
+          <span key={s.name} className="inline-flex items-center gap-1.5">
+            <span className="w-5" style={{ borderTop: `2px ${s.dashed ? "dashed" : "solid"} ${s.color}` }} />
+            {s.name} ({total(s.values)} in all)
+          </span>
+        ))}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 h-auto w-full" role="img" aria-label={`${title}: ${series.map((s) => `${s.name} ${total(s.values)}`).join(", ")}`}>
+        {[0, top / 2, top].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-rule" strokeWidth="1" />
+            <text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="currentColor" className="text-slate">{v}</text>
+          </g>
+        ))}
+        {series.map((s) => (
+          <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2.2" strokeDasharray={s.dashed ? "5 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />
+        ))}
+        {/* A dot on every point above zero, and on short ranges its number above it. */}
+        {series.map((s, k) =>
+          s.values.slice(0, drawnCount).map((v, i) =>
+            v ? (
+              <g key={`${s.name}${i}`} aria-hidden="true">
+                <circle cx={x(i)} cy={y(v)} r="2.8" fill={s.color} />
+                {labels.length <= 14 ? (
+                  <text x={x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + (k - (series.length - 1) / 2) * 9} y={y(v) - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
+                ) : null}
+              </g>
+            ) : null,
+          ),
+        )}
+        {/* Hover bands: one per day (or hour), lit on hover, with all its numbers in the tooltip. */}
+        {labels.slice(0, drawnCount).map((l, i) => {
+          const half = labels.length > 1 ? (W - L - R) / (labels.length - 1) / 2 : (W - L - R) / 2;
+          return (
+            <rect key={`h${i}`} x={Math.max(L, x(i) - half)} y={T} width={Math.min(x(i) + half, W - R) - Math.max(L, x(i) - half)} height={H - T - B} className="fill-transparent hover:fill-[rgba(10,79,168,0.08)]">
+              <title>{`${l}: ${series.map((s) => `${s.name} ${s.values[i]}`).join(", ")}`}</title>
+            </rect>
+          );
+        })}
+        {ticks.map((i) => (
+          <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="11" fill="currentColor" className="text-slate">{labels[i]}</text>
+        ))}
+      </svg>
+    </Card>
   );
 }
 

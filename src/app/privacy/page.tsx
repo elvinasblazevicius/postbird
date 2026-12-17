@@ -54,7 +54,7 @@ export default function PrivacyPage() {
         <H2>Browsing the site</H2>
         <p>
           To learn which listings and pages are useful, we count page views, vacancy views, searches, clicks on Apply links, clicks on the email-alert {BILLING_LIVE ? "(free trial)" : "(free trial or early access)"}{" "}
-          buttons and clicks on the book link described below, as well as sign-ups{BILLING_LIVE ? "" : <> and the answer to the optional &quot;which plan would you choose?&quot; question</>}. We don&apos;t set cookies for this. Our own visit counts never store your IP address (our host, Netlify, processes it to serve the site and keeps it briefly in its logs). Each visit is counted with a pseudonymous code made from your IP address and
+          buttons, clicks on the book link and partner links described below, as well as sign-ups{BILLING_LIVE ? "" : <> and the answer to the optional &quot;which plan would you choose?&quot; question</>}. We don&apos;t set cookies for this. Our own visit counts never store your IP address (our host, Netlify, processes it to serve the site and keeps it briefly in its logs). Each visit is counted with a pseudonymous code made from your IP address and
           browser type, and a second one from your IP address alone, each combined with the date and a secret key, so visits on different days can&apos;t be linked together. The second lets us leave out visits from an internet connection we used ourselves that day, and is deleted after 2 days. Search terms and filters, the page address (without
           personal links), the campaign tags of the link you arrived from and the name of the website that linked to us (only its domain, never the full address)
           are recorded with the count. If you sign up, that day&apos;s pseudonymous code is kept with the sign-up count for up to 13
@@ -221,8 +221,8 @@ export default function PrivacyPage() {
 
         <H2>Partner links</H2>
         <p>
-          Some vacancy pages show one offer from a partner whose service fits the vacancy, such as health insurance for consultants (SafetyWing). These are
-          affiliate links: if you buy through one, the partner may pay us a commission, at no extra cost to you. The link takes you to the partner&apos;s site,
+          Some vacancy pages show one offer from a partner whose service fits the vacancy, such as health insurance for consultants (SafetyWing) or an account for being paid in another currency (Wise). These are
+          affiliate links: if you sign up or buy through one, the partner may pay us a commission, at no extra cost to you. The link takes you to the partner&apos;s site,
           which may set its own cookies to record that you came from us and has its own privacy policy. We only count the click, as described above. Premium
           members see no partner offers.
         </p>

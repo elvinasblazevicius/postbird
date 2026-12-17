@@ -1,12 +1,16 @@
-import { CONSULT_TITLE, INTERN_TITLE, type JobListItem } from "@/lib/jobs";
+import { isLocalOnly } from "@/lib/grades";
+import { CONSULT_TITLE, INTERN_TITLE, VOLUNTEER_TITLE, type JobListItem } from "@/lib/jobs";
 
 /**
  * SafetyWing pays 10% of Nomad Insurance Essential and Complete purchases, renewals included, for up to a year.
+ * Wise (affiliate programme on Partnerize, EUR payouts) pays per new customer who makes a cross-currency transfer.
  *
  * Partner (affiliate) offers: at most one per vacancy page, chosen by what the vacancy is
  * (src/components/partner-card.tsx), never in emails, and hidden from Premium members. Links are
  * the partners' own tracking links from Nueva Nova LLC's affiliate accounts. Partners' rules:
- * SafetyWing and italki allow no paid advertising of their links (so never in Meta ads).
+ * SafetyWing, italki and Wise allow no paid advertising of their links (so never in Meta ads, and Meta ads never point
+ * straight to a partner). Wise also forbids comparison claims against competitors without its approval, so its copy says
+ * only what Wise does (mid-market rate, a fee shown upfront), never "cheaper than banks".
  */
 export type Partner = {
   id: string;
@@ -16,21 +20,35 @@ export type Partner = {
   copy: (job: PartnerJob) => { title: string; text: string };
   cta: string;
   /** An icon for the banner (src/components/partner-card.tsx). */
-  icon?: "shield";
+  icon?: "shield" | "exchange";
+  /**
+   * The partner's own banner, shown unchanged in place of the icon and button (the whole banner is the link): a wide one
+   * from 640px up and a smaller one on phones, both in public/partners. Partners' terms forbid changing their creatives,
+   * so these files are never edited, cropped or re-coloured; only scaled to fit.
+   */
+  banner?: { wide: string; narrow: string; alt: string; wideSize: [number, number]; narrowSize: [number, number] };
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
   offer?: { code: string; text: string; how: string[] };
   /** Does this vacancy call for this offer? */
   fits: (job: PartnerJob) => boolean;
 };
-export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only">;
+export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only"> & { grade?: string | null; country_code?: string | null };
 
 // The SQL patterns (src/lib/jobs.ts) in JavaScript: Postgres word edges \m and \M become \b.
 const jsWords = (pg: string) => new RegExp(pg.replace(/\\[mM]/g, "\\b"), "i");
 const CONSULT = jsWords(CONSULT_TITLE);
+const VOLUNTEER = jsWords(VOLUNTEER_TITLE);
 const INTERN = jsWords(INTERN_TITLE);
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 const isIntern = (j: PartnerJob) => ["Internship", "Traineeship"].includes(j.job_type ?? "") || INTERN.test(fold(j.title));
+const isVolunteer = (j: PartnerJob) => j.job_type === "Volunteer" || VOLUNTEER.test(fold(j.title));
 const isConsult = (j: PartnerJob) => j.job_type === "Consultancy" || CONSULT.test(fold(j.title));
+
+/**
+ * Countries where Wise says it doesn't offer its services (wise.com/help/articles/2978049, read 18 Dec 2026). Wise also
+ * excludes the Crimea, Donetsk, Luhansk, Kherson and Zaporizhzhia regions of Ukraine, which a country code can't tell apart.
+ */
+const WISE_UNSUPPORTED = new Set(["AF", "BY", "BI", "CF", "TD", "CG", "CD", "CU", "ER", "IR", "IQ", "KP", "LY", "MM", "SO", "SS", "RU", "SD", "SY", "YE", "VE"]);
 
 export const PARTNERS: Partner[] = [
   {
@@ -55,7 +73,36 @@ export const PARTNERS: Partner[] = [
       ],
     },
     // Consultancies and internships abroad: not local-only posts (people at home) or remote work.
-    fits: (j) => !j.local_only && !j.is_remote && (isIntern(j) || isConsult(j)),
+    // Local posts (by the vacancy text, grade or title: the site's "local-only" rule, src/lib/grades.ts) are left out.
+    fits: (j) => !isLocalOnly({ ...j, grade: j.grade ?? null }) && !j.is_remote && (isIntern(j) || isConsult(j)),
+  },
+  {
+    id: "wise",
+    name: "Wise",
+    href: "https://wise.prf.hn/click/camref:1100l6AvfG",
+    icon: "exchange",
+    // Wise's own creatives from Partnerize (Content, campaign "Wise - Commission payout currency EUR"), English, downloaded
+    // 18 Dec 2026: creativeref 1011l163199 (1456 x 180) and 1101l162768 (600 x 450). Kept unchanged.
+    banner: {
+      wide: "/partners/wise-1456x180.png",
+      narrow: "/partners/wise-600x450.png",
+      alt: "Wise: get the mid-market exchange rate and fair fees. Send money.",
+      wideSize: [1456, 180],
+      narrowSize: [600, 450],
+    },
+    // International posts and remote contracts with these employers are usually paid in US dollars, euros or Swiss francs,
+    // often not the currency people live or send money home in. Comes after SafetyWing: one offer per page.
+    copy: (j) => j.is_remote
+      ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs." }
+      : { title: "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs." },
+    cta: "See how Wise works",
+    // Anything not limited to people already in the country (posts abroad and remote work), except remote internships
+    // and volunteering, which are often unpaid, and posts in countries where Wise doesn't offer its services (someone
+    // moving there couldn't use it).
+    fits: (j) =>
+      !isLocalOnly({ ...j, grade: j.grade ?? null }) &&
+      !(j.is_remote && (isIntern(j) || isVolunteer(j))) &&
+      (Boolean(j.is_remote) || !WISE_UNSUPPORTED.has((j.country_code ?? "").toUpperCase())),
   },
 ];
 
