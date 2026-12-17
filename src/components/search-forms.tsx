@@ -536,12 +536,12 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           Remote only
         </label>
       ) : (
-        // On Remote jobs the filter is the page itself: shown ticked, in the same place, and "Show all locations"
+        // On Remote jobs the filter is the page itself: shown ticked, in the same place, and "Show all jobs"
         // goes to all jobs with the other filters kept (a link, so it works without JavaScript too).
         <a
           href={jobsUrl({ ...filters, remote: undefined, page: undefined })}
           className="flex items-start gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink hover:bg-mist"
-          aria-label="Remote only is on for this page. Show jobs in every location instead"
+          aria-label="Remote only is on for this page. Show all jobs"
         >
           <span aria-hidden="true" className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-accent text-white">
             <svg viewBox="0 0 12 12" className="h-3 w-3"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -549,7 +549,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           {/* The way back on its own line under the label, so neither wraps in the narrow filter column. */}
           <span>
             <span className="block">Remote only</span>
-            <span className="block text-sm font-medium text-accent underline-offset-2 hover:underline">Show all locations</span>
+            <span className="block text-sm font-medium text-accent underline-offset-2 hover:underline">Show all jobs</span>
           </span>
         </a>
       )}
