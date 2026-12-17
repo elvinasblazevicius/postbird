@@ -59,3 +59,11 @@ if shutil.which("rsvg-convert"):
         os.unlink(t.name)
 else:
     print("rsvg-convert not found: the PNG icons were not exported")
+
+# The email logo as a data: image for the example email shown inside the site's pages (src/lib/example-email.ts):
+# there the sandboxed frame has no origin, so the site's img-src 'self' blocks the logo's own address.
+import base64
+with open(os.path.join(R,"public/email-logo.png"),"rb") as f: b64=base64.b64encode(f.read()).decode()
+with open(os.path.join(R,"src/lib/email-logo-data.ts"),"w") as f:
+    f.write("// Written by scripts/build-logo.py from public/email-logo.png: don't edit by hand.\n"
+            f'export const EMAIL_LOGO_DATA_URI = "data:image/png;base64,{b64}";\n')

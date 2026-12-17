@@ -11,7 +11,8 @@
  *    16 px, and lighter colours with white poles on dark browser tabs;
  *  - public/email-logo.png (96 × 96, the tab icon's drawing on a white rounded square), public/icon-192.png and icon-512.png (the
  *    logo on a white rounded square), icon-maskable-512.png and src/app/apple-icon.png (the logo on white, full bleed): PNG
- *    exports for emails and phones' home screens.
+ *    exports for emails and phones' home screens;
+ *  - src/lib/email-logo-data.ts: the email logo as a data: image, for the example email inside the site's pages.
  * The poles are a quarter thicker than first drawn (4.5 and 6.5 units of 64), so they hold beside the bold wordmark at 40px
  * and in emails at 32px.
  */
