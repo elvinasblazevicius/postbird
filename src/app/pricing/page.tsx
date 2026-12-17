@@ -98,11 +98,11 @@ export default async function PricingPage() {
   // The three steps, in order (a real sequence): each marked in one of the logo's three colours.
   const steps = siteConfig.freeWeeklyEmail
     ? [
-        { color: "bg-[#1e7f7a]", ink: "text-white", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Use any filter: keywords, places, organizations, grades.` },
+        { color: "bg-[#0A9EF7]", ink: "text-ink", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Use any filter: keywords, places, organizations, grades.` },
         BILLING_LIVE
-          ? { color: "bg-[#0b63ce]", ink: "text-white", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
-          : { color: "bg-[#0b63ce]", ink: "text-white", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
-        { color: "bg-[#e8a825]", ink: "text-ink", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
+          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
+          : { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
+        { color: "bg-gold", ink: "text-ink", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
       ]
     : [];
 
@@ -178,11 +178,12 @@ export default async function PricingPage() {
               // Plain price text: the plan is chosen at the trial form, not here.
               <dl className="mt-4 grid grid-cols-2 gap-3">
                 {[...p.plans].reverse().map((plan) => (
-                  <div key={plan.label} className={`rounded-xl p-3.5 ${plan.note ? "bg-white/10 ring-2 ring-gold" : "bg-white/5 ring-1 ring-white/20"}`}>
+                  // The "Best value" badge sits on the tile's top edge, so both tiles' names and prices line up.
+                  <div key={plan.label} className={`relative rounded-xl p-3.5 ${plan.note ? "mt-2 bg-white/10 ring-2 ring-gold" : "mt-2 bg-white/5 ring-1 ring-white/20"}`}>
                     <dt className="text-sm font-medium text-[#c9d7f5]">
                       {plan.label}
                       {plan.note ? (
-                        <span className="mt-1 block w-fit rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-sm:hidden">Best value: {plan.note.toLowerCase()}</span><span className="sm:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
+                        <span className="absolute -top-2.5 right-3 whitespace-nowrap rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-lg:hidden">Best value: {plan.note.toLowerCase()}</span><span className="lg:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
                       ) : null}
                     </dt>
                     <dd className="mt-1.5">

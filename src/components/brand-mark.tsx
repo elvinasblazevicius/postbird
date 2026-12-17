@@ -1,7 +1,7 @@
 /**
  * 193 Flags logo (concept 43, chosen 13 December 2026 after three independent reviews): three navy
- * flagpoles, square-cut and rising left to right in equal steps (1 : 1.2 : 1.4), flying deep teal,
- * brand blue and gold flags, with no box behind them and no digits. Many nations, and a career going up.
+ * flagpoles, square-cut and rising left to right in equal steps (1 : 1.2 : 1.4), flying sky blue, coral
+ * and gold flags (brighter colours chosen 16 December 2026, option B; the gold is the site's one gold), with no box behind them and no digits. Many nations, and a career going up.
  * No round tops on the poles, so the row doesn't read as the official flag line of an organisation.
  *
  * One drawing, several files; change them together by running `python3 scripts/build-logo.py`, which writes
