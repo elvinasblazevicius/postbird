@@ -22,7 +22,7 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
           source={`${p.id}:${source}`}
           target="_blank"
           rel="sponsored nofollow noopener"
-          className="mt-3 block overflow-hidden rounded-lg"
+          className="mt-3 block"
         >
           <picture>
             <source media="(min-width: 640px)" srcSet={b.wide} width={b.wideSize[0]} height={b.wideSize[1]} />

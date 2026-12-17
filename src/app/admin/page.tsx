@@ -982,7 +982,7 @@ function TimeChart({ title, labels, future, series }: {
               <g key={`${s.name}${i}`} aria-hidden="true">
                 <circle cx={x(i)} cy={y(v)} r="2.8" fill={s.color} />
                 {labels.length <= 14 ? (
-                  <text x={x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + (k - (series.length - 1) / 2) * 9} y={y(v) - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="10.5" fontWeight="600" fill={s.color}>{v}</text>
+                  <text x={x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + (k - (series.length - 1) / 2) * 9} y={y(v) - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
                 ) : null}
               </g>
             ) : null,

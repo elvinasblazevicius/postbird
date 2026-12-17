@@ -1,5 +1,5 @@
 import { isLocalOnly } from "@/lib/grades";
-import { CONSULT_TITLE, INTERN_TITLE, type JobListItem } from "@/lib/jobs";
+import { CONSULT_TITLE, INTERN_TITLE, VOLUNTEER_TITLE, type JobListItem } from "@/lib/jobs";
 
 /**
  * SafetyWing pays 10% of Nomad Insurance Essential and Complete purchases, renewals included, for up to a year.
@@ -32,15 +32,23 @@ export type Partner = {
   /** Does this vacancy call for this offer? */
   fits: (job: PartnerJob) => boolean;
 };
-export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only"> & { grade?: string | null };
+export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only"> & { grade?: string | null; country_code?: string | null };
 
 // The SQL patterns (src/lib/jobs.ts) in JavaScript: Postgres word edges \m and \M become \b.
 const jsWords = (pg: string) => new RegExp(pg.replace(/\\[mM]/g, "\\b"), "i");
 const CONSULT = jsWords(CONSULT_TITLE);
+const VOLUNTEER = jsWords(VOLUNTEER_TITLE);
 const INTERN = jsWords(INTERN_TITLE);
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 const isIntern = (j: PartnerJob) => ["Internship", "Traineeship"].includes(j.job_type ?? "") || INTERN.test(fold(j.title));
+const isVolunteer = (j: PartnerJob) => j.job_type === "Volunteer" || VOLUNTEER.test(fold(j.title));
 const isConsult = (j: PartnerJob) => j.job_type === "Consultancy" || CONSULT.test(fold(j.title));
+
+/**
+ * Countries where Wise says it doesn't offer its services (wise.com/help/articles/2978049, read 18 Dec 2026). Wise also
+ * excludes the Crimea, Donetsk, Luhansk, Kherson and Zaporizhzhia regions of Ukraine, which a country code can't tell apart.
+ */
+const WISE_UNSUPPORTED = new Set(["AF", "BY", "BI", "CF", "TD", "CG", "CD", "CU", "ER", "IR", "IQ", "KP", "LY", "MM", "SO", "SS", "RU", "SD", "SY", "YE", "VE"]);
 
 export const PARTNERS: Partner[] = [
   {
@@ -88,9 +96,13 @@ export const PARTNERS: Partner[] = [
       ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs." }
       : { title: "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs." },
     cta: "See how Wise works",
-    // Anything not limited to people already in the country (posts abroad and remote work), except remote internships,
-    // which are often unpaid.
-    fits: (j) => !isLocalOnly({ ...j, grade: j.grade ?? null }) && !(j.is_remote && isIntern(j)),
+    // Anything not limited to people already in the country (posts abroad and remote work), except remote internships
+    // and volunteering, which are often unpaid, and posts in countries where Wise doesn't offer its services (someone
+    // moving there couldn't use it).
+    fits: (j) =>
+      !isLocalOnly({ ...j, grade: j.grade ?? null }) &&
+      !(j.is_remote && (isIntern(j) || isVolunteer(j))) &&
+      (Boolean(j.is_remote) || !WISE_UNSUPPORTED.has((j.country_code ?? "").toUpperCase())),
   },
 ];
 

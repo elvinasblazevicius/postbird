@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { partnerFor } from "@/lib/partners";
 
-const job = (o: Partial<{ title: string; job_type: string | null; is_remote: boolean | null; local_only: boolean | null; grade: string | null }>) =>
-  ({ title: "Programme Officer", job_type: null, is_remote: false, local_only: false, grade: null, ...o });
+const job = (o: Partial<{ title: string; job_type: string | null; is_remote: boolean | null; local_only: boolean | null; grade: string | null; country_code: string | null }>) =>
+  ({ title: "Programme Officer", job_type: null, is_remote: false, local_only: false, grade: null, country_code: "CH", ...o });
 
 describe("partner offers on vacancy pages", () => {
   it("offers health cover on consultancies and internships abroad", () => {
@@ -26,6 +26,14 @@ describe("partner offers on vacancy pages", () => {
     expect(partnerFor(job({ title: "National Consultant – Water Policy" }))).toBeNull();
     expect(partnerFor(job({ grade: "P-3" }))?.id).toBe("wise");
     expect(partnerFor(job({ job_type: "Internship", is_remote: true }))).toBeNull();
+    expect(partnerFor(job({ job_type: "Volunteer", is_remote: true }))).toBeNull();
+    expect(partnerFor(job({ title: "Online UN Volunteer – Translator", is_remote: true }))).toBeNull();
+  });
+  it("leaves Wise out of countries where it doesn't offer its services", () => {
+    expect(partnerFor(job({ country_code: "SS" }))).toBeNull();
+    expect(partnerFor(job({ country_code: "AF" }))).toBeNull();
+    expect(partnerFor(job({ country_code: "SS", is_remote: true }))?.id).toBe("wise");
+    expect(partnerFor(job({ country_code: "KE" }))?.id).toBe("wise");
   });
 });
 
