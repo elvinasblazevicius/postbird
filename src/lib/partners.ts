@@ -21,6 +21,12 @@ export type Partner = {
   cta: string;
   /** An icon for the banner (src/components/partner-card.tsx). */
   icon?: "shield" | "exchange";
+  /**
+   * The partner's own banner, shown unchanged in place of the icon and button (the whole banner is the link): a wide one
+   * from 640px up and a smaller one on phones, both in public/partners. Partners' terms forbid changing their creatives,
+   * so these files are never edited, cropped or re-coloured; only scaled to fit.
+   */
+  banner?: { wide: string; narrow: string; alt: string; wideSize: [number, number]; narrowSize: [number, number] };
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
   offer?: { code: string; text: string; how: string[] };
   /** Does this vacancy call for this offer? */
@@ -67,11 +73,20 @@ export const PARTNERS: Partner[] = [
     name: "Wise",
     href: "https://wise.prf.hn/click/camref:1100l6AvfG",
     icon: "exchange",
+    // Wise's own creatives from Partnerize (Content, campaign "Wise - Commission payout currency EUR"), English, downloaded
+    // 18 Dec 2026: creativeref 1011l163199 (1456 x 180) and 1101l162768 (600 x 450). Kept unchanged.
+    banner: {
+      wide: "/partners/wise-1456x180.png",
+      narrow: "/partners/wise-600x450.png",
+      alt: "Wise: get the mid-market exchange rate and fair fees. Send money.",
+      wideSize: [1456, 180],
+      narrowSize: [600, 450],
+    },
     // International posts and remote contracts with these employers are usually paid in US dollars, euros or Swiss francs,
     // often not the currency people live or send money home in. Comes after SafetyWing: one offer per page.
     copy: (j) => j.is_remote
-      ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs. Wise converts at the mid-market rate, with the fee shown upfront." }
-      : { title: "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs. Wise lets you hold several currencies and convert at the mid-market rate, with the fee shown upfront." },
+      ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs." }
+      : { title: "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs." },
     cta: "See how Wise works",
     // Anything not limited to people already in the country (posts abroad and remote work), except remote internships,
     // which are often unpaid.

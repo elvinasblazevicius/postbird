@@ -10,6 +10,30 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
   const p = partnerFor(job);
   if (!p) return null;
   const { title, text } = p.copy(job);
+  if (p.banner) {
+    // The partner's own banner, unchanged, as the link: one line of our context above it, the disclosure below.
+    const b = p.banner;
+    return (
+      <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className={`rounded-xl border border-sky-rule bg-sky-wash px-4 py-3.5 ${className}`}>
+        <p className="leading-snug text-ink"><span className="font-bold">{title}</span> <span className="text-slate">{text}</span></p>
+        <TrackedLink
+          href={p.href}
+          event="partner_click"
+          source={`${p.id}:${source}`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          className="mt-3 block overflow-hidden rounded-lg"
+        >
+          <picture>
+            <source media="(min-width: 640px)" srcSet={b.wide} width={b.wideSize[0]} height={b.wideSize[1]} />
+            <img src={b.narrow} width={b.narrowSize[0]} height={b.narrowSize[1]} alt={b.alt} loading="lazy" decoding="async" className="block h-auto w-full" />
+          </picture>
+          <span className="sr-only"> (opens {p.name} in a new tab)</span>
+        </TrackedLink>
+        <p className="mt-2 text-xs text-slate">{p.name} partner link: we may earn a commission.</p>
+      </aside>
+    );
+  }
   return (
     <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className={`relative overflow-hidden rounded-xl border border-sky-rule bg-sky-wash bg-[linear-gradient(105deg,var(--sky-wash)_35%,#a9d8fb)] px-4 py-3.5 ${className}`}>
       {/* The site's own dotted world map (white dots) behind the right side: draws the eye, says "abroad". */}
