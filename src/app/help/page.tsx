@@ -114,7 +114,7 @@ export default function HelpPage() {
           a: (
             <>
               It&apos;s part of {p.name}, and without a plan you can try it once, free: the free CV check compares your CV with open vacancies, those for your search first, and shows the three that fit best. Upload your CV on your account page and agree to AI matching. Your name and contact details are removed first; then Anthropic&apos;s Claude compares
-              your CV with each vacancy&apos;s requirements and explains the fit. Delete your CV any time ({p.name} members can also turn matching off), and what it found is deleted. Details are in the{" "}
+              your CV with each vacancy&apos;s requirements and explains the fit. {p.name} matches your CV with vacancies in the places your saved searches name (anywhere, if none names a place), following the Hide choices all your searches make and leaving out local-only posts outside countries you name; you can choose matches from anywhere on your account page. Delete your CV any time ({p.name} members can also turn matching off), and what it found is deleted. Details are in the{" "}
               <Link href="/privacy" className={link}>privacy policy</Link>.
             </>
           ),

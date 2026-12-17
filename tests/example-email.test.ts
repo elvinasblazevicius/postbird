@@ -15,6 +15,12 @@ describe("the example email", () => {
     expect(out).toContain(`<head><base target="_top">`);
   });
 
+  it("puts the logo in as a data: image, since the page's image rule blocks its address inside the frame", () => {
+    const html = `<html><head></head><body><img src="${absoluteUrl("/email-logo.png?v=7")}"></body></html>`;
+    const out = exampleLinks(html, [], false);
+    expect(out).toContain('src="data:image/png;base64,');
+    expect(out).not.toContain("email-logo.png");
+  });
   it("doesn't claim an AI check ran on the sample CV, and says 'past week' on a quiet day", () => {
     const out = exampleLinks(html, [job], true);
     expect(out).not.toContain("AI checked");

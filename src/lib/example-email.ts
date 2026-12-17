@@ -2,6 +2,7 @@ import type { JobListItem } from "@/lib/jobs";
 import { alertEmail, weeklyEmail, type AlertGroup } from "@/lib/email-templates";
 import type { Reason } from "@/lib/matching/score";
 import { absoluteUrl, jobPath } from "@/lib/site";
+import { EMAIL_LOGO_DATA_URI } from "@/lib/email-logo-data";
 
 /**
  * The example email on Pricing, the trial page and the alerts page: the real email, written by the
@@ -10,7 +11,9 @@ import { absoluteUrl, jobPath } from "@/lib/site";
  * - a vacancy's link opens its page here, not /api/go (which would count it as an email click);
  * - account and unsubscribe links go to the alerts page (there is no account behind an example);
  * - every link opens in the page around the example, not inside it;
- * - on a quiet day built from the past week, the email says "in the past week", not "since yesterday's email".
+ * - on a quiet day built from the past week, the email says "in the past week", not "since yesterday's email";
+ * - the logo is put in as a data: image: the sandboxed frame has no origin of its own, so the site's image rule
+ *   (img-src 'self') blocks the logo's address there and it showed as a broken image.
  */
 
 /** A sample CV's fit for the example's CV section: generic lines, about the CV, shown as a sample. */
@@ -48,6 +51,8 @@ export function exampleLinks(html: string, jobs: JobListItem[], pastWeek: boolea
   // The CV section shows a sample CV's fit, so it doesn't claim an AI check ran.
   out = out.replace("AI checked each one&#39;s requirements against your CV.", "Sample: how the fit looks for an example CV.").replace("AI checked each one's requirements against your CV.", "Sample: how the fit looks for an example CV.");
   if (pastWeek) out = out.replaceAll("since yesterday&#39;s email", "in the past week").replaceAll("since yesterday's email", "in the past week");
+  // The logo as a data: image (see above); the address the real email uses stays as it is otherwise.
+  out = out.replace(new RegExp(`${escapeRe(absoluteUrl("/email-logo.png"))}(\\?v=\\d+)?`, "g"), EMAIL_LOGO_DATA_URI);
   // Links open in the page around the example (the frame allows that only on a click).
   return out.replace("<head>", `<head><base target="_top">`);
 }

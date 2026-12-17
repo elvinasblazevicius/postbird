@@ -23,6 +23,7 @@ import { addAiSpend, addFreeCheckSpend, aiMonthlyBudget, aiStatus, freeCheckMont
 import { recordOpsEvent } from "@/lib/ops-events";
 import { FREE_CHECK, freeCheckJobIds } from "./free-check";
 import { KEEP } from "./score";
+import { cvMatchScope, filtersFromQuery } from "@/lib/jobs";
 
 /** Matches stored per CV, best first. */
 const MAX_MATCHES = 300;
@@ -283,13 +284,27 @@ async function aiJobs(ids: number[]): Promise<AiJob[]> {
  */
 type Scored = { rows: { job_id: number; score: number; reasons: unknown }[]; done: boolean; broken: boolean };
 
+/** The vacancies a member's CV is matched against, from their saved searches and their "anywhere" choice. */
+async function memberCvScope(subscriberId: number) {
+  const [rows, [sub]] = await Promise.all([
+    sql<{ search: string }[]>`select search from saved_searches where subscriber_id = ${subscriberId}`,
+    // Before migration 065 is applied (the scheduled jobs run main's code minutes before it), as if not chosen.
+    sql<{ anywhere: boolean }[]>`select coalesce(cv_match_anywhere, false) as anywhere from subscribers where id = ${subscriberId}`.catch(() => [{ anywhere: false }]),
+  ]);
+  return { cond: cvMatchScope(rows.map((r) => filtersFromQuery(r.search)), sub?.anywhere ?? false) };
+}
+
 /**
  * Screens, reviews and returns the matches of one CV (`cv`: its text with contact details removed).
  * `scope` (a free check): only these vacancies, `reviews` of them reviewed in all (the best screened,
  * however well they fit), and every reviewed one is returned, so the person sees what is missing too.
  */
 async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screened: number; reviewed: number }, stop: () => boolean, scope?: { ids: number[]; reviews: number; stale: boolean }): Promise<Scored> {
-  const inScope = () => (scope ? sql`and j.id = any(${scope.ids})` : sql``);
+  // A member's CV is matched only against the vacancies their saved searches point to (cvMatchScope: places,
+  // Hide choices, no local-only posts elsewhere); a free check has its own list of vacancies.
+  // (Wrapped in an object: a query fragment is "thenable", so awaiting it directly would run it.)
+  const member = scope ? null : await memberCvScope(subscriberId);
+  const inScope = () => (scope ? sql`and j.id = any(${scope.ids})` : sql`and ${member!.cond}`);
   // The AI service was unavailable for a call (ai.usage.outage; a call refused for its content is not that).
   let broken = false;
   const halt = () => stop() || broken;
