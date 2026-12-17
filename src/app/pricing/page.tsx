@@ -183,7 +183,7 @@ export default async function PricingPage() {
                     <dt className="text-sm font-medium text-[#c9d7f5]">
                       {plan.label}
                       {plan.note ? (
-                        <span className="absolute -top-2.5 right-3 rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-sm:hidden">Best value: {plan.note.toLowerCase()}</span><span className="sm:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
+                        <span className="absolute -top-2.5 right-3 whitespace-nowrap rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-lg:hidden">Best value: {plan.note.toLowerCase()}</span><span className="lg:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
                       ) : null}
                     </dt>
                     <dd className="mt-1.5">
