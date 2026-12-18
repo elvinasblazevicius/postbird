@@ -92,7 +92,7 @@ async function CityListing({ city, page }: { city: CityPage; page: number }) {
               {result.total === 1 ? "1 open vacancy" : `${result.total.toLocaleString("en-US")} open vacancies`} in {city.name}
               {result.pages > 1 ? <span className="ml-2 text-[0.95rem] font-normal text-slate">showing {from}–{from + result.items.length - 1}, newest first</span> : null}
             </h2>
-            <div className="mt-4"><JobList jobs={result.items} headingLevel={3} showNew={false} /></div>
+            <div className="mt-4"><JobList jobs={result.items} headingLevel={3} showNew={false} bookSource="city-results" partnerSource="city-results" /></div>
             {result.pages > 1 ? (
               <nav aria-label="Pagination" className="mt-8 flex flex-wrap items-center gap-3">
                 {page > 1 ? <Link rel="prev" href={jobsUrl({ page: page - 1 }, base)} className="btn btn-quiet">Previous</Link> : null}

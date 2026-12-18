@@ -497,6 +497,7 @@ export async function JobsBrowser({
             showNew={result.sort !== "newest"}
             firstPage={result.page === 1}
             bookSource="search-results"
+            partnerSource="search-results"
             // Once, on the first page of a search with exact matches: the same search, daily, with Premium.
             promo={BILLING_LIVE && result.page === 1 && result.matchMode === "all" ? { after: 6, node: <PremiumResultsCard search={alertSearch} /> } : undefined}
           />
@@ -552,7 +553,7 @@ export async function JobsBrowser({
         {fallback.length ? (
           <div className="mt-8">
             <h3 className="mb-3 font-sans text-base font-medium text-slate">Newest vacancies instead</h3>
-            <JobList jobs={fallback} showNew={false} />
+            <JobList jobs={fallback} showNew={false} bookSource="search-fallback" partnerSource="search-fallback" />
           </div>
         ) : null}
 

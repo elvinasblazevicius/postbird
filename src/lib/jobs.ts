@@ -877,14 +877,9 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   return c;
 }
 
-/** Title words of an internship or traineeship (folded: lower case, no accents). */
-/** Consultancy words in titles (folded): Consultant, Consultancy, Consultor(a), Consultoría, individual contractor, IC. Not "Consular". */
-/** Secondments in a (folded) title: "SECONDMENT – …", "Seconded National Experts", "SNE", French "détachement". */
-export const SECONDMENT_TITLE = "\\m(secondments?|seconded|snes?|detachements?)\\M";
-export const CONSULT_TITLE = "\\m(consultante?s?|consultancy|consultancies|consultor[ae]?s?|consultoria|individual contractors?|individual contract|ic)\\M";
-/** Volunteer posts in titles (folded): UN Volunteer, UNV, national or international volunteer, volontaire, voluntario/a. */
-export const VOLUNTEER_TITLE = "\\m(unv|un volunteers?|united nations volunteers?|national volunteers?|international volunteers?|volunteers?|volontaires?|voluntari[oa]s?)\\M";
-export const INTERN_TITLE = "\\m(interns?|internships?|trainees?|traineeships?|stagiaires?|pasantias?|pasantes?|practicas profesionales|blue book)\\M";
+// The title-word patterns live in src/lib/title-patterns.ts (no database code), so the browser can use them too.
+export { CONSULT_TITLE, INTERN_TITLE, SECONDMENT_TITLE, VOLUNTEER_TITLE } from "@/lib/title-patterns";
+import { CONSULT_TITLE, INTERN_TITLE, SECONDMENT_TITLE, VOLUNTEER_TITLE } from "@/lib/title-patterns";
 
 /**
  * Which vacancies a member's CV is matched against (src/lib/matching/run.ts), from their saved searches

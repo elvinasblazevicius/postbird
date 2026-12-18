@@ -86,3 +86,42 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
     </aside>
   );
 }
+
+/**
+ * The same offer as one short row inside search results, styled like the EPSO book row: the partner's logo tile (or the
+ * icon), its two lines, an outline button and the disclosure. Hidden in a Premium member's browser.
+ */
+export function PartnerRow({ job, source }: { job: PartnerJob; source: string }) {
+  const p = partnerFor(job);
+  if (!p) return null;
+  const { title, text } = p.copy(job, true);
+  const link = (extra: string) => (
+    <TrackedLink href={p.href} event="partner_click" source={`${p.id}:${source}`} target="_blank" rel="sponsored nofollow noopener" className={`btn btn-outline ${extra}`}>
+      {p.cta}
+      <span className="sr-only"> (opens {p.name} in a new tab)</span>
+      <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+    </TrackedLink>
+  );
+  return (
+    <aside data-premium-promo="" aria-label={`Partner: ${p.name}`} className="flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3">
+      {p.logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={p.logo} alt={p.name} width={56} height={56} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 self-start sm:self-center" />
+      ) : (
+        <span className="grid h-14 w-14 shrink-0 place-items-center self-start rounded-full bg-paper text-accent sm:self-center" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+            <path d="M10 2.8 4 5v4.6c0 3.6 2.6 6.3 6 7.6 3.4-1.3 6-4 6-7.6V5z" /><path d="M10 7.2v5.2M7.4 9.8h5.2" />
+          </svg>
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-ink">{title}</p>
+        <p className="mt-0.5 text-sm text-tint-ink">{text}</p>
+        <p className="mt-1 text-xs text-slate">{p.name} partner link: we may earn a commission.</p>
+        {/* Phones: the button under the text (no room beside it). */}
+        {link("mt-2.5 sm:hidden")}
+      </div>
+      {link("hidden shrink-0 whitespace-nowrap sm:inline-flex")}
+    </aside>
+  );
+}
