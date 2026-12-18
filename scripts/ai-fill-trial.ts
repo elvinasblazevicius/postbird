@@ -29,7 +29,7 @@ async function main() {
     let text = "";
     try {
       if (!(await allowed(j.apply_url, robots))) throw new Error("robots.txt");
-      const res = await fetch(j.apply_url, { headers: { "user-agent": "PostbirdBot/1.0 (+https://postbird.nuevanova.com/about)", accept: "text/html" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
+      const res = await fetch(j.apply_url, { headers: { "user-agent": "193FlagsBot/1.0 (+https://193flags.com/about)", accept: "text/html" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       text = htmlToText(mainContentHtml(await res.text()));
       if (text.length < 300) throw new Error("almost no text (page built with JavaScript?)");

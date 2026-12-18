@@ -168,6 +168,20 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The site moved from postbird.nuevanova.com to 193flags.com (18 Dec 2026): every page on the old address answers with a
+  // permanent redirect to the same page (and query) on the new one, so Google moves its listings and links in emails
+  // already sent keep working. /api/* still answers on the old address too: services that call it (Paddle and Resend
+  // webhooks, one-click unsubscribe in older emails) send POST requests, which a redirect would break.
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: "postbird.nuevanova.com" }],
+        destination: "https://193flags.com/:path",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
