@@ -1,5 +1,6 @@
 import { isLocalOnly } from "@/lib/grades";
-import { CONSULT_TITLE, INTERN_TITLE, VOLUNTEER_TITLE, type JobListItem } from "@/lib/jobs";
+import type { JobListItem } from "@/lib/jobs";
+import { CONSULT_TITLE, INTERN_TITLE, VOLUNTEER_TITLE } from "@/lib/title-patterns";
 
 /**
  * SafetyWing pays 10% of Nomad Insurance Essential and Complete purchases, renewals included, for up to a year.
@@ -17,7 +18,8 @@ export type Partner = {
   name: string;
   href: string;
   /** The headline and one line, worded for this vacancy. */
-  copy: (job: PartnerJob) => { title: string; text: string };
+  /** Its two lines for this vacancy; `inList` when shown among search results (it then sits between vacancies, not on one). */
+  copy: (job: PartnerJob, inList?: boolean) => { title: string; text: string };
   cta: string;
   /** An icon for the banner (src/components/partner-card.tsx). */
   icon?: "shield" | "exchange";
@@ -27,6 +29,8 @@ export type Partner = {
    * so these files are never edited, cropped or re-coloured; only scaled to fit.
    */
   banner?: { wide: string; narrow: string; alt: string; wideSize: [number, number]; narrowSize: [number, number] };
+  /** The partner's own square logo tile (unchanged), for the one-line offer inside search results. */
+  logo?: string;
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
   offer?: { code: string; text: string; how: string[] };
   /** Does this vacancy call for this offer? */
@@ -90,11 +94,13 @@ export const PARTNERS: Partner[] = [
       wideSize: [1456, 180],
       narrowSize: [600, 450],
     },
+    // Wise's own 300 x 300 logo tile from Partnerize (creativeref 1101l162779), unchanged.
+    logo: "/partners/wise-icon-300.png",
     // International posts and remote contracts with these employers are usually paid in US dollars, euros or Swiss francs,
     // often not the currency people live or send money home in. Comes after SafetyWing: one offer per page.
-    copy: (j) => j.is_remote
+    copy: (j, inList) => j.is_remote
       ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs." }
-      : { title: "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs." },
+      : { title: inList ? "Moving abroad for work?" : "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs." },
     cta: "See how Wise works",
     // Anything not limited to people already in the country (posts abroad and remote work), except remote internships
     // and volunteering, which are often unpaid, and posts in countries where Wise doesn't offer its services (someone

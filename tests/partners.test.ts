@@ -49,5 +49,6 @@ describe("partner offer wording", () => {
     const abroad = job({});
     expect(partnerFor(remote)!.copy(remote).title).toBe("Paid in another currency?");
     expect(partnerFor(abroad)!.copy(abroad).title).toBe("Moving for this job?");
+    expect(partnerFor(abroad)!.copy(abroad, true).title).toBe("Moving abroad for work?");
   });
 });

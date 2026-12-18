@@ -25,7 +25,7 @@ const siteConfig = {
    * free Vercel address automatically (or NEXT_PUBLIC_SITE_URL
    * if you set it in Vercel's environment variables).
    */
-  url: "https://postbird.nuevanova.com", // NEXT_PUBLIC_SITE_URL overrides this if set. Moves to the 193 Flags domain once it is bought
+  url: "https://193flags.com", // NEXT_PUBLIC_SITE_URL overrides this if set. The old address (postbird.nuevanova.com) redirects here: next.config.ts
 
   /** Address shown as the sender of alert emails (needs a verified domain in Resend). */
   emailFrom: "193 Flags <alerts@nuevanova.com>",

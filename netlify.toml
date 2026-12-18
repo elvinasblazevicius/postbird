@@ -21,3 +21,5 @@
 # and branch deploys don't send test visits to the ad account. A value here wins over the Netlify UI.
 [context.production.environment]
   NEXT_PUBLIC_META_PIXEL_ID = "678690642892717"
+  # The site's address (canonical links, sitemap, emails). Wins over any value in the Netlify UI.
+  NEXT_PUBLIC_SITE_URL = "https://193flags.com"

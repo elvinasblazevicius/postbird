@@ -6,7 +6,7 @@
 #   CRON_SECRET, ANALYTICS_SALT
 #                    required; use exactly the same values on Netlify and in GitHub. They key
 #                    the one-way trial markers written here and checked by the site (README Step 4).
-#   SITE_URL         your site's address, e.g. https://postbirdjobs.com (used in email links)
+#   SITE_URL         your site's address, https://193flags.com (used in email links)
 #   RESEND_API_KEY   (optional until email is set up)
 #   EMAIL_FROM       (optional) e.g. Postbird <alerts@yourdomain.com>
 #   INOREADER_FEED_URLS (optional) same as on your host

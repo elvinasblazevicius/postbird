@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 import { EpsoBook, isEuInstitution } from "./epso-book";
+import { PartnerRow } from "./partner-card";
+import { PARTNERS, partnerFor } from "@/lib/partners";
 import Link from "next/link";
 import type { JobListItem } from "@/lib/jobs";
 import { sameVacancyKey } from "@/lib/vacancy-key";
@@ -295,7 +297,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
  * at the top. A search's results whose titles hold the words come first (searchJobs); the first one
  * that only mentions them in its description gets a line above it.
  */
-export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource, promo, showNew = true }: { jobs: JobListItem[]; headingLevel?: 2 | 3; /** Off when sorted newest first. */ showNew?: boolean; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once per page: right after the first EU institution's vacancy, otherwise after the 8th (lists of 4 or more). */ bookSource?: string; /** One card after this many vacancies (the Premium card), never right next to the book. */ promo?: { after: number; node: React.ReactNode } }) {
+export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, firstPage = true, bookSource, partnerSource, promo, showNew = true }: { jobs: JobListItem[]; headingLevel?: 2 | 3; /** Off when sorted newest first. */ showNew?: boolean; mobileLimit?: number; phoneExtra?: { after: number; node: React.ReactNode }; firstPage?: boolean; /** Our EPSO book, once per page: right after the first EU institution's vacancy, otherwise after the 8th (lists of 4 or more). */ bookSource?: string; /** Partner offers (src/lib/partners.ts), each at most once per page, right after a vacancy it fits, at least 3 rows from the book, the Premium card and each other. */ partnerSource?: string; /** One card after this many vacancies (the Premium card), never right next to the book. */ promo?: { after: number; node: React.ReactNode } }) {
   const folded = foldSameVacancies(jobs);
   // Right after the first EU institution's vacancy; with none on the page, after the 8th result (or the last of a list
   // of at least 4: a short, unrelated list isn't padded with it).
@@ -303,6 +305,17 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
   const bookAfter = !bookSource ? -1 : firstEu >= 0 ? firstEu : folded.length >= 4 ? Math.min(7, folded.length - 1) : -1;
   let promoAfter = promo && folded.length > promo.after ? promo.after - 1 : -1;
   if (promoAfter >= 0 && bookAfter >= 0 && Math.abs(promoAfter - bookAfter) <= 2) promoAfter = bookAfter + 3 < folded.length - 1 ? bookAfter + 3 : -1;
+  // Partner rows: each partner at most once per page, right after the first vacancy from the 3rd on that it fits (SafetyWing
+  // after a consultancy or internship abroad, Wise after another post abroad or remote work), each row at least 3 vacancies
+  // from the book, the Premium card and the other partner's row.
+  const partnerRows = new Set<number>();
+  if (partnerSource && folded.length >= 5) {
+    const taken = [bookAfter, promoAfter];
+    for (const p of PARTNERS) {
+      const at = folded.findIndex(({ job }, i) => i >= 2 && taken.every((k) => k < 0 || Math.abs(i - k) > 2) && partnerFor(job)?.id === p.id);
+      if (at >= 0) { partnerRows.add(at); taken.push(at); }
+    }
+  }
   const extraAt = phoneExtra ? Math.min(phoneExtra.after, folded.length) : -1;
   const mentionAt = folded.findIndex(({ job }) => job.title_match === false);
   const mentionLine = mentionAt > 0 || (mentionAt === 0 && firstPage);
@@ -323,6 +336,7 @@ export function JobList({ jobs, headingLevel = 3, mobileLimit, phoneExtra, first
           </li>
           {i === promoAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}>{promo!.node}</li> : null}
           {i === bookAfter ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}><EpsoBook compact quiet source={bookSource!} /></li> : null}
+          {partnerRows.has(i) ? <li className={mobileLimit !== undefined && i >= mobileLimit ? "max-sm:hidden" : undefined}><PartnerRow job={j} source={partnerSource!} /></li> : null}
         </Fragment>
       ))}
       {extraAt === folded.length && extraAt >= 0 ? <li className="sm:hidden">{phoneExtra!.node}</li> : null}
