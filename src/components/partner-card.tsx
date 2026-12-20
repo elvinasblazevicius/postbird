@@ -1,4 +1,4 @@
-import { partnerFor, type PartnerJob } from "@/lib/partners";
+import { partnerById, partnerFor, type PartnerJob } from "@/lib/partners";
 import { CopyCode } from "./copy-code";
 import { TrackedLink } from "./tracking";
 
@@ -41,6 +41,12 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
       <img src="/world-dots.svg" alt="" aria-hidden="true" className="world-dots -right-24 -top-6 h-[calc(100%+3rem)] w-auto opacity-90" />
       <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-[999_1_16rem] items-start gap-3">
+          {p.mark ? (
+            <span aria-hidden="true" className="mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-paper" style={p.markBg ? { background: p.markBg } : undefined}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.mark} alt="" width={40} height={78} loading="lazy" decoding="async" className="h-7 w-auto" />
+            </span>
+          ) : (
           <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper text-brand">
             <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
               {p.icon === "exchange" ? (
@@ -51,6 +57,7 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
               )}
             </svg>
           </span>
+          )}
           <div className="min-w-0">
             <p className="font-bold leading-snug text-ink">{title}</p>
             <p className="text-sm text-slate">{text}</p>
@@ -91,9 +98,9 @@ export function PartnerCard({ job, source, className = "" }: { job: PartnerJob; 
  * The same offer as one short row inside search results, styled like the EPSO book row: the partner's logo tile (or the
  * icon), its two lines, an outline button and the disclosure. Hidden in a Premium member's browser.
  */
-export function PartnerRow({ job, source }: { job: PartnerJob; source: string }) {
-  const p = partnerFor(job);
-  if (!p) return null;
+export function PartnerRow({ job, source, partnerId }: { job: PartnerJob; source: string; /** Which partner (JobList picks one that fits this vacancy). */ partnerId: string }) {
+  const p = partnerById(partnerId);
+  if (!p || !p.fits(job)) return null;
   const { title, text } = p.copy(job, true);
   const link = (extra: string) => (
     <TrackedLink href={p.href} event="partner_click" source={`${p.id}:${source}`} target="_blank" rel="sponsored nofollow noopener" className={`btn btn-outline ${extra}`}>
@@ -107,6 +114,12 @@ export function PartnerRow({ job, source }: { job: PartnerJob; source: string })
       {p.logo ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={p.logo} alt={p.name} width={56} height={56} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 self-start sm:self-center" />
+      ) : p.mark ? (
+        // The name is in the text and the label already, so the mark is decoration for screen readers.
+        <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center self-start rounded-full bg-paper sm:self-center" style={p.markBg ? { background: p.markBg } : undefined}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={p.mark} alt="" width={40} height={78} loading="lazy" decoding="async" className="h-9 w-auto" />
+        </span>
       ) : (
         <span className="grid h-14 w-14 shrink-0 place-items-center self-start rounded-full bg-paper text-accent sm:self-center" aria-hidden="true">
           <svg viewBox="0 0 20 20" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">

@@ -221,10 +221,10 @@ export default function PrivacyPage() {
 
         <H2>Partner links</H2>
         <p>
-          Some vacancy pages show one offer from a partner whose service fits the vacancy, such as health insurance for consultants (SafetyWing) or an account for being paid in another currency (Wise). These are
+          Some vacancy pages and search results show an offer from a partner whose service fits the vacancy, such as travel medical insurance (SafetyWing) or an account for being paid in another currency (Wise). These are
           affiliate links: if you sign up or buy through one, the partner may pay us a commission, at no extra cost to you. The link takes you to the partner&apos;s site,
           which may set its own cookies to record that you came from us and has its own privacy policy. We only count the click, as described above. Premium
-          members see no partner offers.
+          members see no partner offers while signed in.
         </p>
         {BILLING_LIVE ? <H2 id="payments">Payments</H2> : null}
         {BILLING_LIVE ? (

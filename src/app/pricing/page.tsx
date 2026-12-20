@@ -76,7 +76,7 @@ export default async function PricingPage() {
         ],
         [
           `What does ${p.name} add?`,
-          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
+          <>Four things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
         ],
       ]
     : [];
@@ -155,12 +155,14 @@ export default async function PricingPage() {
       </header>
 
       {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
-      <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2" id="plans">
+      {/* From md up both cards share five rows (name, price, button, "What you get", list: CSS subgrid), so their buttons
+          and lists start at the same height. */}
+      <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2 md:gap-y-0" id="plans">
         {BILLING_LIVE ? (
           <PremiumCard
             size="lg"
             headingId="plan-premium"
-            className="md:order-2"
+            className="md:order-2 md:row-span-5 md:grid md:grid-rows-subgrid md:gap-y-0"
             memberView
             pricesFirst
             badge={`${p.trialDays} days free`}
@@ -171,7 +173,7 @@ export default async function PricingPage() {
               </>
             }
             items={[
-              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),
+              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2], noAds: p.features[3] }),
               ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
             ]}
             extra={
@@ -214,12 +216,19 @@ export default async function PricingPage() {
             <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
           </section>
         )}
-        <section className="flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1" aria-labelledby="plan-free">
+        <section className={`flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1 ${BILLING_LIVE ? "md:row-span-5 md:grid md:grid-rows-subgrid md:gap-y-0" : ""}`} aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-ink">Free</h2>
-          <p className="mt-4"><span className="font-display text-4xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
-          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline mt-5">
-            {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
-          </Link>
+          {/* The price in a tile like Premium's plan tiles, so the two cards' prices sit level. */}
+          <div className="mt-6 rounded-xl bg-mist p-3.5 ring-1 ring-rule">
+            <p className="text-sm font-medium text-slate">Free plan</p>
+            <p className="mt-1.5"><span className="font-display text-3xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
+          </div>
+          <div className="mt-5 md:self-start">
+            <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline w-full">
+              {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
+            </Link>
+            <p className="mt-2.5 text-center text-xs font-medium text-slate">Unsubscribe any time</p>
+          </div>
           <h3 className="mt-7 border-t border-rule pt-5 text-base font-semibold text-ink">What you get</h3>
           <ul className="mt-3 space-y-3 text-ink">
             {[

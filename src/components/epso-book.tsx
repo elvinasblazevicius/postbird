@@ -24,7 +24,7 @@ export function EpsoBook({ className = "", source, compact = false, quiet = fals
   if (compact) {
     // In a list of vacancies, right after an EU institution's: one short row, plainly marked as our own book.
     return (
-      <aside aria-label="EPSO test preparation, our book" className={`flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
+      <aside data-premium-promo="" aria-label="EPSO test preparation, our book" className={`flex items-center gap-4 rounded-xl border border-dashed border-sky-rule bg-sky-wash/60 px-4 py-3 ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={EPSO_BOOK.cover} alt="" width={64} height={102} className="h-[90px] w-14 shrink-0 rounded sm:h-[102px] sm:w-16 shadow-[0_2px_8px_rgba(11,31,58,0.18)]" loading="lazy" />
         <div className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ export function EpsoBook({ className = "", source, compact = false, quiet = fals
     );
   }
   return (
-    <aside aria-label="EPSO test preparation" className={`flex flex-wrap items-center gap-x-5 gap-y-4 rounded-xl border border-rule bg-paper p-4 sm:p-5 ${className}`}>
+    <aside data-premium-promo="" aria-label="EPSO test preparation" className={`flex flex-wrap items-center gap-x-5 gap-y-4 rounded-xl border border-rule bg-paper p-4 sm:p-5 ${className}`}>
       {/* Phones: cover beside the title, the description under both. Wider screens: cover on the left of everything. */}
       <div className="grid min-w-0 flex-[999_1_22rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 sm:grid-rows-[auto_1fr] sm:gap-x-5 sm:gap-y-1">
         {/* eslint-disable-next-line @next/next/no-img-element */}
