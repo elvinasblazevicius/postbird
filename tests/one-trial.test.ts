@@ -197,7 +197,7 @@ describe("createCheckoutSession (Stripe API mocked)", () => {
   });
 
   it("creates the session with the pinned API version and returns its page", async () => {
-    expect(await createCheckoutSession({ ...BASE, trialDays: 14 })).toBe("https://checkout.stripe.com/c/pay/cs_test_a1");
+    expect(await createCheckoutSession({ ...BASE, trialDays: 14 })).toEqual({ id: "cs_test_a1", url: "https://checkout.stripe.com/c/pay/cs_test_a1" });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ url: "https://api.stripe.com/v1/checkout/sessions", method: "POST", auth: "Bearer rk_test_0123456789", version: "2026-04-22.dahlia" });
     expect(calls[0].body).toMatchObject({ "managed_payments[enabled]": "true", "line_items[0][price]": PRICE, customer_email: "c@example.org", "subscription_data[metadata][ref]": REF, "subscription_data[trial_period_days]": "14" });
@@ -263,7 +263,7 @@ describe("time limits for Stripe calls a visitor waits for (fetch mocked)", () =
 
   it("calls share one budget, and a Stripe that doesn't answer is given up on", async () => {
     const budget = userStripeBudget();
-    expect(await createCheckoutSession({ ...BASE, trialDays: 14 }, budget)).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+    expect((await createCheckoutSession({ ...BASE, trialDays: 14 }, budget)).url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
     expect(await createPortalSession("cus_Q1hv6y1jedq4p1", "https://x.test/account", budget)).toMatch(/^https:\/\/billing\.stripe\.com\//);
     expect(signals).toHaveLength(2);
     expect(signals.every((sig) => sig instanceof AbortSignal && !sig.aborted)).toBe(true);
@@ -371,9 +371,9 @@ describe("Stripe customer, cancel and self-check calls (Stripe API mocked)", () 
           : Response.json({ data: [] });
     respond = good;
     expect(await billingSelfCheck(PRICE)).toEqual([
-      { name: "Price read", ok: true, detail: "OK: the monthly price can be read (tax code txcd_10701401)." },
-      { name: "Customer read", ok: true, detail: "OK: customers can be read." },
-      { name: "Customer portal", ok: true, detail: "OK: customers can cancel and update their payment method." },
+      { name: "Price read", ok: true, detail: "The monthly price can be read (tax code txcd_10701401)." },
+      { name: "Customer read", ok: true, detail: "Customers can be read." },
+      { name: "Customer portal", ok: true, detail: "Customers can cancel and update their payment method." },
     ]);
     expect(calls.map((c) => c.url)).toEqual([
       `https://api.stripe.com/v1/prices/${PRICE}?expand%5B0%5D=product`,

@@ -59,7 +59,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       await sql.unsafe("alter table events rename to events_hidden");
-      await expect(payments.recordFirstPayment(SUB(1), "month")).resolves.toBeUndefined();
+      await expect(payments.recordFirstPayment(SUB(1), "month")).resolves.toBe(false);
       await expect(payments.recordPlanEnded(SUB(1), "past_due", {})).resolves.toBeUndefined();
     } finally {
       await sql.unsafe("alter table if exists events_hidden rename to events");
@@ -89,13 +89,23 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
       const r = await billing.handleBillingEvent(event(sub, status) as never);
       expect(r.outcome).toBe("applied");
     };
+    /** Stripe's invoice.paid with money (the webhook turns it into "payment.succeeded"). */
+    const pay = async (sub: string) => {
+      const r = await billing.handleBillingEvent({ event_id: `evt_pay_${++seq}`, event_type: "payment.succeeded", occurred_at: new Date(Date.now() + seq * 1000).toISOString(), data: { subscription_id: sub } });
+      expect(r.outcome).toBe("applied");
+    };
 
     it("a trial that turns into a paid plan records one first payment, and its later end counts as paid", async () => {
       const sub = await trialing(1);
+      // On Stripe the plan turns active when its first invoice is made, before it is paid: nothing counted yet.
       await apply(sub, "active");
-      await apply(sub, "active"); // a renewal: not a first payment
+      expect(await events()).toEqual([]);
+      await pay(sub);
+      await apply(sub, "active");
+      await pay(sub); // a renewal: not a first payment
       await apply(sub, "past_due");
-      await apply(sub, "active"); // the failed renewal recovered: still not a first payment
+      await apply(sub, "active");
+      await pay(sub); // the failed renewal recovered: still not a first payment
       await apply(sub, "canceled");
       const got = await events();
       expect(got.map((e) => e.type)).toEqual(["first_payment", "subscription_canceled"]);

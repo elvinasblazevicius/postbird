@@ -92,6 +92,12 @@ export const PLAN_STARTED = "Your plan has already started: check your inbox for
  * any Stripe error as it is (the caller then prepares nothing: better no page than a second payable one).
  */
 async function closeOpenPages(subscriberId: number, opts: BillingCallOptions): Promise<void> {
+  // A page completed recently whose subscription Stripe hasn't reported yet: that plan is on its way.
+  const [done] = await sql`
+    select 1 from paddle_checkouts
+    where subscriber_id = ${subscriberId} and subscription_id is null and completed_at is not null
+      and created_at > now() - make_interval(hours => ${CHECKOUT_RETURN_HOURS}) - make_interval(mins => ${CHECKOUT_SESSION_MINUTES})`;
+  if (done) throw new CheckoutStarted();
   const open = await sql<{ ref: string; stripe_session_id: string }[]>`
     select ref, stripe_session_id from paddle_checkouts
     where subscriber_id = ${subscriberId} and subscription_id is null and completed_at is null and stripe_session_id is not null

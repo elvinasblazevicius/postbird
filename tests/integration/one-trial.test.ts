@@ -84,6 +84,8 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     return fd;
   };
 
+  let sessionSeq = 0;
+  const sessionStatus = new Map<string, string>();
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
     process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
@@ -110,7 +112,11 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
         if (paddleHangs) await new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
         if (paddleDelayMs) await new Promise((r) => setTimeout(r, paddleDelayMs));
         if (paddleDown) return Response.json({ error: { code: "internal_error" } }, { status: 500 });
-        if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: "cs_test_a1b2c3", object: "checkout.session", url: CHECKOUT_URL });
+        // Checkout pages: each new one gets its own id; an earlier one is looked up (open) and closed before the next.
+        if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: `cs_test_${String(++sessionSeq).padStart(6, "0")}`, object: "checkout.session", url: CHECKOUT_URL });
+        const cs = u.match(/\/checkout\/sessions\/(cs_test_\w+?)(\/expire)?$/);
+        if (cs && method === "GET") return Response.json({ id: cs[1], object: "checkout.session", status: sessionStatus.get(cs[1]) ?? "open" });
+        if (cs && method === "POST" && cs[2]) { sessionStatus.set(cs[1], "expired"); return Response.json({ id: cs[1], status: "expired" }); }
         const ctm = u.match(/\/customers\/(cus_\w+)$/)?.[1];
         if (method === "GET" && ctm && CUSTOMERS[ctm]) return Response.json({ id: ctm, object: "customer", email: CUSTOMERS[ctm] });
         return Response.json({ error: { code: "not_found" } }, { status: 404 });
@@ -698,5 +704,61 @@ describe("pressing the continue button", () => {
     // No email round trip.
     expect(sent).toHaveLength(0);
     await sql`delete from subscribers where id in (${fresh.id}, ${had.id})`;
+  });
+
+  describe("Stripe's checkout pages", () => {
+    const sessionOf = async (ref: string) => (await sql`select stripe_session_id from paddle_checkouts where ref = ${ref}`)[0].stripe_session_id as string | null;
+    const age = (ref: string, mins: number) => sql`update paddle_checkouts set created_at = now() - make_interval(mins => ${mins}) where ref = ${ref}`;
+
+    it("a new page for the same address closes the one still open (no checkout paid twice); one completed meanwhile stops a new one", async () => {
+      const first = await billing.startCheckout({ email: "two-pages@example.org", plan: "monthly", search: null, visitor: "v1" });
+      const ref1 = (first as { ref: string }).ref;
+      expect(await links.checkoutPageForRef(ref1)).toEqual({ ok: true, url: CHECKOUT_URL });
+      const s1 = (await sessionOf(ref1))!;
+      expect(s1).toMatch(/^cs_test_/);
+
+      // Later (past the 5 minutes), someone else starts a checkout for the address: the first page is closed first.
+      await age(ref1, 10);
+      paddleCalls.length = 0;
+      const second = await billing.startCheckout({ email: "two-pages@example.org", plan: "quarterly", search: null, visitor: "v2" });
+      const ref2 = (second as { ref: string }).ref;
+      expect(await links.checkoutPageForRef(ref2)).toEqual({ ok: true, url: CHECKOUT_URL });
+      expect(paddleCalls.map((c) => `${c.method} ${c.url.replace("https://api.stripe.com/v1", "")}`)).toEqual([
+        `GET /checkout/sessions/${s1}`, `POST /checkout/sessions/${s1}/expire`, "POST /checkout/sessions",
+      ]);
+      expect(sessionStatus.get(s1)).toBe("expired");
+      expect(await sessionOf(ref1)).toBeNull();
+
+      // The second page was completed (trial started) before Stripe's events arrived: no third page.
+      const s2 = (await sessionOf(ref2))!;
+      sessionStatus.set(s2, "complete");
+      await age(ref2, 10);
+      const third = await billing.startCheckout({ email: "two-pages@example.org", plan: "monthly", search: null, visitor: "v3" });
+      expect(await links.checkoutPageForRef((third as { ref: string }).ref)).toEqual({ ok: false, error: links.PLAN_STARTED });
+      expect((await sql`select completed_at from paddle_checkouts where ref = ${ref2}`)[0].completed_at).not.toBeNull();
+      // Resuming any of them is refused too.
+      expect(await links.resumeCheckout(ref1)).toMatchObject({ ok: false, started: true });
+    });
+
+    it("the done page counts a checkout only once Stripe says it was completed", async () => {
+      const res = await billing.startCheckout({ email: "done-check@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      await links.checkoutPageForRef(ref);
+      const sid = (await sessionOf(ref))!;
+      // Opened by hand after leaving Stripe's page: not completed.
+      expect(await links.findCheckout(ref)).toMatchObject({ completed: false, started: false, trial: true, confirmFirst: true });
+      sessionStatus.set(sid, "complete");
+      expect(await links.findCheckout(ref)).toMatchObject({ completed: true });
+      expect((await sql`select completed_at from paddle_checkouts where ref = ${ref}`)[0].completed_at).not.toBeNull();
+      // Stripe's checkout.session.completed marks it too (here for a fresh checkout, without asking Stripe).
+      const other = await billing.startCheckout({ email: "done-webhook@example.org", plan: "monthly", search: null });
+      const ref2 = (other as { ref: string }).ref;
+      await billing.handleBillingEvent({ event_id: "evt_done_1", event_type: "checkout.completed", occurred_at: new Date().toISOString(), data: { subscription_id: null, custom_data: { ref: ref2 } } });
+      expect((await sql`select completed_at from paddle_checkouts where ref = ${ref2}`)[0].completed_at).not.toBeNull();
+      // Nothing but a reference from the last 2 hours counts.
+      expect(await links.findCheckout("not-a-ref")).toBeNull();
+      await age(ref, 3 * 60);
+      expect(await links.findCheckout(ref)).toBeNull();
+    });
   });
 });

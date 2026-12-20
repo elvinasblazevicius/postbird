@@ -73,6 +73,8 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
   };
   const tok = (email: string) => `unsub-${email.replace(/[^\w-]/g, "-")}`.padEnd(24, "x");
 
+  let sessionSeq = 0;
+  const sessionStatus = new Map<string, string>();
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
     process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
@@ -98,7 +100,11 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
         if (paddleDown) return Response.json({ error: { code: "internal_error" } }, { status: 500 });
         const ctm = u.match(/\/customers\/(cus_\w+)$/)?.[1];
         if (method === "GET" && ctm && CUSTOMERS[ctm]) return Response.json({ id: ctm, object: "customer", email: CUSTOMERS[ctm] });
-        if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: "cs_test_safety", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test_safety" });
+        // Checkout pages: each new one gets its own id; an earlier one is looked up (open) and closed before the next.
+        if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: `cs_test_${String(++sessionSeq).padStart(6, "0")}`, object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test_safety" });
+        const cs = u.match(/\/checkout\/sessions\/(cs_test_\w+?)(\/expire)?$/);
+        if (cs && method === "GET") return Response.json({ id: cs[1], object: "checkout.session", status: sessionStatus.get(cs[1]) ?? "open" });
+        if (cs && method === "POST" && cs[2]) { sessionStatus.set(cs[1], "expired"); return Response.json({ id: cs[1], status: "expired" }); }
         const sub = u.match(/\/subscriptions\/(sub_\w+)$/)?.[1];
         if (method === "DELETE" && sub) {
           if (canceledInStripe.has(sub)) return Response.json({ error: { code: "resource_missing", type: "invalid_request_error" } }, { status: 404 });

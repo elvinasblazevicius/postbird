@@ -50,22 +50,28 @@ export function Breadcrumbs({ items, dark = false, back }: { items: Crumb[]; dar
  * text page's body (.wrap-text) starts there too. `width` is no longer used (kept so callers still compile).
  * `note`: a small line under the intro (e.g. non-affiliation).
  * `subline`: a short line right under the title (an organization page's "Open vacancies").
+ * `tone="blue"`: the home page's deep brand-blue field (.hero-blue) with white text, for the pages that
+ * sell the plan (the free trial page), so they look like the home page rather than an inner page.
+ * `art`: decoration beside the text on wide screens only (the home page's flag ribbon), never on phones.
  */
-export function PageHeader({ title, subline, intro, crumbs, badge, compact = false, note, children }: { title: string; subline?: string; intro?: React.ReactNode; crumbs?: Crumb[]; badge?: React.ReactNode; compact?: boolean; width?: string; note?: React.ReactNode; children?: React.ReactNode }) {
+export function PageHeader({ title, subline, intro, crumbs, badge, compact = false, note, tone = "light", art, children }: { title: string; subline?: string; intro?: React.ReactNode; crumbs?: Crumb[]; badge?: React.ReactNode; compact?: boolean; width?: string; note?: React.ReactNode; tone?: "light" | "blue"; art?: React.ReactNode; children?: React.ReactNode }) {
+  const blue = tone === "blue";
+  const soft = blue ? "text-white/85" : "text-slate";
   return (
-    <header className="brand-band">
-      <div className={`wrap ${compact ? "pb-4 pt-4 sm:pb-9 sm:pt-7" : "pb-9 pt-7"}`}>
-        {crumbs ? <div className={compact ? "hidden sm:block" : undefined}><Breadcrumbs items={crumbs} /></div> : null}
+    <header className={blue ? "hero-blue overflow-hidden border-b border-[#0a4fa8] text-white" : "brand-band"}>
+      <div className={`wrap relative ${compact ? "pb-4 pt-4 sm:pb-9 sm:pt-7" : "pb-9 pt-7"} ${blue ? "sm:pb-12" : ""}`}>
+        {art ? <div className="absolute inset-y-0 right-4 hidden w-[34%] items-center justify-end lg:flex xl:right-8"><div className="origin-right scale-[0.8]">{art}</div></div> : null}
+        {crumbs ? <div className={compact ? "hidden sm:block" : undefined}><Breadcrumbs items={crumbs} dark={blue} /></div> : null}
         <div className={`flex items-center gap-4 ${compact ? "sm:mt-4" : "mt-4"}`}>
           {badge}
           <div className="min-w-0">
-            <h1 className={`text-ink ${compact ? "h1-compact" : ""}`}>{title}</h1>
-            {subline ? <p className="mt-1 text-[1.05rem] font-medium text-slate">{subline}</p> : null}
+            <h1 className={`${blue ? "text-white" : "text-ink"} ${compact ? "h1-compact" : ""}`}>{title}</h1>
+            {subline ? <p className={`mt-1 text-[1.05rem] font-medium ${soft}`}>{subline}</p> : null}
           </div>
         </div>
-        {intro ? <div className={`measure mt-3 text-[1.05rem] leading-relaxed text-slate ${compact ? "hidden sm:block" : ""}`}>{intro}</div> : null}
+        {intro ? <div className={`measure mt-3 text-[1.05rem] leading-relaxed ${blue ? "text-white/90" : "text-slate"} ${compact ? "hidden sm:block" : ""}`}>{intro}</div> : null}
         {/* Compact (results pages): on phones the results come first; the note is in the footer of every page too. */}
-        {note ? <p className={`measure text-sm text-slate ${compact ? "hidden sm:mt-3 sm:block" : "mt-3"}`}>{note}</p> : null}
+        {note ? <p className={`measure text-sm ${soft} ${compact ? "hidden sm:mt-3 sm:block" : "mt-3"}`}>{note}</p> : null}
         {children}
       </div>
     </header>

@@ -73,7 +73,10 @@ function DoneBox({ phase, dark }: { phase: Done; dark: boolean }) {
   );
 }
 
-/** The plan choice (3 months preselected, the best value). */
+/**
+ * The plan choice (3 months preselected, the best value). On light pages the chosen plan turns into
+ * the Premium card's look (deep navy with a gold edge, as on /pricing); the other stays white.
+ */
 function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: boolean; compact: boolean; plan: "monthly" | "quarterly"; setPlan: (p: "monthly" | "quarterly") => void; locked?: boolean }) {
   const plans = planOptions();
   return (
@@ -85,29 +88,29 @@ function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: bo
         {plans.map((p) => (
           <label
             key={p.value}
-            className={`relative flex cursor-pointer flex-col rounded-xl border-2 px-3 pb-3 pt-4 transition-colors sm:px-4 sm:pb-3.5 ${
+            className={`group relative flex cursor-pointer flex-col rounded-xl border-2 px-3 pb-3 pt-4 transition-colors sm:px-4 sm:pb-3.5 ${
               dark
                 ? "border-white/25 text-white has-[:checked]:border-[var(--highlight)] has-[:checked]:bg-white/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/70"
-                : "border-rule bg-paper text-ink hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--rule))] has-[:checked]:border-accent has-[:checked]:bg-[color-mix(in_srgb,var(--accent)_6%,white)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[color-mix(in_srgb,var(--accent)_35%,transparent)]"
+                : "border-rule bg-paper text-ink hover:border-gold has-[:checked]:border-gold has-[:checked]:bg-[#0A2566] has-[:checked]:text-white has-[:checked]:shadow-[0_8px_22px_rgba(10,37,102,0.25)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[color-mix(in_srgb,var(--accent)_35%,transparent)] has-[:focus-visible]:ring-offset-2"
             }`}
           >
             {p.best ? (
-              <span className="absolute -top-3 left-3 rounded-full sm:left-4 bg-remote px-2.5 py-0.5 text-xs font-semibold tracking-wide text-white shadow-sm">Best value</span>
+              <span className="absolute -top-3 left-3 rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold tracking-wide text-ink shadow-sm sm:left-4">Best value</span>
             ) : null}
             <span className="flex items-center justify-between gap-2">
               <span className="font-semibold">{p.label}</span>
-              <input type="radio" name="plan" value={p.value} checked={plan === p.value} onChange={() => setPlan(p.value)} className={`h-4 w-4 ${dark ? "accent-[var(--highlight)]" : "accent-[var(--accent)]"}`} />
+              <input type="radio" name="plan" value={p.value} checked={plan === p.value} onChange={() => setPlan(p.value)} className={`h-4 w-4 ${dark ? "accent-[var(--highlight)]" : "accent-[var(--accent)] checked:accent-[var(--gold)]"}`} />
             </span>
             <span className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
               <span className="font-display text-[1.6rem] font-semibold leading-none sm:text-3xl">{p.price}</span>
-              <span className={`text-sm ${dark ? "text-white/90" : "text-slate"}`}>{p.per}</span>
+              <span className={`text-sm ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{p.per}</span>
             </span>
             <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              {p.perMonth ? <span className={`font-semibold ${dark ? "text-white" : "text-remote"}`}>{p.perMonth}</span> : null}
+              {p.perMonth ? <span className={`font-semibold ${dark ? "text-white" : "text-ink group-has-[:checked]:text-gold"}`}>{p.perMonth}</span> : null}
               {p.note ? (
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${dark ? "bg-white/15 text-white" : "bg-remote-bg text-remote"}`}>{p.note}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${dark ? "bg-white/15 text-white" : "bg-[#fff3d1] text-ink group-has-[:checked]:bg-gold"}`}>{p.note}</span>
               ) : null}
-              {!p.perMonth && !p.note ? <span className={dark ? "text-white/90" : "text-slate"}>{p.detail}, cancel any time</span> : null}
+              {!p.perMonth && !p.note ? <span className={dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}>{p.detail}, cancel any time</span> : null}
             </span>
           </label>
         ))}

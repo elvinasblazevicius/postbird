@@ -101,6 +101,16 @@ describe("toBillingEvent", () => {
     expect(e).toEqual({ event_id: "evt_2", event_type: "checkout.completed", occurred_at: "2026-12-20T10:00:05.000Z", data: { subscription_id: "sub_1QabcDEF", custom_data: { ref: "r".repeat(32) } } });
   });
 
+  it("a paid invoice is a payment of its subscription; a trial's $0 invoice is not", () => {
+    const inv = (o: Record<string, unknown>) => toBillingEvent({ id: "evt_5", type: "invoice.paid", created, data: { object: { object: "invoice", ...o } } });
+    expect(inv({ amount_paid: 999, parent: { subscription_details: { subscription: "sub_1QabcDEF" } } }))
+      .toEqual({ event_id: "evt_5", event_type: "payment.succeeded", occurred_at: "2026-12-20T10:00:05.000Z", data: { subscription_id: "sub_1QabcDEF" } });
+    // Older API versions put the subscription on the invoice itself.
+    expect(inv({ amount_paid: 1999, subscription: "sub_1QabcDEF" })?.event_type).toBe("payment.succeeded");
+    expect(inv({ amount_paid: 0, parent: { subscription_details: { subscription: "sub_1QabcDEF" } } })?.event_type).toBe("invoice.paid");
+    expect(inv({ amount_paid: 500 })?.event_type).toBe("invoice.paid");
+  });
+
   it("anything else keeps its type with no data; a subscription event without a subscription carries none", () => {
     expect(toBillingEvent({ id: "evt_3", type: "invoice.paid", created, data: { object: { object: "invoice", customer_email: "a@example.org" } } }))
       .toEqual({ event_id: "evt_3", event_type: "invoice.paid", occurred_at: "2026-12-20T10:00:05.000Z", data: {} });
