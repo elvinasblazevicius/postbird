@@ -71,10 +71,10 @@ const siteConfig = {
   },
 
   /**
-   * Paid email alerts shown on /pricing. Real billing (Paddle) switches on when
-   * the Paddle env vars are set (src/lib/billing/live.ts); until then the
+   * Paid email alerts shown on /pricing. Real billing (Stripe) switches on when
+   * the Stripe price env vars are set (src/lib/billing/live.ts); until then the
    * sign-up boxes collect early-access emails and say nothing is charged.
-   * Prices here must match the Paddle prices; plans[0] is monthly, plans[1] 3 months.
+   * Prices here must match the Stripe prices; plans[0] is monthly, plans[1] 3 months.
    */
   /**
    * Email alerts. true = a free weekly email (Mondays) with the new matches for

@@ -426,6 +426,6 @@ describe("emails that lead to a checkout or to billing", () => {
   });
 
   it("tax wording is true whichever tax behaviour Stripe's prices use", () => {
-    expect(TAX_LINE).toBe("Prices in US dollars. Depending on where you live, VAT or sales tax is included or added; Stripe shows the exact total before you pay.");
+    expect(TAX_LINE).toBe("Prices are set in US dollars; Stripe may show and charge the equivalent in your local currency. Depending on where you live, VAT or sales tax is included or added; Stripe shows the exact total before you pay.");
   });
 });

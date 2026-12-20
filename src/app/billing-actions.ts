@@ -14,7 +14,7 @@ import { planPriceNumber } from "@/lib/early-access-copy";
 import { findByManageToken, sendAccountLink } from "@/lib/account";
 import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { checkoutReply, continueCheckout, createCheckoutLink, rememberCheckout, resumeCheckout, sendCheckoutLink, stripeCheckoutUrl, type CheckoutState } from "@/lib/billing/checkout-links";
+import { checkoutPageForRef, checkoutReply, continueCheckout, createCheckoutLink, rememberCheckout, resumeCheckout, sendCheckoutLink, type CheckoutState } from "@/lib/billing/checkout-links";
 import { planRenewal } from "@/lib/billing/notices";
 import { renewalAcknowledged, RENEWAL_ACK_REQUIRED } from "@/lib/billing/renewal-consent";
 import { createPortalSession, isStripeConfigured, userStripeBudget } from "@/lib/billing/stripe";
@@ -77,14 +77,9 @@ export async function startCheckoutAction(_prev: CheckoutState, form: FormData):
         });
       }
     }
-    // A visitor is waiting: at most ~3 s per Stripe call and 7 s in all.
-    const url = res.ok && "ref" in res
-      ? await stripeCheckoutUrl({ ref: res.ref, email: res.email, plan, trial: true }, userStripeBudget()).catch((e: Error) => {
-          console.error("checkout session failed", e.message);
-          return null;
-        })
-      : null;
-    const reply = checkoutReply(res, plan, url);
+    // A visitor is waiting: at most ~3 s per Stripe call and 6 s in all.
+    const page = res.ok && "ref" in res ? await checkoutPageForRef(res.ref, userStripeBudget()) : null;
+    const reply = checkoutReply(res, plan, page?.ok ? page.url : null, page && !page.ok ? page.error : undefined);
     if (reply.status === "ready") rememberCheckout(await cookies(), reply.ref, process.env.NODE_ENV === "production");
     return reply;
   } catch (e) {
@@ -168,9 +163,12 @@ export async function metaCheckoutAction(ref: string, trial: boolean, meta: stri
   if (!match) return;
   const h = await headers();
   if ((await safeRateLimit(`meta-checkout:${clientIp(h)}`, 20, 3600)) !== "ok") return;
+  // Only a checkout whose page was completed (trial started or paid), and only once per checkout.
   const [row] = await sql<{ email: string; plan: string }[]>`
-    select s.email, c.plan from paddle_checkouts c join subscribers s on s.id = c.subscriber_id
-     where c.ref = ${ref} and c.created_at > now() - interval '2 hours'`.catch(() => []);
+    update paddle_checkouts c set conversion_sent_at = now() from subscribers s
+     where s.id = c.subscriber_id and c.ref = ${ref} and c.created_at > now() - interval '2 hours'
+       and (c.completed_at is not null or c.subscription_id is not null) and c.conversion_sent_at is null
+     returning s.email, c.plan`.catch(() => []);
   if (!row) return;
   const ip = clientIp(h);
   const ua = h.get("user-agent");
@@ -303,7 +301,7 @@ async function openPortal(target: BillingTarget): Promise<FormState> {
   if (limit === "limited") return { status: "error", message: "Too many attempts. Please try again later." };
   let url: string;
   try {
-    // One time budget for every Stripe call below (at most ~3 s each, 7 s in all): the visitor is waiting.
+    // One time budget for every Stripe call below (at most ~3 s each, 6 s in all): the visitor is waiting.
     const budget = userStripeBudget();
     const customerId = await verifiedCustomerFor(target, budget);
     if (!customerId) {

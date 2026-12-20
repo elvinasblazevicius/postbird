@@ -21,7 +21,7 @@ export const trialButton = `Try ${siteConfig.premium.name} free for ${siteConfig
  * behaviour the Stripe prices use (Stripe → Settings → Tax: "Include tax in prices", or tax added
  * at checkout, the default for Managed Payments): the README's billing setup says to check it.
  */
-export const TAX_LINE = "Prices in US dollars. Depending on where you live, VAT or sales tax is included or added; Stripe shows the exact total before you pay.";
+export const TAX_LINE = "Prices are set in US dollars; Stripe may show and charge the equivalent in your local currency. Depending on where you live, VAT or sales tax is included or added; Stripe shows the exact total before you pay.";
 
 /** After a US-dollar amount in an email ("$19.99 every 3 months (VAT or sales tax included or added, depending on where you live)"). */
 /**
@@ -65,7 +65,7 @@ export const UNCONFIRMED_CANCEL_DAYS = 2;
 export const CONFIRM_WITHIN_DAYS = siteConfig.premium.trialDays - UNCONFIRMED_CANCEL_DAYS;
 
 /** After checkout from the public form: the trial runs, and the address must be confirmed. */
-export const CONFIRM_FIRST_DONE = `Confirm your address within ${CONFIRM_WITHIN_DAYS} days to start your alerts; if you don't, we cancel the trial and you pay nothing.`;
+export const CONFIRM_FIRST_DONE = `If you don't confirm your address within ${CONFIRM_WITHIN_DAYS} days, we cancel the trial and you pay nothing.`;
 
 /** One free trial per email address (terms, pricing FAQ). */
 export const ONE_TRIAL_RULE = "One free trial per email address, counting forms like name+tag@ and dotted Gmail addresses as the same address. If you've had a trial before, your plan starts and is charged straight away.";

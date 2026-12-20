@@ -49,7 +49,7 @@ describe("confirmation email for a trial started at an unconfirmed address", () 
     expect(UNCONFIRMED_CANCEL_DAYS).toBe(2);
     expect(confirmDeadline("2026-11-23T10:00:00.000Z")).toBe("2026-11-21T10:00:00.000Z");
     expect(CONFIRM_WITHIN_DAYS).toBe(12);
-    expect(CONFIRM_FIRST_DONE).toBe("Confirm your address within 12 days to start your alerts; if you don't, we cancel the trial and you pay nothing.");
+    expect(CONFIRM_FIRST_DONE).toBe("If you don't confirm your address within 12 days, we cancel the trial and you pay nothing.");
     expect(planPrice("month")).toBe("$9.99");
     expect(planPeriod("month")).toBe("per month");
     expect(planPeriod("quarter")).toBe("every 3 months");

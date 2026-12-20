@@ -28,6 +28,16 @@ export function toBillingEvent(e: StripeEvent): BillingEvent | null {
     if (obj.object !== "subscription" || typeof obj.id !== "string") return { event_id: e.id, event_type: e.type, occurred_at: created, data: {} };
     return { event_id: e.id, event_type: mapped, occurred_at: created, data: snapshotFromStripe(obj as unknown as StripeSubscription) as unknown as Record<string, unknown> };
   }
+  if (e.type === "invoice.paid") {
+    // The subscription is under parent.subscription_details since 2025-03-31.basil (before: invoice.subscription).
+    const parent = (obj.parent as { subscription_details?: { subscription?: unknown } } | null)?.subscription_details?.subscription;
+    const raw = parent ?? obj.subscription;
+    const sub = typeof raw === "string" ? raw : (raw as { id?: string } | null)?.id ?? null;
+    const amount = typeof obj.amount_paid === "number" ? obj.amount_paid : 0;
+    // A trial's first invoice is for nothing: only money counts as a payment.
+    if (sub && amount > 0) return { event_id: e.id, event_type: "payment.succeeded", occurred_at: created, data: { subscription_id: sub } };
+    return { event_id: e.id, event_type: e.type, occurred_at: created, data: {} };
+  }
   if (e.type === "checkout.session.completed") {
     const sub = typeof obj.subscription === "string" ? obj.subscription : (obj.subscription as { id?: string } | null)?.id ?? null;
     return { event_id: e.id, event_type: "checkout.completed", occurred_at: created, data: { subscription_id: sub, custom_data: obj.metadata ?? null } };

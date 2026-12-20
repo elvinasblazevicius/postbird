@@ -29,6 +29,7 @@ import { sendEmail } from "@/lib/email";
 import { duplicatePlanEmail } from "@/lib/email-templates";
 import { addSavedSearch } from "@/lib/saved-searches";
 import { normalizeEmail } from "@/lib/subscribers";
+import { siteConfig } from "@/lib/site";
 
 export type CheckoutPlan = "monthly" | "quarterly";
 export type PlanInterval = "month" | "quarter";
@@ -53,8 +54,8 @@ export type StartCheckoutResult =
   | { ok: true; inbox: true; email: string; subscriberId: number; live: boolean }
   | { ok: false; error: string };
 
-/** Shown when a returning customer's checkout (no trial) can't be prepared. */
-export const CHECKOUT_UNAVAILABLE = "We couldn't open checkout. Please try again or email us.";
+/** Shown when Stripe's checkout page can't be prepared (Stripe unreachable, or not set up). */
+export const CHECKOUT_UNAVAILABLE = `We couldn't open the payment page just now. Please try again in a minute${siteConfig.contactEmail ? `, or email us at ${siteConfig.contactEmail}` : ""}.`;
 
 /** How long a checkout started from the public form blocks a second one for the same address (another visitor's). */
 export const OPEN_CHECKOUT_MINUTES = 5;
@@ -214,7 +215,9 @@ export async function checkoutAccountToken(ref: string): Promise<{ linked: boole
 /**
  * One billing event as this code applies it (the webhook route turns Stripe's events into these):
  * event_type "subscription.created" | "subscription.updated" | "subscription.canceled" with a
- * SubscriptionSnapshot as data, or "checkout.completed" with { subscription_id, custom_data }.
+ * SubscriptionSnapshot as data, "checkout.completed" with { subscription_id, custom_data }, or
+ * "payment.succeeded" with { subscription_id } (an invoice paid with money: on Stripe a plan turns
+ * active when its first invoice is made, before it is paid, so first payments are counted from here).
  * Any other type is recorded once and ignored. event_id is Stripe's event id (evt_…).
  */
 export type BillingEvent = { event_id: string; event_type: string; occurred_at: string; data: Record<string, unknown> };
@@ -267,9 +270,9 @@ export function transitionEffects(
     trialStarted: next.status === "trialing" && !(sameSub && prev.status === "trialing"),
     canceled: next.status === "canceled" && !(sameSub && prev.status === "canceled"),
     /**
-     * The first payment of a subscription: it turns active from a trial, straight after checkout, or after a first
-     * charge that failed and was then paid (past due → active). A renewal recovered from past due is not a first
-     * payment: recordFirstPayment (./payment-events.ts) records one per subscription only.
+     * The subscription turned active for the first time (from a trial, straight after checkout, or from a first
+     * charge that failed and was then paid). On Stripe that comes before the payment, so first payments are
+     * counted from "payment.succeeded" instead (handleBillingEvent); this stays for reading transitions.
      */
     firstPayment: next.status === "active" && !(sameSub && ["active", "paused"].includes(prev.status)),
     /** The welcome email with the account link goes out once, when alerts first start at a confirmed address. */
@@ -350,14 +353,36 @@ export async function handleBillingEvent(event: BillingEvent): Promise<HandleRes
     const [seen] = await sql`select 1 from paddle_events where event_id = ${eventId}`;
     if (seen) return { outcome: "duplicate" };
     sub = event.event_type === "checkout.completed" ? await subscriptionForTransaction(event.data) : (event.data as unknown as SubscriptionSnapshot);
+    // Stripe doesn't promise to deliver events in order, and their times have whole seconds: when this
+    // event is exactly as new as the last one applied for the subscription, the order of the two can't
+    // be told, so the subscription as Stripe has it now is applied instead.
+    if (sub && event.event_type !== "checkout.completed" && isStripeConfigured() && SUB_ID_RE.test(sub.id)) {
+      const snap: SubscriptionSnapshot = sub;
+      const [tie] = await sql`select 1 from subscribers where paddle_subscription_id = ${snap.id} and billing_event_at = ${occurredAt}::timestamptz`;
+      if (tie) sub = await getSubscription(snap.id, { timeoutMs: WEBHOOK_STRIPE_TIMEOUT_MS }).then((x) => ({ ...x, custom_data: x.custom_data ?? snap.custom_data }), () => snap);
+    }
   }
   const customer = sub ? await checkCustomer(sub) : null;
 
+  let payment: { subscriptionId: string; email: string; plan: string | null; source: string | null } | null = null;
   const res = await transaction(async (tx): Promise<{ result: HandleResult; effects?: Effects }> => {
     const fresh = await tx`
       insert into paddle_events (event_id, event_type, occurred_at) values (${eventId}, ${event.event_type.slice(0, 60)}, ${occurredAt})
       on conflict (event_id) do nothing returning event_id`;
     if (fresh.length === 0) return { result: { outcome: "duplicate" } };
+    // The checkout page was completed: the done page may say so, and report the conversion.
+    const ref = event.event_type === "checkout.completed" ? refOf(event.data?.custom_data) : null;
+    if (ref) await tx`update paddle_checkouts set completed_at = coalesce(completed_at, now()) where ref = ${ref}`;
+    if (event.event_type === "payment.succeeded") {
+      const subId = typeof event.data?.subscription_id === "string" ? event.data.subscription_id : "";
+      const [p] = SUB_ID_RE.test(subId)
+        ? await tx<{ email: string; plan_interval: string | null; attribution: Record<string, string> | null }[]>`
+            select email, plan_interval, attribution from subscribers where paddle_subscription_id = ${subId}`
+        : [];
+      if (!p) return { result: { outcome: "unmatched" } };
+      payment = { subscriptionId: subId, email: p.email, plan: p.plan_interval, source: attributionSource(p.attribution) };
+      return { result: { outcome: "applied" } };
+    }
     if (!sub) return { result: { outcome: "ignored" } };
     return applySubscription(tx, sub, occurredAt, customer);
   });
@@ -366,13 +391,16 @@ export async function handleBillingEvent(event: BillingEvent): Promise<HandleRes
   const fx = res.effects;
   if (fx?.trialStarted) await recordEvent({ type: "trial_started", visitor: fx.visitor, props: fx.props });
   // Both only count for the admin's figures and never throw (payment-events.ts): the event is applied either way.
-  if (fx?.firstPayment) await recordFirstPayment(fx.subscriptionId, fx.plan);
   if (fx?.canceled) await recordPlanEnded(fx.subscriptionId, fx.prevStatus, fx.props);
   if (fx) {
     const who = { email: fx.email, plan: fx.plan, source: fx.source };
     if (fx.trialStarted) await notifyOwner({ kind: "trial_started", ...who });
-    if (fx.firstPayment) await notifyOwner({ kind: "first_payment", ...who });
     if (fx.canceled) await notifyOwner({ kind: "canceled", ...who });
+  }
+  // A subscription's first money (once per subscription: later renewals aren't first payments).
+  const paid = payment as { subscriptionId: string; email: string; plan: string | null; source: string | null } | null;
+  if (paid && (await recordFirstPayment(paid.subscriptionId, paid.plan))) {
+    await notifyOwner({ kind: "first_payment", email: paid.email, plan: paid.plan, source: paid.source });
   }
   return res.result;
 }
@@ -562,7 +590,7 @@ export async function cancelFlaggedSubscription(subscriptionId: string, kind: Ca
     // Already canceled (by hand, or by an earlier try whose answer was lost): nothing left to do.
     const status = isStripeConfigured() ? await getSubscription(subscriptionId, callOpts).then((x) => x.status, () => null) : null;
     if (status === "canceled") return done().catch(() => false);
-    console.error(`paddle: flagged subscription (${kind}) not canceled`, msg);
+    console.error(`stripe: flagged subscription (${kind}) not canceled`, msg);
     await sql`
       update billing_flags set detail = ${cancelFailedDetail(kind, msg, converted)}, updated_at = now()
       where subscription_id = ${subscriptionId} and kind = ${kind}`.catch(() => {});

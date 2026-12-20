@@ -233,7 +233,8 @@ export default function PrivacyPage() {
             (checkout.stripe.com), where Stripe and Link collect your payment details, name, billing address and tax information under their own privacy notices
             (<a className="text-accent underline" href="https://stripe.com/privacy" rel="noopener">Stripe</a>, <a className="text-accent underline" href="https://link.com/privacy" rel="noopener">Link</a>).
             We never see or store your card details. Stripe tells us your email address, plan, subscription status and dates, and its customer and subscription
-            IDs, which we use to send your alerts and let you manage your subscription; your name and billing address stay in our Stripe account and are not copied to
+            IDs, which we use to send your alerts and let you manage your subscription. Link emails you the receipts, invoices and its own reminders
+            (a trial start confirmation and a reminder before the trial ends) directly. Your name and billing address stay in our Stripe account and are not copied to
             this site. No Stripe code runs on our pages: the checkout opens on Stripe&apos;s site. While you go there and back, a cookie on this site (<code>pb_checkout</code>,
             two hours, sent only to our checkout pages) remembers which checkout is yours, so the page you come back to can show its result.
           </p>
@@ -249,7 +250,7 @@ export default function PrivacyPage() {
           {BILLING_LIVE ? <li>Anthropic (United States): AI matching of CVs to vacancies, only for subscribers who agree to it, with contact details removed.</li> : null}
           <li>Microsoft (United States): advertising measurement, only as described above.</li>
           {META ? <li>Meta Platforms (Ireland and United States): advertising measurement for our Facebook and Instagram ads, only as described above.</li> : null}
-          {BILLING_LIVE ? <li>Stripe and Link (United States and Ireland): sell subscriptions as merchant of record (&ldquo;Sold through Link&rdquo;) and process payments.</li> : null}
+          {BILLING_LIVE ? <li>Stripe, Inc. and its affiliates, including Link: sell subscriptions as merchant of record (&ldquo;Sold through Link&rdquo;) and process payments.</li> : null}
         </ul>
         <p>
           Some of these providers are outside your country. Where the law requires it, transfers rely on the providers&apos; standard contractual clauses or equivalent safeguards.

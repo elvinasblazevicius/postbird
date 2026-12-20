@@ -50,7 +50,7 @@ export default function AccountLoginPage() {
           </p>
           <AccountLinkForm intent="cancel" />
           <p className="mt-4 text-sm leading-relaxed text-slate">
-            You can also cancel at link.com (the receipt email from Link has the link), or email us at{" "}
+            You can also cancel in your Link account at link.com (sign in with the email you paid with), or email us at{" "}
             <a href={`mailto:${siteConfig.contactEmail}`} className="text-accent underline">{siteConfig.contactEmail}</a> and we&apos;ll cancel it for you.
           </p>
         </div>

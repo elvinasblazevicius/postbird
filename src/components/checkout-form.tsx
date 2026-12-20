@@ -334,6 +334,14 @@ export function CheckoutDone({ checkoutRef, plan, trial, confirmFirst }: { check
 /** "Return to checkout" on /checkout/closed: a fresh Stripe checkout page for the same checkout. */
 export function ResumeCheckoutButton({ checkoutRef }: { checkoutRef: string }) {
   const [state, action, pending] = useActionState(resumeCheckoutAction, initial);
+  // Back from Stripe's page with the back button: load afresh rather than show a busy button.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
   return (
     <form action={action}>
       <input type="hidden" name="ref" value={checkoutRef} />

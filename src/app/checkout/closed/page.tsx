@@ -18,12 +18,12 @@ export default async function CheckoutClosedPage() {
   return (
     <div className="wrap-text py-16">
       <h1 className="text-ink">Checkout closed</h1>
-      <p className="mt-3 text-lg text-slate">Nothing was charged.</p>
+      {c?.started || c?.completed ? null : <p className="mt-3 text-lg text-slate">Nothing was charged.</p>}
       <div className="mt-8">
-        {c && !c.started ? (
+        {c && !c.started && !c.completed ? (
           <ResumeCheckoutButton checkoutRef={ref} />
-        ) : c?.started ? (
-          <p className="text-ink">Your plan has started: check your inbox for the next step.</p>
+        ) : c ? (
+          <p className="text-ink">Your checkout went through and your plan has started. Check your inbox for the next step.</p>
         ) : (
           <p className="text-ink">
             <Link href="/pricing/trial" className="font-semibold text-accent underline">Start again from the free trial page</Link>.

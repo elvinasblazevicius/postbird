@@ -49,7 +49,7 @@ export default async function PricingPage() {
         ],
         [
           "Who handles the payment?",
-          <>Stripe. Your plan is &ldquo;Sold through Link&rdquo;, Stripe&apos;s merchant of record service, which handles payment, invoices and tax; we never see your card details. {CARD_STATEMENT_LINE}</>,
+          <>Stripe. Your plan is &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, handles payment, invoices and, where it applies, tax, and sends your receipts; we never see your card details. {CARD_STATEMENT_LINE}</>,
         ],
         ["Can I get a refund?", <>Yes. Email us within 14 days of any charge and we&apos;ll refund that charge in full, no questions asked. <Link href="/refunds" className="text-accent underline">Refund policy</Link></>],
       ]

@@ -23,9 +23,9 @@ export function BillingSelfCheck() {
         </ul>
       ) : null}
       <p className="mt-3 text-xs text-slate">
-        Reads the monthly price (Prices: read), one customer (Customers: read) and the customer portal&apos;s settings (Customer portal: read). A restricted key
-        also needs Checkout Sessions: write, Subscriptions: write and Customer portal: write, which can&apos;t be tested without changing anything: check them in
-        Stripe → Developers → API keys.
+        Reads the monthly price (Prices: read), one customer (Customers: read) and the customer portal&apos;s settings (Customer portal). The restricted key
+        also needs Checkout Sessions: write, Subscriptions: write and Customer portal: write (write includes read), which can&apos;t be tested without changing
+        anything: check them in Stripe → Developers → API keys.
       </p>
     </form>
   );

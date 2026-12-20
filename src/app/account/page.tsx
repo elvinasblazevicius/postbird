@@ -321,7 +321,7 @@ export default async function AccountPage() {
           {billing ? <PortalButton t={acct.manage_token} /> : null}
         </div>
         {billing ? (
-          <p className="mt-3 text-sm text-slate">Payments are handled by Stripe (your plan is &ldquo;Sold through Link&rdquo;): &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
+          <p className="mt-3 text-sm text-slate">Payments are handled by Stripe: your receipts and payment emails come from Link, Stripe&apos;s checkout service, and your card statement shows LINK.COM* 193 FLAGS. &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
         ) : null}
         {paying && acct.paddle_subscription_id && !acct.cancel_at ? (
           <details className="mt-4 text-sm">

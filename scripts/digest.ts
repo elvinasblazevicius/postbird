@@ -22,7 +22,7 @@ async function main() {
   const { billing, planEmails, digest, alerts, failed } = await runDailyJob();
   console.log(JSON.stringify({ billing, planEmails, digest, alerts }, null, 2));
   if ("skipped" in billing && BILLING_LIVE) {
-    console.log(`::error title=Billing safety::${billing.skipped} Add the STRIPE_SECRET_KEY and NEXT_PUBLIC_STRIPE_PRICE_MONTHLY repository secrets (README Step 4): unconfirmed trials can't be canceled without them.`);
+    console.log(`::error title=Billing safety::${billing.skipped} Add the STRIPE_SECRET_KEY repository secret (README Step 4): unconfirmed trials can't be canceled without it.`);
   }
   if ("unconfirmed" in billing) {
     const failedCancels = billing.unconfirmed.failed + billing.cancelRetries.failed;

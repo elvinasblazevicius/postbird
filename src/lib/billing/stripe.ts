@@ -121,7 +121,7 @@ export const WEBHOOK_STRIPE_TIMEOUT_MS = 2500;
  * 10-second limit (Netlify) instead of being cut off. See userStripeBudget().
  */
 export const USER_STRIPE_CALL_MS = 3000;
-export const USER_STRIPE_TOTAL_MS = 7000;
+export const USER_STRIPE_TOTAL_MS = 6000;
 
 /**
  * Options for one API call: timeoutMs (default 8 seconds; WEBHOOK_STRIPE_TIMEOUT_MS on the webhook
@@ -307,7 +307,7 @@ export async function getCustomer(customerId: string, opts: BillingCallOptions =
 export async function createPortalSession(customerId: string, returnUrl: string, opts: BillingCallOptions = {}): Promise<string> {
   if (!CUS_ID_RE.test(customerId)) throw new Error("Invalid Stripe customer id");
   const s = await stripeFetch<{ url: string }>("/billing_portal/sessions", { method: "POST", params: { customer: customerId, return_url: returnUrl }, ...opts });
-  if (typeof s?.url !== "string") throw new Error("Stripe returned no portal link");
+  if (!isPortalUrl(s?.url)) throw new Error("Stripe returned no portal link");
   return s.url;
 }
 
@@ -332,14 +332,17 @@ export async function createCancelSession(customerId: string, subscriptionId: st
     },
     ...opts,
   });
-  if (typeof s?.url !== "string") throw new Error("Stripe returned no portal link");
+  if (!isPortalUrl(s?.url)) throw new Error("Stripe returned no portal link");
   return s.url;
 }
 
 // ── Checkout ─────────────────────────────────────────────────
 
-/** How long a Checkout Session can be paid (Stripe's minimum is 30 minutes). */
-export const CHECKOUT_SESSION_MINUTES = 30;
+/**
+ * How long a Checkout Session can be paid. Stripe accepts 30 minutes to 24 hours "after the current
+ * time" by its own clock, so exactly 30 would be refused after rounding and latency: 60 keeps clear.
+ */
+export const CHECKOUT_SESSION_MINUTES = 60;
 
 export type CheckoutSessionInput = {
   /** The site's checkout reference: copied to the subscription's metadata, which is how the webhook finds the subscriber. */
@@ -374,16 +377,35 @@ export function checkoutSessionParams(c: CheckoutSessionInput, now = Date.now())
   };
 }
 
+const SESSION_ID_RE = STRIPE_ID("cs_(?:test|live)");
+/** Stripe's checkout pages live here; anything else is never sent to the browser. */
+export const isCheckoutPageUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://checkout.stripe.com/");
+/** And the customer portal here. */
+export const isPortalUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://billing.stripe.com/");
+
 /**
- * Creates the Checkout Session the browser is sent to; returns its URL (checkout.stripe.com).
- * Needs Checkout Sessions: write. Throws when STRIPE_SECRET_KEY is missing, Stripe refuses or the
- * time budget (opts) runs out: the caller must then show an error, never offer a trial instead.
+ * Creates the Checkout Session the browser is sent to; returns its id (cs_…) and page
+ * (checkout.stripe.com). Needs Checkout Sessions: write. Throws when STRIPE_SECRET_KEY is missing,
+ * Stripe refuses or the time budget (opts) runs out: the caller must then show an error, never
+ * offer a trial instead.
  */
-export async function createCheckoutSession(c: CheckoutSessionInput, opts: BillingCallOptions = {}): Promise<string> {
+export async function createCheckoutSession(c: CheckoutSessionInput, opts: BillingCallOptions = {}): Promise<{ id: string; url: string }> {
   if (!PRICE_ID_RE.test(c.priceId)) throw new Error("Invalid Stripe price id");
   const s = await stripeFetch<{ id: string; url: string | null }>("/checkout/sessions", { method: "POST", params: checkoutSessionParams(c), ...opts });
-  if (typeof s?.url !== "string" || !s.url.startsWith("https://")) throw new Error("Stripe returned no checkout link");
-  return s.url;
+  if (!isCheckoutPageUrl(s?.url)) throw new Error("Stripe returned no checkout link");
+  return { id: s.id, url: s.url };
+}
+
+/** A Checkout Session's state: "open" (can still be paid), "complete" (paid, or the trial started) or "expired". */
+export async function getCheckoutSession(sessionId: string, opts: BillingCallOptions = {}): Promise<{ status: "open" | "complete" | "expired" | string }> {
+  if (!SESSION_ID_RE.test(sessionId)) throw new Error("Invalid Stripe checkout session id");
+  return stripeFetch<{ status: string }>(`/checkout/sessions/${sessionId}`, { ...opts });
+}
+
+/** Closes an open Checkout Session, so it can no longer be paid (Stripe refuses for one that is complete). */
+export async function expireCheckoutSession(sessionId: string, opts: BillingCallOptions = {}): Promise<void> {
+  if (!SESSION_ID_RE.test(sessionId)) throw new Error("Invalid Stripe checkout session id");
+  await stripeFetch<{ status: string }>(`/checkout/sessions/${sessionId}/expire`, { method: "POST", ...opts });
 }
 
 // ── Billing self-check (Admin → Overview) ────────────────────
@@ -414,31 +436,33 @@ type PortalConfig = { is_default?: boolean; active?: boolean; features?: { subsc
 export async function billingSelfCheck(monthlyPriceId: string): Promise<SelfCheckItem[]> {
   if (!isStripeConfigured()) return [{ name: "API key", ok: false, detail: "STRIPE_SECRET_KEY is not set." }];
   const out: SelfCheckItem[] = [];
+  // The owner waits on the admin page: the three reads share one time budget.
+  const budget = userStripeBudget();
   try {
     if (!monthlyPriceId) throw new Error("NEXT_PUBLIC_STRIPE_PRICE_MONTHLY is not set.");
     if (!PRICE_ID_RE.test(monthlyPriceId)) throw new Error("Invalid Stripe price id");
-    const p = await stripeFetch<{ active?: boolean; recurring?: unknown; product?: { tax_code?: string | { id?: string } | null } | string }>(`/prices/${monthlyPriceId}`, { params: { expand: ["product"] } });
+    const p = await stripeFetch<{ active?: boolean; recurring?: unknown; product?: { tax_code?: string | { id?: string } | null } | string }>(`/prices/${monthlyPriceId}`, { params: { expand: ["product"] }, ...budget });
     const product = typeof p.product === "object" ? p.product : null;
     const taxCode = typeof product?.tax_code === "string" ? product.tax_code : product?.tax_code?.id ?? null;
     if (!p.active || !p.recurring) out.push({ name: "Price read", ok: false, detail: "The monthly price can be read, but it isn't an active recurring price." });
     else if (!taxCode) out.push({ name: "Price read", ok: false, detail: "The monthly price's product has no tax code. Managed Payments needs one marked \"Eligible for Managed Payments\" (Website Information Services - Personal Use)." });
-    else out.push({ name: "Price read", ok: true, detail: `OK: the monthly price can be read (tax code ${taxCode}).` });
+    else out.push({ name: "Price read", ok: true, detail: `The monthly price can be read (tax code ${taxCode}).` });
   } catch (e) {
     out.push({ name: "Price read", ok: false, detail: (e as Error).message.startsWith("NEXT_PUBLIC") ? (e as Error).message : failureDetail(e, "Prices: read") });
   }
   try {
-    await stripeFetch<unknown>("/customers", { params: { limit: 1 } });
-    out.push({ name: "Customer read", ok: true, detail: "OK: customers can be read." });
+    await stripeFetch<unknown>("/customers", { params: { limit: 1 }, ...budget });
+    out.push({ name: "Customer read", ok: true, detail: "Customers can be read." });
   } catch (e) {
     out.push({ name: "Customer read", ok: false, detail: failureDetail(e, "Customers: read") });
   }
   try {
-    const list = await stripeFetch<{ data?: PortalConfig[] }>("/billing_portal/configurations", { params: { limit: 10, active: true } });
+    const list = await stripeFetch<{ data?: PortalConfig[] }>("/billing_portal/configurations", { params: { limit: 10, active: true }, ...budget });
     const c = (list.data ?? []).find((x) => x.is_default) ?? null;
     if (!c) out.push({ name: "Customer portal", ok: false, detail: "No customer portal is set up. Stripe → Settings → Billing → Customer portal: allow cancelling and updating the payment method, then save." });
     else if (!c.features?.subscription_cancel?.enabled || !c.features?.payment_method_update?.enabled) {
       out.push({ name: "Customer portal", ok: false, detail: "The customer portal doesn't allow cancelling and updating the payment method. Switch both on in Stripe → Settings → Billing → Customer portal." });
-    } else out.push({ name: "Customer portal", ok: true, detail: "OK: customers can cancel and update their payment method." });
+    } else out.push({ name: "Customer portal", ok: true, detail: "Customers can cancel and update their payment method." });
   } catch (e) {
     out.push({ name: "Customer portal", ok: false, detail: failureDetail(e, "Customer portal: read") });
   }

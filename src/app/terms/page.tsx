@@ -81,8 +81,8 @@ export default function TermsPage() {
             <p>
               {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before vacancies you saved close and vacancies
               checked by AI against your CV. Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
-              each vacancy before you apply. Orders are sold through Stripe&apos;s merchant of record service: your purchase is &ldquo;Sold through
-              Link&rdquo;, and Stripe (through Link) is the merchant of record for all orders and handles payment, invoices, sales tax and VAT.{" "}
+              each vacancy before you apply. Orders are &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, sells the plan to
+              you and handles payment, invoices and, where it applies, sales tax and VAT. {siteConfig.operator.name} remains responsible for the {siteConfig.name} service itself.{" "}
               <a className="text-accent underline" href="https://link.com/terms" rel="noopener">Link&apos;s terms</a>, including its Sold Through Link Terms, also apply to your purchase.
             </p>
             <h3 id="subscriptions" className="scroll-mt-24 pt-1 text-lg font-semibold">Subscriptions</h3>
@@ -107,7 +107,7 @@ export default function TermsPage() {
             <p>
               Cancel any time: sign in to your account and choose &quot;Cancel plan&quot;. To sign in, <a className="text-accent underline" href="/account/login">get a sign-in link by email</a>,
               or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You can also
-              cancel at link.com, from the receipt email Link sends you
+              cancel in your Link account at link.com (sign in with the email you paid with)
               {mail ? <>, or email us at <a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a> and we&apos;ll cancel it for you</> : null}. Your alerts continue until the end of the period you have paid for, and you are not charged again.
               Unsubscribing from our emails does not cancel your plan.
             </p>
