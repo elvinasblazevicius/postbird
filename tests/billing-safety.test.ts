@@ -1,6 +1,6 @@
 /**
  * Billing safety and consent, without a database: the confirmation email for
- * a trial at an unconfirmed address, the checkout copy, Paddle call time
+ * a trial at an unconfirmed address, the checkout copy, Stripe call time
  * limits, the rate-limit wrapper that fails closed, the capped /api/track
  * body, alert idempotency keys, clearing ad storage after "No thanks", the
  * consent regions, and the homepage wording without the EU.
@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { adCookieNames, adStorageKeys, clearAdStorage, expireCookieStrings } from "@/lib/ad-storage";
 import { confirmDeadline, planPeriod, planPrice } from "@/lib/billing/notices";
-import { cancelSubscriptionNow, getCustomer, getSubscription, WEBHOOK_PADDLE_TIMEOUT_MS } from "@/lib/billing/paddle";
+import { cancelSubscriptionNow, getCustomer, getSubscription, WEBHOOK_STRIPE_TIMEOUT_MS } from "@/lib/billing/stripe";
 import { alertKey } from "@/lib/digest";
 import {
   CONFIRM_FIRST_DONE, CONFIRM_WITHIN_DAYS, NO_TRIAL_RENEWAL_ACK, TRIAL_RENEWAL_ACK, UNCONFIRMED_CANCEL_DAYS,
@@ -64,15 +64,15 @@ describe("checkout consent copy", () => {
   });
 });
 
-describe("Paddle calls from the webhook give up early", () => {
+describe("Stripe calls from the webhook give up early", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
   });
 
   it("passes timeoutMs to the request (default 8 seconds)", async () => {
-    process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
     const timeouts: number[] = [];
     const real = AbortSignal.timeout.bind(AbortSignal);
     vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
@@ -80,11 +80,11 @@ describe("Paddle calls from the webhook give up early", () => {
       return real(ms);
     });
     vi.stubGlobal("fetch", async () => Response.json({ data: { id: "x", email: "a@example.org", status: "active" } }));
-    expect(WEBHOOK_PADDLE_TIMEOUT_MS).toBe(2500);
-    await getCustomer("ctm_01hv6y1jedq4p1n0yqn5ba3ky4", { timeoutMs: WEBHOOK_PADDLE_TIMEOUT_MS });
-    await getSubscription("sub_01hv8x29kz0t586xy6zn1a62ny", { timeoutMs: WEBHOOK_PADDLE_TIMEOUT_MS });
-    await cancelSubscriptionNow("sub_01hv8x29kz0t586xy6zn1a62ny", { timeoutMs: WEBHOOK_PADDLE_TIMEOUT_MS });
-    await getCustomer("ctm_01hv6y1jedq4p1n0yqn5ba3ky4");
+    expect(WEBHOOK_STRIPE_TIMEOUT_MS).toBe(2500);
+    await getCustomer("cus_01hv6y1jedq4p1n0yqn5ba3ky4", { timeoutMs: WEBHOOK_STRIPE_TIMEOUT_MS });
+    await getSubscription("sub_01hv8x29kz0t586xy6zn1a62ny", { timeoutMs: WEBHOOK_STRIPE_TIMEOUT_MS });
+    await cancelSubscriptionNow("sub_01hv8x29kz0t586xy6zn1a62ny", { timeoutMs: WEBHOOK_STRIPE_TIMEOUT_MS });
+    await getCustomer("cus_01hv6y1jedq4p1n0yqn5ba3ky4");
     expect(timeouts).toEqual([2500, 2500, 2500, 8000]);
   });
 });

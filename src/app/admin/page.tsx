@@ -5,7 +5,7 @@ import { Flag } from "@/components/flag";
 import { sql } from "@/lib/db";
 import { registerOwnerNetwork } from "@/lib/analytics";
 import { isEmailConfigured } from "@/lib/email";
-import { BILLING_LIVE, PADDLE_ENV } from "@/lib/billing/live";
+import { BILLING_LIVE, STRIPE_MODE } from "@/lib/billing/live";
 import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { readOpenOpsEvents, type OpsEvent } from "@/lib/ops-events";
@@ -230,7 +230,7 @@ export default async function AdminHome({ searchParams }: Props) {
   // Subscriptions the webhook held back or couldn't fully check (see db/migrations/010_billing_integrity.sql).
   // A cancel the daily job still retries shows "Cancel still pending" instead of "Mark dealt with",
   // and stays listed even if it was marked dealt with before.
-  const pending = await attempt(failures, "cancellations still waiting in Paddle", () => pendingCancels({ limit: 50 }), [] as PendingCancel[]);
+  const pending = await attempt(failures, "cancellations still waiting in Stripe", () => pendingCancels({ limit: 50 }), [] as PendingCancel[]);
   const pendingKeys = new Set(pending.map((p) => `${p.subscription_id}|${p.kind}`));
   const [flags, opsEvents, markerKey, dailyJob, stale, lastDigest] = await Promise.all([
     attempt(failures, "billing flags", () => sql<BillingFlag[]>`
@@ -287,7 +287,7 @@ export default async function AdminHome({ searchParams }: Props) {
   const link = "underline";
   // Money first: a payment that failed, then emails that didn't go out.
   if (now.overdue) {
-    warnings.push(<>{now.overdue} {now.overdue === 1 ? "plan has" : "plans have"} a failed or paused payment. <A href="/admin/subscribers?plan=overdue#list" className={link}>See who</A>; Paddle shows why, and retries a failed card itself.</>);
+    warnings.push(<>{now.overdue} {now.overdue === 1 ? "plan has" : "plans have"} a failed or paused payment. <A href="/admin/subscribers?plan=overdue#list" className={link}>See who</A>; Stripe shows why, and retries a failed card itself.</>);
   }
   if (emailProblems) {
     warnings.push(<>{emailProblems} {emailProblems === 1 ? "person on a plan has" : "people on a plan have"} an address that bounced or reported our email as spam, so their alerts no longer arrive. <A href="/admin/subscribers?status=problem#list" className={link}>See who</A>, and write to them another way or cancel the plan.</>);
@@ -416,13 +416,13 @@ export default async function AdminHome({ searchParams }: Props) {
           {flags.length ? (
             <div className={warnings.length || opsEvents.length ? "mt-4" : ""}>
               <h3 className="mb-2 text-sm font-semibold text-ink">Payments to check ({flags.length})</h3>
-              <Table stack head={["When", "What", "Subscriber", "Paddle subscription", "Details", ""]}>
+              <Table stack head={["When", "What", "Subscriber", "Stripe subscription", "Details", ""]}>
                 {flags.map((f) => (
                   <tr key={`${f.subscription_id}|${f.kind}`}>
                     <td data-label="When" className="px-4 py-2 whitespace-nowrap">{fmtDateTime(f.updated_at)}</td>
                     <td data-label="What" className="px-4 py-2">{FLAG_LABELS[f.kind] ?? f.kind}</td>
                     <td data-label="Subscriber" className="px-4 py-2">{f.email ?? "—"}</td>
-                    <td data-label="Paddle subscription" className="px-4 py-2 font-mono text-xs">{f.subscription_id}{f.customer_id ? <><br />{f.customer_id}</> : null}</td>
+                    <td data-label="Stripe subscription" className="px-4 py-2 font-mono text-xs">{f.subscription_id}{f.customer_id ? <><br />{f.customer_id}</> : null}</td>
                     <td data-label={f.detail ? "Details" : undefined} className="px-4 py-2">{f.detail}</td>
                     <td className="px-4 py-2">
                       {pendingKeys.has(`${f.subscription_id}|${f.kind}`) ? (
@@ -457,7 +457,7 @@ export default async function AdminHome({ searchParams }: Props) {
       ) : null}
 
       <h2 className="text-xl font-semibold text-ink">Now</h2>
-      <p className="mt-1 text-sm text-slate">How things stand at this moment, whatever period is chosen below. Paid plans: {BILLING_LIVE ? `Paddle (${PADDLE_ENV})` : "payments not switched on"}.</p>
+      <p className="mt-1 text-sm text-slate">How things stand at this moment, whatever period is chosen below. Paid plans: {BILLING_LIVE ? `Stripe (${STRIPE_MODE} mode)` : "payments not switched on"}.</p>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Alert subscribers" value={now.subscribers} hint={`confirmed; ${now.pending} more awaiting confirmation; ${now.unsubscribed} unsubscribed (an unsubscribed address is deleted after 30 days)`} />
         <Stat label="In free trial" value={now.trialing} hint="card on file, not charged yet" />
@@ -471,7 +471,7 @@ export default async function AdminHome({ searchParams }: Props) {
           className="max-sm:col-span-2"
           label="Income per month from paid plans"
           value={money(revenue.mrr, revenue.currency)}
-          hint={`in US dollars, from the ${now.paying} paying ${now.paying === 1 ? "plan" : "plans"}: the monthly price, and a third of the 3-month price; before Paddle's fees and tax${revenue.ifTrialsConvert ? `. ${money(revenue.ifTrialsConvert, revenue.currency)} more if today's trials all become paid` : ""}`}
+          hint={`in US dollars, from the ${now.paying} paying ${now.paying === 1 ? "plan" : "plans"}: the monthly price, and a third of the 3-month price; before Stripe's fees and tax${revenue.ifTrialsConvert ? `. ${money(revenue.ifTrialsConvert, revenue.currency)} more if today's trials all become paid` : ""}`}
         />
         <Stat label="Trials that became paid" value={share(funnel.trialOutcome.paid, funnel.trialOutcome.finished)} hint={trialOutcomeWords(funnel)} />
         <Stat label="Paid plans lost, last 30 days" value={share(funnel.churn30.lost, funnel.churn30.base)} hint={churnWords(funnel)} />
@@ -867,7 +867,7 @@ function FunnelRow({ funnel, when, oneDay, signupsBefore, visitsBefore, visits }
 }
 
 const OPS_LABELS: Record<string, string> = {
-  webhook: "Messages from Paddle",
+  webhook: "Messages from Stripe",
   ai: "AI services",
   sync: "Scheduled import",
   emails: "Scheduled emails",
@@ -875,8 +875,8 @@ const OPS_LABELS: Record<string, string> = {
 
 const FLAG_LABELS: Record<string, string> = {
   trial_blocked: "Second free trial blocked",
-  customer_mismatch: "Paddle customer's email doesn't match",
-  customer_unverified: "Paddle customer not checked yet",
+  customer_mismatch: "Stripe customer's email doesn't match",
+  customer_unverified: "Stripe customer not checked yet",
   duplicate_subscription: "Second subscription for one address",
   trial_unconfirmed: "Trial canceled: address never confirmed",
 };
@@ -1046,7 +1046,7 @@ function dailyJobSummary(d: DailyJobStatus): string {
   const b = d.billing;
   if (!b) return when;
   if ("skipped" in b) return `${when} Billing safety checks skipped: ${b.skipped}`;
-  return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.${b.overdue ? ` Plans past their end without Paddle's cancel event: ${b.overdue.ended} ended here, ${b.overdue.running} still running in Paddle (their cancel date was updated), ${b.overdue.unchecked} not checked.` : ""}`;
+  return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.${b.overdue ? ` Plans past their end without Stripe's cancel event: ${b.overdue.ended} ended here, ${b.overdue.running} still running in Stripe (their cancel date was updated), ${b.overdue.unchecked} not checked.` : ""}`;
 }
 
 

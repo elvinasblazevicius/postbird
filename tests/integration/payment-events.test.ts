@@ -1,5 +1,5 @@
 /**
- * First payments and "paid or not" on ended plans (src/lib/billing/payment-events.ts), recorded by the Paddle
+ * First payments and "paid or not" on ended plans (src/lib/billing/payment-events.ts), recorded by the Stripe
  * webhook path: what the admin's paid-plan figures are counted from. Runs only with TEST_DATABASE_URL pointing
  * at a THROWAWAY database (tables are emptied).
  */
@@ -45,7 +45,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     // A trial that just ends, and one whose first payment failed (trial → past due → canceled): never paid.
     await payments.recordPlanEnded(SUB(1), "trialing", { plan: "month" });
     await payments.recordPlanEnded(SUB(2), "past_due", { plan: "month" });
-    // Paid, then a later payment failed and Paddle canceled it: paid.
+    // Paid, then a later payment failed and Stripe canceled it: paid.
     await payments.recordFirstPayment(SUB(3), "quarter");
     await payments.recordPlanEnded(SUB(3), "past_due", { plan: "quarter" });
     // A plan that was already being paid for before first payments were recorded: active just before it ended.
@@ -68,7 +68,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     expect(await events()).toEqual([]);
   });
 
-  describe("through Paddle's webhook events", () => {
+  describe("through Stripe's webhook events", () => {
     const TRIAL_END = new Date(Date.now() + 13 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
     const event = (sub: string, status: string, over: Record<string, unknown> = {}) => ({
       event_id: `evt_pay_${++seq}`, event_type: "subscription.updated", occurred_at: new Date(Date.now() + seq * 1000).toISOString(), notification_id: `ntf_pay_${seq}`,
@@ -86,7 +86,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
       return SUB(n);
     };
     const apply = async (sub: string, status: string) => {
-      const r = await billing.handlePaddleEvent(event(sub, status) as never);
+      const r = await billing.handleBillingEvent(event(sub, status) as never);
       expect(r.outcome).toBe("applied");
     };
 

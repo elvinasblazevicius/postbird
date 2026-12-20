@@ -203,7 +203,7 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
               billing_status = any(${ALERT_STATUSES}) as paid_plan,
               billing_status = any(${LIVE_STATUSES}) as plan_live,
               plan_gift,
-              -- Only a trial the daily job canceled: one canceled in Paddle by someone also leaves unconfirmed_trial_sub set.
+              -- Only a trial the daily job canceled: one canceled in Stripe by someone also leaves unconfirmed_trial_sub set.
               (billing_status = 'canceled' and coalesce(subscribers.paddle_subscription_id = subscribers.unconfirmed_trial_sub, false)
                and exists (select 1 from billing_flags f where f.subscription_id = subscribers.paddle_subscription_id and f.kind = 'trial_unconfirmed')) as trial_canceled,
               prev.prev_changes->>'weekly_search' as weekly_search,
@@ -219,7 +219,7 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
   if (rows.length !== 1) return { ok: false };
   await recordEvent({ type: "alert_confirmed" });
   const r = rows[0];
-  // A new (or returning) free subscriber; Premium sign-ups are reported by the Paddle webhook instead.
+  // A new (or returning) free subscriber; Premium sign-ups are reported by the Stripe webhook instead.
   if (r.new_signup && !r.paid_plan && (r.wants_alerts || r.weekly_email)) {
     await notifyOwner({ kind: "free_signup", email: r.email, weekly: r.weekly_email && !r.wants_alerts, source: r.utm_source });
   }
@@ -234,7 +234,7 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
  * Privacy-policy retention, run by the scheduled job (every 2 hours):
  *  - sign-ups never confirmed (including checkouts never finished), and
  *    unsubscribed addresses: 30 days;
- *  - canceled plans: 30 days after the cancellation took effect (Paddle, the
+ *  - canceled plans: 30 days after the cancellation took effect (Stripe, the
  *    reseller, keeps the payment records), unless the address also signed up
  *    for the free weekly email and is still subscribed to it;
  *  - early-access-only addresses: 30 days after the "alerts are open" email,
@@ -269,7 +269,7 @@ export async function purgeStaleSubscribers(): Promise<number> {
     if (toMark.length && !(await writeTrialMarkers(tx, toMark))) throw new Error("trial markers could not be written");
     return rows.length;
   });
-  // Never deletes someone with a running Paddle subscription (they still pay,
+  // Never deletes someone with a running Stripe subscription (they still pay,
   // even if they unsubscribed from the emails) or one canceled in the last 30 days.
   const stale = await purge((tx) => tx<Deleted>`
     delete from subscribers
@@ -295,7 +295,7 @@ export async function purgeStaleSubscribers(): Promise<number> {
       and (${canMark}::boolean or not had_plan(subscribers))
     returning email, had_plan(subscribers) as had_plan`);
   // Checkout references (they link a daily visitor code to a subscriber) are only
-  // needed until Paddle's webhooks arrive; webhook ids for a year (late retries). A checkout
+  // needed until Stripe's webhooks arrive; webhook ids for a year (late retries). A checkout
   // that led to a subscription keeps only its record of the agreement to automatic renewal
   // (migration 019), and goes when the subscriber's address is deleted (on delete cascade).
   await sql`

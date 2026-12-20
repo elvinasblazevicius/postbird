@@ -178,7 +178,7 @@ export type AddSearchResult = { ok: true; added: boolean } | { ok: false; error:
  * Adds a saved search (already normalized). Adding one that exists is not an
  * error. The limit (20 with a plan, 1 without) is enforced by the database
  * (trigger saved_searches_limit, migration 026).
- * db: a transaction to run in (the Paddle webhook), otherwise the pool.
+ * db: a transaction to run in (the Stripe webhook), otherwise the pool.
  */
 export async function addSavedSearch(subscriberId: number, search: string, db: Db = sql): Promise<AddSearchResult> {
   // Checked first: the limit trigger runs before "on conflict", so a duplicate would hit the limit message.

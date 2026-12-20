@@ -76,7 +76,7 @@ describe("customer-facing copy", () => {
     expect(TRIAL_CONFIRM_NOTE).toBe("Your 14 days start today. We'll email you a link to confirm your address; your alerts start once you confirm.");
     expect(ONE_TRIAL_SHORT).toBe("One free trial per email address.");
     expect(CHECK_INBOX_FIRST).toBe("Check your inbox now to confirm your address and start your alerts.");
-    const src = readFileSync(path.join(__dirname, "..", "src", "components", "paddle-checkout.tsx"), "utf8");
+    const src = readFileSync(path.join(__dirname, "..", "src", "components", "checkout-form.tsx"), "utf8");
     const details = src.slice(src.indexOf("<details"), src.indexOf("</details>"));
     expect(details).not.toContain("TRIAL_CONFIRM_NOTE");
     expect(details).toContain("ONE_TRIAL_SHORT");
@@ -109,6 +109,6 @@ describe("billing safety counts kept through the day's later runs", () => {
     const { billingSafetyActed } = await import("@/lib/heartbeat");
     expect(billingSafetyActed({ unconfirmed: { canceled: 0, failed: 0 }, cancelRetries: { done: 0, failed: 0 } })).toBe(false);
     expect(billingSafetyActed({ unconfirmed: { canceled: 1, failed: 0 }, cancelRetries: { done: 0, failed: 0 } })).toBe(true);
-    expect(billingSafetyActed({ skipped: "No Paddle API key." })).toBe(false);
+    expect(billingSafetyActed({ skipped: "No Stripe API key." })).toBe(false);
   });
 });

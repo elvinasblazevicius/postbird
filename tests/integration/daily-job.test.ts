@@ -53,7 +53,7 @@ describe.skipIf(!TEST_DB)("daily job: tasks and subscribers fail on their own (d
     process.env.DATABASE_URL = TEST_DB;
     process.env.RESEND_API_KEY = "re_test_stub";
     process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
-    delete process.env.PADDLE_API_KEY; // the billing checks then report "skipped", which isn't a failure
+    delete process.env.STRIPE_SECRET_KEY; // the billing checks then report "skipped", which isn't a failure
 
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const u = String(url);

@@ -181,7 +181,7 @@ describe("Admin → source rules", () => {
     expect(read("[...missing]/page.tsx")).toMatch(/requireAdmin\(\);\s+notFound\(\);/);
     expect(read("not-found.tsx")).toContain("Back to the overview");
     const shown = ["page.tsx", "ui.tsx", "feeds/page.tsx", "imports/page.tsx", "jobs/page.tsx", "subscribers/page.tsx"].map(read).join("\n");
-    for (const old of ["Sync now", "Start an import<", "Hide it for good", "Billing flags", "Paddle webhook", "Churn, last", "Monthly recurring revenue", ">Trial to paid", "filtered searches", "active in the database", "migration 051"]) {
+    for (const old of ["Sync now", "Start an import<", "Hide it for good", "Billing flags", "Stripe webhook", "Churn, last", "Monthly recurring revenue", ">Trial to paid", "filtered searches", "active in the database", "migration 051"]) {
       expect(shown, old).not.toContain(old);
     }
     // The paid-plan figures say what they divide by and since when (no figure from rows that are deleted later).

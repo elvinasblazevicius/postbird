@@ -3,15 +3,16 @@
  * confirmed are canceled before they turn into a payment (and get the
  * confirmation email again on days 3 and 10, not the trial reminder), a second
  * running subscription for one address is canceled and never applied, failed
- * Paddle cancels and unchecked customers are retried by the daily job, the SQL
+ * Stripe cancels and unchecked customers are retried by the daily job, the SQL
  * had_plan() agrees with hadTrialBefore(), every table has row level security,
  * and a paid alert re-sent after a lost write keeps its idempotency key.
  * Runs only with TEST_DATABASE_URL pointing at a THROWAWAY database (tables
- * are emptied). Resend and Paddle's API are replaced by stubs.
+ * are emptied). Resend and Stripe's API are replaced by stubs.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stripeWebhookRequest } from "../fixtures/stripe";
 
 const afterTasks = vi.hoisted(() => [] as Promise<unknown>[]);
 vi.mock("next/server", async (importOriginal) => ({
@@ -25,15 +26,15 @@ vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal
 vi.mock("next/cache", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/cache")>()), revalidatePath: () => {} }));
 
 const TEST_DB = process.env.TEST_DATABASE_URL;
-const WEBHOOK_SECRET = "pdl_ntfset_test_secret_0123456789";
-const API_KEY = "pdl_sdbx_apikey_test_0123456789";
+const WEBHOOK_SECRET = "whsec_test_secret_0123456789";
+const API_KEY = "rk_test_0123456789";
 
-/** Paddle customers the stub knows (GET /customers/{id}). */
+/** Stripe customers the stub knows (GET /customers/{id}). */
 const CUSTOMERS: Record<string, string> = {
-  ctm_01hv6y1jedq4p1n0yqn5ba3s01: "two-tabs@example.org",
-  ctm_01hv6y1jedq4p1n0yqn5ba3s02: "two-links@example.org",
-  ctm_01hv6y1jedq4p1n0yqn5ba3s03: "recheck-ok@example.org",
-  ctm_01hv6y1jedq4p1n0yqn5ba3s04: "someone-else@example.org",
+  cus_01hv6y1jedq4p1n0yqn5ba3s01: "two-tabs@example.org",
+  cus_01hv6y1jedq4p1n0yqn5ba3s02: "two-links@example.org",
+  cus_01hv6y1jedq4p1n0yqn5ba3s03: "recheck-ok@example.org",
+  cus_01hv6y1jedq4p1n0yqn5ba3s04: "someone-else@example.org",
 };
 
 type Sent = { to: string; subject: string; text: string; key?: string };
@@ -43,14 +44,14 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
   let sql: any;
   let billing: typeof import("@/lib/billing/subscriptions");
   let links: typeof import("@/lib/billing/checkout-links");
-  let paddle: typeof import("@/lib/billing/paddle");
+  let paddle: typeof import("@/lib/billing/stripe");
   let notices: typeof import("@/lib/billing/notices");
   let digest: typeof import("@/lib/digest");
   const sent: Sent[] = [];
   const paddleCalls: string[] = [];
   let paddleDown = false;
-  /** Subscriptions Paddle reports as already canceled (GET), whose cancel it refuses. */
-  const canceledInPaddle = new Set<string>();
+  /** Subscriptions Stripe reports as already canceled (GET), whose cancel it refuses. */
+  const canceledInStripe = new Set<string>();
   let eventSeq = 0;
 
   const subEvent = (type: string, data: Record<string, unknown>, occurredAt = new Date().toISOString()) => ({
@@ -64,22 +65,24 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
     items: [{ price: { id: "pri_test" }, trial_dates: { starts_at: inDays(endsInDays - 14), ends_at: inDays(endsInDays) } }],
   });
   const postEvent = async (event: ReturnType<typeof subEvent>) => {
-    const { POST } = await import("@/app/api/paddle/webhook/route");
+    const { POST } = await import("@/app/api/stripe/webhook/route");
     const body = JSON.stringify(event);
     const ts = Math.floor(Date.now() / 1000);
-    const res = await POST(new Request("http://localhost/api/paddle/webhook", { method: "POST", body, headers: { "paddle-signature": `ts=${ts};h1=${paddle.signPayload(body, ts, WEBHOOK_SECRET)}` } }));
+    const res = await POST(stripeWebhookRequest(body, WEBHOOK_SECRET, ts));
     return res.text();
   };
   const tok = (email: string) => `unsub-${email.replace(/[^\w-]/g, "-")}`.padEnd(24, "x");
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
-    process.env.PADDLE_WEBHOOK_SECRET = WEBHOOK_SECRET;
-    process.env.PADDLE_API_KEY = API_KEY;
+    process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+    process.env.STRIPE_SECRET_KEY = API_KEY;
+    // Prices for the checkout pages the continue links prepare (the stub below answers for any).
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY = "price_1Qmonthly000001";
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY = "price_1Qquarterly0001";
     process.env.RESEND_API_KEY = "re_test_stub";
     process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
     process.env.ANALYTICS_SALT = "test-analytics-salt-0123456789";
-    delete process.env.NEXT_PUBLIC_PADDLE_ENV;
 
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const u = String(url);
@@ -90,18 +93,18 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
         for (const m of Array.isArray(body) ? body : [body]) sent.push({ to: m.to[0], subject: m.subject, text: m.text, key });
         return Response.json({ id: "stub" });
       }
-      if (u.startsWith("https://sandbox-api.paddle.com/")) {
-        paddleCalls.push(`${method} ${u.replace("https://sandbox-api.paddle.com", "")}`);
+      if (u.startsWith("https://api.stripe.com/v1/")) {
+        paddleCalls.push(`${method} ${u.replace("https://api.stripe.com/v1", "")}`);
         if (paddleDown) return Response.json({ error: { code: "internal_error" } }, { status: 500 });
-        const ctm = u.match(/\/customers\/(ctm_\w+)$/)?.[1];
-        if (method === "GET" && ctm && CUSTOMERS[ctm]) return Response.json({ data: { id: ctm, email: CUSTOMERS[ctm] } });
-        const cancel = u.match(/\/subscriptions\/(sub_\w+)\/cancel$/)?.[1];
-        if (method === "POST" && cancel) {
-          if (canceledInPaddle.has(cancel)) return Response.json({ error: { code: "subscription_locked_canceled" } }, { status: 400 });
-          return Response.json({ data: { id: cancel, status: "canceled" } });
-        }
+        const ctm = u.match(/\/customers\/(cus_\w+)$/)?.[1];
+        if (method === "GET" && ctm && CUSTOMERS[ctm]) return Response.json({ id: ctm, object: "customer", email: CUSTOMERS[ctm] });
+        if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: "cs_test_safety", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test_safety" });
         const sub = u.match(/\/subscriptions\/(sub_\w+)$/)?.[1];
-        if (method === "GET" && sub && canceledInPaddle.has(sub)) return Response.json({ data: { id: sub, status: "canceled", customer_id: null, custom_data: null } });
+        if (method === "DELETE" && sub) {
+          if (canceledInStripe.has(sub)) return Response.json({ error: { code: "resource_missing", type: "invalid_request_error" } }, { status: 404 });
+          return Response.json({ id: sub, object: "subscription", status: "canceled" });
+        }
+        if (method === "GET" && sub && canceledInStripe.has(sub)) return Response.json({ id: sub, object: "subscription", status: "canceled", customer: null, metadata: {} });
         return Response.json({ error: { code: "not_found" } }, { status: 404 });
       }
       throw new Error(`unexpected fetch in test: ${u}`);
@@ -116,14 +119,14 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       rate_limits, billing_flags, checkout_links, trial_markers, alert_closing_sent restart identity cascade`);
     billing = await import("@/lib/billing/subscriptions");
     links = await import("@/lib/billing/checkout-links");
-    paddle = await import("@/lib/billing/paddle");
+    paddle = await import("@/lib/billing/stripe");
     notices = await import("@/lib/billing/notices");
     digest = await import("@/lib/digest");
   });
 
   afterAll(async () => {
     vi.unstubAllGlobals();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
     await sql?.end();
   });
 
@@ -132,7 +135,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
     paddleCalls.length = 0;
     afterTasks.length = 0;
     paddleDown = false;
-    canceledInPaddle.clear();
+    canceledInStripe.clear();
     await sql`update locks set locked_until = null, holder = null`;
   });
 
@@ -193,7 +196,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       // A second tab, straight away: refused, with a neutral reply.
       expect(await billing.startCheckout({ email: "two-tabs@example.org", plan: "quarterly", search: null }))
         .toEqual({ ok: false, error: "Your checkout is already open. If you closed it, try again in 5 minutes." });
-      expect(links.checkoutReply({ ok: false, error: billing.CHECKOUT_ALREADY_OPEN }, "quarterly")).toEqual({ status: "error", message: billing.CHECKOUT_ALREADY_OPEN });
+      expect(links.checkoutReply({ ok: false, error: billing.CHECKOUT_ALREADY_OPEN }, "quarterly", null)).toEqual({ status: "error", message: billing.CHECKOUT_ALREADY_OPEN });
       // 5 minutes later (the first checkout was closed without paying) a new one is prepared.
       await sql`update paddle_checkouts set created_at = now() - interval '6 minutes' where ref = ${(first as { ref: string }).ref}`;
       const second = await billing.startCheckout({ email: "two-tabs@example.org", plan: "quarterly", search: null });
@@ -201,15 +204,15 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
 
       // Both tabs were paid after all: the first subscription is applied, the second canceled at once.
       const subA = "sub_01hv8x29kz0t586xy6zn1a7s01", subB = "sub_01hv8x29kz0t586xy6zn1a7s02";
-      const customer = "ctm_01hv6y1jedq4p1n0yqn5ba3s01";
+      const customer = "cus_01hv6y1jedq4p1n0yqn5ba3s01";
       expect(await postEvent(subEvent("subscription.created", trialing(subA, customer, (first as { ref: string }).ref)))).toBe("applied");
       await settle();
       sent.length = 0;
       paddleCalls.length = 0;
       expect(await postEvent(subEvent("subscription.created", trialing(subB, customer, (second as { ref: string }).ref)))).toBe("flagged");
       await settle();
-      expect(paddleCalls).toEqual([`POST /subscriptions/${subB}/cancel`]);
-      // Once Paddle confirmed the cancel, one short note to the customer about the refund.
+      expect(paddleCalls).toEqual([`DELETE /subscriptions/${subB}`]);
+      // Once Stripe confirmed the cancel, one short note to the customer about the refund.
       expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({ to: "two-tabs@example.org", subject: "We canceled a duplicate plan", key: `duplicate-plan:${subB}` });
       expect(sent[0].text).toContain("reply to this email and we'll refund the charge");
@@ -218,9 +221,9 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       expect(s).toEqual({ paddle_subscription_id: subA, billing_status: "trialing" });
       const [f] = await sql`select kind, detail, cancel_done_at from billing_flags where subscription_id = ${subB}`;
       expect(f.kind).toBe("duplicate_subscription");
-      expect(f.detail).toMatch(/^Canceled in Paddle at once; it was never applied/);
+      expect(f.detail).toMatch(/^Canceled in Stripe at once; it was never applied/);
       expect(f.cancel_done_at).not.toBeNull();
-      // Paddle's own cancel event for it changes nothing, and asks for no second cancel.
+      // Stripe's own cancel event for it changes nothing, and asks for no second cancel.
       paddleCalls.length = 0;
       expect(await postEvent(subEvent("subscription.canceled", { ...trialing(subB, customer, (second as { ref: string }).ref), status: "canceled", canceled_at: inDays(0) }))).toBe("flagged");
       await settle();
@@ -247,14 +250,14 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       const c2 = await links.continueCheckout(t2, "monthly");
       expect(c2).toMatchObject({ ok: true, trial: true });
       const subA = "sub_01hv8x29kz0t586xy6zn1a7s11", subB = "sub_01hv8x29kz0t586xy6zn1a7s12";
-      const customer = "ctm_01hv6y1jedq4p1n0yqn5ba3s02";
+      const customer = "cus_01hv6y1jedq4p1n0yqn5ba3s02";
       expect(await postEvent(subEvent("subscription.created", trialing(subA, customer, (c1 as { ref: string }).ref)))).toBe("applied");
       await settle();
       paddleCalls.length = 0;
       // The second arrives as active (e.g. a plan without a trial): still a second running subscription.
       expect(await postEvent(subEvent("subscription.created", { ...trialing(subB, customer, (c2 as { ref: string }).ref), status: "active", items: [{ price: { id: "pri_test" } }] }))).toBe("flagged");
       await settle();
-      expect(paddleCalls).toEqual([`POST /subscriptions/${subB}/cancel`]);
+      expect(paddleCalls).toEqual([`DELETE /subscriptions/${subB}`]);
       const [s] = await sql`select paddle_subscription_id, billing_status, status from subscribers where id = ${r.id}`;
       expect(s).toEqual({ paddle_subscription_id: subA, billing_status: "trialing", status: "confirmed" });
       expect((await sql`select kind from billing_flags where subscription_id = ${subB}`)[0].kind).toBe("duplicate_subscription");
@@ -262,12 +265,12 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
   });
 
   describe("plans past their end whose cancel event never arrived", () => {
-    it("are ended once Paddle says canceled; one Paddle doesn't know is ended a week after its end (before that, left for the owner); a free plan is left alone", async () => {
+    it("are ended once Stripe says canceled; one Stripe doesn't know is ended a week after its end (before that, left for the owner); a free plan is left alone", async () => {
       const add = (email: string, sub: string | null, gift = false, daysAgo = 20) => sql`
         insert into subscribers (email, status, confirmed_at, billing_status, plan, plan_interval, plan_gift, paddle_subscription_id, cancel_at, trial_ends_at, unsubscribe_token)
         values (${email}, 'confirmed', now() - interval '30 days', 'trialing', 'premium', 'quarter', ${gift}, ${sub}, now() - make_interval(days => ${daysAgo}), now() - make_interval(days => ${daysAgo}), ${tok(email)})`;
       await sql`delete from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o0%'`;
-      canceledInPaddle.add("sub_01hv8x29kz0t586xy6zn1a7o01");
+      canceledInStripe.add("sub_01hv8x29kz0t586xy6zn1a7o01");
       await add("ended-trial@example.org", "sub_01hv8x29kz0t586xy6zn1a7o01");
       await add("old-test-sub@example.org", "sub_01hv8x29kz0t586xy6zn1a7o02", false, 3);
       await add("given-plan@example.org", null, true);
@@ -275,15 +278,15 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       expect(res.overdue).toEqual({ ended: 1, running: 0, unchecked: 1 });
       const rows: { email: string; billing_status: string; plan: string }[] = await sql`select email, billing_status, plan from subscribers where email in ('ended-trial@example.org', 'old-test-sub@example.org', 'given-plan@example.org') order by email`;
       expect(rows.map((r) => `${r.email} ${r.billing_status}`)).toEqual(["ended-trial@example.org canceled", "given-plan@example.org trialing", "old-test-sub@example.org trialing"]);
-      // Ended as Paddle's own "canceled" event would (the plan too), and the unknown one is reported to the owner.
+      // Ended as Stripe's own "canceled" event would (the plan too), and the unknown one is reported to the owner.
       expect(rows[0].plan).toBe("free");
       expect((await sql`select message from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o02%'`).length).toBe(1);
-      // A week past its end and still unknown to Paddle: ended here (it was already set not to renew), and the owner told.
+      // A week past its end and still unknown to Stripe: ended here (it was already set not to renew), and the owner told.
       await sql`update subscribers set cancel_at = now() - interval '8 days' where email = 'old-test-sub@example.org'`;
       expect((await billing.runBillingSafety() as { overdue: unknown }).overdue).toEqual({ ended: 1, running: 0, unchecked: 0 });
       expect((await sql`select billing_status, plan from subscribers where email = 'old-test-sub@example.org'`)[0]).toEqual({ billing_status: "canceled", plan: "free" });
       expect((await sql`select message from ops_events where message like '%sub_01hv8x29kz0t586xy6zn1a7o02%ended here%'`).length).toBe(1);
-      // Paddle down: nothing is changed, and it is tried again the next day.
+      // Stripe down: nothing is changed, and it is tried again the next day.
       await add("paddle-down@example.org", "sub_01hv8x29kz0t586xy6zn1a7o03");
       paddleDown = true;
       try { expect((await billing.runBillingSafety() as { overdue: unknown }).overdue).toEqual({ ended: 0, running: 0, unchecked: 1 }); } finally { paddleDown = false; }
@@ -307,17 +310,17 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       return r as { id: number; manage_token: string };
     }
 
-    it("is canceled in Paddle 2 days before it ends, flagged, with no email and no trial reminder; a confirmed one is left alone", async () => {
+    it("is canceled in Stripe 2 days before it ends, flagged, with no email and no trial reminder; a confirmed one is left alone", async () => {
       const ending = await trial("never-confirmed@example.org", { endsInDays: 1.5, sub: "sub_01hv8x29kz0t586xy6zn1a7u01" });
       await trial("confirmed-trial@example.org", { endsInDays: 1.5, confirmed: true, sub: "sub_01hv8x29kz0t586xy6zn1a7u02" });
       await trial("still-time@example.org", { endsInDays: 5, sub: "sub_01hv8x29kz0t586xy6zn1a7u03" });
 
       const res = await billing.runBillingSafety();
       expect(res).toEqual({ unconfirmed: { canceled: 1, failed: 0 }, cancelRetries: { canceled: 0, failed: 0 }, customers: { verified: 0, mismatch: 0, unverified: 0 }, overdue: { ended: 0, running: 0, unchecked: 0 } });
-      expect(paddleCalls).toEqual(["POST /subscriptions/sub_01hv8x29kz0t586xy6zn1a7u01/cancel"]);
+      expect(paddleCalls).toEqual(["DELETE /subscriptions/sub_01hv8x29kz0t586xy6zn1a7u01"]);
       const [f] = await sql`select kind, subscriber_id::int as subscriber_id, detail, cancel_done_at, resolved_at from billing_flags where subscription_id = 'sub_01hv8x29kz0t586xy6zn1a7u01'`;
       expect(f).toMatchObject({ kind: "trial_unconfirmed", subscriber_id: ending.id, resolved_at: null });
-      expect(f.detail).toMatch(/^Canceled in Paddle at once, so nothing is charged/);
+      expect(f.detail).toMatch(/^Canceled in Stripe at once, so nothing is charged/);
       expect(f.cancel_done_at).not.toBeNull();
       expect(sent).toHaveLength(0);
 
@@ -329,27 +332,27 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       await notices.runConfirmationRetries();
       expect(sent.filter((m) => m.to === "never-confirmed@example.org")).toHaveLength(0);
 
-      // The next day's run doesn't cancel it again (Paddle's cancel event may not have arrived yet).
+      // The next day's run doesn't cancel it again (Stripe's cancel event may not have arrived yet).
       paddleCalls.length = 0;
       expect((await billing.runBillingSafety() as { unconfirmed: { canceled: number } }).unconfirmed.canceled).toBe(0);
       expect(paddleCalls).toEqual([]);
-      // Paddle's cancel event then ends the plan as usual.
+      // Stripe's cancel event then ends the plan as usual.
       expect(await postEvent(subEvent("subscription.canceled", { ...trialing("sub_01hv8x29kz0t586xy6zn1a7u01", "", null, 1.5), status: "canceled", canceled_at: inDays(0) }))).toBe("applied");
       expect((await sql`select billing_status from subscribers where id = ${ending.id}`)[0].billing_status).toBe("canceled");
       await sql`delete from subscribers where email in ('never-confirmed@example.org', 'confirmed-trial@example.org', 'still-time@example.org')`;
     });
 
-    it("if Paddle can't be reached, the flag says so and the next daily run cancels it", async () => {
+    it("if Stripe can't be reached, the flag says so and the next daily run cancels it", async () => {
       await trial("cancel-later@example.org", { endsInDays: 1, sub: "sub_01hv8x29kz0t586xy6zn1a7u11" });
       paddleDown = true;
       expect((await billing.runBillingSafety() as { unconfirmed: unknown }).unconfirmed).toEqual({ canceled: 0, failed: 1 });
       const [f] = await sql`select detail, cancel_done_at from billing_flags where subscription_id = 'sub_01hv8x29kz0t586xy6zn1a7u11'`;
-      expect(f.detail).toMatch(/^Cancel in Paddle failed .*The daily job tries again/);
+      expect(f.detail).toMatch(/^Cancel in Stripe failed .*The daily job tries again/);
       expect(f.cancel_done_at).toBeNull();
       paddleDown = false;
       paddleCalls.length = 0;
       expect((await billing.runBillingSafety() as { unconfirmed: unknown }).unconfirmed).toEqual({ canceled: 1, failed: 0 });
-      expect(paddleCalls).toEqual(["POST /subscriptions/sub_01hv8x29kz0t586xy6zn1a7u11/cancel"]);
+      expect(paddleCalls).toEqual(["DELETE /subscriptions/sub_01hv8x29kz0t586xy6zn1a7u11"]);
       await sql`delete from subscribers where email = 'cancel-later@example.org'`;
     });
 
@@ -359,22 +362,22 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       paddleDown = true;
       expect((await billing.runBillingSafety() as { unconfirmed: unknown }).unconfirmed).toEqual({ canceled: 0, failed: 1 });
       const detail = async () => (await sql`select detail, cancel_done_at from billing_flags where subscription_id = ${subId}`)[0];
-      expect((await detail()).detail).toBe(billing.cancelFailedDetail("trial_unconfirmed", "Paddle API returned HTTP 500 (internal_error)"));
+      expect((await detail()).detail).toBe(billing.cancelFailedDetail("trial_unconfirmed", "Stripe API returned HTTP 500 (internal_error)"));
       expect((await detail()).detail).toMatch(/before the trial ends/);
 
-      // The trial ended before the next run (Paddle's event made it active): step 1 no longer sees
-      // it, step 2 retries it. Paddle still down: the flag now says a payment may have been taken.
+      // The trial ended before the next run (Stripe's event made it active): step 1 no longer sees
+      // it, step 2 retries it. Stripe still down: the flag now says a payment may have been taken.
       await sql`update subscribers set billing_status = 'active', trial_ends_at = now() - interval '1 hour' where id = ${r.id}`;
       paddleCalls.length = 0;
       expect(await billing.runBillingSafety()).toMatchObject({ unconfirmed: { canceled: 0, failed: 0 }, cancelRetries: { canceled: 0, failed: 1 } });
-      expect(paddleCalls[0]).toBe(`POST /subscriptions/${subId}/cancel`);
-      expect((await detail()).detail).toMatch(/^Cancel in Paddle failed .*a payment may already have been taken.*refund/);
+      expect(paddleCalls[0]).toBe(`DELETE /subscriptions/${subId}`);
+      expect((await detail()).detail).toMatch(/^Cancel in Stripe failed .*a payment may already have been taken.*refund/);
 
-      // Paddle answers: canceled at once; the flag says to refund the payment.
+      // Stripe answers: canceled at once; the flag says to refund the payment.
       paddleDown = false;
       paddleCalls.length = 0;
       expect(await billing.runBillingSafety()).toMatchObject({ cancelRetries: { canceled: 1, failed: 0 } });
-      expect(paddleCalls).toEqual([`POST /subscriptions/${subId}/cancel`]);
+      expect(paddleCalls).toEqual([`DELETE /subscriptions/${subId}`]);
       const done = await detail();
       expect(done.detail).toBe(billing.UNCONFIRMED_DETAIL.convertedDone);
       expect(done.cancel_done_at).not.toBeNull();
@@ -392,7 +395,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       paddleDown = true;
       expect((await billing.runBillingSafety() as { unconfirmed: unknown }).unconfirmed).toEqual({ canceled: 0, failed: 2 });
       paddleDown = false;
-      // The owner confirmed one (the plan is theirs now); the other ended in Paddle after its trial.
+      // The owner confirmed one (the plan is theirs now); the other ended in Stripe after its trial.
       await sql`update subscribers set status = 'confirmed', confirmed_at = now(), billing_status = 'active' where id = ${a.id}`;
       await sql`update subscribers set billing_status = 'canceled', trial_ends_at = now() - interval '1 hour' where id = ${b.id}`;
       paddleCalls.length = 0;
@@ -514,14 +517,14 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
     });
   });
 
-  describe("a plan canceled in Paddle before its address was proven", () => {
+  describe("a plan canceled in Stripe before its address was proven", () => {
     it("doesn't use up the free trial, and a late confirmation doesn't claim the daily job canceled it", async () => {
       const subId = "sub_01hv8x29kz0t586xy6zn1a7q01";
       const start = await billing.startCheckout({ email: "never-proven@example.org", plan: "monthly", search: null });
       expect(start).toMatchObject({ ok: true, trial: true });
       expect(await postEvent(subEvent("subscription.created", trialing(subId, "", (start as { ref: string }).ref)))).toBe("applied");
       await settle();
-      // Whoever started it cancels it in Paddle (e.g. from the confirmation email's account link).
+      // Whoever started it cancels it in Stripe (e.g. from the confirmation email's account link).
       expect(await postEvent(subEvent("subscription.canceled", { ...trialing(subId, "", (start as { ref: string }).ref), status: "canceled", canceled_at: inDays(0) }))).toBe("applied");
       const [row] = await sql`
         select id::int as id, status, confirmed_at, confirm_token, unconfirmed_trial_sub, had_plan(subscribers) as sql_had_plan
@@ -671,15 +674,15 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
         returning id::int as id`;
       const res = await billing.startCheckout({ email: "weekly-reader@example.org", plan: "quarterly", search: null, visitor: "stranger" });
       expect(res).toEqual({ ok: true, inbox: true, email: "weekly-reader@example.org", subscriberId: r.id, live: false });
-      expect(links.checkoutReply(res, "quarterly")).toEqual({ status: "inbox", message: links.CHECK_INBOX });
-      // Nothing was prepared for Paddle from the public form.
+      expect(links.checkoutReply(res, "quarterly", null)).toEqual({ status: "inbox", message: links.CHECK_INBOX });
+      // Nothing was prepared for Stripe from the public form.
       expect(await sql`select 1 from paddle_checkouts where subscriber_id = ${r.id}`).toHaveLength(0);
       sent.length = 0;
       expect(await links.sendCheckoutLink({ subscriberId: r.id, email: "weekly-reader@example.org", live: false }, { plan: "quarterly", search: null })).toBe(true);
       const token = sent[0].text.match(/\/account\/continue\?token=([\w-]+)/)![1];
       expect(await links.findCheckoutLink(token)).toEqual({ email: "weekly-reader@example.org", plan: "quarterly", state: "new" });
       const c = await links.continueCheckout(token, "quarterly");
-      expect(c).toMatchObject({ ok: true, trial: true, transactionId: null });
+      expect(c).toMatchObject({ ok: true, trial: true, url: "https://checkout.stripe.com/c/pay/cs_test_safety" });
       expect((await sql`select trial_allowed, address_proven from paddle_checkouts where ref = ${(c as { ref: string }).ref}`)[0])
         .toEqual({ trial_allowed: true, address_proven: true });
       await sql`delete from subscribers where id = ${r.id}`;
@@ -723,17 +726,17 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
   });
 
   describe("daily retries", () => {
-    it("re-runs cancels that failed when the webhook asked, and counts one Paddle already canceled as done", async () => {
+    it("re-runs cancels that failed when the webhook asked, and counts one Stripe already canceled as done", async () => {
       const failedSub = "sub_01hv8x29kz0t586xy6zn1a7v01", goneSub = "sub_01hv8x29kz0t586xy6zn1a7v02", doneSub = "sub_01hv8x29kz0t586xy6zn1a7v03";
       await sql`
         insert into billing_flags (subscription_id, kind, detail, cancel_done_at) values
-          (${failedSub}, 'trial_blocked', 'Cancel in Paddle failed (timeout).', null),
-          (${goneSub}, 'duplicate_subscription', 'Cancel in Paddle failed (timeout).', null),
-          (${doneSub}, 'trial_blocked', 'Canceled in Paddle at once, so nothing is charged. Alerts stayed off; no welcome was sent.', now())`;
-      canceledInPaddle.add(goneSub);
+          (${failedSub}, 'trial_blocked', 'Cancel in Stripe failed (timeout).', null),
+          (${goneSub}, 'duplicate_subscription', 'Cancel in Stripe failed (timeout).', null),
+          (${doneSub}, 'trial_blocked', 'Canceled in Stripe at once, so nothing is charged. Alerts stayed off; no welcome was sent.', now())`;
+      canceledInStripe.add(goneSub);
       const res = await billing.runBillingSafety();
       expect(res).toMatchObject({ cancelRetries: { canceled: 2, failed: 0 } });
-      expect(paddleCalls.sort()).toEqual([`GET /subscriptions/${goneSub}`, `POST /subscriptions/${failedSub}/cancel`, `POST /subscriptions/${goneSub}/cancel`].sort());
+      expect(paddleCalls.sort()).toEqual([`GET /subscriptions/${goneSub}`, `DELETE /subscriptions/${failedSub}`, `DELETE /subscriptions/${goneSub}`].sort());
       const flags = await sql`select subscription_id, cancel_done_at is not null as done, detail from billing_flags where subscription_id in (${failedSub}, ${goneSub}) order by subscription_id`;
       expect(flags.map((f: { done: boolean }) => f.done)).toEqual([true, true]);
       paddleCalls.length = 0;
@@ -741,7 +744,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       expect(paddleCalls).toEqual([]);
     });
 
-    it("a cancel marked dealt with is still retried until Paddle confirms it, and can't be marked dealt with while pending", async () => {
+    it("a cancel marked dealt with is still retried until Stripe confirms it, and can't be marked dealt with while pending", async () => {
       const blocked = "sub_01hv8x29kz0t586xy6zn1a7v11", dup = "sub_01hv8x29kz0t586xy6zn1a7v12", unconf = "sub_01hv8x29kz0t586xy6zn1a7v13";
       const [r] = await sql`
         insert into subscribers (email, status, confirm_token, billing_status, plan, plan_interval, paddle_subscription_id, trial_ends_at, unsubscribe_token)
@@ -751,9 +754,9 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       // Marked dealt with (before this rule, or by hand in the database) while the cancel hadn't gone through.
       await sql`
         insert into billing_flags (subscription_id, kind, subscriber_id, detail, resolved_at) values
-          (${blocked}, 'trial_blocked', null, 'Cancel in Paddle failed (timeout).', now()),
-          (${dup}, 'duplicate_subscription', null, 'Cancel in Paddle failed (timeout).', now()),
-          (${unconf}, 'trial_unconfirmed', ${r.id}, 'Cancel in Paddle failed (timeout).', now())`;
+          (${blocked}, 'trial_blocked', null, 'Cancel in Stripe failed (timeout).', now()),
+          (${dup}, 'duplicate_subscription', null, 'Cancel in Stripe failed (timeout).', now()),
+          (${unconf}, 'trial_unconfirmed', ${r.id}, 'Cancel in Stripe failed (timeout).', now())`;
       expect((await billing.pendingCancels()).map((p) => p.subscription_id).sort()).toEqual([blocked, dup, unconf].sort());
 
       // The webhook still holds a held-back subscription back and asks for the cancel again.
@@ -762,7 +765,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       paddleDown = true;
       expect(await postEvent(subEvent("subscription.updated", trialing(blocked, "", ref)))).toBe("flagged");
       await settle();
-      expect(paddleCalls).toContain(`POST /subscriptions/${blocked}/cancel`);
+      expect(paddleCalls).toContain(`DELETE /subscriptions/${blocked}`);
 
       // The admin can't mark a pending cancel dealt with.
       const { resolveBillingFlagAction } = await import("@/app/admin/actions");
@@ -777,7 +780,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       paddleDown = false;
       paddleCalls.length = 0;
       expect(await billing.runBillingSafety()).toMatchObject({ cancelRetries: { canceled: 3, failed: 0 } });
-      expect(paddleCalls.sort()).toEqual([blocked, dup, unconf].map((id) => `POST /subscriptions/${id}/cancel`).sort());
+      expect(paddleCalls.sort()).toEqual([blocked, dup, unconf].map((id) => `DELETE /subscriptions/${id}`).sort());
       expect(await billing.pendingCancels({ only: [blocked, dup, unconf] })).toEqual([]);
       await resolveBillingFlagAction(form);
       expect((await sql`select resolved_at from billing_flags where subscription_id = ${dup}`)[0].resolved_at).not.toBeNull();
@@ -785,7 +788,7 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       await sql`delete from subscribers where id = ${r.id}`;
     });
 
-    it("re-checks Paddle customers that couldn't be checked: a match is linked, a mismatch is flagged", async () => {
+    it("re-checks Stripe customers that couldn't be checked: a match is linked, a mismatch is flagged", async () => {
       const ok = "sub_01hv8x29kz0t586xy6zn1a7w01", bad = "sub_01hv8x29kz0t586xy6zn1a7w02";
       const rows = await sql`
         insert into subscribers (email, status, confirmed_at, billing_status, paddle_subscription_id, unsubscribe_token) values
@@ -795,11 +798,11 @@ describe.skipIf(!TEST_DB)("billing safety (database)", () => {
       const id = (e: string) => rows.find((r: { email: string }) => r.email === e).id;
       await sql`
         insert into billing_flags (subscription_id, kind, subscriber_id, customer_id, detail) values
-          (${ok}, 'customer_unverified', ${id("recheck-ok@example.org")}, 'ctm_01hv6y1jedq4p1n0yqn5ba3s03', 'not checked'),
-          (${bad}, 'customer_unverified', ${id("recheck-bad@example.org")}, 'ctm_01hv6y1jedq4p1n0yqn5ba3s04', 'not checked')`;
+          (${ok}, 'customer_unverified', ${id("recheck-ok@example.org")}, 'cus_01hv6y1jedq4p1n0yqn5ba3s03', 'not checked'),
+          (${bad}, 'customer_unverified', ${id("recheck-bad@example.org")}, 'cus_01hv6y1jedq4p1n0yqn5ba3s04', 'not checked')`;
       expect(await billing.runBillingSafety()).toMatchObject({ customers: { verified: 1, mismatch: 1, unverified: 0 } });
       const [linked] = await sql`select paddle_customer_id, paddle_customer_verified_at from subscribers where email = 'recheck-ok@example.org'`;
-      expect(linked.paddle_customer_id).toBe("ctm_01hv6y1jedq4p1n0yqn5ba3s03");
+      expect(linked.paddle_customer_id).toBe("cus_01hv6y1jedq4p1n0yqn5ba3s03");
       expect(linked.paddle_customer_verified_at).not.toBeNull();
       expect((await sql`select paddle_customer_id from subscribers where email = 'recheck-bad@example.org'`)[0].paddle_customer_id).toBeNull();
       const open = await sql`select subscription_id, kind from billing_flags where subscription_id in (${ok}, ${bad}) and resolved_at is null order by subscription_id`;

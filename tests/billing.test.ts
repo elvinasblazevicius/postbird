@@ -1,64 +1,67 @@
-/** Paid alerts: Paddle webhook signatures, subscription state mapping, copy and saved-search parsing. No database needed. */
+/** Paid alerts: Stripe webhook signatures, subscription state mapping, copy and saved-search parsing. No database needed. */
 import { describe, expect, it } from "vitest";
 import siteConfig from "@site-config";
-import { parseSignatureHeader, signPayload, verifyPaddleSignature, paddleApiBase } from "@/lib/billing/paddle";
+import { parseSignatureHeader, signPayload, STRIPE_API, verifyStripeSignature } from "@/lib/billing/stripe";
 import { planRenewal } from "@/lib/billing/notices";
 import { billingFromSubscription, transitionEffects } from "@/lib/billing/subscriptions";
-import type { PaddleSubscription } from "@/lib/billing/paddle";
+import type { SubscriptionSnapshot } from "@/lib/billing/stripe";
 import { planDescription, planOptions, planPriceNumber, trialButton, trialSummary, TRIAL_TERMS } from "@/lib/early-access-copy";
 import { normalizeSearch } from "@/lib/saved-searches";
 
-const SECRET = "pdl_ntfset_01gkpjp8bkm3tm53kdgkx6sms7_testsecret";
-const BODY = '{"event_id":"evt_01","event_type":"subscription.created","occurred_at":"2026-11-09T10:00:00Z","data":{"id":"sub_x"}}';
+const SECRET = "whsec_test_0123456789abcdefghijklmnopqrstuv";
+const BODY = '{"id":"evt_01","object":"event","type":"customer.subscription.created","created":1762682400,"data":{"object":{"id":"sub_x"}}}';
 const NOW = 1_762_682_400;
-const header = (ts: number, body = BODY, secret = SECRET) => `ts=${ts};h1=${signPayload(body, ts, secret)}`;
+const header = (t: number, body = BODY, secret = SECRET) => `t=${t},v1=${signPayload(body, t, secret)}`;
 
-describe("Paddle webhook signature", () => {
+describe("Stripe webhook signature", () => {
   it("accepts a valid signature", () => {
-    expect(verifyPaddleSignature(BODY, header(NOW), SECRET, NOW)).toEqual({ ok: true });
-    expect(verifyPaddleSignature(BODY, header(NOW - 30), SECRET, NOW)).toEqual({ ok: true });
+    expect(verifyStripeSignature(BODY, header(NOW), SECRET, NOW)).toEqual({ ok: true });
+    expect(verifyStripeSignature(BODY, header(NOW - 30), SECRET, NOW)).toEqual({ ok: true });
+    // Stripe's own libraries allow 5 minutes.
+    expect(verifyStripeSignature(BODY, header(NOW - 290), SECRET, NOW)).toEqual({ ok: true });
   });
 
   it("rejects a tampered body or a signature made with another secret", () => {
-    expect(verifyPaddleSignature(BODY.replace("sub_x", "sub_y"), header(NOW), SECRET, NOW)).toEqual({ ok: false, reason: "mismatch" });
-    expect(verifyPaddleSignature(BODY, header(NOW, BODY, "other-secret"), SECRET, NOW)).toEqual({ ok: false, reason: "mismatch" });
+    expect(verifyStripeSignature(BODY.replace("sub_x", "sub_y"), header(NOW), SECRET, NOW)).toEqual({ ok: false, reason: "mismatch" });
+    expect(verifyStripeSignature(BODY, header(NOW, BODY, "other-secret"), SECRET, NOW)).toEqual({ ok: false, reason: "mismatch" });
     // Changing the timestamp in the header breaks the signature too.
-    const h = header(NOW).replace(`ts=${NOW}`, `ts=${NOW - 1}`);
-    expect(verifyPaddleSignature(BODY, h, SECRET, NOW)).toEqual({ ok: false, reason: "mismatch" });
+    const h = header(NOW).replace(`t=${NOW}`, `t=${NOW - 1}`);
+    expect(verifyStripeSignature(BODY, h, SECRET, NOW)).toEqual({ ok: false, reason: "mismatch" });
   });
 
   it("rejects old (replayed) and far-future timestamps", () => {
-    expect(verifyPaddleSignature(BODY, header(NOW - 3600), SECRET, NOW)).toEqual({ ok: false, reason: "expired" });
-    expect(verifyPaddleSignature(BODY, header(NOW + 3600), SECRET, NOW)).toEqual({ ok: false, reason: "expired" });
+    expect(verifyStripeSignature(BODY, header(NOW - 3600), SECRET, NOW)).toEqual({ ok: false, reason: "expired" });
+    expect(verifyStripeSignature(BODY, header(NOW + 3600), SECRET, NOW)).toEqual({ ok: false, reason: "expired" });
   });
 
   it("rejects missing or malformed headers and a missing secret", () => {
-    expect(verifyPaddleSignature(BODY, null, SECRET, NOW).ok).toBe(false);
-    expect(verifyPaddleSignature(BODY, "garbage", SECRET, NOW)).toEqual({ ok: false, reason: "malformed" });
-    expect(verifyPaddleSignature(BODY, `ts=${NOW};h1=xyz`, SECRET, NOW)).toEqual({ ok: false, reason: "malformed" });
-    expect(verifyPaddleSignature(BODY, header(NOW), "", NOW)).toEqual({ ok: false, reason: "missing" });
+    expect(verifyStripeSignature(BODY, null, SECRET, NOW).ok).toBe(false);
+    expect(verifyStripeSignature(BODY, "garbage", SECRET, NOW)).toEqual({ ok: false, reason: "malformed" });
+    expect(verifyStripeSignature(BODY, `t=${NOW},v1=xyz`, SECRET, NOW)).toEqual({ ok: false, reason: "malformed" });
+    // Only the older v0 scheme: not accepted.
+    expect(verifyStripeSignature(BODY, `t=${NOW},v0=${signPayload(BODY, NOW, SECRET)}`, SECRET, NOW)).toEqual({ ok: false, reason: "malformed" });
+    expect(verifyStripeSignature(BODY, header(NOW), "", NOW)).toEqual({ ok: false, reason: "missing" });
   });
 
-  it("accepts any of several h1 values (secret rotation)", () => {
+  it("accepts any of several v1 values (secret rolling)", () => {
     const good = signPayload(BODY, NOW, SECRET);
-    const h = `ts=${NOW};h1=${"0".repeat(64)};h1=${good}`;
-    expect(parseSignatureHeader(h)?.h1).toHaveLength(2);
-    expect(verifyPaddleSignature(BODY, h, SECRET, NOW)).toEqual({ ok: true });
+    const h = `t=${NOW},v1=${"0".repeat(64)},v1=${good},v0=${"1".repeat(64)}`;
+    expect(parseSignatureHeader(h)?.v1).toHaveLength(2);
+    expect(verifyStripeSignature(BODY, h, SECRET, NOW)).toEqual({ ok: true });
   });
 
-  it("uses the sandbox API unless the environment is production", () => {
-    expect(paddleApiBase("sandbox")).toBe("https://sandbox-api.paddle.com");
-    expect(paddleApiBase("production")).toBe("https://api.paddle.com");
+  it("calls Stripe's API", () => {
+    expect(STRIPE_API).toBe("https://api.stripe.com/v1");
   });
 });
 
 const prices = { monthly: "pri_monthly000000000000000000", quarterly: "pri_quarterly0000000000000000" };
 
-function sub(over: Partial<PaddleSubscription> = {}): PaddleSubscription {
+function sub(over: Partial<SubscriptionSnapshot> = {}): SubscriptionSnapshot {
   return {
     id: "sub_01hv8x29kz0t586xy6zn1a62ny",
     status: "trialing",
-    customer_id: "ctm_01hv6y1jedq4p1n0yqn5ba3ky4",
+    customer_id: "cus_01hv6y1jedq4p1n0yqn5ba3ky4",
     custom_data: { ref: "abc" },
     billing_cycle: { interval: "month", frequency: 3 },
     current_billing_period: { starts_at: "2026-11-09T10:00:00Z", ends_at: "2026-11-23T10:00:00Z" },

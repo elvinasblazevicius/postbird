@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Server actions for paid daily alerts: starting a Paddle checkout and the
+ * Server actions for paid daily alerts: preparing Stripe's checkout page and the
  * account page. Only used when billing is live (src/lib/billing/live.ts).
  */
 import { cookies, headers } from "next/headers";
@@ -14,17 +14,17 @@ import { planPriceNumber } from "@/lib/early-access-copy";
 import { findByManageToken, sendAccountLink } from "@/lib/account";
 import { ACCOUNT_COOKIE, rememberAccount } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { checkoutReply, continueCheckout, createCheckoutLink, sendCheckoutLink, type CheckoutState } from "@/lib/billing/checkout-links";
+import { checkoutReply, continueCheckout, createCheckoutLink, rememberCheckout, resumeCheckout, sendCheckoutLink, stripeCheckoutUrl, type CheckoutState } from "@/lib/billing/checkout-links";
 import { planRenewal } from "@/lib/billing/notices";
 import { renewalAcknowledged, RENEWAL_ACK_REQUIRED } from "@/lib/billing/renewal-consent";
-import { createPortalSession, isPaddleApiConfigured, userPaddleBudget } from "@/lib/billing/paddle";
+import { createPortalSession, isStripeConfigured, userStripeBudget } from "@/lib/billing/stripe";
 import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor, type BillingTarget, type CheckoutPlan } from "@/lib/billing/subscriptions";
 import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { RETURN_COOKIE, RETURN_MAX_AGE, safeReturnPath } from "@/lib/return-to";
 import { addSavedSearch, normalizeSearch, removeSavedSearch, replaceSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
-import { parseId, siteConfig } from "@/lib/site";
+import { absoluteUrl, parseId, siteConfig } from "@/lib/site";
 import type { FormState } from "@/app/actions";
 
 export type { CheckoutState };
@@ -37,8 +37,8 @@ const planFrom = (form: FormData): CheckoutPlan | null => {
 };
 
 /**
- * Validates the trial form and prepares the subscriber; the browser then opens
- * Paddle Checkout with the trial. A confirmed address, or one that has or had
+ * Validates the trial form, prepares the subscriber and Stripe's checkout page (with the trial);
+ * the browser then goes there. A confirmed address, or one that has or had
  * a plan, gets the same "check your inbox" reply either way, and its next step
  * by email (sent after the response, so the reply takes as long as for anyone else).
  */
@@ -77,7 +77,16 @@ export async function startCheckoutAction(_prev: CheckoutState, form: FormData):
         });
       }
     }
-    return checkoutReply(res, plan);
+    // A visitor is waiting: at most ~3 s per Stripe call and 7 s in all.
+    const url = res.ok && "ref" in res
+      ? await stripeCheckoutUrl({ ref: res.ref, email: res.email, plan, trial: true }, userStripeBudget()).catch((e: Error) => {
+          console.error("checkout session failed", e.message);
+          return null;
+        })
+      : null;
+    const reply = checkoutReply(res, plan, url);
+    if (reply.status === "ready") rememberCheckout(await cookies(), reply.ref, process.env.NODE_ENV === "production");
+    return reply;
   } catch (e) {
     console.error("checkout start failed", (e as Error).message);
     return { status: "error", message: SERVER_ERROR };
@@ -102,7 +111,8 @@ export async function continueCheckoutAction(_prev: CheckoutState, form: FormDat
   try {
     const res = await continueCheckout(form.get("token"), plan, { renewalConsent: true });
     if (!res.ok) return { status: "error", message: res.error };
-    return { status: "ready", message: "", ref: res.ref, email: res.email, plan, trial: res.trial, transactionId: res.transactionId, confirmFirst: false };
+    rememberCheckout(await cookies(), res.ref, process.env.NODE_ENV === "production");
+    return { status: "ready", message: "", ref: res.ref, email: res.email, plan, trial: res.trial, url: res.url, confirmFirst: false };
   } catch (e) {
     console.error("checkout continue failed", (e as Error).message);
     return { status: "error", message: SERVER_ERROR };
@@ -110,7 +120,29 @@ export async function continueCheckoutAction(_prev: CheckoutState, form: FormDat
 }
 
 /**
- * Called by the browser after Paddle reports the checkout complete. Once the
+ * "Return to checkout" on the page Stripe sends the browser back to when it leaves the checkout
+ * page: a fresh checkout page for the same checkout (src/lib/billing/checkout-links.ts).
+ */
+export async function resumeCheckoutAction(_prev: CheckoutState, form: FormData): Promise<CheckoutState> {
+  if (!BILLING_LIVE) return { status: "error", message: `${siteConfig.premium.name} isn't open yet.` };
+  const h = await headers();
+  const limit = await safeRateLimit(`checkout:${clientIp(h)}`, 8, 3600);
+  if (limit === "error") return { status: "error", message: SERVER_ERROR };
+  if (limit === "limited") return { status: "error", message: "Too many attempts from this connection. Please try again in an hour." };
+  let url: string;
+  try {
+    const res = await resumeCheckout(form.get("ref"), userStripeBudget());
+    if (!res.ok) return { status: "error", message: res.error };
+    url = res.url;
+  } catch (e) {
+    console.error("checkout resume failed", (e as Error).message);
+    return { status: "error", message: SERVER_ERROR };
+  }
+  redirect(url); // outside try: redirect() works by throwing
+}
+
+/**
+ * Called by the done page (after Stripe's checkout). Once the
  * webhook has linked the subscription, and only for a checkout that created
  * the account, it signs this browser in (the one that just paid) and returns
  * the account page's address; otherwise null (a sign-in link is emailed).
@@ -126,7 +158,7 @@ export async function checkoutDoneAction(ref: string): Promise<{ linked: boolean
 }
 
 /**
- * After Paddle's checkout completed in the browser: the same StartTrial or Purchase the pixel
+ * On the done page, after Stripe's checkout: the same StartTrial or Purchase the pixel
  * reports, sent from the server (Conversions API), for a checkout started here in the last two
  * hours (`ref`), and only with advertising consent (`meta`, from metaMatchValue in ads.tsx).
  */
@@ -227,7 +259,7 @@ export async function frequencyAction(_prev: FormState, form: FormData): Promise
   });
 }
 
-/** Stops all emails. A Paddle subscription keeps running until it is canceled in billing. */
+/** Stops all emails. A Stripe subscription keeps running until it is canceled in billing. */
 export async function accountUnsubscribeAction(_prev: FormState, form: FormData): Promise<FormState> {
   return guarded("account unsubscribe", async () => {
     const acct = await accountFrom(form);
@@ -259,26 +291,26 @@ export async function resubscribeAction(_prev: FormState, form: FormData): Promi
 }
 
 /**
- * Opens a fresh Paddle customer portal session (rate-limited per connection),
- * only for a Paddle customer whose email is this subscriber's address.
+ * Opens a fresh Stripe customer portal session (rate-limited per connection),
+ * only for a Stripe customer whose email is this subscriber's address.
  */
 async function openPortal(target: BillingTarget): Promise<FormState> {
   if (!target.paddle_customer_id && !target.paddle_subscription_id) return { status: "error", message: "There's no billing account for this address yet." };
-  if (!isPaddleApiConfigured()) return { status: "error", message: "Billing management isn't available right now. Please email us and we'll help." };
+  if (!isStripeConfigured()) return { status: "error", message: "Billing management isn't available right now. Please email us and we'll help." };
   const h = await headers();
   const limit = await safeRateLimit(`portal:${clientIp(h)}`, 20, 3600);
   if (limit === "error") return { status: "error", message: "We couldn't open billing just now. Please try again in a minute." };
   if (limit === "limited") return { status: "error", message: "Too many attempts. Please try again later." };
   let url: string;
   try {
-    // One time budget for every Paddle call below (at most ~3 s each, 7 s in all): the visitor is waiting.
-    const budget = userPaddleBudget();
+    // One time budget for every Stripe call below (at most ~3 s each, 7 s in all): the visitor is waiting.
+    const budget = userStripeBudget();
     const customerId = await verifiedCustomerFor(target, budget);
     if (!customerId) {
       const mail = siteConfig.contactEmail;
       return { status: "error", message: `We couldn't open billing for this address. Please email us${mail ? ` at ${mail}` : ""} and we'll help.` };
     }
-    url = await createPortalSession(customerId, target.paddle_subscription_id, budget);
+    url = await createPortalSession(customerId, absoluteUrl("/account"), budget);
   } catch (e) {
     console.error("portal session failed", (e as Error).message);
     return { status: "error", message: "We couldn't open billing just now. Please try again in a minute." };
@@ -286,7 +318,7 @@ async function openPortal(target: BillingTarget): Promise<FormState> {
   redirect(url); // outside try: redirect() works by throwing
 }
 
-/** "Manage billing": sends the customer to a fresh Paddle customer portal session (its overview). "Cancel plan" is ./cancel-actions.ts. */
+/** "Manage billing": sends the customer to a fresh Stripe customer portal session. "Cancel plan" is ./cancel-actions.ts. */
 export async function portalAction(_prev: FormState, form: FormData): Promise<FormState> {
   const acct = await orError("portal", accountFrom(form));
   if (acct === "error") return { status: "error", message: SERVER_ERROR };

@@ -4,7 +4,7 @@
  * or one that has or had a plan), and from places where the address is already
  * proven (the account page, the free weekly email).
  *
- * Trade-off: the public form answers new or unconfirmed addresses with Paddle
+ * Trade-off: the public form answers new or unconfirmed addresses with Stripe
  * and everyone else with "check your inbox", so it does reveal that one bit
  * about an address. Hiding it would mean emailing every genuine new customer a
  * link before checkout; that was judged not worth it. The account link and the
@@ -12,7 +12,7 @@
  */
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { sendAccountLink } from "@/lib/account";
-import { createNoTrialTransaction, isPaddleApiConfigured, userPaddleBudget } from "@/lib/billing/paddle";
+import { createCheckoutSession, isStripeConfigured, userStripeBudget, type BillingCallOptions } from "@/lib/billing/stripe";
 import {
   CHECKOUT_ALREADY_OPEN, CHECKOUT_UNAVAILABLE, hadTrialBefore, LIVE_STATUSES, OPEN_CHECKOUT_MINUTES, priceIdFor, TOKEN_RE,
   type CheckoutPlan, type PlanHistory, type StartCheckoutResult,
@@ -24,7 +24,7 @@ import { checkoutLinkEmail } from "@/lib/email-templates";
 import { takeDailyQuota } from "@/lib/rate-limit";
 import { renewalTermsVersion } from "@/lib/billing/renewal-consent";
 import { sharedSecret } from "@/lib/server-secret";
-import { absoluteUrl } from "@/lib/site";
+import { absoluteUrl, siteConfig } from "@/lib/site";
 
 /** How long an emailed checkout link works. */
 export const CHECKOUT_LINK_HOURS = 24;
@@ -37,18 +37,55 @@ export const CHECK_INBOX = "Check your inbox: we've emailed this address a link 
 export type CheckoutState =
   | { status: "idle" | "error"; message: string }
   /**
-   * trial: false only on the continue page; the browser then opens Paddle Checkout for transactionId (the plan without its trial).
-   * confirmFirst: the address isn't proven (the public form), so after checkout the page asks to confirm it from the inbox.
+   * The checkout is prepared: the browser goes to url (Stripe's checkout page). trial: false only on
+   * the continue page (an address that has had its free trial). confirmFirst: the address isn't
+   * proven (the public form), so after checkout the page asks to confirm it from the inbox.
    */
-  | { status: "ready"; message: string; ref: string; email: string; plan: CheckoutPlan; trial: boolean; transactionId: string | null; confirmFirst: boolean }
+  | { status: "ready"; message: string; ref: string; email: string; plan: CheckoutPlan; trial: boolean; url: string; confirmFirst: boolean }
   /** The address has or had a plan: the same reply either way; the next step was emailed. */
   | { status: "inbox"; message: string };
 
-/** What the trial form shows for startCheckout's result. Pure, so it is unit-tested. */
-export function checkoutReply(res: StartCheckoutResult, plan: CheckoutPlan): CheckoutState {
+/** What the trial form shows for startCheckout's result and the checkout page's address (url). Pure, so it is unit-tested. */
+export function checkoutReply(res: StartCheckoutResult, plan: CheckoutPlan, url: string | null): CheckoutState {
   if (!res.ok) return { status: "error", message: res.error };
   if ("inbox" in res) return { status: "inbox", message: CHECK_INBOX };
-  return { status: "ready", message: "", ref: res.ref, email: res.email, plan, trial: true, transactionId: null, confirmFirst: true };
+  if (!url) return { status: "error", message: CHECKOUT_UNAVAILABLE };
+  return { status: "ready", message: "", ref: res.ref, email: res.email, plan, trial: true, url, confirmFirst: true };
+}
+
+/**
+ * Where Stripe sends the browser back: the done page after paying, the closed page (with "Return to
+ * checkout") otherwise. Neither address carries the checkout reference: it waits in this browser's
+ * CHECKOUT_COOKIE, so it never reaches an address bar, a history or an analytics page view.
+ */
+export function checkoutReturnUrls(): { successUrl: string; cancelUrl: string } {
+  return { successUrl: absoluteUrl("/checkout/done"), cancelUrl: absoluteUrl("/checkout/closed") };
+}
+
+/** This browser's last prepared checkout (its reference), for the pages Stripe sends it back to. */
+export const CHECKOUT_COOKIE = "pb_checkout";
+/** As long as the done and closed pages can use it (CHECKOUT_RETURN_HOURS). */
+export const CHECKOUT_COOKIE_MAX_AGE = 2 * 3600;
+
+type CookieJar = { set: (name: string, value: string, opts: Record<string, unknown>) => unknown };
+/** Remembers the checkout this browser is sent to (http-only, only sent to /checkout pages). */
+export function rememberCheckout(jar: CookieJar, ref: string, secure: boolean): void {
+  jar.set(CHECKOUT_COOKIE, ref, { maxAge: CHECKOUT_COOKIE_MAX_AGE, path: "/checkout", sameSite: "lax", httpOnly: true, secure });
+}
+
+/**
+ * The address of Stripe's checkout page for this checkout: the chosen plan, with the free trial
+ * (trial) or paid straight away, the email prefilled and locked, the checkout reference on the
+ * subscription. Throws when Stripe isn't set up or doesn't answer in time (opts): the caller shows
+ * CHECKOUT_UNAVAILABLE and never offers the trial instead.
+ */
+export async function stripeCheckoutUrl(c: { ref: string; email: string; plan: CheckoutPlan; trial: boolean }, opts: BillingCallOptions = {}): Promise<string> {
+  if (!isStripeConfigured()) throw new Error("STRIPE_SECRET_KEY is not set");
+  return createCheckoutSession({
+    ref: c.ref, email: c.email, priceId: priceIdFor(c.plan),
+    trialDays: c.trial ? siteConfig.premium.trialDays : null,
+    ...checkoutReturnUrls(),
+  }, opts);
 }
 
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -147,7 +184,7 @@ export async function findCheckoutLink(token: unknown): Promise<CheckoutLink | n
 }
 
 export type ContinueResult =
-  | { ok: true; ref: string; email: string; trial: boolean; transactionId: string | null }
+  | { ok: true; ref: string; email: string; trial: boolean; url: string }
   | { ok: false; error: string; used?: boolean };
 
 export const LINK_USED = "This link has already been used or has expired. Start again from the free trial page and we'll email you a new one.";
@@ -157,16 +194,16 @@ export const LINK_BUSY = "Your checkout is being prepared. If it doesn't open, t
 /**
  * How long one press of the continue button holds its link while preparing the checkout: a second
  * press meanwhile (a double click) prepares nothing, and a press whose request died gives the link
- * back after this. Far longer than the Paddle calls may take (USER_PADDLE_TOTAL_MS).
+ * back after this. Far longer than the Stripe calls may take (USER_STRIPE_TOTAL_MS).
  */
 export const LINK_CLAIM_SECONDS = 30;
 
 /**
  * The continue page's button: claims the link (with a lease), prepares the checkout with the
  * address's terms, and only then uses the link up, together with the checkout record, in one
- * transaction and only under its own claim. So a double click can't prepare two checkouts (or two
- * Paddle transactions), and a press that fails or dies leaves the link usable. If a returning
- * customer's no-trial transaction can't be created, the trial is never offered instead. The link
+ * transaction and only under its own claim. So a double click can't prepare two checkouts, and a
+ * press that fails or dies leaves the link usable. If Stripe's checkout can't be prepared, nothing
+ * is offered instead (never the trial to an address that had one). The link
  * reached the mailbox, so paying confirms the address (address_proven).
  */
 export async function continueCheckout(token: unknown, plan: CheckoutPlan, opts: { renewalConsent?: boolean } = {}): Promise<ContinueResult> {
@@ -220,24 +257,64 @@ export async function continueCheckout(token: unknown, plan: CheckoutPlan, opts:
     }
 
     const ref = newToken();
-    let transactionId: string | null = null;
-    if (st.state === "returning") {
-      try {
-        if (!isPaddleApiConfigured()) throw new Error("PADDLE_API_KEY is not set");
-        // A visitor is waiting: at most ~3 s per Paddle call and 7 s in all.
-        transactionId = await createNoTrialTransaction(priceIdFor(plan), { ref }, userPaddleBudget());
-      } catch (e) {
-        console.error("no-trial checkout failed", (e as Error).message);
-        await release();
-        return { ok: false, error: CHECKOUT_UNAVAILABLE };
-      }
+    // One free trial per address: a returning customer's plan is paid straight away.
+    const trial = st.state !== "returning";
+    let url: string;
+    try {
+      // A visitor is waiting: at most ~3 s per Stripe call and 7 s in all.
+      url = await stripeCheckoutUrl({ ref, email: st.email, plan, trial }, userStripeBudget());
+    } catch (e) {
+      console.error("checkout session failed", (e as Error).message);
+      await release();
+      return { ok: false, error: CHECKOUT_UNAVAILABLE };
     }
     // Lost the claim (this press took longer than its lease and another one took over): that one
-    // opens the checkout. A Paddle transaction made here stays an unpaid draft.
-    if (!(await consumeLink({ ref, trialAllowed: transactionId === null }))) return { ok: false, error: LINK_BUSY };
-    return { ok: true, ref, email: st.email, trial: transactionId === null, transactionId };
+    // opens the checkout. The session made here is never opened and expires by itself.
+    if (!(await consumeLink({ ref, trialAllowed: trial }))) return { ok: false, error: LINK_BUSY };
+    return { ok: true, ref, email: st.email, trial, url };
   } catch (e) {
     await release();
     throw e;
+  }
+}
+
+// ── Back from Stripe's checkout page ─────────────────────────
+
+/** How long after it was prepared a checkout can be reopened, or its done page read. */
+export const CHECKOUT_RETURN_HOURS = 2;
+
+export type CheckoutInfo = { plan: CheckoutPlan; trial: boolean; confirmFirst: boolean; started: boolean };
+
+/**
+ * The checkout behind a reference this browser was given (the done and closed pages), if it was
+ * prepared in the last CHECKOUT_RETURN_HOURS. started: Stripe has reported its subscription.
+ */
+export async function findCheckout(ref: unknown): Promise<CheckoutInfo | null> {
+  if (typeof ref !== "string" || !TOKEN_RE.test(ref)) return null;
+  const [c] = await sql<{ plan: CheckoutPlan; trial_allowed: boolean | null; address_proven: boolean; started: boolean }[]>`
+    select plan, trial_allowed, address_proven, subscription_id is not null as started from paddle_checkouts
+    where ref = ${ref} and created_at > now() - make_interval(hours => ${CHECKOUT_RETURN_HOURS})`;
+  return c ? { plan: c.plan, trial: c.trial_allowed !== false, confirmFirst: !c.address_proven, started: c.started } : null;
+}
+
+export const CHECKOUT_GONE = "This checkout has expired. Start again from the free trial page.";
+
+/**
+ * "Return to checkout" after leaving Stripe's page: a new checkout page for the same checkout (same
+ * address, plan and terms), while nothing has started from it and the address has no running plan.
+ */
+export async function resumeCheckout(ref: unknown, opts: BillingCallOptions = {}): Promise<{ ok: true; url: string } | { ok: false; error: string; started?: boolean }> {
+  if (typeof ref !== "string" || !TOKEN_RE.test(ref)) return { ok: false, error: CHECKOUT_GONE };
+  const [c] = await sql<{ plan: CheckoutPlan; trial_allowed: boolean | null; started: boolean; email: string; billing_status: string }[]>`
+    select c.plan, c.trial_allowed, c.subscription_id is not null as started, s.email, s.billing_status
+    from paddle_checkouts c join subscribers s on s.id = c.subscriber_id
+    where c.ref = ${ref} and c.created_at > now() - make_interval(hours => ${CHECKOUT_RETURN_HOURS})`;
+  if (!c) return { ok: false, error: CHECKOUT_GONE };
+  if (c.started || (LIVE_STATUSES as string[]).includes(c.billing_status)) return { ok: false, started: true, error: "Your plan has already started: check your inbox." };
+  try {
+    return { ok: true, url: await stripeCheckoutUrl({ ref, email: c.email, plan: c.plan, trial: c.trial_allowed !== false }, opts) };
+  } catch (e) {
+    console.error("checkout session failed", (e as Error).message);
+    return { ok: false, error: CHECKOUT_UNAVAILABLE };
   }
 }

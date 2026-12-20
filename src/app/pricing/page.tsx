@@ -45,11 +45,11 @@ export default async function PricingPage() {
         ],
         [
           "How do I cancel?",
-          <>Sign in to your account, where &quot;Cancel plan&quot; opens Paddle&apos;s page to cancel: <Link href="/account/login" className="text-accent underline">get a sign-in link</Link>, or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You keep alerts until the end of the period you paid for.</>,
+          <>Sign in to your account, where &quot;Cancel plan&quot; opens Stripe&apos;s page to cancel: <Link href="/account/login" className="text-accent underline">get a sign-in link</Link>, or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You keep alerts until the end of the period you paid for.</>,
         ],
         [
           "Who handles the payment?",
-          <>Paddle.com, our reseller and merchant of record. It handles payment, invoices and tax; we never see your card details. {CARD_STATEMENT_LINE}</>,
+          <>Stripe. Your plan is &ldquo;Sold through Link&rdquo;, Stripe&apos;s merchant of record service, which handles payment, invoices and tax; we never see your card details. {CARD_STATEMENT_LINE}</>,
         ],
         ["Can I get a refund?", <>Yes. Email us within 14 days of any charge and we&apos;ll refund that charge in full, no questions asked. <Link href="/refunds" className="text-accent underline">Refund policy</Link></>],
       ]
@@ -169,7 +169,7 @@ export default async function PricingPage() {
             trust={
               <>
                 <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-                Secure checkout by Paddle · Cancel anytime · Refund within 14 days
+                Secure checkout by Stripe · Cancel anytime · Refund within 14 days
               </>
             }
             items={[

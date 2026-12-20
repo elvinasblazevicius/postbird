@@ -29,7 +29,7 @@ export type Account = {
   canceled_at: Date | null;
   confirmed_at: Date | null;
   paddle_customer_id: string | null;
-  /** Set once the Paddle customer was checked against this address (see verifiedCustomerFor). */
+  /** Set once the Stripe customer was checked against this address (see verifiedCustomerFor). */
   paddle_customer_verified_at: Date | null;
   paddle_subscription_id: string | null;
   /** A trial canceled because the address wasn't confirmed in time (see PlanHistory). */

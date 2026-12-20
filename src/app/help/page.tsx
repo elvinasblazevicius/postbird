@@ -133,7 +133,7 @@ export default function HelpPage() {
           a: (
             <>
               On your account page, open &quot;Cancel your plan&quot;, then choose &quot;Cancel plan&quot;. You keep {p.name} until the end of the period you&apos;ve paid for and aren&apos;t charged again. You can also cancel
-              from Paddle&apos;s receipt email; Paddle is our reseller and handles payments.
+              at link.com, from the receipt email Link sends you: your plan is &ldquo;Sold through Link&rdquo;, Stripe&apos;s service that handles payments for us.
             </>
           ),
         },

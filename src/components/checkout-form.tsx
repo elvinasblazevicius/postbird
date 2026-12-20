@@ -3,137 +3,46 @@
 import siteConfig from "@site-config";
 
 /**
- * The "Start free trial" form when billing is live: plan, email, then Paddle's
- * overlay checkout. Paddle.js loads from Paddle's CDN (as Paddle requires)
- * only once someone starts using the form, never on page load (see usePaddleWarmup).
+ * The "Start free trial" form when billing is live: plan, email, then Stripe's checkout page (the
+ * server prepares it; the browser goes there). Stripe sends the browser back to /checkout/done or,
+ * if the visitor leaves, /checkout/closed (src/app/checkout). Nothing from Stripe loads on this
+ * site's pages.
  */
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
-import { checkoutDoneAction, continueCheckoutAction, metaCheckoutAction, startCheckoutAction, type CheckoutState } from "@/app/billing-actions";
-import { PADDLE_CLIENT_TOKEN, PADDLE_ENV, PADDLE_PRICE_MONTHLY, PADDLE_PRICE_QUARTERLY } from "@/lib/billing/live";
+import { checkoutDoneAction, continueCheckoutAction, metaCheckoutAction, resumeCheckoutAction, startCheckoutAction, type CheckoutState } from "@/app/billing-actions";
 import {
   CARD_STATEMENT_LINE, CHECK_INBOX_FIRST, CONFIRM_FIRST_DONE, NO_TRIAL_RENEWAL_ACK, noTrialButton, noTrialLine, ONE_TRIAL_SHORT, planOptions, planPriceNumber, RENEWING, RENEWS,
   TAX_LINE, TRIAL_CONFIRM_NOTE, TRIAL_RENEWAL_ACK, TRIAL_TERMS, trialButton, trialSummary,
 } from "@/lib/early-access-copy";
-import { adConversion, AttributionField, consentRegion, metaMatchValue } from "./ads";
-
-// ── Paddle.js loader ─────────────────────────────────────────
-
-type PaddleEventData = { name?: string; data?: unknown };
-type PaddleGlobal = {
-  Environment: { set: (env: string) => void };
-  Initialize: (opts: { token: string; eventCallback?: (e: PaddleEventData) => void; checkout?: { settings?: Record<string, unknown> } }) => void;
-  Checkout: { open: (opts: Record<string, unknown>) => void; close: () => void };
-};
-
-declare global {
-  interface Window {
-    Paddle?: PaddleGlobal;
-  }
-}
-
-const PADDLE_JS = "https://cdn.paddle.com/paddle/v2/paddle.js";
-let paddlePromise: Promise<PaddleGlobal> | null = null;
-/** Paddle.Initialize() may run once per page, so one callback forwards events to whichever form opened the checkout. */
-let eventListener: ((e: PaddleEventData) => void) | null = null;
-
-export function loadPaddle(): Promise<PaddleGlobal> {
-  if (paddlePromise) return paddlePromise;
-  paddlePromise = new Promise<PaddleGlobal>((resolve, reject) => {
-    const init = () => {
-      const P = window.Paddle;
-      if (!P) return reject(new Error("Paddle.js did not load"));
-      if (PADDLE_ENV === "sandbox") P.Environment.set("sandbox"); // must come before Initialize
-      P.Initialize({
-        token: PADDLE_CLIENT_TOKEN,
-        eventCallback: (e) => eventListener?.(e),
-        checkout: { settings: { displayMode: "overlay", theme: "light", locale: "en" } },
-      });
-      resolve(P);
-    };
-    if (window.Paddle) return init();
-    const s = document.createElement("script");
-    s.src = PADDLE_JS;
-    s.async = true;
-    s.onload = init;
-    s.onerror = () => {
-      paddlePromise = null; // allow a retry
-      reject(new Error("Paddle.js could not be loaded"));
-    };
-    document.head.appendChild(s);
-  });
-  return paddlePromise;
-}
-
-// ── Trial form ───────────────────────────────────────────────
+import { adConversion, AttributionField, metaMatchValue } from "./ads";
 
 const initial: CheckoutState = { status: "idle", message: "" };
 
-/** confirmFirst: the address still has to be confirmed from the inbox before alerts start (the public trial form). */
-type Phase = { step: "form" } | { step: "checkout" } | { step: "done"; accountUrl: string | null; trial: boolean; confirmFirst: boolean };
-
-type Launch = { ref: string; email: string; plan: "monthly" | "quarterly"; transactionId: string | null; confirmFirst: boolean };
-
-/**
- * Opens Paddle's overlay. With a transactionId (the continue page, for an
- * address that has had a trial before) Paddle uses that transaction's item
- * (the plan without a trial) and custom_data, set by the server; otherwise the
- * catalog price, with its trial, and the reference as customData.
- */
-function openPaddleCheckout(c: Launch, h: { source: string; setPhase: (p: Phase) => void; setLoadError: (m: string) => void; cancelled: () => boolean }) {
-  const trial = !c.transactionId;
-  loadPaddle()
-    .then((P) => {
-      if (h.cancelled()) return;
-      let completed = false;
-      eventListener = (e) => {
-        if (e.name === "checkout.completed" && !completed) {
-          completed = true;
-          // The same conversion from the server (Meta Conversions API), with this event's id; before adConversion, which starts a new id.
-          void metaCheckoutAction(c.ref, trial, metaMatchValue()).catch(() => {});
-          // "begin_trial" is the Microsoft Ads conversion for a trial; a plan paid straight away is a purchase
-          // (Meta: StartTrial / Purchase, the purchase with the plan's US-dollar price from site.config.ts).
-          adConversion(trial ? "begin_trial" : "purchase", { event_category: "premium", event_label: h.source },
-            trial ? undefined : { value: planPriceNumber(c.plan === "quarterly" ? "quarter" : "month"), currency: "USD" });
-          const confirmFirst = c.confirmFirst;
-          h.setPhase({ step: "done", accountUrl: null, trial, confirmFirst });
-          // An address that still has to be confirmed gets its account link by email after confirming.
-          // Otherwise the webhook usually lands within seconds; until then the link comes by email.
-          if (!confirmFirst) {
-            void (async () => {
-              for (let i = 0; i < 6; i++) {
-                await new Promise((r) => setTimeout(r, 2000));
-                const res = await checkoutDoneAction(c.ref).catch(() => null);
-                if (res?.accountUrl) return h.setPhase({ step: "done", accountUrl: res.accountUrl, trial, confirmFirst });
-                if (res?.linked) return;
-              }
-            })();
-          }
-        } else if (e.name === "checkout.closed" && !completed) {
-          h.setPhase({ step: "form" });
-        }
-      };
-      h.setPhase({ step: "checkout" });
-      // allowLogout: false keeps the email the server checked; the webhook also checks the Paddle customer's email.
-      const settings = { displayMode: "overlay", theme: "light", locale: "en", allowLogout: false };
-      P.Checkout.open(
-        c.transactionId
-          ? { transactionId: c.transactionId, customer: { email: c.email }, settings }
-          : {
-              items: [{ priceId: c.plan === "quarterly" ? PADDLE_PRICE_QUARTERLY : PADDLE_PRICE_MONTHLY, quantity: 1 }],
-              customer: { email: c.email },
-              customData: { ref: c.ref },
-              settings,
-            },
-      );
-    })
-    .catch(() => {
-      if (!h.cancelled()) h.setLoadError("The secure checkout couldn't load. Check your connection or ad blocker, then try again.");
-    });
+/** Once the server has prepared Stripe's checkout page, go there (once per prepared checkout). */
+function useGoToCheckout(state: CheckoutState) {
+  const went = useRef<string | null>(null);
+  useEffect(() => {
+    if (state.status !== "ready" || went.current === state.ref) return;
+    went.current = state.ref;
+    window.location.assign(state.url);
+  }, [state]);
+  // Back from Stripe's page with the browser's back button: the page comes back as it was left
+  // (busy), so it is loaded afresh instead.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted && went.current) window.location.reload();
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
 }
 
+/** confirmFirst: the address still has to be confirmed from the inbox before alerts start (the public trial form). */
+type Done = { accountUrl: string | null; trial: boolean; confirmFirst: boolean };
+
 /** After checkout: the trial (or plan) has started; the account link, or where it will come from. */
-function DoneBox({ phase, dark }: { phase: Extract<Phase, { step: "done" }>; dark: boolean }) {
+function DoneBox({ phase, dark }: { phase: Done; dark: boolean }) {
   if (phase.confirmFirst) {
     // The public form: the address isn't proven yet, so alerts wait for its confirmation.
     return (
@@ -284,30 +193,6 @@ function TermsAndButton({ dark, trial, plan, trialEnds, busy, label, type = "sub
   );
 }
 
-/**
- * When to start fetching Paddle.js ahead of the checkout. Where the cookie choice is asked first
- * (or when the region is unknown, the same rule as in ./ads) only once the visitor
- * clicks into the email field or submits (submitting loads it anyway); elsewhere also on pointing
- * at the form. Returns the handlers for the form and for the email field.
- */
-function usePaddleWarmup() {
-  const [eager, setEager] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void consentRegion().then((required) => {
-      if (live) setEager(!required);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  const warm = () => void loadPaddle().catch(() => {});
-  return {
-    form: eager ? { onFocus: warm, onPointerEnter: warm } : {},
-    email: { onFocus: warm },
-  };
-}
-
 /** The trial's last day (or `daysBefore` it: the reminder email), worked out in the browser (the visitor's own date and time zone). */
 function useTrialEnds(daysBefore = 0) {
   const [trialEnds, setTrialEnds] = useState<string | null>(null);
@@ -328,55 +213,25 @@ function useTrialEnds(daysBefore = 0) {
  */
 export function TrialCheckoutForm({ source, search, compact = false, tone = "light", watch }: { source: string; search?: string; compact?: boolean; tone?: "light" | "dark"; watch?: React.ReactNode }) {
   const [state, action, pending] = useActionState(startCheckoutAction, initial);
-  const [phase, setPhase] = useState<Phase>({ step: "form" });
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const opened = useRef<string | null>(null);
   const dark = tone === "dark";
   const [plan, setPlan] = useState<"monthly" | "quarterly">("quarterly");
   const trialEnds = useTrialEnds();
   const reminder = useTrialEnds(3);
-  const warmup = usePaddleWarmup();
-
-  // Once the server has prepared the checkout, open Paddle's overlay with that reference.
-  useEffect(() => {
-    if (state.status !== "ready" || opened.current === state.ref) return;
-    opened.current = state.ref;
-    let cancelled = false;
-    openPaddleCheckout(state, { source, setPhase, setLoadError, cancelled: () => cancelled });
-    return () => {
-      cancelled = true;
-    };
-  }, [state, source]);
+  useGoToCheckout(state);
 
   const box = dark ? "bg-white/10 text-white" : "bg-remote-bg text-ink";
-  if (phase.step === "done") return <DoneBox phase={phase} dark={dark} />;
   if (state.status === "inbox") {
     return <p role="status" className={`rounded-xl p-5 text-[1.02rem] leading-relaxed ${box}`}>{state.message}</p>;
   }
 
-  const error = loadError ?? (state.status === "error" ? state.message : null);
-  const busy = pending || phase.step === "checkout";
+  const error = state.status === "error" ? state.message : null;
+  // Prepared: the browser is on its way to Stripe's page.
+  const going = state.status === "ready";
   const field = `field min-w-0 ${dark ? "border-white/25 bg-white" : ""}`;
   const id = (k: string) => `trial-${k}-${source}`;
 
   return (
-    <form
-      action={(fd) => {
-        setLoadError(null);
-        // The same address again after closing the checkout: reopen the one already prepared
-        // (the server hands the same visitor that one back, and prepares no second one for the
-        // same address for 5 minutes).
-        if (state.status === "ready" && String(fd.get("email") ?? "").trim().toLowerCase() === state.email) {
-          openPaddleCheckout({ ...state, plan }, { source, setPhase, setLoadError, cancelled: () => false });
-          return;
-        }
-        opened.current = null;
-        action(fd);
-      }}
-      // Start fetching Paddle.js once someone shows interest, so the checkout opens without a wait (see usePaddleWarmup).
-      {...warmup.form}
-      className="@container w-full"
-    >
+    <form action={action} className="@container w-full">
       <input type="hidden" name="source" value={source} />
       {search ? <input type="hidden" name="search" value={search} /> : null}
       <AttributionField />
@@ -386,13 +241,13 @@ export function TrialCheckoutForm({ source, search, compact = false, tone = "lig
       {watch ? <div className="mb-4 sm:mb-6">{watch}</div> : null}
       <PlanChoice dark={dark} compact={compact} plan={plan} setPlan={setPlan} />
       <label htmlFor={id("email")} className={`mb-1.5 block text-sm font-medium ${dark ? "text-white/90" : "text-ink"}`}>Email address</label>
-      <input id={id("email")} name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} {...warmup.email} />
-      <TermsAndButton dark={dark} trial confirmNote plan={plan} trialEnds={trialEnds} busy={busy} label={pending ? "Preparing…" : phase.step === "checkout" ? "Checkout open…" : trialButton} />
+      <input id={id("email")} name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} />
+      <TermsAndButton dark={dark} trial confirmNote plan={plan} trialEnds={trialEnds} busy={pending || going} label={pending ? "Preparing…" : going ? "Opening checkout…" : trialButton} />
       {error ? <p role="alert" className={`mt-2 text-sm ${dark ? "text-[#ffd7d7]" : "text-[#9b1c1c]"}`}>{error}</p> : null}
       <ul className={`mt-3 space-y-1 text-xs ${dark ? "text-white/90" : "text-slate"}`}>
         <li className="flex items-start gap-1.5">
           <svg viewBox="0 0 16 16" className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3.5 7h9v6.5h-9z" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
-          Next: your card in Paddle&apos;s secure checkout. Nothing is charged today.
+          Next: your card on Stripe&apos;s secure checkout page. Nothing is charged today.
         </li>
         <li className="flex items-start gap-1.5">
           <svg viewBox="0 0 16 16" className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
@@ -410,105 +265,80 @@ export function TrialCheckoutForm({ source, search, compact = false, tone = "lig
 /**
  * The continue page (/account/continue, from the emailed checkout link): the
  * plan choice and the terms for this address (`trial` false: it has had a free
- * trial before), then Paddle Checkout. The button uses the link up; once the
- * checkout is prepared, the plan is fixed and the button reopens the same checkout.
+ * trial before), then Stripe's checkout page. The button uses the link up.
  */
 export function ContinueCheckoutForm({ token, trial, defaultPlan }: { token: string; trial: boolean; defaultPlan: "monthly" | "quarterly" }) {
   const [state, action, pending] = useActionState(continueCheckoutAction, initial);
-  const [phase, setPhase] = useState<Phase>({ step: "form" });
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const opened = useRef<string | null>(null);
   const [plan, setPlan] = useState<"monthly" | "quarterly">(defaultPlan);
   const trialEnds = useTrialEnds();
-  const source = "checkout-link";
-  // No email field here: in consent regions Paddle.js loads when the button is pressed.
-  const warmup = usePaddleWarmup();
+  useGoToCheckout(state);
 
-  // The terms were on screen when the button was pressed, so the checkout opens at once.
-  useEffect(() => {
-    if (state.status !== "ready" || opened.current === state.ref) return;
-    opened.current = state.ref;
-    let cancelled = false;
-    openPaddleCheckout(state, { source, setPhase, setLoadError, cancelled: () => cancelled });
-    return () => {
-      cancelled = true;
-    };
-  }, [state]);
-
-  if (phase.step === "done") return <DoneBox phase={phase} dark={false} />;
   const ready = state.status === "ready" ? state : null;
-  const reopen = () => {
-    if (!ready) return;
-    setLoadError(null);
-    openPaddleCheckout(ready, { source, setPhase, setLoadError, cancelled: () => false });
-  };
-  const error = loadError ?? (state.status === "error" ? state.message : null);
-  const busy = pending || phase.step === "checkout";
-  const label = pending ? "Preparing…" : phase.step === "checkout" ? "Checkout open…" : trial ? trialButton : noTrialButton;
+  const error = state.status === "error" ? state.message : null;
+  const label = pending ? "Preparing…" : ready ? "Opening checkout…" : trial ? trialButton : noTrialButton;
 
   return (
-    <form
-      action={(fd) => {
-        setLoadError(null);
-        action(fd);
-      }}
-      {...warmup.form}
-      className="@container w-full"
-    >
+    <form action={action} className="@container w-full">
       <input type="hidden" name="token" value={token} />
       <PlanChoice dark={false} compact={false} plan={ready ? ready.plan : plan} setPlan={setPlan} locked={Boolean(ready)} />
-      {ready ? <input type="hidden" name="plan" value={ready.plan} /> : null}
-      <TermsAndButton
-        dark={false}
-        trial={ready ? ready.trial : trial}
-        plan={ready ? ready.plan : plan}
-        trialEnds={trialEnds}
-        busy={busy}
-        label={label}
-        type={ready ? "button" : "submit"}
-        onClick={ready ? reopen : undefined}
-      />
+      <TermsAndButton dark={false} trial={ready ? ready.trial : trial} plan={ready ? ready.plan : plan} trialEnds={trialEnds} busy={pending || Boolean(ready)} label={label} />
       {error ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{error}</p> : null}
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate">
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3.5 7h9v6.5h-9z" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
-        Secure checkout by Paddle · Cancel any time from your account
+        Secure checkout by Stripe · Cancel any time from your account
       </p>
     </form>
   );
 }
 
 /**
- * Paddle's "default payment link" page: Paddle sends customers here (with
- * ?_ptxn=…) to pay an open invoice or update their card. Paddle.js opens the
- * right checkout by itself once initialized.
+ * The page Stripe sends the browser to after a completed checkout (/checkout/done): the
+ * conversion (once per checkout, here only: the page is reached after paying), then the account
+ * link as soon as the webhook has linked the plan, or where it will come from.
  */
-export function PaddlePaymentLink() {
-  const [state, setState] = useState<"loading" | "open" | "error" | "slow">("loading");
+export function CheckoutDone({ checkoutRef, plan, trial, confirmFirst }: { checkoutRef: string; plan: "monthly" | "quarterly"; trial: boolean; confirmFirst: boolean }) {
+  const [done, setDone] = useState<Done>({ accountUrl: null, trial, confirmFirst });
   useEffect(() => {
-    eventListener = (e) => {
-      if (e.name === "checkout.loaded") setState("open");
+    let counted = false;
+    try {
+      counted = sessionStorage.getItem(`checkout-done:${checkoutRef}`) === "1";
+      sessionStorage.setItem(`checkout-done:${checkoutRef}`, "1");
+    } catch { /* storage blocked: counted once per page load */ }
+    if (!counted) {
+      // The same conversion from the server (Meta Conversions API), with this event's id; before adConversion, which starts a new id.
+      void metaCheckoutAction(checkoutRef, trial, metaMatchValue()).catch(() => {});
+      // "begin_trial" is the Microsoft Ads conversion for a trial; a plan paid straight away is a purchase
+      // (Meta: StartTrial / Purchase, the purchase with the plan's US-dollar price from site.config.ts).
+      adConversion(trial ? "begin_trial" : "purchase", { event_category: "premium", event_label: "checkout" },
+        trial ? undefined : { value: planPriceNumber(plan === "quarterly" ? "quarter" : "month"), currency: "USD" });
+    }
+    // An address that still has to be confirmed gets its account link by email after confirming.
+    // Otherwise the webhook usually lands within seconds; until then the link comes by email.
+    if (confirmFirst) return;
+    let live = true;
+    void (async () => {
+      for (let i = 0; i < 6 && live; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const res = await checkoutDoneAction(checkoutRef).catch(() => null);
+        if (res?.accountUrl && live) return setDone({ accountUrl: res.accountUrl, trial, confirmFirst });
+        if (res?.linked) return;
+      }
+    })();
+    return () => {
+      live = false;
     };
-    loadPaddle().catch(() => setState("error"));
-    // If nothing has opened after a few seconds, say what to do instead of waiting forever.
-    const t = setTimeout(() => setState((s) => (s === "loading" ? "slow" : s)), 8000);
-    return () => clearTimeout(t);
-  }, []);
-  if (state === "error") {
-    return <p role="alert" className="text-[#9b1c1c]">The secure checkout couldn&apos;t load. Check your connection or ad blocker, then reload this page.</p>;
-  }
-  if (state === "slow") return <NoCheckoutHere />;
-  return <p className="text-slate">{state === "open" ? "The secure Paddle checkout is open." : "Opening the secure Paddle checkout…"}</p>;
+  }, [checkoutRef, plan, trial, confirmFirst]);
+  return <DoneBox phase={done} dark={false} />;
 }
 
-/** Shown when this page has no checkout to open (no Paddle transaction in the link, or it didn't open). */
-export function NoCheckoutHere() {
+/** "Return to checkout" on /checkout/closed: a fresh Stripe checkout page for the same checkout. */
+export function ResumeCheckoutButton({ checkoutRef }: { checkoutRef: string }) {
+  const [state, action, pending] = useActionState(resumeCheckoutAction, initial);
   return (
-    <div role="status" className="space-y-3 text-ink">
-      <p>There&apos;s no payment to open from this link. Payment links come from Paddle&apos;s emails and work for a limited time.</p>
-      <p>
-        To start daily alerts, go to the <Link href="/pricing/trial" className="font-semibold text-accent underline">free trial page</Link>. To update your card or
-        see your plan, open your account (<Link href="/account/login" className="font-semibold text-accent underline">get a sign-in link</Link>).
-      </p>
-    </div>
+    <form action={action}>
+      <input type="hidden" name="ref" value={checkoutRef} />
+      <button type="submit" disabled={pending} className="btn btn-gold">{pending ? "Opening checkout…" : "Return to checkout"}</button>
+      {state.status === "error" ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{state.message}</p> : null}
+    </form>
   );
 }

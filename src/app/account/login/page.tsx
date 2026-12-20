@@ -45,12 +45,12 @@ export default function AccountLoginPage() {
         </summary>
         <div className="border-t border-rule px-5 pb-5 pt-4">
           <p className="mb-4 text-[0.95rem] text-slate">
-            We&apos;ll email you the link to your account. Open it and choose &quot;Cancel plan&quot;: it opens the cancel page of Paddle, our reseller. You
+            We&apos;ll email you the link to your account. Open it and choose &quot;Cancel plan&quot;: it opens Stripe&apos;s page to cancel. You
             keep alerts until the end of the period you&apos;ve paid for and aren&apos;t charged again.
           </p>
           <AccountLinkForm intent="cancel" />
           <p className="mt-4 text-sm leading-relaxed text-slate">
-            You can also cancel from the link in Paddle&apos;s receipt email, or email us at{" "}
+            You can also cancel at link.com (the receipt email from Link has the link), or email us at{" "}
             <a href={`mailto:${siteConfig.contactEmail}`} className="text-accent underline">{siteConfig.contactEmail}</a> and we&apos;ll cancel it for you.
           </p>
         </div>

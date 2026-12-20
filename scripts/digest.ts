@@ -1,8 +1,8 @@
 /**
  * The daily job from the command line (runDailyJob in src/lib/digest.ts), in this order:
  * the billing safety checks (runBillingSafety: trials at addresses nobody confirmed are
- * canceled before they end, failed Paddle cancels are retried, unchecked Paddle customers
- * are checked again; needs PADDLE_API_KEY), the plan emails (welcome emails that failed
+ * canceled before they end, failed Stripe cancels are retried, unchecked Stripe customers
+ * are checked again; needs STRIPE_SECRET_KEY), the plan emails (welcome emails that failed
  * before, confirmation links that failed before or are due again, trial-ending reminders),
  * the weekly digest (when due) and the paid alerts. Each task runs even when an earlier
  * one failed; the job exits non-zero if any failed. A successful run ends by storing its
@@ -22,11 +22,11 @@ async function main() {
   const { billing, planEmails, digest, alerts, failed } = await runDailyJob();
   console.log(JSON.stringify({ billing, planEmails, digest, alerts }, null, 2));
   if ("skipped" in billing && BILLING_LIVE) {
-    console.log(`::error title=Billing safety::${billing.skipped} Add the PADDLE_API_KEY and NEXT_PUBLIC_PADDLE_ENV repository secrets (README Step 4): unconfirmed trials can't be canceled without them.`);
+    console.log(`::error title=Billing safety::${billing.skipped} Add the STRIPE_SECRET_KEY and NEXT_PUBLIC_STRIPE_PRICE_MONTHLY repository secrets (README Step 4): unconfirmed trials can't be canceled without them.`);
   }
   if ("unconfirmed" in billing) {
     const failedCancels = billing.unconfirmed.failed + billing.cancelRetries.failed;
-    if (failedCancels) console.log(`::error title=Billing safety::${failedCancels} subscription(s) could not be canceled in Paddle. The next daily run tries again; see Admin → Overview.`);
+    if (failedCancels) console.log(`::error title=Billing safety::${failedCancels} subscription(s) could not be canceled in Stripe. The next daily run tries again; see Admin → Overview.`);
   }
   if ("welcome" in planEmails) {
     const failedPlan = planEmails.welcome.failed + planEmails.confirmations.failed + planEmails.trialReminders.failed;

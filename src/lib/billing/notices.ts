@@ -81,7 +81,7 @@ export function planRenewal(p: PlanState): { sentence: string; chargesAhead: boo
     };
   }
   if (p.billing_status === "past_due") {
-    return { sentence: `Your plan is still open: a payment of ${price} is overdue, and Paddle, our reseller, will try to take it again.`, chargesAhead: true, canCancel: true };
+    return { sentence: `Your plan is still open: a payment of ${price} is overdue, and Stripe will try to take it again.`, chargesAhead: true, canCancel: true };
   }
   return { sentence: "Your plan is paused, so nothing is charged while it stays paused, but it is still open until you cancel it.", chargesAhead: false, canCancel: true };
 }
@@ -311,7 +311,7 @@ export type WaitlistNoticeResult = { ok: boolean; sent: number; failed: number; 
  * click, to stay within the website's time limit.
  */
 export async function notifyWaitlist(limit = 300): Promise<WaitlistNoticeResult> {
-  if (!BILLING_LIVE) return { ok: false, sent: 0, failed: 0, remaining: 0, message: "Paid alerts aren't switched on yet (Paddle settings), so this email would not be true." };
+  if (!BILLING_LIVE) return { ok: false, sent: 0, failed: 0, remaining: 0, message: "Paid alerts aren't switched on yet (Stripe settings), so this email would not be true." };
   const live = LIVE_STATUSES as string[];
   const rows = await sql<{ id: number; email: string; unsubscribe_token: string }[]>`
     update subscribers set waitlist_notified_at = now()

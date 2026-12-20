@@ -183,7 +183,7 @@ export const PLAN_CURRENCY = "USD";
 /**
  * Income per month from plans being paid for now: each monthly plan at the monthly price, each 3-month plan at a
  * third of its price; a paying plan whose interval isn't known counts as monthly (it is in `payingMonth`).
- * Before Paddle's fees and taxes. `ifTrialsConvert`: what today's free trials would add.
+ * Before Stripe's fees and taxes. `ifTrialsConvert`: what today's free trials would add.
  */
 export function monthlyRevenue(now: Pick<FunnelNow, "payingMonth" | "payingQuarter" | "trialingMonth" | "trialingQuarter">): { mrr: number; ifTrialsConvert: number; currency: string } {
   const month = planPriceNumber("month");

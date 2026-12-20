@@ -1,5 +1,5 @@
 /**
- * Paid daily alerts: starting a checkout and applying Paddle webhook events
+ * Paid daily alerts: starting a checkout and applying Stripe webhook events
  * to subscribers. Server only. The flow is described in the README (Billing).
  *
  * Why it is shaped this way: anyone can type anyone's address into the public
@@ -8,7 +8,7 @@
  * address by paying; any other plan waits for the owner to confirm, doesn't
  * count against their one free trial until then, and is canceled before it can
  * charge if nobody confirms. One running subscription per address: a second
- * one is canceled in Paddle and never applied.
+ * one is canceled in Stripe and never applied.
  */
 import { randomBytes } from "node:crypto";
 import { recordEvent } from "@/lib/analytics";
@@ -16,11 +16,11 @@ import { recordFirstPayment, recordPlanEnded } from "@/lib/billing/payment-event
 import { notifyOwner } from "@/lib/owner-notify";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { ALERT_STATUSES, BILLING_FLAG_KINDS, LIVE_STATUSES, type BillingFlagKind, type BillingStatus } from "@/lib/billing/statuses";
-import { PADDLE_PRICE_MONTHLY, PADDLE_PRICE_QUARTERLY } from "@/lib/billing/live";
+import { STRIPE_PRICE_MONTHLY, STRIPE_PRICE_QUARTERLY } from "@/lib/billing/live";
 import {
-  cancelSubscriptionNow, getCustomer, getSubscription, isPaddleApiConfigured, isPaddleCustomerId, PaddleApiError, WEBHOOK_PADDLE_TIMEOUT_MS,
-  type PaddleCallOptions, type PaddleSubscription,
-} from "@/lib/billing/paddle";
+  cancelSubscriptionNow, getCustomer, getSubscription, isStripeConfigured, isStripeCustomerId, StripeApiError, SUB_ID_RE, WEBHOOK_STRIPE_TIMEOUT_MS,
+  type BillingCallOptions, type SubscriptionSnapshot,
+} from "@/lib/billing/stripe";
 import { renewalTermsVersion } from "@/lib/billing/renewal-consent";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
 import { UNCONFIRMED_CANCEL_DAYS } from "@/lib/early-access-copy";
@@ -78,7 +78,7 @@ export type PlanHistory = {
 };
 
 /**
- * One free trial per person: has this address had a Paddle subscription
+ * One free trial per person: has this address had a Stripe subscription
  * before? Every subscription sold here started with a trial unless the address
  * had had one, so any earlier subscription counts. The webhook never clears
  * these fields, so any one of them is enough. Only once the address is
@@ -106,12 +106,12 @@ export function awaitingConfirmation(s: { status: string; confirmed_at: Date | s
   return s.status !== "confirmed" && s.confirmed_at == null;
 }
 
-export const priceIdFor = (plan: CheckoutPlan) => (plan === "quarterly" ? PADDLE_PRICE_QUARTERLY : PADDLE_PRICE_MONTHLY);
+export const priceIdFor = (plan: CheckoutPlan) => (plan === "quarterly" ? STRIPE_PRICE_QUARTERLY : STRIPE_PRICE_MONTHLY);
 
 /**
  * Prepares a checkout from the public form. An existing address is never
  * changed here (anyone can type it): its search waits in paddle_checkouts until
- * Paddle reports a subscription. A confirmed address, and one that has or had a
+ * Stripe reports a subscription. A confirmed address, and one that has or had a
  * plan, gets `inbox`: one reply for all of them, the next step by email.
  */
 export async function startCheckout(opts: {
@@ -211,7 +211,13 @@ export async function checkoutAccountToken(ref: string): Promise<{ linked: boole
 
 // ── Webhook state ────────────────────────────────────────────
 
-export type PaddleEvent = { event_id: string; event_type: string; occurred_at: string; data: Record<string, unknown> };
+/**
+ * One billing event as this code applies it (the webhook route turns Stripe's events into these):
+ * event_type "subscription.created" | "subscription.updated" | "subscription.canceled" with a
+ * SubscriptionSnapshot as data, or "checkout.completed" with { subscription_id, custom_data }.
+ * Any other type is recorded once and ignored. event_id is Stripe's event id (evt_…).
+ */
+export type BillingEvent = { event_id: string; event_type: string; occurred_at: string; data: Record<string, unknown> };
 
 /** The billing fields a subscription snapshot maps to. Pure, so it is unit-tested. */
 export type BillingFields = {
@@ -226,8 +232,8 @@ export type BillingFields = {
 const KNOWN_STATUSES: BillingStatus[] = ["trialing", "active", "past_due", "paused", "canceled"];
 
 export function billingFromSubscription(
-  sub: PaddleSubscription,
-  prices: { monthly: string; quarterly: string } = { monthly: PADDLE_PRICE_MONTHLY, quarterly: PADDLE_PRICE_QUARTERLY },
+  sub: SubscriptionSnapshot,
+  prices: { monthly: string; quarterly: string } = { monthly: STRIPE_PRICE_MONTHLY, quarterly: STRIPE_PRICE_QUARTERLY },
 ): BillingFields {
   const status = (KNOWN_STATUSES as string[]).includes(sub.status) ? (sub.status as BillingStatus) : "none";
   const priceIds = (sub.items ?? []).map((i) => i.price?.id).filter(Boolean);
@@ -312,7 +318,7 @@ export type HandleResult = {
   welcome?: WelcomeInfo;
   /** A subscription started at an address that isn't confirmed (new or existing): email it a confirmation link. */
   confirm?: ConfirmInfo;
-  /** A subscription that must not run (see CancelKind): cancel it in Paddle after the commit (cancelFlaggedSubscription). */
+  /** A subscription that must not run (see CancelKind): cancel it in Stripe after the commit (cancelFlaggedSubscription). */
   cancel?: { subscriptionId: string; kind: CancelKind };
 };
 
@@ -324,27 +330,26 @@ const SUBSCRIPTION_EVENTS = new Set([
   "subscription.past_due", "subscription.paused", "subscription.resumed", "subscription.canceled",
 ]);
 
-const SUB_ID_RE = /^sub_[a-z\d]{26}$/;
 
 /**
  * Applies one verified webhook event, once per event_id. The event record and
  * the subscriber change commit together, so a killed run is simply retried by
- * Paddle, and a concurrent delivery waits on the primary key and is then a
- * duplicate. Paddle API calls happen before the transaction (none stays open
- * while waiting for Paddle); emails, analytics and cancels after the commit.
+ * Stripe, and a concurrent delivery waits on the primary key and is then a
+ * duplicate. Stripe API calls happen before the transaction (none stays open
+ * while waiting for Stripe); emails, analytics and cancels after the commit.
  */
-export async function handlePaddleEvent(event: PaddleEvent): Promise<HandleResult> {
+export async function handleBillingEvent(event: BillingEvent): Promise<HandleResult> {
   if (!event?.event_id || typeof event.event_type !== "string") return { outcome: "ignored" };
   const eventId = event.event_id.slice(0, 100);
   const occurredAt = isoOrNull(event.occurred_at) ?? new Date().toISOString();
 
   // The subscription snapshot to apply, if any. A repeat of an event already applied
-  // costs no call to Paddle (the transaction below makes the final check).
-  let sub: PaddleSubscription | null = null;
-  if (SUBSCRIPTION_EVENTS.has(event.event_type) || event.event_type === "transaction.completed") {
+  // costs no call to Stripe (the transaction below makes the final check).
+  let sub: SubscriptionSnapshot | null = null;
+  if (SUBSCRIPTION_EVENTS.has(event.event_type) || event.event_type === "checkout.completed") {
     const [seen] = await sql`select 1 from paddle_events where event_id = ${eventId}`;
     if (seen) return { outcome: "duplicate" };
-    sub = event.event_type === "transaction.completed" ? await subscriptionForTransaction(event.data) : (event.data as unknown as PaddleSubscription);
+    sub = event.event_type === "checkout.completed" ? await subscriptionForTransaction(event.data) : (event.data as unknown as SubscriptionSnapshot);
   }
   const customer = sub ? await checkCustomer(sub) : null;
 
@@ -390,24 +395,24 @@ function refOf(customData: unknown): string | null {
 }
 
 /**
- * transaction.completed: the subscription events normally carry everything.
+ * checkout.completed (Stripe's checkout.session.completed): the subscription events normally carry everything.
  * This only matters when no subscription event has linked the subscription
  * yet; then the subscription is fetched from the API (if a key is set).
  * Returns null when there is nothing to apply.
  */
-async function subscriptionForTransaction(data: Record<string, unknown>): Promise<PaddleSubscription | null> {
+async function subscriptionForTransaction(data: Record<string, unknown>): Promise<SubscriptionSnapshot | null> {
   const subId = typeof data?.subscription_id === "string" ? data.subscription_id : null;
   if (!subId) return null;
   const [known] = await sql`select 1 from subscribers where paddle_subscription_id = ${subId}`;
-  if (known || !isPaddleApiConfigured()) return null;
-  const sub = await getSubscription(subId, { timeoutMs: WEBHOOK_PADDLE_TIMEOUT_MS });
+  if (known || !isStripeConfigured()) return null;
+  const sub = await getSubscription(subId, { timeoutMs: WEBHOOK_STRIPE_TIMEOUT_MS });
   // The fetched snapshot is current, so it may stand in for any event up to now.
   return { ...sub, custom_data: sub.custom_data ?? (data.custom_data as Record<string, unknown> | null) };
 }
 
 type CheckoutRow = { subscriber_id: number; plan: CheckoutPlan; search: string | null; visitor: string | null; address_proven: boolean; trial_allowed: boolean | null };
 
-async function findSubscriber(db: Db, sub: PaddleSubscription) {
+async function findSubscriber(db: Db, sub: SubscriptionSnapshot) {
   const ref = refOf(sub.custom_data);
   if (ref) {
     const [c] = await db<CheckoutRow[]>`
@@ -417,7 +422,7 @@ async function findSubscriber(db: Db, sub: PaddleSubscription) {
   const [bySub] = await db<{ id: number }[]>`select id::int as id from subscribers where paddle_subscription_id = ${sub.id}`;
   if (bySub) return { subscriberId: bySub.id, checkout: null };
   // Only customer ids checked against the address are stored (see checkCustomer).
-  if (isPaddleCustomerId(sub.customer_id)) {
+  if (isStripeCustomerId(sub.customer_id)) {
     const [byCustomer] = await db<{ id: number }[]>`
       select id::int as id from subscribers where paddle_customer_id = ${sub.customer_id} order by id desc limit 1`;
     if (byCustomer) return { subscriberId: byCustomer.id, checkout: null };
@@ -425,48 +430,50 @@ async function findSubscriber(db: Db, sub: PaddleSubscription) {
   return null;
 }
 
-// ── The Paddle customer behind a subscription ────────────────
+// ── The Stripe customer behind a subscription ────────────────
 
 /**
- * verified: the Paddle customer's email is the subscriber's address; mismatch:
- * it isn't (the checkout was tampered with: Paddle Checkout opens with the
- * address locked); unverified: it couldn't be checked (no API key, or Paddle
+ * verified: the Stripe customer's email is the subscriber's address; mismatch:
+ * it isn't (the checkout was tampered with: Stripe Checkout opens with the
+ * address locked); unverified: it couldn't be checked (no API key, or Stripe
  * didn't answer); none: the event has no customer id.
  */
 export type CustomerStatus = "verified" | "mismatch" | "unverified" | "none";
 type CustomerCheck = { subscriberId: number; customerId: string | null; status: CustomerStatus; reason?: string };
 
-/** Compares the Paddle customer's email (GET /customers/{id}, customer.read) with the address. */
-export async function verifyCustomerEmail(customerId: string, email: string, opts: PaddleCallOptions = {}): Promise<{ status: Exclude<CustomerStatus, "none">; reason?: string }> {
-  if (!isPaddleApiConfigured()) return { status: "unverified", reason: "PADDLE_API_KEY is not set" };
+/** Compares the Stripe customer's email (GET /customers/{id}, customer.read) with the address. */
+export async function verifyCustomerEmail(customerId: string, email: string, opts: BillingCallOptions = {}): Promise<{ status: Exclude<CustomerStatus, "none">; reason?: string }> {
+  if (!isStripeConfigured()) return { status: "unverified", reason: "STRIPE_SECRET_KEY is not set" };
   try {
     const c = await getCustomer(customerId, opts);
-    return normalizeEmail(String(c?.email ?? "")) === email ? { status: "verified" } : { status: "mismatch" };
+    // A deleted customer has no email: nothing to compare, so it stays unchecked (never linked).
+    if (c?.deleted || !c?.email) return { status: "unverified", reason: "the Stripe customer has no email address" };
+    return normalizeEmail(String(c.email)) === email ? { status: "verified" } : { status: "mismatch" };
   } catch (e) {
     return { status: "unverified", reason: (e as Error).message };
   }
 }
 
-/** Before the transaction: which subscriber the event is for, and whether its Paddle customer is that address. */
-async function checkCustomer(sub: PaddleSubscription): Promise<CustomerCheck | null> {
+/** Before the transaction: which subscriber the event is for, and whether its Stripe customer is that address. */
+async function checkCustomer(sub: SubscriptionSnapshot): Promise<CustomerCheck | null> {
   if (typeof sub?.id !== "string" || !SUB_ID_RE.test(sub.id)) return null;
   const target = await findSubscriber(sql, sub);
   if (!target) return null;
-  const customerId = isPaddleCustomerId(sub.customer_id) ? sub.customer_id : null;
+  const customerId = isStripeCustomerId(sub.customer_id) ? sub.customer_id : null;
   if (!customerId) return { subscriberId: target.subscriberId, customerId: null, status: "none" };
   const [row] = await sql<{ email: string; paddle_customer_id: string | null; verified: boolean }[]>`
     select email, paddle_customer_id, paddle_customer_verified_at is not null as verified from subscribers where id = ${target.subscriberId}`;
   if (!row) return null;
   if (row.paddle_customer_id === customerId && row.verified) return { subscriberId: target.subscriberId, customerId, status: "verified" };
-  // Already found not to match: don't ask Paddle again for every event of this subscription.
+  // Already found not to match: don't ask Stripe again for every event of this subscription.
   const [known] = await sql`
     select 1 from billing_flags where subscription_id = ${sub.id} and kind = 'customer_mismatch' and customer_id = ${customerId} and resolved_at is null`;
   if (known) return { subscriberId: target.subscriberId, customerId, status: "mismatch" };
-  return { subscriberId: target.subscriberId, customerId, ...(await verifyCustomerEmail(customerId, row.email, { timeoutMs: WEBHOOK_PADDLE_TIMEOUT_MS })) };
+  return { subscriberId: target.subscriberId, customerId, ...(await verifyCustomerEmail(customerId, row.email, { timeoutMs: WEBHOOK_STRIPE_TIMEOUT_MS })) };
 }
 
 /**
- * Flags whose subscription is canceled in Paddle at once:
+ * Flags whose subscription is canceled in Stripe at once:
  *  trial_blocked           a free trial this address may not have (one per email address);
  *  duplicate_subscription  a second running subscription for an address that has one;
  *  trial_unconfirmed       a trial at an address nobody confirmed, about to end.
@@ -482,60 +489,60 @@ async function flag(db: Db, f: { subscriptionId: string; kind: BillingFlagKind; 
       subscriber_id = excluded.subscriber_id, customer_id = excluded.customer_id, detail = excluded.detail, updated_at = now(), resolved_at = null`;
 }
 
-/** What each cancel flag says while the cancel is on its way, and once Paddle confirmed it (cancel_done_at). */
+/** What each cancel flag says while the cancel is on its way, and once Stripe confirmed it (cancel_done_at). */
 export const CANCEL_DETAIL: Record<CancelKind, { pending: string; done: string }> = {
   trial_blocked: {
-    pending: "A free trial this address may not have (one per email address). Canceling it in Paddle; alerts stay off.",
-    done: "Canceled in Paddle at once, so nothing is charged. Alerts stayed off; no welcome was sent.",
+    pending: "A free trial this address may not have (one per email address). Canceling it in Stripe; alerts stay off.",
+    done: "Canceled in Stripe at once, so nothing is charged. Alerts stayed off; no welcome was sent.",
   },
   duplicate_subscription: {
-    pending: "A second running subscription for an address that already has one. Canceling it in Paddle; it was not applied.",
-    done: "Canceled in Paddle at once; it was never applied. The customer was emailed that a duplicate was canceled and that replying gets the charge refunded. If Paddle took a payment for it (Paddle → Transactions, this subscription), refund that transaction in full in Paddle, and when the customer replies, tell them it is done.",
+    pending: "A second running subscription for an address that already has one. Canceling it in Stripe; it was not applied.",
+    done: "Canceled in Stripe at once; it was never applied. The customer was emailed that a duplicate was canceled and that replying gets the charge refunded. If Stripe took a payment for it (Stripe → Transactions, this subscription), refund that transaction in full in Stripe, and when the customer replies, tell them it is done.",
   },
   trial_unconfirmed: {
-    pending: "A free trial at an address that was never confirmed, ending within 2 days. Canceling it in Paddle so nothing is charged.",
-    done: "Canceled in Paddle at once, so nothing is charged: the address was never confirmed. No email was sent about it.",
+    pending: "A free trial at an address that was never confirmed, ending within 2 days. Canceling it in Stripe so nothing is charged.",
+    done: "Canceled in Stripe at once, so nothing is charged: the address was never confirmed. No email was sent about it.",
   },
 };
 
 /**
  * What a trial_unconfirmed flag says once the trial has ended without the cancel going through
- * (the subscription is active, past due or paused: Paddle may have taken the first payment), and
+ * (the subscription is active, past due or paused: Stripe may have taken the first payment), and
  * when the daily job stops retrying it.
  */
 export const UNCONFIRMED_DETAIL = {
   /** Canceled after the trial had ended. */
-  convertedDone: "Canceled in Paddle at once: the address was never confirmed, but the trial had already ended, so a payment may have been taken. Refund it in full in Paddle (Transactions → this subscription). No email was sent about it.",
+  convertedDone: "Canceled in Stripe at once: the address was never confirmed, but the trial had already ended, so a payment may have been taken. Refund it in full in Stripe (Transactions → this subscription). No email was sent about it.",
   /** The owner confirmed the address before the cancel went through: the plan is theirs and keeps running. */
   confirmed: "Not canceled: the address was confirmed before the cancel went through, so the plan keeps running. Nothing to do.",
   /** The subscription stopped running (or the address has another one) before the cancel went through. */
-  ended: "No longer retried: this subscription stopped running here (ended in Paddle, or replaced) before the cancel went through. If Paddle took a payment for it (Transactions → this subscription), refund it: the address was never confirmed.",
+  ended: "No longer retried: this subscription stopped running here (ended in Stripe, or replaced) before the cancel went through. If Stripe took a payment for it (Transactions → this subscription), refund it: the address was never confirmed.",
 } as const;
 
 /** The flag text after a cancel that failed: what is at stake, and that the daily job tries again. */
 export function cancelFailedDetail(kind: CancelKind, message: string, converted = false): string {
-  const failed = `Cancel in Paddle failed (${message}).`;
+  const failed = `Cancel in Stripe failed (${message}).`;
   if (kind === "trial_unconfirmed" && converted) {
-    return `${failed} The address was never confirmed and the trial has ended, so a payment may already have been taken. The daily job tries again while the address stays unconfirmed; you can also cancel it by hand in Paddle. Then refund the payment in Paddle (Transactions → this subscription).`.slice(0, 500);
+    return `${failed} The address was never confirmed and the trial has ended, so a payment may already have been taken. The daily job tries again while the address stays unconfirmed; you can also cancel it by hand in Stripe. Then refund the payment in Stripe (Transactions → this subscription).`.slice(0, 500);
   }
   if (kind === "trial_unconfirmed") {
-    return `${failed} The daily job tries again while the address stays unconfirmed; to be sure nothing is charged, you can also cancel it by hand in Paddle before the trial ends. Alerts stay off.`.slice(0, 500);
+    return `${failed} The daily job tries again while the address stays unconfirmed; to be sure nothing is charged, you can also cancel it by hand in Stripe before the trial ends. Alerts stay off.`.slice(0, 500);
   }
-  return `${failed} The daily job tries again; you can also cancel this subscription by hand in Paddle. Alerts stay off.`.slice(0, 500);
+  return `${failed} The daily job tries again; you can also cancel this subscription by hand in Stripe. Alerts stay off.`.slice(0, 500);
 }
 
 /**
- * Cancels a flagged subscription in Paddle at once and records the outcome on
+ * Cancels a flagged subscription in Stripe at once and records the outcome on
  * its flag (cancel_done_at). A failed cancel is retried by the daily job, so a
  * flagged plan can never quietly turn into a payment. Never throws.
  * converted (trial_unconfirmed only): the trial already ended, so the flag says a payment may
  * have been taken and must be refunded.
  */
-export async function cancelFlaggedSubscription(subscriptionId: string, kind: CancelKind, opts: PaddleCallOptions & { converted?: boolean } = {}): Promise<boolean> {
+export async function cancelFlaggedSubscription(subscriptionId: string, kind: CancelKind, opts: BillingCallOptions & { converted?: boolean } = {}): Promise<boolean> {
   const { converted = false, ...callOpts } = opts;
   const doneDetail = kind === "trial_unconfirmed" && converted ? UNCONFIRMED_DETAIL.convertedDone : CANCEL_DETAIL[kind].done;
   const done = async () => {
-    // first: Paddle confirmed this cancel just now (not an earlier try), so the note below goes out once.
+    // first: Stripe confirmed this cancel just now (not an earlier try), so the note below goes out once.
     const [row] = await sql<{ first: boolean; subscriber_id: number | null }[]>`
       update billing_flags f set detail = ${doneDetail}, cancel_done_at = coalesce(f.cancel_done_at, now()), updated_at = now()
       from (select subscription_id, kind, cancel_done_at as before from billing_flags
@@ -547,13 +554,13 @@ export async function cancelFlaggedSubscription(subscriptionId: string, kind: Ca
     return true;
   };
   try {
-    if (!isPaddleApiConfigured()) throw new Error("PADDLE_API_KEY is not set");
+    if (!isStripeConfigured()) throw new Error("STRIPE_SECRET_KEY is not set");
     await cancelSubscriptionNow(subscriptionId, callOpts);
     return await done();
   } catch (e) {
     const msg = (e as Error).message;
     // Already canceled (by hand, or by an earlier try whose answer was lost): nothing left to do.
-    const status = isPaddleApiConfigured() ? await getSubscription(subscriptionId, callOpts).then((x) => x.status, () => null) : null;
+    const status = isStripeConfigured() ? await getSubscription(subscriptionId, callOpts).then((x) => x.status, () => null) : null;
     if (status === "canceled") return done().catch(() => false);
     console.error(`paddle: flagged subscription (${kind}) not canceled`, msg);
     await sql`
@@ -565,7 +572,7 @@ export async function cancelFlaggedSubscription(subscriptionId: string, kind: Ca
 
 /**
  * Emails the customer that a duplicate plan was canceled, and that replying gets its charge
- * refunded (the owner refunds it in Paddle; see CANCEL_DETAIL.duplicate_subscription). Only to the
+ * refunded (the owner refunds it in Stripe; see CANCEL_DETAIL.duplicate_subscription). Only to the
  * subscriber's own address. Never throws: the cancel itself is what matters.
  */
 async function sendDuplicateNotice(subscriberId: number, subscriptionId: string): Promise<void> {
@@ -620,9 +627,9 @@ async function customerMismatch(tx: Tx, subId: string, subscriberId: number, cus
   if (customer.status !== "mismatch") return null;
   await flag(tx, {
     subscriptionId: subId, kind: "customer_mismatch", subscriberId, customerId: customer.customerId,
-    detail: "The Paddle customer's email is not this subscriber's address. The subscription was not linked and alerts stay off; cancel or refund it in Paddle if it shouldn't run.",
+    detail: "The Stripe customer's email is not this subscriber's address. The subscription was not linked and alerts stay off; cancel or refund it in Stripe if it shouldn't run.",
   });
-  console.warn(`paddle webhook: customer of ${subId} doesn't match the subscriber; held back`);
+  console.warn(`stripe webhook: customer of ${subId} doesn't match the subscriber; held back`);
   return { outcome: "flagged" };
 }
 
@@ -636,7 +643,7 @@ async function secondSubscription(tx: Tx, subId: string, subscriberId: number, s
     select paddle_subscription_id, billing_status from subscribers where id = ${subscriberId} for update`;
   if (!cur?.paddle_subscription_id || cur.paddle_subscription_id === subId || !LIVE_STATUSES.includes(cur.billing_status)) return null;
   await flag(tx, { subscriptionId: subId, kind: "duplicate_subscription", subscriberId, customerId, detail: CANCEL_DETAIL.duplicate_subscription.pending });
-  console.warn(`paddle webhook: ${subId} is a second running subscription for one address; canceling`);
+  console.warn(`stripe webhook: ${subId} is a second running subscription for one address; canceling`);
   return { outcome: "flagged", cancel: { subscriptionId: subId, kind: "duplicate_subscription" } };
 }
 
@@ -649,7 +656,7 @@ async function trialNotAllowed(tx: Tx, subId: string, target: Target, status: Bi
   const notAllowed = target.checkout?.trial_allowed === false;
   if (!notAllowed && !hadTrialBefore(h, await trialUsedElsewhere(h.email, target.subscriberId, tx))) return null;
   await flag(tx, { subscriptionId: subId, kind: "trial_blocked", subscriberId: target.subscriberId, customerId, detail: CANCEL_DETAIL.trial_blocked.pending });
-  console.warn(`paddle webhook: trial ${subId} not allowed for this address; canceling`);
+  console.warn(`stripe webhook: trial ${subId} not allowed for this address; canceling`);
   return { outcome: "flagged", cancel: { subscriptionId: subId, kind: "trial_blocked" } };
 }
 
@@ -664,7 +671,7 @@ type WrittenRow = {
  * the last one applied for this subscription, or would replace a different subscription that
  * still runs. Emails are only claimed here (with a lease, *_claimed_at) and sent after the commit.
  */
-async function writeSubscription(tx: Tx, sub: PaddleSubscription, b: BillingFields, occurredAt: string, target: Target, linkCustomer: string | null): Promise<WrittenRow | null> {
+async function writeSubscription(tx: Tx, sub: SubscriptionSnapshot, b: BillingFields, occurredAt: string, target: Target, linkCustomer: string | null): Promise<WrittenRow | null> {
   const live = LIVE_STATUSES.includes(b.status);
   const alerts = ALERT_STATUSES.includes(b.status);
   const fallbackInterval: PlanInterval | null = target.checkout ? (target.checkout.plan === "quarterly" ? "quarter" : "month") : null;
@@ -743,7 +750,7 @@ async function settleCustomerFlag(tx: Tx, subId: string, customer: CustomerCheck
   } else if (customer.status === "unverified" && customer.customerId) {
     await flag(tx, {
       subscriptionId: subId, kind: "customer_unverified", subscriberId: customer.subscriberId, customerId: customer.customerId,
-      detail: `The Paddle customer couldn't be checked against the address (${customer.reason ?? "unknown"}), so it isn't linked yet. It is checked again with the next event or when billing is opened.`,
+      detail: `The Stripe customer couldn't be checked against the address (${customer.reason ?? "unknown"}), so it isn't linked yet. It is checked again with the next event or when billing is opened.`,
     });
   }
 }
@@ -756,20 +763,20 @@ async function linkCheckout(tx: Tx, subId: string, target: Target, newlyLive: bo
   const search = target.checkout.search ?? "";
   // In a savepoint: a failure here (e.g. the saved-search limit) must not undo the event.
   await tx.savepoint((sp) => addSavedSearch(target.subscriberId, search, sp))
-    .catch((e: Error) => console.warn("paddle webhook: saved search not added", (e as Error).message));
+    .catch((e: Error) => console.warn("stripe webhook: saved search not added", (e as Error).message));
 }
 
-/** The Admin → Overview error for a running Paddle subscription that matches no subscriber (no personal data: the subscription id only). */
+/** The Admin → Overview error for a running Stripe subscription that matches no subscriber (no personal data: the subscription id only). */
 export function unmatchedLiveMessage(subscriptionId: string, status: BillingStatus): string {
-  return `Paddle subscription ${subscriptionId} is running (${status}) but matches no subscriber here, so nobody gets alerts for it. Check it in Paddle and cancel or refund it if it shouldn't run.`;
+  return `Stripe subscription ${subscriptionId} is running (${status}) but matches no subscriber here, so nobody gets alerts for it. Check it in Stripe and cancel or refund it if it shouldn't run.`;
 }
 
-async function applySubscription(tx: Tx, sub: PaddleSubscription, occurredAt: string, check: CustomerCheck | null): Promise<Applied> {
+async function applySubscription(tx: Tx, sub: SubscriptionSnapshot, occurredAt: string, check: CustomerCheck | null): Promise<Applied> {
   if (typeof sub?.id !== "string" || !SUB_ID_RE.test(sub.id)) return { result: { outcome: "ignored" } };
   const target = await findSubscriber(tx, sub);
   if (!target) {
     // E.g. a simulated event, or a subscription created outside this site.
-    console.warn(`paddle webhook: no subscriber for ${sub.id}`);
+    console.warn(`stripe webhook: no subscriber for ${sub.id}`);
     // A running one may charge someone who gets nothing here: shown on Admin → Overview (the id only).
     const status = billingFromSubscription(sub).status;
     if (LIVE_STATUSES.includes(status)) {
@@ -780,7 +787,7 @@ async function applySubscription(tx: Tx, sub: PaddleSubscription, occurredAt: st
   const b = billingFromSubscription(sub);
   if (b.status === "none") return { result: { outcome: "ignored" } };
 
-  const customerId = isPaddleCustomerId(sub.customer_id) ? sub.customer_id : null;
+  const customerId = isStripeCustomerId(sub.customer_id) ? sub.customer_id : null;
   const customer = customerFor(target.subscriberId, check, customerId);
   const held = (await stillHeld(tx, sub.id, b.status))
     ?? (await customerMismatch(tx, sub.id, target.subscriberId, customer))
@@ -833,7 +840,7 @@ export type PendingCancel = { subscription_id: string; kind: CancelKind; convert
 
 /**
  * Cancels the daily job still retries: every blocked trial or second subscription whose cancel
- * Paddle hasn't confirmed (cancel_done_at), and every unconfirmed trial's failed cancel while the
+ * Stripe hasn't confirmed (cancel_done_at), and every unconfirmed trial's failed cancel while the
  * address stays unconfirmed and the subscription still runs. Whether the flag was marked dealt
  * with (resolved_at) doesn't matter: only a cancel that went through ends the retries, so the
  * admin offers "Mark dealt with" for these flags only once this list no longer has them.
@@ -865,9 +872,9 @@ export type BillingSafetyResult =
       unconfirmed: { canceled: number; failed: number };
       /** Earlier cancels (blocked trials, second subscriptions) that hadn't gone through. */
       cancelRetries: { canceled: number; failed: number };
-      /** Paddle customers that couldn't be checked against the address when their event came in. */
+      /** Stripe customers that couldn't be checked against the address when their event came in. */
       customers: { verified: number; mismatch: number; unverified: number };
-      /** Plans past their scheduled end whose "canceled" event never arrived: ended here once Paddle confirms. */
+      /** Plans past their scheduled end whose "canceled" event never arrived: ended here once Stripe confirms. */
       overdue?: { ended: number; running: number; unchecked: number };
     }
   | { skipped: string };
@@ -875,10 +882,10 @@ export type BillingSafetyResult =
 /**
  * Daily job, before the plan emails: cancels trials still awaiting confirmation
  * (awaiting_confirmation(), migration 017) before they can charge, retries
- * cancels that failed, and re-checks Paddle customers that couldn't be checked.
+ * cancels that failed, and re-checks Stripe customers that couldn't be checked.
  */
 export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult> {
-  if (!isPaddleApiConfigured()) return { skipped: "PADDLE_API_KEY is not set, so nothing could be canceled or checked in Paddle." };
+  if (!isStripeConfigured()) return { skipped: "STRIPE_SECRET_KEY is not set, so nothing could be canceled or checked in Stripe." };
 
   // 1. Unconfirmed trials about to end.
   const unconfirmed = { canceled: 0, failed: 0 };
@@ -929,7 +936,7 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
     where f.kind = 'customer_unverified' and f.resolved_at is null and f.customer_id is not null
     order by f.updated_at limit ${limit}`;
   for (const u of unchecked) {
-    if (!isPaddleCustomerId(u.customer_id)) continue;
+    if (!isStripeCustomerId(u.customer_id)) continue;
     const v = await verifyCustomerEmail(u.customer_id, u.email);
     if (v.status === "verified") {
       customers.verified++;
@@ -941,7 +948,7 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
       customers.mismatch++;
       await flag(sql, {
         subscriptionId: u.subscription_id, kind: "customer_mismatch", subscriberId: u.subscriber_id, customerId: u.customer_id,
-        detail: "Found by the daily check: the Paddle customer's email is not this subscriber's address. The customer was not linked; cancel or refund the subscription in Paddle if it shouldn't run.",
+        detail: "Found by the daily check: the Stripe customer's email is not this subscriber's address. The customer was not linked; cancel or refund the subscription in Stripe if it shouldn't run.",
       });
       await sql`update billing_flags set resolved_at = now(), updated_at = now() where subscription_id = ${u.subscription_id} and kind = 'customer_unverified' and resolved_at is null`;
     } else {
@@ -949,9 +956,9 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
     }
   }
   // 4. Plans past the end they were canceled for (a trial canceled during the trial, a plan set not to
-  // renew) that still show as running here: Paddle's "canceled" event never arrived. Paddle is asked and
+  // renew) that still show as running here: Stripe's "canceled" event never arrived. Stripe is asked and
   // its current state is applied exactly as a webhook would be (plan, analytics, the owner's notice; a
-  // plan the customer resumed gets its cancel date cleared). A subscription Paddle doesn't know (an old
+  // plan the customer resumed gets its cancel date cleared). A subscription Stripe doesn't know (an old
   // test one, or the wrong key) is reported to the owner, and ended here once it is over a week past that end.
   const overdue = { ended: 0, running: 0, unchecked: 0 };
   const past = await sql<{ id: number; sub: string | null }[]>`
@@ -962,13 +969,13 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
   const day = new Date().toISOString().slice(0, 10);
   for (const p of past) {
     if (!p.sub || !SUB_ID_RE.test(p.sub)) { overdue.unchecked++; continue; }
-    let snapshot: PaddleSubscription;
+    let snapshot: SubscriptionSnapshot;
     try {
       snapshot = await getSubscription(p.sub);
     } catch (e) {
       overdue.unchecked++;
-      if (e instanceof PaddleApiError && e.status === 404) {
-        // A week past the end it was canceled for, and Paddle doesn't know the subscription (an old test one, or
+      if (e instanceof StripeApiError && e.status === 404) {
+        // A week past the end it was canceled for, and Stripe doesn't know the subscription (an old test one, or
         // the wrong key): it is ended here. It was already set not to renew, so nothing would be charged either way.
         const ended = await sql`
           update subscribers set billing_status = 'canceled', plan = 'free', canceled_at = coalesce(canceled_at, cancel_at)
@@ -977,15 +984,15 @@ export async function runBillingSafety(limit = 200): Promise<BillingSafetyResult
         if (ended.length) {
           overdue.unchecked--;
           overdue.ended++;
-          await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) was over a week past the end it was canceled for, and Paddle doesn't know it (an old test subscription, or the wrong Paddle key in this job). The plan was ended here; nothing more is charged.`);
+          await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) was over a week past the end it was canceled for, and Stripe doesn't know it (an old test subscription, or the wrong Stripe key in this job). The plan was ended here; nothing more is charged.`);
         } else {
-          await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) is past its scheduled end but Paddle doesn't know it (an old test subscription, or the wrong Paddle key in this job). If it's still unknown a week after that end, the daily check ends the plan here.`);
+          await recordOpsEvent("webhook", `Subscription ${p.sub} (subscriber ${p.id}) is past its scheduled end but Stripe doesn't know it (an old test subscription, or the wrong Stripe key in this job). If it's still unknown a week after that end, the daily check ends the plan here.`);
         }
       }
       continue;
     }
-    // Applied like a "subscription.updated" event, once a day at most; Paddle's own events still win when newer.
-    const r = await handlePaddleEvent({ event_id: `reconcile-${p.sub}-${day}`, event_type: "subscription.updated", occurred_at: new Date().toISOString(), data: snapshot as unknown as Record<string, unknown> });
+    // Applied like a "subscription.updated" event, once a day at most; Stripe's own events still win when newer.
+    const r = await handleBillingEvent({ event_id: `reconcile-${p.sub}-${day}`, event_type: "subscription.updated", occurred_at: new Date().toISOString(), data: snapshot as unknown as Record<string, unknown> });
     if (snapshot.status === "canceled" && r.outcome === "applied") overdue.ended++;
     else overdue.running++;
   }
@@ -1003,21 +1010,21 @@ export type BillingTarget = {
 };
 
 /**
- * The Paddle customer to open a portal session for, only ever one whose email
+ * The Stripe customer to open a portal session for, only ever one whose email
  * is this subscriber's address. A customer id stored before that check existed
- * (or not linked because Paddle couldn't be asked) is checked now: through the
+ * (or not linked because Stripe couldn't be asked) is checked now: through the
  * subscription when no customer is stored. null when there is none, it can't
  * be checked, or it belongs to someone else (then it is unlinked and flagged).
- * opts: the Paddle time limits (a visitor is waiting: userPaddleBudget()).
+ * opts: the Stripe time limits (a visitor is waiting: userStripeBudget()).
  */
-export async function verifiedCustomerFor(s: BillingTarget, opts: PaddleCallOptions = {}): Promise<string | null> {
+export async function verifiedCustomerFor(s: BillingTarget, opts: BillingCallOptions = {}): Promise<string | null> {
   if (s.paddle_customer_id && s.paddle_customer_verified_at) return s.paddle_customer_id;
-  if (!isPaddleApiConfigured()) return null;
+  if (!isStripeConfigured()) return null;
   let customerId = s.paddle_customer_id;
   if (!customerId && s.paddle_subscription_id && SUB_ID_RE.test(s.paddle_subscription_id)) {
     customerId = await getSubscription(s.paddle_subscription_id, opts).then((x) => x.customer_id, () => null);
   }
-  if (!isPaddleCustomerId(customerId)) return null;
+  if (!isStripeCustomerId(customerId)) return null;
   const v = await verifyCustomerEmail(customerId, s.email, opts);
   if (v.status === "verified") {
     await sql`update subscribers set paddle_customer_id = ${customerId}, paddle_customer_verified_at = now() where id = ${s.id}`;
@@ -1031,10 +1038,10 @@ export async function verifiedCustomerFor(s: BillingTarget, opts: PaddleCallOpti
     if (s.paddle_subscription_id) {
       await flag(sql, {
         subscriptionId: s.paddle_subscription_id, kind: "customer_mismatch", subscriberId: s.id, customerId,
-        detail: "Found when billing was opened: the Paddle customer's email is not this subscriber's address. The customer was unlinked; no portal was opened.",
+        detail: "Found when billing was opened: the Stripe customer's email is not this subscriber's address. The customer was unlinked; no portal was opened.",
       });
     }
-    console.warn("billing: stored Paddle customer doesn't match the subscriber; unlinked");
+    console.warn("billing: stored Stripe customer doesn't match the subscriber; unlinked");
   }
   return null;
 }

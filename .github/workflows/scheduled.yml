@@ -10,13 +10,13 @@
 #   RESEND_API_KEY   (optional until email is set up)
 #   EMAIL_FROM       (optional) e.g. Postbird <alerts@yourdomain.com>
 #   INOREADER_FEED_URLS (optional) same as on your host
-#   NEXT_PUBLIC_PADDLE_CLIENT_TOKEN, NEXT_PUBLIC_PADDLE_PRICE_MONTHLY, NEXT_PUBLIC_PADDLE_PRICE_QUARTERLY
+#   NEXT_PUBLIC_STRIPE_PRICE_MONTHLY, NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY
 #                    (optional, once billing is live) same as on your host: the free
 #                    weekly email then offers the free trial instead of early access
-#   PADDLE_API_KEY, NEXT_PUBLIC_PADDLE_ENV
+#   STRIPE_SECRET_KEY, NEXT_PUBLIC_STRIPE_MODE
 #                    (required once billing is live) same as on your host: the daily run
 #                    cancels free trials at addresses nobody confirmed before they turn
-#                    into a payment, and retries Paddle cancels that failed (README Step 4)
+#                    into a payment, and retries Stripe cancels that failed (README Step 4)
 name: Scheduled jobs
 
 on:
@@ -133,11 +133,10 @@ jobs:
           FEED_CATCH_UP_SINCE: ${{ inputs.catch_up_since }}
           ANALYTICS_SALT: ${{ secrets.ANALYTICS_SALT }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: ${{ secrets.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN }}
-          NEXT_PUBLIC_PADDLE_PRICE_MONTHLY: ${{ secrets.NEXT_PUBLIC_PADDLE_PRICE_MONTHLY }}
-          NEXT_PUBLIC_PADDLE_PRICE_QUARTERLY: ${{ secrets.NEXT_PUBLIC_PADDLE_PRICE_QUARTERLY }}
-          NEXT_PUBLIC_PADDLE_ENV: ${{ secrets.NEXT_PUBLIC_PADDLE_ENV }}
-          PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
+          NEXT_PUBLIC_STRIPE_PRICE_MONTHLY: ${{ secrets.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY }}
+          NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY: ${{ secrets.NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY }}
+          NEXT_PUBLIC_STRIPE_MODE: ${{ secrets.NEXT_PUBLIC_STRIPE_MODE }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           # The import's AI fill-in of missing details (src/lib/feeds/ai-extract.ts) and the "ai-fill-trial" task.
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           # The "match" and "ai-match-trial" tasks' AI matching (src/lib/matching/ai.ts).

@@ -3,14 +3,14 @@
  * which is kept, while a subscriber's row is deleted 30 days after their plan ends: counted from the rows,
  * "trials that became paid" lost its unpaid trials month by month and crept towards 100%.
  *
- *  - `first_payment` (props: plan, sub): a subscription turned active for the first time, i.e. Paddle took
+ *  - `first_payment` (props: plan, sub): a subscription turned active for the first time, i.e. Stripe took
  *    its first payment (transitionEffects().firstPayment in ./subscriptions.ts).
  *  - `subscription_canceled` gains `paid`: whether that subscription had ever been paid for.
  *
  * Neither ever throws: they are recorded after the billing change has been committed, and a failure here
- * must not turn Paddle's webhook into an error (it would be retried and the change is already applied).
+ * must not turn Stripe's webhook into an error (it would be retried and the change is already applied).
  *
- * `sub` is a one-way code of the Paddle subscription id, keyed with the site's secret: it lets a later
+ * `sub` is a one-way code of the Stripe subscription id, keyed with the site's secret: it lets a later
  * cancellation find the payment of the same subscription without storing the id, an address or anything
  * else about the person with the counts.
  */
@@ -40,7 +40,7 @@ export async function recordFirstPayment(subscriptionId: string, plan: string | 
 
 /**
  * Whether a subscription that is ending was ever paid for: a first payment was recorded for it, or it was
- * active or paused just before (a plan only becomes active once Paddle has been paid, which also covers
+ * active or paused just before (a plan only becomes active once Stripe has been paid, which also covers
  * plans whose first payment came before these events were recorded). A trial that ends, and a trial whose
  * first payment failed (it goes from the trial to "past due" and is then canceled), were never paid.
  */
