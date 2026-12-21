@@ -122,9 +122,9 @@ describe.skipIf(!TEST_DB)("deleting an account (database)", () => {
     expect(await leftovers(other.id)).toBeGreaterThanOrEqual(6);
     // No plan ever: no trial marker. The ops event never holds the address.
     expect(await markers.hasTrialMarker(me.email)).toBe(false);
+    // A routine deletion isn't an error to look at (only a missing trial marker is), and nothing holds the address.
     const ops = await opsMessages();
-    expect(ops).toContain("Account deleted by member on the account page");
-    expect(ops.join(" ")).not.toContain("@");
+    expect(ops).toEqual([]);
   });
 
   it("member: needs the tick box and the account's own link", async () => {
@@ -156,6 +156,29 @@ describe.skipIf(!TEST_DB)("deleting an account (database)", () => {
     }
     expect(mocks.redirectedTo).toBeNull();
     expect(mocks.deletedCookies).toEqual([]);
+  });
+
+  it("member: refuses while a payment page is open or just completed (its plan could start with no account)", async () => {
+    const open = await sub("open-page@example.org");
+    await sql`insert into paddle_checkouts (ref, subscriber_id, plan, stripe_session_id) values ('ref-del-open', ${open.id}, 'monthly', 'cs_test_delOpenPage0001')`;
+    expect(await member.deleteAccountAction(idle, fd({ t: open.manage_token, confirm: "on" }))).toEqual({ status: "error", message: lib.CHECKOUT_PENDING });
+    expect(await exists(open.id)).toBe(true);
+    const done = await sub("done-page@example.org");
+    await sql`insert into paddle_checkouts (ref, subscriber_id, plan, completed_at) values ('ref-del-done', ${done.id}, 'monthly', now() - interval '2 minutes')`;
+    expect(await member.deleteAccountAction(idle, fd({ t: done.manage_token, confirm: "on" }))).toEqual({ status: "error", message: lib.CHECKOUT_PENDING });
+    expect(await exists(done.id)).toBe(true);
+    // An old page (closed by now) doesn't stop it.
+    await sql`update paddle_checkouts set created_at = now() - interval '3 hours', completed_at = null, stripe_session_id = 'cs_test_delOldPage00001' where ref = 'ref-del-done'`;
+    expect(await lib.deleteAccount(done.id, "member")).toBe("deleted");
+  });
+
+  it("keeps a cancel still to be confirmed by Stripe (without the account), so the daily retry isn't lost", async () => {
+    const held = await sub("held-back@example.org");
+    await sql`insert into billing_flags (subscription_id, kind, subscriber_id, detail) values ('sub_del_heldback0001', 'trial_blocked', ${held.id}, 'Second free trial: canceling')`;
+    await sql`insert into billing_flags (subscription_id, kind, subscriber_id, detail, cancel_done_at) values ('sub_del_helddone0001', 'trial_blocked', ${held.id}, 'Canceled', now())`;
+    expect(await lib.deleteAccount(held.id, "member")).toBe("deleted");
+    const flags = await sql`select subscription_id, subscriber_id from billing_flags where subscription_id like 'sub_del_held%' order by subscription_id`;
+    expect(flags).toEqual([{ subscription_id: "sub_del_heldback0001", subscriber_id: null }]);
   });
 
   it("member: deletes a free plan given by the owner, and a paid plan that has ended (leaving a trial marker)", async () => {
@@ -206,6 +229,6 @@ describe.skipIf(!TEST_DB)("deleting an account (database)", () => {
     const gift = await sub("admin-gift@example.org", { billing_status: "active", plan_gift: true, plan: "premium" });
     await expect(admin.adminDeleteAccountAction(fd({ id: String(gift.id), confirm: "on" }))).rejects.toThrow("NEXT_REDIRECT");
     expect(await exists(gift.id)).toBe(false);
-    expect(await opsMessages()).toContain("Account deleted in Admin → Subscribers");
+    expect(await opsMessages()).toEqual([]);
   });
 });

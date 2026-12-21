@@ -12,7 +12,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { findByManageToken } from "@/lib/account";
 import { forgetAccount } from "@/lib/account-session";
-import { CANCEL_FIRST, deleteAccount } from "@/lib/delete-account";
+import { CANCEL_FIRST, CHECKOUT_PENDING, deleteAccount, TRY_AGAIN_SOON } from "@/lib/delete-account";
 import { clientIp, safeRateLimit } from "@/lib/rate-limit";
 import type { FormState } from "@/app/actions";
 
@@ -29,6 +29,8 @@ export async function deleteAccountAction(_prev: FormState, form: FormData): Pro
     if (!acct) return INVALID_LINK;
     const outcome = await deleteAccount(acct.id, "member");
     if (outcome === "paid-plan") return { status: "error", message: CANCEL_FIRST };
+    if (outcome === "checkout") return { status: "error", message: CHECKOUT_PENDING };
+    if (outcome === "unavailable") return { status: "error", message: TRY_AGAIN_SOON };
     // "gone": deleted a moment ago (a second click); either way this browser is signed out below.
   } catch (e) {
     console.error("delete account failed", (e as Error).message);

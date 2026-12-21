@@ -301,7 +301,7 @@ export default function PrivacyPage() {
               If you start a checkout and don&apos;t finish it, we keep the address and search you entered for 30 days, then delete them. We don&apos;t email you about it.
             </li>
           ) : null}
-          {BILLING_LIVE ? <li>Addresses that started a free trial: a one-way code (not the address), kept 24 months, only to apply the one-trial rule.</li> : null}
+          {BILLING_LIVE ? <li>Addresses that had a plan (a free trial, a paid plan or one we gave): a one-way code (not the address), kept 24 months, only to apply the one-trial rule.</li> : null}
         </ul>
 
         <H2>Applications</H2>
@@ -314,9 +314,10 @@ export default function PrivacyPage() {
         </p>
         <p id="delete">
           You can also delete your account yourself, at the bottom of your account page. It deletes at once your address, your alerts and their names, your saved jobs and
-          notes, your CV and its matches, and your settings.{BILLING_LIVE ? <> A paid plan that is still running must be canceled first; once it has ended you can delete the account (we delete it 30 days after the plan ends anyway). A free plan we gave you ends with the account.</> : null}{" "}
-          Messages you sent us are kept without your address (to have them deleted too, write to us){BILLING_LIVE ? <>, Stripe and Link keep their payment records, and if you had a plan we keep the one-way code described above for 24 months</> : null}.
-          Visit counts aren&apos;t linked to your account, so they stay.
+          notes, your CV and its matches, and your settings.{BILLING_LIVE ? <> A paid plan that is still running must be canceled first; once it has ended you can delete the account. A free plan we gave you ends with the account.</> : null}{" "}
+          Messages you sent us are kept without your address or the name on a published quote (to have them deleted too, write to us){BILLING_LIVE ? <>, Stripe and Link keep their payment records, and if you had a plan we keep the one-way code described above for 24 months</> : null}.
+          Visit counts aren&apos;t linked to your account, so they stay. Copies of your address in our email provider&apos;s sending records and in our own
+          notification emails aren&apos;t reached by this button: write to us and we delete them too.
         </p>
 
         <H2>Age</H2>

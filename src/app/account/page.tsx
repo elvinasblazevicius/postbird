@@ -372,8 +372,8 @@ export default async function AccountPage() {
           {acct.plan_gift && paying ? " Your free plan ends with it." : ""}
         </p>
         <p className="mt-2 text-sm text-slate">
-          What stays: payment records, kept by Stripe and Link, who sell the plan; visit counts, which aren&apos;t linked to you; messages you sent us, without your address
-          {hadTrialBefore(acct) ? <>; and, as you&apos;ve had a plan, a one-way code (not your address) for 24 months, so the free trial is used once</> : null}.{" "}
+          What stays: {hadTrialBefore(acct) ? <>payment records, kept by Stripe and Link, who sell the plan; </> : null}visit counts, which aren&apos;t linked to you; messages you sent us, without your address
+          {hadTrialBefore(acct) ? <>; and, as you&apos;ve had a plan, a coded record (not your address) for 24 months, so the free trial is used once</> : null}.{" "}
           <Link href="/privacy#retention" className="text-accent underline underline-offset-2">Privacy policy</Link>
         </p>
         {paidRunning ? (
@@ -381,8 +381,10 @@ export default async function AccountPage() {
             {acct.cancel_at
               ? isPast(acct.cancel_at)
                 ? `Your plan ended on ${formatDate(acct.cancel_at)}. You can delete your account here once Stripe confirms the end, usually within a day.`
-                : `Your plan is set to end on ${formatDate(acct.cancel_at)}. Once it has ended you can delete your account here (we also delete it 30 days after the plan ends).`
-              : "Your paid plan is still running. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here (we also delete it 30 days after the plan ends)."}
+                : `Your plan is set to end on ${formatDate(acct.cancel_at)}. Once it has ended you can delete your account here.`
+              : acct.billing_status === "trialing"
+                ? `Your free trial is still running${acct.trial_ends_at ? ` until ${formatDate(acct.trial_ends_at)}` : ""}. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here.`
+                : "Your paid plan is still running. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here."}
           </p>
         ) : (
           <DeleteAccountForm t={acct.manage_token} />

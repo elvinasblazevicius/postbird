@@ -16,41 +16,73 @@
  */
 import { transaction } from "@/lib/db";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
+import { CheckoutStarted, closeOpenPages } from "@/lib/billing/checkout-links";
+import { isStripeConfigured, userStripeBudget } from "@/lib/billing/stripe";
 import { writeTrialMarkers } from "@/lib/billing/trial-markers";
 import { recordOpsEvent } from "@/lib/ops-events";
 
 /** The member's message when a paid plan still runs: "Cancel your plan" is in the Plan and billing section above the delete section. */
 export const CANCEL_FIRST =
-  "Your paid plan is still running, so your account can't be deleted yet. If you haven't yet, cancel it under “Cancel your plan” above. Once the plan has ended you can delete your account here (we also delete it 30 days after the plan ends).";
+  "Your plan or free trial is still running, so your account can't be deleted yet. If you haven't yet, cancel it under “Cancel your plan” above. Once it has ended you can delete your account here.";
 
-export type DeleteOutcome = "deleted" | "paid-plan" | "gone";
+/** A checkout that is open or just finished: its plan could still start (and be charged) with no account behind it. */
+export const CHECKOUT_PENDING =
+  "You have a checkout that is open or just finished, so your account can't be deleted right now. Close the payment page, or wait a few minutes for your plan to start and cancel it; then delete your account here.";
+
+/** Stripe couldn't be asked to close an open payment page: nothing is deleted. */
+export const TRY_AGAIN_SOON = "We couldn't check your open payment pages just now. Please try again in a minute.";
+
+export type DeleteOutcome = "deleted" | "paid-plan" | "checkout" | "unavailable" | "gone";
 
 /** Who deleted it, for the ops event (never the address). */
 export type DeletedBy = "member" | "admin";
 
 export async function deleteAccount(id: number, by: DeletedBy): Promise<DeleteOutcome> {
+  // Stripe's payment pages still open for this account are closed first: paid after the delete, they would
+  // start a plan (and charge) with no account behind it. A page completed meanwhile means a plan is on its way.
+  if (isStripeConfigured()) {
+    try {
+      await closeOpenPages(id, userStripeBudget());
+    } catch (e) {
+      return e instanceof CheckoutStarted ? "checkout" : "unavailable";
+    }
+  }
   let noMarker = false;
   const outcome = await transaction(async (tx): Promise<DeleteOutcome> => {
-    // The plan check is part of the delete itself, so a plan that starts between a check and the delete can't slip through.
+    // Cancels of held-back subscriptions still to be confirmed by Stripe are retried from their flags by the
+    // daily job: they stay (without the account) so the retry isn't lost with them.
+    await tx`update billing_flags set subscriber_id = null where subscriber_id = ${id} and cancel_done_at is null and resolved_at is null`;
+    // The plan and checkout checks are part of the delete itself, so a plan or page that starts between a check
+    // and the delete can't slip through: a running paid plan, a payment page still open (a page closed above has
+    // no session id any more), or one completed in the last minutes whose plan Stripe hasn't reported yet.
     const rows = await tx<{ email: string; had_plan: boolean }[]>`
-      delete from subscribers
-      where id = ${id}
-        and not (billing_status = any(${LIVE_STATUSES}) and not plan_gift and paddle_subscription_id is not null)
-      returning email, had_plan(subscribers) as had_plan`;
+      delete from subscribers s
+      where s.id = ${id}
+        and not (s.billing_status = any(${LIVE_STATUSES}) and not s.plan_gift and s.paddle_subscription_id is not null)
+        and not exists (
+          select 1 from paddle_checkouts c
+          where c.subscriber_id = s.id and c.subscription_id is null
+            and ((c.stripe_session_id is not null and c.completed_at is null and c.created_at > now() - interval '75 minutes')
+              or c.completed_at > now() - interval '15 minutes'))
+      returning s.email, had_plan(s) as had_plan`;
     if (!rows.length) {
-      const [still] = await tx`select 1 from subscribers where id = ${id}`;
-      return still ? "paid-plan" : "gone";
+      const [still] = await tx<{ live: boolean }[]>`
+        select (billing_status = any(${LIVE_STATUSES}) and not plan_gift and paddle_subscription_id is not null) as live
+        from subscribers where id = ${id}`;
+      return !still ? "gone" : still.live ? "paid-plan" : "checkout";
     }
     const [row] = rows;
     // Without the marker secret no marker can be written. The member's request still wins (the clean-up, which
     // nobody asked for, waits instead); the owner sees it in Admin → Overview to set the secret.
     if (row.had_plan && !(await writeTrialMarkers(tx, [row.email]))) noMarker = true;
-    await tx`update feedback set email = null where lower(trim(email)) = lower(${row.email})`;
+    // Messages stay without the address; a published quote loses its name and is withdrawn.
+    await tx`update feedback set email = null, display_name = null, quote_ok = false where lower(trim(email)) = lower(${row.email})`;
     return "deleted";
   });
-  if (outcome === "deleted") {
-    await recordOpsEvent("accounts", by === "member" ? "Account deleted by member on the account page" : "Account deleted in Admin → Subscribers");
-    if (noMarker) await recordOpsEvent("accounts", "A deleted account had a plan, but no trial marker could be written (ANALYTICS_SALT or CRON_SECRET missing), so the address could get a second free trial");
+  // A routine deletion is no error, so it isn't shown in Admin → Overview's "Errors to look at" (a red
+  // overview after every deletion would teach the owner to ignore it); only a missing trial marker is.
+  if (outcome === "deleted" && noMarker) {
+    await recordOpsEvent("accounts", `A deleted account (by ${by === "member" ? "the member" : "the admin"}) had a plan, but no trial marker could be written (ANALYTICS_SALT or CRON_SECRET missing), so the address could get a second free trial`);
   }
   return outcome;
 }

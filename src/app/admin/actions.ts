@@ -466,6 +466,8 @@ export async function adminDeleteAccountAction(form: FormData): Promise<void> {
   revalidatePath("/admin/subscribers");
   redirect(subscribersNote(
     outcome === "paid-plan" ? "Not deleted: their paid plan is still running. Cancel it first (Cancel plan here, or in Stripe); once it has ended, delete the account."
+    : outcome === "checkout" ? "Not deleted: a checkout is open or just finished (its plan may be starting). Try again in a few minutes."
+    : outcome === "unavailable" ? "Not deleted: Stripe couldn't be asked to close an open payment page. Try again in a minute."
     : outcome === "gone" ? "That account was already deleted."
     : "Account deleted, with its alerts, saved jobs, CV and settings.",
   ));
