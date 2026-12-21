@@ -1,3 +1,4 @@
+import { openDayToday } from "@/lib/open-day";
 import Link from "next/link";
 import { Flag } from "@/components/flag";
 import { JobAlertSignup } from "@/components/job-alert-signup";
@@ -28,7 +29,7 @@ export async function similarOpenJobs(job: JobDetail): Promise<JobListItem[]> {
 }
 
 /** "This vacancy closed on 3 Dec 2026." when its published closing date has passed, otherwise that it is no longer open. */
-export function closedLine(job: { deadline: string | null }, today = new Date().toISOString().slice(0, 10)): string {
+export function closedLine(job: { deadline: string | null }, today = openDayToday()): string {
   return job.deadline && job.deadline < today ? `This vacancy closed on ${formatDate(job.deadline)}.` : "This vacancy is no longer open.";
 }
 

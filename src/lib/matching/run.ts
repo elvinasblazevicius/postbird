@@ -13,6 +13,7 @@
  * Each vacancy is screened and reviewed once per CV; a new CV or consent withdrawn starts again
  * (cv.ts). Without consent a CV has no matches.
  */
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import { countryByCode } from "@/config/countries";
 import { ALERT_STATUSES } from "@/lib/billing/statuses";
 import { sql, transaction } from "@/lib/db";
@@ -73,7 +74,7 @@ const freeCheckWaiting = () => sql`
   and s.billing_status = 'none' and c.ai_consent_at is not null`;
 
 /** An open vacancy (as `j`). */
-const open = () => sql`j.status = 'active' and not j.held and not j.is_demo and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)`;
+const open = () => sql`j.status = 'active' and not j.held and not j.is_demo and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)`;
 
 /**
  * `onFreeCheckDone`: called for each free check that finished (the "your check is ready" email, set by

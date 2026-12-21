@@ -1,3 +1,4 @@
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import type { Metadata } from "next";
 import { LISTING_SETTINGS } from "@/config/import";
 import { cityIndexMin, cityPattern, CITY_PAGES, type CityPage } from "@/lib/city-pages";
@@ -17,7 +18,7 @@ export async function jobTypesFor(fixed: { org: string }, includeDemo = true): P
   const rows = await sql<{ t: string }[]>`
     select distinct j.job_type as t from jobs j join organizations o on o.id = j.organization_id
     where o.slug = ${fixed.org} and j.job_type is not null and j.status = 'active'
-      and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date) and (${includeDemo} or not j.is_demo)`;
+      and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date) and (${includeDemo} or not j.is_demo)`;
   return new Set(rows.map((r) => r.t));
 }
 

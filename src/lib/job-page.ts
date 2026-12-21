@@ -3,6 +3,7 @@
  * when it is an older copy of a vacancy posted twice, the vacancy pages in the sitemap, and the
  * search an "email me vacancies like this" sign-up follows. Server only.
  */
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import { categoryBySlug } from "@/config/categories";
 import { countryByCode, countryBySlug } from "@/config/countries";
 import { LISTING_SETTINGS } from "@/config/import";
@@ -17,7 +18,7 @@ import { filtersFromQuery, isListed, jobsUrl, type JobFilters } from "@/lib/jobs
  */
 const newerOpenCopy = () => sql`
   d.id <> j.id and d.status = 'active' and not d.held
-  and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
+  and (d.deadline is null or d.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)
   and lower(btrim(d.title)) = lower(btrim(j.title))
   and d.organization_id is not distinct from j.organization_id
   and d.country_code is not distinct from j.country_code
@@ -54,7 +55,7 @@ export async function sitemapJobs(limit = 45_000, indexWithoutText: boolean = LI
   return sql<{ id: number; slug: string; updated_at: Date }[]>`
     select j.id::int as id, j.slug, j.updated_at from jobs j
     where j.status = 'active' and not j.held and not j.is_demo
-      and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)
+      and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)
       and ${hasOwnText("j", indexWithoutText)}
       and not exists (select 1 from jobs d where ${newerOpenCopy()} and ${hasOwnText("d", indexWithoutText)})
     order by coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;

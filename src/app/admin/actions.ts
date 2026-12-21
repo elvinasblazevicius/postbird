@@ -1,5 +1,6 @@
 "use server";
 
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -201,7 +202,7 @@ export async function setJobStatusAction(form: FormData) {
     await sql`update jobs set status = 'removed', removed_reason = ${String(form.get("reason") ?? "").slice(0, 200) || "Removed by admin"}, updated_at = now() where id = ${id}`;
   } else if (op === "restore") {
     await sql`
-      update jobs set status = case when deadline is not null and deadline < (now() at time zone 'utc')::date then 'expired' else 'active' end,
+      update jobs set status = case when deadline is not null and deadline < (now() at time zone ${OPEN_DAY_ZONE})::date then 'expired' else 'active' end,
         removed_reason = null, updated_at = now()
       where id = ${id} and status = 'removed'`;
   }
