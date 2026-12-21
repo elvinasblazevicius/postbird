@@ -553,8 +553,11 @@ export default async function AdminHome({ searchParams }: Props) {
           direct visits and other sites. {AD_MEANING} Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
           Visits from the internet connection you open this page on are also left out for the rest of that day, including other people on the same Wi-Fi.
-          A visit counts once the visitor uses the page (moves the mouse, touches the screen or types), so automated browsers that only
-          load pages aren&apos;t counted; about 2,400 such visits on 6–8 and 20 December 2026, counted before this rule, were taken out.
+          Page views, job views and searches count once the visitor uses the page (moves the mouse, scrolls, touches the screen, clicks
+          or types), so automated browsers that only load pages aren&apos;t counted; from 21 December 2026 figures are a little lower than
+          before for that reason (also visitors who leave without touching the page, and ad visits compared with Meta&apos;s and Microsoft&apos;s
+          own counts). Visits on 6–8 and 20 December 2026 that looked automated (in the United States, new, with no referring site, ad
+          or email link, and only page and job views) were taken out.
         </p>
       </Fold>
 

@@ -53,13 +53,14 @@ function whenShown(send: () => void) {
 
 /**
  * Page views, job views and searches also wait until a person uses the page: moves the mouse, touches
- * the screen, turns the mouse wheel or presses a key. Automated browsers that only load pages (crawlers
+ * the screen, turns the mouse wheel, presses a key or clicks. Automated browsers that only load pages (crawlers
  * and scrapers that run the page's code under an ordinary browser name) do none of these, and once
  * counted as hundreds of "visitors" in a day. Scripted scrolling doesn't count, and neither do events a
  * page's own code makes up (isTrusted). Once a person was seen, later pages opened in the site count at
  * once; nothing is stored on the device (a reload waits for the next touch or mouse move).
  */
-const PERSON_SIGNALS = ["pointermove", "pointerdown", "touchstart", "wheel", "keydown"] as const;
+// "click" too: a screen reader handles keys and gestures itself, and the page often gets only the click.
+const PERSON_SIGNALS = ["pointermove", "pointerdown", "touchstart", "wheel", "keydown", "click"] as const;
 let personSeen = false;
 const waitingForPerson: (() => void)[] = [];
 function onPersonSignal(ev: Event) {
