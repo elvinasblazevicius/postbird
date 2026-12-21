@@ -70,7 +70,7 @@ export default async function UnsubscribePage({ searchParams }: Props) {
           {renewal.chargesAhead ? (
             <p className="mt-3 text-[0.95rem] text-slate">
               To stop payments, cancel the plan: &quot;Cancel my plan&quot; emails you a link to your account, where you cancel it. You&apos;ll still get emails about the
-              plan itself, such as a reminder before a free trial ends, and Paddle&apos;s receipts.
+              plan itself, such as a reminder before a free trial ends, and the receipts Link sends for Stripe.
             </p>
           ) : null}
           <div className="mt-6 flex flex-wrap items-start gap-3">

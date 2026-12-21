@@ -9,7 +9,7 @@ export type BillingStatus = "none" | "trialing" | "active" | "past_due" | "pause
 /** Statuses that receive paid alerts. */
 export const ALERT_STATUSES: BillingStatus[] = ["trialing", "active"];
 /**
- * Statuses where a Paddle subscription still exists (not yet canceled): a plan. Same rule as the
+ * Statuses where a Stripe subscription still exists (not yet canceled): a plan. Same rule as the
  * database trigger on saved searches (migration 026). Subscribers with one never get the free weekly email.
  */
 export const LIVE_STATUSES: BillingStatus[] = ["trialing", "active", "past_due", "paused"];

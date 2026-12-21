@@ -775,7 +775,7 @@ export async function runDailyJob(): Promise<DailyJobResult> {
   const billing = await task("Billing safety checks", () => runBillingSafety());
   if ("unconfirmed" in billing) {
     const failedCancels = billing.unconfirmed.failed + billing.cancelRetries.failed;
-    if (failedCancels) await recordOpsEvent("emails", `${failedCancels} subscription(s) could not be canceled in Paddle; see Admin → Overview → Billing flags.`);
+    if (failedCancels) await recordOpsEvent("emails", `${failedCancels} subscription(s) could not be canceled in Stripe; see Admin → Overview → Billing flags.`);
   }
   const planEmails = await task("Plan emails", () => runPlanEmails());
   const digest = await task("Weekly email", () => runDigest());

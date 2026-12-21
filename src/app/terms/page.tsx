@@ -81,9 +81,9 @@ export default function TermsPage() {
             <p>
               {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before vacancies you saved close and vacancies
               checked by AI against your CV. Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
-              each vacancy before you apply. Our order process is conducted by our online reseller Paddle.com, which is the merchant of
-              record for all orders and handles payment, invoices, sales tax and VAT. Paddle&apos;s{" "}
-              <a className="text-accent underline" href="https://www.paddle.com/legal/checkout-buyer-terms" rel="noopener">buyer terms</a> also apply to your purchase.
+              each vacancy before you apply. Orders are &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, sells the plan to
+              you and handles payment, invoices and, where it applies, sales tax and VAT. {siteConfig.operator.name} remains responsible for the {siteConfig.name} service itself.{" "}
+              <a className="text-accent underline" href="https://link.com/terms" rel="noopener">Link&apos;s terms</a>, including its Sold Through Link Terms, also apply to your purchase.
             </p>
             <h3 id="subscriptions" className="scroll-mt-24 pt-1 text-lg font-semibold">Subscriptions</h3>
             <ul className="list-disc space-y-1 pl-6">
@@ -99,7 +99,7 @@ export default function TermsPage() {
               </li>
               <li><strong>Renewal:</strong> plans renew automatically at the end of each period (every month or every 3 months) until you cancel.</li>
               <li>
-                <strong>Failed payments:</strong> if a payment fails, Paddle retries it and alerts pause until it goes through; you can update your card from your
+                <strong>Failed payments:</strong> if a payment fails, Stripe retries it and alerts pause until it goes through; you can update your card from your
                 account.
               </li>
             </ul>
@@ -107,7 +107,7 @@ export default function TermsPage() {
             <p>
               Cancel any time: sign in to your account and choose &quot;Cancel plan&quot;. To sign in, <a className="text-accent underline" href="/account/login">get a sign-in link by email</a>,
               or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You can also
-              cancel from the link in Paddle&apos;s receipt email
+              cancel in your Link account at link.com (sign in with the email you paid with)
               {mail ? <>, or email us at <a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a> and we&apos;ll cancel it for you</> : null}. Your alerts continue until the end of the period you have paid for, and you are not charged again.
               Unsubscribing from our emails does not cancel your plan.
             </p>

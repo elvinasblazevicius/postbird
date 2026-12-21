@@ -152,7 +152,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
       </form>
       <p className="mt-2 text-sm text-slate">
         To cancel a plan a subscriber asked to cancel: find them, choose when, tick the box and press Cancel plan. &ldquo;At the end of the
-        period&rdquo; stops renewal with no further charge (a free trial just ends); &ldquo;Now&rdquo; ends it at once. Refunds are made in the Paddle dashboard.
+        period&rdquo; stops renewal with no further charge (a free trial just ends); &ldquo;Now&rdquo; ends it at once. Refunds are made in the Stripe dashboard.
         &ldquo;Email problem&rdquo;: the address bounced for good or reported our email as spam, so nothing more is sent to it.
       </p>
       <p className="mt-3 text-sm text-ink" role="status">
@@ -232,7 +232,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
             <button disabled={!emailOn || !BILLING_LIVE || c.waitlist_to_notify === 0} className={btn}>
               Email the early-access list
             </button>
-            {!BILLING_LIVE ? <p className="w-full text-sm text-slate">Turns on once paid alerts are live (the Paddle settings are set).</p> : null}
+            {!BILLING_LIVE ? <p className="w-full text-sm text-slate">Turns on once paid alerts are live (the Stripe settings are set).</p> : null}
           </form>
         </details>
       ) : null}

@@ -1,5 +1,5 @@
 /**
- * Unexpected errors, shown on Admin → Overview (server only). The Paddle
+ * Unexpected errors, shown on Admin → Overview (server only). The Stripe
  * webhook and the scheduled jobs (import, emails) record one here when they
  * fail in a way they don't handle themselves, so a problem shows up without an
  * external monitoring service. One open row per source and message (a repeat

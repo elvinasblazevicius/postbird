@@ -10,8 +10,8 @@ import { EARLY_ACCESS_BUTTON, earlyAccessLine } from "@/lib/early-access-copy";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { PrivacyNote } from "./token-forms";
 
-// Paddle's checkout code loads only where the checkout form is shown (billing live), not with every page that has this form.
-const TrialCheckoutForm = dynamic(() => import("./paddle-checkout").then((m) => m.TrialCheckoutForm));
+// The checkout form's code loads only where it is shown (billing live), not with every page that has this form.
+const TrialCheckoutForm = dynamic(() => import("./checkout-form").then((m) => m.TrialCheckoutForm));
 
 const initial: FormState = { status: "idle", message: "" };
 

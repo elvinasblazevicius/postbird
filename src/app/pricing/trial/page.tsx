@@ -4,6 +4,7 @@ import { AlertExample } from "@/components/alert-example";
 import { WatchFields } from "@/components/alert-watch-step";
 import { FollowsLabel } from "@/components/follows-label";
 import { CoverageLine } from "@/components/coverage-line";
+import { HeroFlagRibbon } from "@/components/hero-countries";
 import { PageHeader } from "@/components/page-header";
 import { PremiumInterestForm } from "@/components/token-forms";
 import { BILLING_LIVE } from "@/lib/billing/live";
@@ -49,7 +50,8 @@ export default async function TrialPage({ searchParams }: Props) {
     <>
       {/* The heading in the same centred column as the form below, so the page reads as one column, not two. */}
       <PageHeader
-       
+        tone={BILLING_LIVE ? "blue" : "light"}
+        art={BILLING_LIVE ? <HeroFlagRibbon /> : undefined}
         compact={BILLING_LIVE}
         title={BILLING_LIVE ? `Start your ${p.trialDays}-day free trial` : `${p.name} launches soon`}
         crumbs={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }, { href: "/pricing/trial", label: BILLING_LIVE ? "Free trial" : "Early access" }]}

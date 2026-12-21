@@ -162,7 +162,7 @@ export function PortalButton({ t }: { t: string }) {
   );
 }
 
-/** "Cancel plan": opens Paddle's cancel page for the subscription directly (src/app/cancel-actions.ts). */
+/** "Cancel plan": opens Stripe's cancel page for the subscription directly (src/app/cancel-actions.ts). */
 export function CancelPlanButton({ t }: { t: string }) {
   const [state, action, pending] = useActionState(cancelPlanAction, initial);
   return (
@@ -174,7 +174,7 @@ export function CancelPlanButton({ t }: { t: string }) {
         {CANCEL_REASONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
       <p className="mb-3 text-sm text-slate">We keep your answer without your address, to improve the plan.</p>
-      <button disabled={pending} className={secondary}>{pending ? "Opening Paddle…" : "Cancel plan"}</button>
+      <button disabled={pending} className={secondary}>{pending ? "Opening Stripe…" : "Cancel plan"}</button>
       <Message state={state} />
     </form>
   );

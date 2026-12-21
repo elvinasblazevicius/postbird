@@ -229,14 +229,14 @@ export default function PrivacyPage() {
         {BILLING_LIVE ? <H2 id="payments">Payments</H2> : null}
         {BILLING_LIVE ? (
           <p>
-            Subscriptions are sold by Paddle.com, our merchant of record, which collects your payment details, billing address and tax
-            information under its own <a className="text-accent underline" href="https://www.paddle.com/legal/privacy" rel="noopener">privacy notice</a>. We never see or
-            store your card details. Paddle tells us your email address, country, plan, subscription status and dates, and its customer and subscription IDs, which
-            we use to send your alerts and let you manage your subscription. Paddle&apos;s checkout script (Paddle.js) is loaded from Paddle&apos;s servers only
-            once you use a checkout form, so that the secure checkout opens without a wait: where we ask first about cookies (see above), when you click into
-            the email field or start the checkout; in the United States also when you point at the form. Once loaded, Paddle.js sets Cloudflare&apos;s <code>__cf_bm</code>{" "}
-            cookie on paddle.com (bot protection). On live checkouts Paddle.js may also load Paddle
-            Retain (formerly ProfitWell, part of Paddle), which Paddle uses for payment recovery and subscription analytics under Paddle&apos;s privacy notice.
+            Subscriptions are sold through Stripe&apos;s merchant of record service (&ldquo;Sold through Link&rdquo;). You pay on Stripe&apos;s own checkout page
+            (checkout.stripe.com), where Stripe and Link collect your payment details, name, billing address and tax information under their own privacy notices
+            (<a className="text-accent underline" href="https://stripe.com/privacy" rel="noopener">Stripe</a>, <a className="text-accent underline" href="https://link.com/privacy" rel="noopener">Link</a>).
+            We never see or store your card details. Stripe tells us your email address, plan, subscription status and dates, and its customer and subscription
+            IDs, which we use to send your alerts and let you manage your subscription. Link emails you the receipts, invoices and its own reminders
+            (a trial start confirmation and a reminder before the trial ends) directly. Your name and billing address stay in our Stripe account and are not copied to
+            this site. No Stripe code runs on our pages: the checkout opens on Stripe&apos;s site. While you go there and back, a cookie on this site (<code>pb_checkout</code>,
+            two hours, sent only to our checkout pages) remembers which checkout is yours, so the page you come back to can show its result.
           </p>
         ) : null}
 
@@ -250,8 +250,7 @@ export default function PrivacyPage() {
           {BILLING_LIVE ? <li>Anthropic (United States): AI matching of CVs to vacancies, only for subscribers who agree to it, with contact details removed.</li> : null}
           <li>Microsoft (United States): advertising measurement, only as described above.</li>
           {META ? <li>Meta Platforms (Ireland and United States): advertising measurement for our Facebook and Instagram ads, only as described above.</li> : null}
-          {BILLING_LIVE ? <li>Paddle (United Kingdom): sells subscriptions as merchant of record and processes payments.</li> : null}
-          {BILLING_LIVE ? <li>Paddle Retain (part of Paddle): payment recovery and subscription analytics, on live checkouts only.</li> : null}
+          {BILLING_LIVE ? <li>Stripe, Inc. and its affiliates, including Link: sell subscriptions as merchant of record (&ldquo;Sold through Link&rdquo;) and process payments.</li> : null}
         </ul>
         <p>
           Some of these providers are outside your country. Where the law requires it, transfers rely on the providers&apos; standard contractual clauses or equivalent safeguards.
@@ -288,8 +287,8 @@ export default function PrivacyPage() {
           {BILLING_LIVE ? (
             <li>
               Subscription records: we keep none beyond the 30 days above, except counts of plans that start, are first paid for or end: the plan, whether it
-              was paid and a one-way code made from Paddle&apos;s subscription number with a secret key (never your address), kept 13 months with the visit
-              counts. Paddle keeps payment and tax records as merchant of record. (We keep the ids of Paddle&apos;s notifications, with no personal data, for a
+              was paid and a one-way code made from Stripe&apos;s subscription number with a secret key (never your address), kept 13 months with the visit
+              counts. Stripe keeps payment and tax records as merchant of record. (We keep the ids of Stripe&apos;s notifications, with no personal data, for a
               year, only to ignore repeats.)
             </li>
           ) : null}

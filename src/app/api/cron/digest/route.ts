@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The daily job, like scripts/digest.ts (runDailyJob in src/lib/digest.ts): first the billing safety
- * checks (unconfirmed trials canceled before they end, failed Paddle cancels retried), then the plan
+ * checks (unconfirmed trials canceled before they end, failed Stripe cancels retried), then the plan
  * emails (welcome retries, trial reminders), the weekly digest (skips itself when already sent this
  * week) and paid alerts (daily/weekly per subscriber). Each task runs even when an earlier one failed;
  * the answer is 500 if any failed. A successful run stores its heartbeat (src/lib/heartbeat.ts).

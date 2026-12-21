@@ -12,7 +12,7 @@ import { isVerifiedOwner } from "@/lib/owner-sign";
 export const EVENT_TYPES = [
   "pageview", "job_view", "search", "apply_click", "alert_signup", "waitlist_signup",
   "alert_confirmed", "premium_cta_click", "plan_choice", "book_click", "partner_click",
-  // Paid alerts (recorded by the Paddle webhook, with the subscriber's first-touch campaign in props.campaign).
+  // Paid alerts (recorded by the Stripe webhook, with the subscriber's first-touch campaign in props.campaign).
   "trial_started", "subscription_canceled",
   // A subscription's first payment (src/lib/billing/payment-events.ts): what Admin → Overview counts paying plans from.
   "first_payment",

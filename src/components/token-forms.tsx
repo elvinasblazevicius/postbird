@@ -13,8 +13,8 @@ import { EARLY_ACCESS_BUTTON, earlyAccessLine } from "@/lib/early-access-copy";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { FollowsLabel } from "./follows-label";
 
-// Paddle's checkout code loads only where the checkout form is shown (billing live), not with every page that has this form.
-const TrialCheckoutForm = dynamic(() => import("./paddle-checkout").then((m) => m.TrialCheckoutForm));
+// The checkout form's code loads only where it is shown (billing live), not with every page that has this form.
+const TrialCheckoutForm = dynamic(() => import("./checkout-form").then((m) => m.TrialCheckoutForm));
 
 const initial: FormState = { status: "idle", message: "" };
 
@@ -213,7 +213,7 @@ const field = "field";
  * Paid-alerts form on /pricing/trial and /alerts: ONE form. `watch` is the optional "What should we
  * watch for?" fields (WatchFields), rendered on the server and sent with this form; `search` is a
  * search started on the jobs page. While billing is off: the early-access form of the concept test
- * (records interest, takes no payment). Once billing is live: plan, email and the Paddle checkout.
+ * (records interest, takes no payment). Once billing is live: plan, email and the Stripe checkout.
  */
 export function PremiumInterestForm({ source = "pricing", search, remindJobId, watch }: { source?: string; search?: string; remindJobId?: number; watch?: React.ReactNode }) {
   if (BILLING_LIVE) return <TrialCheckoutForm source={source} search={search} watch={watch} />;

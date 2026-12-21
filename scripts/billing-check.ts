@@ -1,9 +1,9 @@
 /**
- * Read-only check of every subscriber with a Paddle subscription: what the site stores, what
- * Paddle says about the subscription and customer, and whether "Manage billing" can open for them.
+ * Read-only check of every subscriber with a Stripe subscription: what the site stores, what
+ * Stripe says about the subscription and customer, and whether "Manage billing" can open for them.
  * Prints subscriber ids, never email addresses. Changes nothing. Usage: npm run billing-check
  */
-import { getCustomer, getSubscription } from "../src/lib/billing/paddle";
+import { getCustomer, getSubscription } from "../src/lib/billing/stripe";
 import { getSql } from "../src/lib/db";
 import { normalizeEmail } from "../src/lib/subscribers";
 
@@ -13,7 +13,7 @@ async function main() {
     select id::int as id, email, billing_status, paddle_subscription_id, paddle_customer_id,
            paddle_customer_verified_at is not null as verified, confirmed_at is not null as confirmed
     from subscribers where paddle_subscription_id is not null or paddle_customer_id is not null order by id`;
-  console.log(`${rows.length} subscriber(s) with Paddle billing. API key set: ${Boolean(process.env.PADDLE_API_KEY)}, env: ${process.env.NEXT_PUBLIC_PADDLE_ENV ?? "(unset)"}`);
+  console.log(`${rows.length} subscriber(s) with Stripe billing. key set: ${Boolean(process.env.STRIPE_SECRET_KEY)}, mode: ${process.env.NEXT_PUBLIC_STRIPE_MODE ?? "(unset)"}`);
   for (const r of rows) {
     const out: string[] = [`#${r.id}`, `site status=${r.billing_status}`, `confirmed=${r.confirmed}`, `sub=${r.paddle_subscription_id ? "yes" : "no"}`, `customer stored=${r.paddle_customer_id ? "yes" : "no"}`, `verified=${r.verified}`];
     let customerId = r.paddle_customer_id;
@@ -21,7 +21,7 @@ async function main() {
       const t = Date.now();
       try {
         const s = await getSubscription(r.paddle_subscription_id, { timeoutMs: 15000 });
-        out.push(`paddle sub=${s.status}${s.scheduled_change ? ` (scheduled ${s.scheduled_change.action})` : ""} in ${Date.now() - t}ms`);
+        out.push(`stripe sub=${s.status}${s.scheduled_change ? ` (scheduled ${s.scheduled_change.action})` : ""} in ${Date.now() - t}ms`);
         if (customerId && customerId !== s.customer_id) out.push("STORED CUSTOMER DIFFERS FROM SUBSCRIPTION'S");
         customerId ??= s.customer_id;
       } catch (e) {

@@ -39,7 +39,7 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
 export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, trust, size = "md", className = "", headingId, promo = false, price = false, memberView = false, pricesFirst = false }: {
   /** The price list and the button right under the name, then what you get (the pricing page: price and button on the first screen). */
   pricesFirst?: boolean;
-  /** A short reassurance under the button ("Secure checkout by Paddle · Cancel anytime"). */
+  /** A short reassurance under the button ("Secure checkout by Stripe · Cancel anytime"). */
   trust?: React.ReactNode;
   /** The price in large type above the button (the pricing page shows its own price list instead). */
   price?: boolean;

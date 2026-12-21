@@ -1,5 +1,5 @@
 /**
- * First payments and "paid or not" on ended plans (src/lib/billing/payment-events.ts), recorded by the Paddle
+ * First payments and "paid or not" on ended plans (src/lib/billing/payment-events.ts), recorded by the Stripe
  * webhook path: what the admin's paid-plan figures are counted from. Runs only with TEST_DATABASE_URL pointing
  * at a THROWAWAY database (tables are emptied).
  */
@@ -45,7 +45,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     // A trial that just ends, and one whose first payment failed (trial → past due → canceled): never paid.
     await payments.recordPlanEnded(SUB(1), "trialing", { plan: "month" });
     await payments.recordPlanEnded(SUB(2), "past_due", { plan: "month" });
-    // Paid, then a later payment failed and Paddle canceled it: paid.
+    // Paid, then a later payment failed and Stripe canceled it: paid.
     await payments.recordFirstPayment(SUB(3), "quarter");
     await payments.recordPlanEnded(SUB(3), "past_due", { plan: "quarter" });
     // A plan that was already being paid for before first payments were recorded: active just before it ended.
@@ -59,7 +59,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       await sql.unsafe("alter table events rename to events_hidden");
-      await expect(payments.recordFirstPayment(SUB(1), "month")).resolves.toBeUndefined();
+      await expect(payments.recordFirstPayment(SUB(1), "month")).resolves.toBe(false);
       await expect(payments.recordPlanEnded(SUB(1), "past_due", {})).resolves.toBeUndefined();
     } finally {
       await sql.unsafe("alter table if exists events_hidden rename to events");
@@ -68,7 +68,7 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
     expect(await events()).toEqual([]);
   });
 
-  describe("through Paddle's webhook events", () => {
+  describe("through Stripe's webhook events", () => {
     const TRIAL_END = new Date(Date.now() + 13 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
     const event = (sub: string, status: string, over: Record<string, unknown> = {}) => ({
       event_id: `evt_pay_${++seq}`, event_type: "subscription.updated", occurred_at: new Date(Date.now() + seq * 1000).toISOString(), notification_id: `ntf_pay_${seq}`,
@@ -86,16 +86,26 @@ describe.skipIf(!TEST_DB)("payment events (database)", () => {
       return SUB(n);
     };
     const apply = async (sub: string, status: string) => {
-      const r = await billing.handlePaddleEvent(event(sub, status) as never);
+      const r = await billing.handleBillingEvent(event(sub, status) as never);
+      expect(r.outcome).toBe("applied");
+    };
+    /** Stripe's invoice.paid with money (the webhook turns it into "payment.succeeded"). */
+    const pay = async (sub: string) => {
+      const r = await billing.handleBillingEvent({ event_id: `evt_pay_${++seq}`, event_type: "payment.succeeded", occurred_at: new Date(Date.now() + seq * 1000).toISOString(), data: { subscription_id: sub } });
       expect(r.outcome).toBe("applied");
     };
 
     it("a trial that turns into a paid plan records one first payment, and its later end counts as paid", async () => {
       const sub = await trialing(1);
+      // On Stripe the plan turns active when its first invoice is made, before it is paid: nothing counted yet.
       await apply(sub, "active");
-      await apply(sub, "active"); // a renewal: not a first payment
+      expect(await events()).toEqual([]);
+      await pay(sub);
+      await apply(sub, "active");
+      await pay(sub); // a renewal: not a first payment
       await apply(sub, "past_due");
-      await apply(sub, "active"); // the failed renewal recovered: still not a first payment
+      await apply(sub, "active");
+      await pay(sub); // the failed renewal recovered: still not a first payment
       await apply(sub, "canceled");
       const got = await events();
       expect(got.map((e) => e.type)).toEqual(["first_payment", "subscription_canceled"]);

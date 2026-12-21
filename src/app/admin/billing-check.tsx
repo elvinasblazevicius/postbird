@@ -5,7 +5,7 @@ import { billingSelfCheckAction, type SelfCheckState } from "./actions";
 
 const initial: SelfCheckState = { checked: false, items: [] };
 
-/** Admin → Overview: checks the Paddle API key's permissions on request (it calls Paddle). */
+/** Admin → Overview: checks the Stripe API key's permissions on request (it calls Stripe). */
 export function BillingSelfCheck() {
   const [state, action, pending] = useActionState(billingSelfCheckAction, initial);
   return (
@@ -23,8 +23,9 @@ export function BillingSelfCheck() {
         </ul>
       ) : null}
       <p className="mt-3 text-xs text-slate">
-        Reads the monthly price (Price: read) and one customer (Customer: read). The key also needs Transaction: write, Subscription: read and write, and
-        Customer portal session: write, which can&apos;t be tested without changing anything: check them in Paddle → My account → Settings → Authentication → API keys.
+        Reads the monthly price (Prices: read), one customer (Customers: read) and the customer portal&apos;s settings (Customer portal). The restricted key
+        also needs Checkout Sessions: write, Subscriptions: write and Customer portal: write (write includes read), which can&apos;t be tested without changing
+        anything: check them in Stripe → Developers → API keys.
       </p>
     </form>
   );

@@ -35,7 +35,7 @@ export default function RefundsPage() {
           doesn&apos;t refund a charge by itself; to get one back, email us as above.
         </p>
         <p className="text-sm text-slate">
-          {siteConfig.name} is run by {siteConfig.operator.name}. Payments are handled by Paddle.com, our merchant of record. Full terms:{" "}
+          {siteConfig.name} is run by {siteConfig.operator.name}. Payments are handled by Stripe: your purchase is &ldquo;Sold through Link&rdquo;, Stripe&apos;s merchant of record service. Full terms:{" "}
           <Link href="/terms" className="text-accent underline">Terms of use</Link>.
         </p>
       </div>
