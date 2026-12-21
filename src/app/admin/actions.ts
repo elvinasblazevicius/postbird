@@ -450,3 +450,23 @@ export async function endGiftPlanAction(form: FormData): Promise<void> {
   revalidatePath("/admin/subscribers");
   redirect(subscribersNote("Free plan ended."));
 }
+
+/**
+ * Admin → Subscribers: deletes an account and everything kept with it, when someone asks by email (members can
+ * also do it themselves on their account page). The rules are the member's (src/lib/delete-account.ts): a
+ * running paid plan is canceled in Stripe first (Cancel plan, or the Stripe dashboard); a free plan given here
+ * ends with the account.
+ */
+export async function adminDeleteAccountAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = parseId(form.get("id"));
+  if (id === null || !ticked(form)) redirect(subscribersNote("Tick the box to delete the account."));
+  const { deleteAccount } = await import("@/lib/delete-account");
+  const outcome = await deleteAccount(id, "admin");
+  revalidatePath("/admin/subscribers");
+  redirect(subscribersNote(
+    outcome === "paid-plan" ? "Not deleted: their paid plan is still running. Cancel it first (Cancel plan here, or in Stripe); once it has ended, delete the account."
+    : outcome === "gone" ? "That account was already deleted."
+    : "Account deleted, with its alerts, saved jobs, CV and settings.",
+  ));
+}

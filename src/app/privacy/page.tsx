@@ -263,8 +263,9 @@ export default function PrivacyPage() {
           unfinished-checkout data: our legitimate interest in preventing abuse of the free trial.
         </p>
 
-        <H2>How long we keep it</H2>
+        <H2 id="retention">How long we keep it</H2>
         <ul className="list-disc space-y-1 pl-6">
+          <li>Your account: until you delete it on your account page (see <a className="text-accent underline" href="#delete">Your rights</a>), or as below.</li>
           <li>Pseudonymous visit counts: 13 months.</li>
           <li>Sign-ups that are never confirmed: deleted 30 days after the last confirmation email, with the search you chose.</li>
           <li>Unsubscribed addresses: deleted 30 days after you unsubscribe, with your searches, unless you still have a paid plan.</li>
@@ -310,6 +311,12 @@ export default function PrivacyPage() {
         <p>
           You can ask to see, correct, export or delete your data, object to its use, or withdraw consent, by emailing {mailLink}. We reply within 30 days. If you are in the
           EEA, the UK or Switzerland you can also complain to your data protection authority.
+        </p>
+        <p id="delete">
+          You can also delete your account yourself, at the bottom of your account page. It deletes at once your address, your alerts and their names, your saved jobs and
+          notes, your CV and its matches, and your settings.{BILLING_LIVE ? <> A paid plan that is still running must be canceled first; once it has ended you can delete the account (we delete it 30 days after the plan ends anyway). A free plan we gave you ends with the account.</> : null}{" "}
+          Messages you sent us are kept without your address (to have them deleted too, write to us){BILLING_LIVE ? <>, Stripe and Link keep their payment records, and if you had a plan we keep the one-way code described above for 24 months</> : null}.
+          Visit counts aren&apos;t linked to your account, so they stay.
         </p>
 
         <H2>Age</H2>
