@@ -38,7 +38,11 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
   }
   const [searches, [row]] = await Promise.all([
     listSavedSearches(sub.id).catch(() => []).then((list) =>
-      Promise.all(list.map(async (s) => ({ id: s.id, label: s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies") })))),
+      Promise.all(list.map(async (s) => {
+        const described = s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies");
+        // The member's name for the alert first, its search in words below it.
+        return { id: s.id, label: s.name || described, detail: s.name ? described : undefined };
+      }))),
     sql<{ frequency: "daily" | "weekly" }[]>`select frequency from subscribers where id = ${sub.id}`,
   ]);
   const premium = LIVE_STATUSES.includes(sub.billing_status);

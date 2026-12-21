@@ -128,9 +128,10 @@ export function StopSearchForm({ token, id, label = "Stop this search", primary 
 /**
  * The searches on "Manage your alerts": each with "Remove" while more than one is left. A removed search
  * leaves the list at once (the page's own address no longer has the link in it, so it can't be reloaded),
- * and the last one left has no button: stopping it is "Unsubscribe".
+ * and the last one left has no button: stopping it is "Unsubscribe". `label`: the alert's name (or its
+ * search in words); `detail`: its search in words, under a name.
  */
-export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string }[] }) {
+export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string; detail?: string }[] }) {
   const [gone, setGone] = useState<number[]>([]);
   const left = searches.filter((s) => !gone.includes(s.id));
   return (
@@ -138,7 +139,7 @@ export function ManageSearchList({ token, searches }: { token: string; searches:
       <ul className="mt-3 divide-y divide-rule border-t border-rule">
         {left.map((s) => (
           <li key={s.id} className="flex items-center justify-between gap-3 py-3">
-            <span className="min-w-0 flex-1 text-ink">{s.label}</span>
+            <span className="min-w-0 flex-1 text-ink">{s.label}{s.detail ? <span className="block text-sm text-slate">{s.detail}</span> : null}</span>
             {left.length > 1 ? <RemoveSearchRow token={token} id={s.id} onDone={() => setGone((g) => [...g, s.id])} /> : null}
           </li>
         ))}

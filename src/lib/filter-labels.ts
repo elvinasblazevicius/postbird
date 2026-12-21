@@ -35,6 +35,17 @@ export function placeNames(f: { country?: string[]; region?: string[] }): string
   ];
 }
 
+/** A place to leave out (a "where" value: "kenya", "region-africa") by name: "Kenya", "Africa". */
+export function placeValueName(value: string): string {
+  return value.startsWith("region-") ? regionBySlug(value.slice(7))?.name ?? value.slice(7) : countryBySlug(value)?.name ?? value;
+}
+
+/** Names of the places left out (the xwhere filter), regions first like placeNames. */
+export function leftOutPlaceNames(f: { xwhere?: string[] }): string[] {
+  const list = f.xwhere ?? [];
+  return [...list.filter((v) => v.startsWith("region-")), ...list.filter((v) => !v.startsWith("region-"))].map(placeValueName);
+}
+
 /** A grade filter value without the group's grade range: "Professional", "P-3". */
 export function gradeShortName(value: string): string {
   return GRADE_GROUPS.find((g) => g.value === value)?.name.replace(/ \(.*\)$/, "") ?? gradeText(value);

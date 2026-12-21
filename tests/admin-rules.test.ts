@@ -117,6 +117,7 @@ describe("Admin → figures", () => {
       .toEqual(["Organization: UNICEF, who", "Country: Kenya", "Grade: P-3", "Remote only"]);
     // A country given by its code, and the filters that hold several values.
     expect(describeSearchFilters({ country: "KE,UG", lang: "French,Spanish", xorg: "who" })).toEqual(["Not at: who", "Country: Kenya, Uganda", "Language: French, Spanish"]);
+    expect(describeSearchFilters({ xwhere: "kenya,region-africa", xorg: "who" })).toEqual(["Not at: who", "Not in: Kenya, Africa"]);
     expect(describeSearchFilters(null)).toEqual([]);
   });
 

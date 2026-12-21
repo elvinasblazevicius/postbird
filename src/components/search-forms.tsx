@@ -158,7 +158,21 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
  * matches): a type-ahead picker with chips (regions listed above countries); without JavaScript,
  * one select per chosen place and "Add another place" under them.
  */
-export function WhereFields({ facets, filters, idPrefix, label = "Where", name = "where", placeholder = "Anywhere: type a place", counts = true, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; label?: string; name?: string; placeholder?: string; counts?: boolean; chipsBelow?: boolean }) {
+export function WhereFields({ facets, filters, idPrefix, label = "Where", name = "where", placeholder = "Anywhere: type a place", counts = true, exclude = false, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; label?: string; name?: string; placeholder?: string; counts?: boolean; /** "Leave out places": the xwhere filter. */ exclude?: boolean; chipsBelow?: boolean }) {
+  if (exclude) {
+    // Every place, also those with nothing in this search right now (leaving one out keeps it out of
+    // later results and alerts). No counts: they would mislead here, as choosing one removes its vacancies.
+    const chosenOut = filters.xwhere ?? [];
+    const plain = placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
+    return (
+      <MultiCombobox name="xwhere" label="Leave out places" idPrefix={`${idPrefix}-x`} groups={plain} chosen={chosenOut} max={MAX_PLACES} chipsBelow={chipsBelow}
+        placeholder="Type a place to leave out" itemNoun="place" itemsNoun="places" anyHint="Vacancies there are not shown, except remote ones">
+        <RepeatSelect name="xwhere" label="Leave out places" idPrefix={`${idPrefix}-x`} chosen={chosenOut} max={MAX_PLACES}
+          groups={plain.map((g) => ({ label: g.label, options: g.options.map((o) => ({ value: o.value, label: o.name })) }))}
+          anyLabel="None left out" chooseLabel="Choose a place" addLabel="Leave out another" addHint="Vacancies there are not shown, except remote ones" removeLabel="Show this place again" itemNoun="place" />
+      </MultiCombobox>
+    );
+  }
   const chosen = chosenPlaces(filters);
   // Without counts (the alert sign-up, where every country is offered): "Kenya", not "Kenya (0)".
   const groups = counts ? placeChoices(facets) : placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
@@ -375,7 +389,7 @@ function MoreToggle() {
   );
 }
 
-const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.edu?.length || f.orgtype?.length || f.xorg?.length);
+const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.edu?.length || f.orgtype?.length || f.xorg?.length || f.xwhere?.length);
 
 /**
  * "Also show vacancies that don't state a grade": with a filter read from the posting's text in
@@ -484,6 +498,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* The rest of the jobs page's filters, so "More filters" holds them all. */}
         <div className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-2 sm:items-start">
           <OrgFields facets={facets} filters={{}} idPrefix="hero-x" exclude chipsBelow />
+          <WhereFields facets={facets} filters={{}} idPrefix="hero-x" exclude chipsBelow />
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
         <button type="submit" className="btn btn-primary mt-5 w-full lg:hidden">Search jobs</button>
@@ -585,6 +600,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         <div className="mt-3 space-y-4">
           <MoreFilterFields idPrefix={P} filters={filters} facets={facets} hideOrgType={"orgtype" in hidden} />
           {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
+          {!("country" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
         </div>
       </details>
       {/* Outside "More filters": it also applies to the grade boxes above. */}

@@ -89,6 +89,8 @@ type WeeklyRow = {
   search_id: number | null;
   search: string;
   label: string | null;
+  /** The member's own name for the alert (heads its section instead of the label). */
+  name: string | null;
   last_sent_at: Date | null;
 };
 
@@ -141,7 +143,8 @@ async function weeklyGroups(rows: WeeklyRow[], from: Date, until: Date, look: We
       l.catch(() => {});
       look.labels.set(r.search, l);
     }
-    const label = r.search ? (r.label || (await look.labels.get(r.search)!) || "Your search") : "All new vacancies";
+    // The member's name for the alert when it has one (escaped in the email like any label).
+    const label = r.name || (r.search ? (r.label || (await look.labels.get(r.search)!) || "Your search") : "All new vacancies");
     groups.push({
       label,
       searchId: r.search_id,
@@ -203,7 +206,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
     // The email has a section for each search (the daily alerts' layout), at most 50 vacancies in all.
     const searchRows = await sql<WeeklyRow[]>`
       select s.id::int as id, s.email, s.last_digest_at,
-             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.last_sent_at
+             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.name, ss.last_sent_at
       from subscribers s
       left join saved_searches ss on ss.subscriber_id = s.id
       where s.status = 'confirmed' and s.weekly_email
@@ -331,7 +334,7 @@ export async function sendFirstMatches(subscriberId: number): Promise<"sent" | "
   try {
     const rows = await sql<WeeklyRow[]>`
       select s.id::int as id, s.email, null::timestamptz as last_digest_at,
-             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.last_sent_at
+             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.name, ss.last_sent_at
       from subscribers s
       left join saved_searches ss on ss.subscriber_id = s.id
       where s.id = ${subscriberId}
@@ -438,7 +441,7 @@ export function alertKey(subscriberId: number, searches: { id: number; last_sent
     .join(",");
   return `alert:${subscriberId}:${createHash("sha256").update(windows).digest("hex").slice(0, 32)}`;
 }
-type SearchRow = { id: number; subscriber_id: number; search: string; label: string | null; last_sent_at: Date | null };
+type SearchRow = { id: number; subscriber_id: number; search: string; label: string | null; name: string | null; last_sent_at: Date | null };
 
 /**
  * Sends paid alerts to subscribers in trial or paying (billing_status
@@ -492,7 +495,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
     if (due.length === 0) return { ...base, status: "sent", message: "No subscribers due." };
 
     const searches = await sql<SearchRow[]>`
-      select id::int as id, subscriber_id::int as subscriber_id, search, label, last_sent_at
+      select id::int as id, subscriber_id::int as subscriber_id, search, label, name, last_sent_at
       from saved_searches where subscriber_id = any(${due.map((d) => d.id)}) order by created_at, id`;
 
     // Premium subscribers whose CV has been matched: their alert starts with the new vacancies that fit it best.
@@ -638,7 +641,8 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
             // "See all" opens the search on the site, limited to the last day or week (close to, not exactly, the email's window).
             const posted = sub.frequency === "daily" ? "1" : "7";
             groups.push({
-              label: s.label || "All new vacancies",
+              // The member's name for the alert when it has one.
+              label: s.name || s.label || "All new vacancies",
               searchId: s.id,
               url: absoluteUrl(jobsUrl({ ...filtersFromQuery(s.search), page: undefined, sort: undefined, posted })) + "&utm_source=alert&utm_medium=email",
               jobs,

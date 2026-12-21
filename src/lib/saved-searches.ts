@@ -7,9 +7,12 @@
 import { categoryBySlug } from "@/config/categories";
 import { ORG_TYPES } from "@/config/regions";
 import { sql, type Db } from "@/lib/db";
-import { orList, placeNames, STATED_DETAIL } from "@/lib/filter-labels";
+import { leftOutPlaceNames, orList, placeNames, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
 import { derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filtersFromQuery, getOrganizations, jobsUrl } from "@/lib/jobs";
+
+// The name rules have no database code, so the account page's form can use them too.
+export { ALERT_NAME_MAX, cleanAlertName } from "@/lib/alert-name";
 
 /**
  * A safety cap against abuse, the same for everyone and never advertised: saved searches are
@@ -54,14 +57,14 @@ export function normalizeSearch(raw: string | null | undefined): string | null {
 }
 
 /** Filters of a saved search that the alert sign-up's "What should we watch for?" step carries over unchanged. */
-const STEP_KEEP = ["category", "grade", "type", "remote", "lang", "exp", "orgtype", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond", "intitle", "unstated"] as const;
+const STEP_KEEP = ["category", "grade", "type", "remote", "lang", "exp", "edu", "orgtype", "xorg", "xwhere", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond", "intitle", "unstated"] as const;
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 /** Every value of a field that may be repeated (where, grade, org), at most 10. */
 const all = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v === undefined ? [] : [v]).slice(0, 10);
-/** Filters that may hold several values. */
-const MULTI = new Set(["where", "grade", "org"]);
+/** Filters that may hold several values (every value is kept, as hidden fields carry them one by one). */
+const MULTI = new Set(["where", "grade", "org", "category", "type", "lang", "exp", "edu", "orgtype", "xorg", "xwhere"]);
 
 /**
  * The saved search for the alert sign-up pages (/alerts, /pricing/trial): from the "What should we
@@ -146,6 +149,8 @@ export async function describeSearch(query: string): Promise<string | null> {
   if (f.orgtype?.length) parts.push(f.orgtype.length === 1 ? ORG_TYPE_PHRASE[f.orgtype[0]] ?? `at ${ORG_TYPES.find((o) => o.value === f.orgtype![0])?.name ?? f.orgtype[0]}` : `at ${orList(f.orgtype.map((v) => ORG_TYPES.find((o) => o.value === v)?.name ?? v))}`);
   const places = placeNames(f);
   if (places.length) parts.push(`in ${orList(places)}`);
+  const leftOut = leftOutPlaceNames(f);
+  if (leftOut.length) parts.push(`not in ${orList(leftOut)}`);
   if (f.remote) parts.push("remote / home-based");
   if (f.grade?.length) parts.push(`grade ${orList(f.grade.map(gradeLabel))}`);
   if (f.type?.length) parts.push(orList(f.type.map((t) => t.toLowerCase())));
@@ -164,12 +169,32 @@ export async function describeSearch(query: string): Promise<string | null> {
   return parts.length ? parts.join(", ") : null;
 }
 
-export type SavedSearch = { id: number; search: string; label: string | null; created_at: Date; last_sent_at: Date | null };
+/**
+ * `label`: the search in words (describeSearch), stored when it is saved. `name`: the member's own name
+ * for the alert (renameSavedSearch), or null.
+ */
+export type SavedSearch = { id: number; search: string; label: string | null; name: string | null; created_at: Date; last_sent_at: Date | null };
 
 export async function listSavedSearches(subscriberId: number): Promise<SavedSearch[]> {
   return sql<SavedSearch[]>`
-    select id::int as id, search, label, created_at, last_sent_at from saved_searches
+    select id::int as id, search, label, name, created_at, last_sent_at from saved_searches
     where subscriber_id = ${subscriberId} order by created_at, id`;
+}
+
+/** A saved search's description: its stored label, or the general wording when it has none. */
+export function alertDescription(s: { search: string; label?: string | null }): string {
+  return s.label || (s.search ? "Your search" : "All new vacancies");
+}
+
+/** What an alert is called everywhere it is listed and in the emails: the member's name for it, else its description. */
+export function alertTitle(s: { search: string; label?: string | null; name?: string | null }): string {
+  return s.name?.trim() || alertDescription(s);
+}
+
+/** Names (or, with null, unnames) one of this subscriber's alerts. False when there is no such alert of theirs. */
+export async function renameSavedSearch(subscriberId: number, id: number, name: string | null): Promise<boolean> {
+  const rows = await sql`update saved_searches set name = ${name} where id = ${id} and subscriber_id = ${subscriberId} returning id`;
+  return rows.length === 1;
 }
 
 export type AddSearchResult = { ok: true; added: boolean } | { ok: false; error: string };
@@ -221,12 +246,14 @@ export async function addWeeklySearch(subscriberId: number, search: string, db: 
  */
 export async function replaceSavedSearch(subscriberId: number, id: number, search: string): Promise<{ ok: true; unchanged?: true; merged?: true } | { ok: false; error: "gone" }> {
   return sql.begin(async (tx) => {
-    const [old] = await tx<{ search: string }[]>`select search from saved_searches where id = ${id} and subscriber_id = ${subscriberId} for update`;
+    const [old] = await tx<{ search: string; name: string | null }[]>`select search, name from saved_searches where id = ${id} and subscriber_id = ${subscriberId} for update`;
     if (!old) return { ok: false as const, error: "gone" as const };
     if (old.search === search) return { ok: true as const, unchanged: true as const };
     const [dupe] = await tx`select 1 from saved_searches where subscriber_id = ${subscriberId} and search = ${search} and id <> ${id}`;
     if (dupe) {
       await tx`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId}`;
+      // The alert kept takes this one's name when it has none of its own, so the name chosen isn't lost.
+      if (old.name) await tx`update saved_searches set name = ${old.name} where subscriber_id = ${subscriberId} and search = ${search} and name is null`;
       return { ok: true as const, merged: true as const };
     }
     const label = (await describeSearch(search)) ?? "All new vacancies";

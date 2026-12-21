@@ -53,3 +53,18 @@ describe("the filter form", () => {
     expect(read("src/app/globals.css")).toContain("[data-mobile-filters]:not([open]) + [data-filter-panel] { display: none; }");
   });
 });
+
+describe("leave out places", () => {
+  const withPlaces = { ...facets, countries: [{ slug: "kenya", name: "Kenya", count: 3 }], regions: [{ slug: "africa", name: "Africa", count: 5 }] };
+  it("sits under More filters beside Leave out organizations, without counts, opened when a place is left out", () => {
+    const html = renderToStaticMarkup(createElement(FilterForm, { filters: { xwhere: ["kenya"] }, facets: withPlaces }));
+    expect(html).toContain("Leave out places");
+    expect(html).toContain('name="xwhere"');
+    expect(html.indexOf("Leave out organizations")).toBeLessThan(html.indexOf("Leave out places"));
+    expect(html).toMatch(/<details[^>]*data-fold="more"[^>]*open/);
+    expect(html).not.toMatch(/name="xwhere"[^]*?Kenya \(3\)/);
+  });
+  it("isn't offered on a country's own page", () => {
+    expect(renderToStaticMarkup(createElement(FilterForm, { filters: {}, facets: withPlaces, hidden: { country: "kenya" } }))).not.toContain("Leave out places");
+  });
+});

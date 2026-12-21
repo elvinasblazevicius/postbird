@@ -93,6 +93,11 @@ export type JobFilters = {
   org?: string[];
   /** Organization slugs to leave out: a listing at any of them never matches. Sorted, no repeats. */
   xorg?: string[];
+  /**
+   * Places to leave out, written like the "where" values: country slugs ("kenya") and "region-" plus a
+   * region slug ("region-africa"). A vacancy whose place is known and in any of them never matches. Sorted, no repeats.
+   */
+  xwhere?: string[];
   /** The degree the vacancy asks for (EDUCATION_OPTIONS values); any of them matches. */
   edu?: string[];
   /** Country slugs; several are matched as "any of them" together with `region` (one "where" filter). Sorted, no repeats. */
@@ -219,6 +224,9 @@ export function parseFilters(sp: SP): JobFilters {
   if (edus.length) f.edu = tidyList(edus);
   const xorgs = every(sp.xorg).filter((x) => /^[a-z0-9-]{1,80}$/.test(x)).slice(0, 20);
   if (xorgs.length) f.xorg = tidyList(xorgs);
+  // Places to leave out: the same values as "where" (unknown places are dropped).
+  const xwheres = slugs(sp.xwhere).filter((x) => (x.startsWith("region-") ? Boolean(regionBySlug(x.slice(7))) : Boolean(countryBySlug(x)))).slice(0, 20);
+  if (xwheres.length) f.xwhere = tidyList(xwheres);
   const categories = slugs(sp.category).filter((c) => categoryBySlug(c));
   if (categories.length) f.category = tidyList(categories);
   if (["1", "true", "yes"].includes((first(sp.remote) ?? "").toLowerCase())) f.remote = true;
@@ -255,6 +263,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
   for (const e of f.exp ?? []) p.append("exp", e);
   for (const e of f.edu ?? []) p.append("edu", e);
   for (const x of f.xorg ?? []) p.append("xorg", x);
+  for (const x of f.xwhere ?? []) p.append("xwhere", x);
   for (const c of f.category ?? []) p.append("category", c);
   if (f.remote) p.set("remote", "1");
   for (const t of f.type ?? []) p.append("type", t);
@@ -276,7 +285,7 @@ export function jobsUrl(f: JobFilters, base = "/jobs"): string {
 
 /** How many filters are in use; each place, grade and organization of a multiple choice counts once. */
 export function activeFilterCount(f: JobFilters): number {
-  const multi = [f.country, f.region, f.grade, f.org, f.orgtype, f.category, f.type, f.lang, f.exp, f.edu, f.xorg].reduce((n, l) => n + (l?.length ?? 0), 0);
+  const multi = [f.country, f.region, f.grade, f.org, f.orgtype, f.category, f.type, f.lang, f.exp, f.edu, f.xorg, f.xwhere].reduce((n, l) => n + (l?.length ?? 0), 0);
   return multi + [f.q, f.remote, f.posted, f.closing, f.hidelocal, f.hideintern, f.hideconsult, f.hidevol, f.hidesecond, f.intitle && f.q].filter(Boolean).length;
 }
 
@@ -386,7 +395,7 @@ export function derivedFilters(f: JobFilters): DerivedFilter[] {
 }
 
 /** The filters a visitor can set (and remove one at a time). */
-export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond", "edu", "xorg", "intitle"] as const;
+export const FILTER_KEYS = ["q", "org", "where", "grade", "orgtype", "lang", "exp", "category", "remote", "type", "posted", "closing", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond", "edu", "xorg", "xwhere", "intitle"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 /** "all": every search word must match (the normal search). "any": at least one word (the fallback when nothing matches all). */
@@ -810,6 +819,9 @@ const UNSTATED: Record<DerivedFilter, () => Frag> = {
 /** A location that says the post is remote or home-based (Postgres regex for the lower-cased location and city). */
 const REMOTE_PLACE_SQL = "\\m(remote|home[- ]?based|work(ing)? from home|telework(ing)?|telecommut(e|ing)|teletravail|télétravail|teletrabajo)\\M";
 
+/** Remote or home-based: the flag set at import, or a location that says so ("Home Based", "Remote", "Telework"). */
+const remoteCondition = () => sql`(j.is_remote is true or lower(coalesce(j.location_text, '') || ' ' || coalesce(j.city, '')) ~ ${REMOTE_PLACE_SQL})`;
+
 /** The SQL condition for each filter that is set, keyed by filter. */
 function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Record<FilterKey, Frag>> {
   const c: Partial<Record<FilterKey, Frag>> = {};
@@ -826,6 +838,14 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   if (f.org?.length) c.org = sql`o.slug = any(${f.org})`;
   // Left out: vacancies at these organizations (a vacancy without one stays).
   if (f.xorg?.length) c.xorg = sql`coalesce(o.slug, '') <> all(${f.xorg})`;
+  if (f.xwhere?.length) {
+    // Left out: vacancies in these places, by the same rule as "where" (placeCondition: the vacancy's
+    // country, or any country its location names, so "Nairobi, Kenya; Kampala, Uganda" goes with either).
+    // Remote and home-based vacancies stay (they can usually be done from elsewhere), and so does a
+    // vacancy with no known place: coalesce, as placeCondition is null without a country.
+    const codes = [...new Set(f.xwhere.flatMap((x) => (x.startsWith("region-") ? regionBySlug(x.slice(7))?.codes ?? [] : countryBySlug(x)?.code ?? [])))];
+    if (codes.length) c.xwhere = sql`(${remoteCondition()} or not coalesce(${placeCondition(codes)}, false))`;
+  }
   if (f.country?.length || f.region?.length) {
     // Any of the chosen countries and regions (one "where" filter).
     const codes = [
@@ -854,8 +874,7 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   }
 
   if (f.category?.length) c.category = sql`j.category = any(${f.category})`;
-  // The flag set at import, or a location that says so ("Home Based", "Remote", "Telework").
-  if (f.remote) c.remote = sql`(j.is_remote is true or lower(coalesce(j.location_text, '') || ' ' || coalesce(j.city, '')) ~ ${REMOTE_PLACE_SQL})`;
+  if (f.remote) c.remote = remoteCondition();
   if (f.type?.length) {
     // The contract word as a whole word ("intern", "interns", "internship"), never the start of
     // another word ("International").
@@ -1600,7 +1619,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
   const col: Record<FilterKey, Frag> = {
     q: sql`c_q`, org: sql`c_org`, where: sql`c_where`, grade: sql`c_grade`, orgtype: sql`c_orgtype`, lang: sql`c_lang`, exp: sql`c_exp`,
     category: sql`c_category`, remote: sql`c_remote`, type: sql`c_type`, posted: sql`c_posted`, closing: sql`c_closing`, hidelocal: sql`c_hidelocal`, hideintern: sql`c_hideintern`, hideconsult: sql`c_hideconsult`, hidevol: sql`c_hidevol`, hidesecond: sql`c_hidesecond`,
-    edu: sql`c_edu`, xorg: sql`c_xorg`, intitle: sql`c_intitle`,
+    edu: sql`c_edu`, xorg: sql`c_xorg`, xwhere: sql`c_xwhere`, intitle: sql`c_intitle`,
   };
   const except = (skip?: FilterKey) => active.filter((k) => k !== skip).reduce<Frag>((a, k) => sql`${a} and ${col[k]}`, sql`true`);
   const without = active.length
@@ -1618,7 +1637,7 @@ async function filteredFacetsNow(input: JobFilters, mode: MatchMode = "all"): Pr
              (${flag("q")}) as c_q, (${flag("org")}) as c_org, (${flag("where")}) as c_where, (${flag("grade")}) as c_grade,
              (${flag("orgtype")}) as c_orgtype, (${flag("lang")}) as c_lang, (${flag("exp")}) as c_exp, (${flag("category")}) as c_category,
              (${flag("remote")}) as c_remote, (${flag("type")}) as c_type, (${flag("posted")}) as c_posted, (${flag("closing")}) as c_closing,
-             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern, (${flag("hideconsult")}) as c_hideconsult, (${flag("hidevol")}) as c_hidevol, (${flag("hidesecond")}) as c_hidesecond, (${flag("edu")}) as c_edu, (${flag("xorg")}) as c_xorg,
+             (${flag("hidelocal")}) as c_hidelocal, (${flag("hideintern")}) as c_hideintern, (${flag("hideconsult")}) as c_hideconsult, (${flag("hidevol")}) as c_hidevol, (${flag("hidesecond")}) as c_hidesecond, (${flag("edu")}) as c_edu, (${flag("xorg")}) as c_xorg, (${flag("xwhere")}) as c_xwhere,
              (${flag("intitle")}) as c_intitle
       from jobs j left join organizations o on o.id = j.organization_id
       where ${baseCondition(f)}
