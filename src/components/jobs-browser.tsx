@@ -230,7 +230,8 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
             <span data-premium-only=""> in your daily email.</span>
             <span data-premium-promo=""> in your free Monday email.</span>
           </p>
-          <SaveSearchButton search={search} />
+          {/* Keyed by the search: a changed search offers "Add" again (the last one stays added). */}
+          <SaveSearchButton key={search} search={search} />
         </div>
         {/* A Premium member not signed in on this browser: sign in to add the search (no offers). */}
         <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
@@ -274,7 +275,8 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
 const FORM_ID = "job-filters";
 
 /** The free alert buttons beside search results: outlined blue (solid blue is the header's "Get job alerts", gold is Premium). 44px on phones, 36px on wider screens. */
-const ALERT_BUTTON = "btn btn-outline sm:min-h-9";
+// Gold, the colour of Premium: alerts are the main thing an account gives (daily with Premium, weekly free).
+const ALERT_BUTTON = "btn btn-gold sm:min-h-9";
 
 export async function JobsBrowser({
   filters,
