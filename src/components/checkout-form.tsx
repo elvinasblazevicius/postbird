@@ -91,7 +91,7 @@ function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: bo
             className={`group relative flex cursor-pointer flex-col rounded-xl border-2 px-3 pb-3 pt-4 transition-colors sm:px-4 sm:pb-3.5 ${
               dark
                 ? "border-white/25 text-white has-[:checked]:border-[var(--highlight)] has-[:checked]:bg-white/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/70"
-                : "border-rule bg-paper text-ink hover:border-gold has-[:checked]:border-gold has-[:checked]:bg-[#0A2566] has-[:checked]:text-white has-[:checked]:shadow-[0_8px_22px_rgba(10,37,102,0.25)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[color-mix(in_srgb,var(--accent)_35%,transparent)] has-[:focus-visible]:ring-offset-2"
+                : "border-rule bg-paper text-ink hover:border-gold has-[:checked]:border-gold has-[:checked]:bg-[#0A2566] has-[:checked]:text-white has-[:checked]:shadow-[0_8px_22px_rgba(10,37,102,0.25)] has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-[var(--accent)] has-[:focus-visible]:ring-offset-2"
             }`}
           >
             {p.best ? (
@@ -103,7 +103,7 @@ function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: bo
             </span>
             <span className="mt-1.5 flex flex-wrap items-baseline gap-x-1">
               <span className="font-display text-[1.6rem] font-semibold leading-none sm:text-3xl">{p.price}</span>
-              <span className={`text-sm ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{p.per}</span>
+              <span className={`text-sm max-[440px]:basis-full ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{p.per}</span>
             </span>
             <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               {p.perMonth ? <span className={`font-semibold ${dark ? "text-white" : "text-ink group-has-[:checked]:text-gold"}`}>{p.perMonth}</span> : null}

@@ -92,11 +92,11 @@ export const PLAN_STARTED = "Your plan has already started: check your inbox for
  * any Stripe error as it is (the caller then prepares nothing: better no page than a second payable one).
  */
 async function closeOpenPages(subscriberId: number, opts: BillingCallOptions): Promise<void> {
-  // A page completed recently whose subscription Stripe hasn't reported yet: that plan is on its way.
+  // A page completed in the last few minutes whose subscription Stripe hasn't reported yet: that plan
+  // is on its way. (Longer ago, it was held back, e.g. a second free trial: then a new page is fine.)
   const [done] = await sql`
     select 1 from paddle_checkouts
-    where subscriber_id = ${subscriberId} and subscription_id is null and completed_at is not null
-      and created_at > now() - make_interval(hours => ${CHECKOUT_RETURN_HOURS}) - make_interval(mins => ${CHECKOUT_SESSION_MINUTES})`;
+    where subscriber_id = ${subscriberId} and subscription_id is null and completed_at > now() - interval '15 minutes'`;
   if (done) throw new CheckoutStarted();
   const open = await sql<{ ref: string; stripe_session_id: string }[]>`
     select ref, stripe_session_id from paddle_checkouts
@@ -132,7 +132,13 @@ export async function stripeCheckoutPage(
     trialDays: c.trial ? siteConfig.premium.trialDays : null,
     ...checkoutReturnUrls(),
   }, opts);
-  await sql`update paddle_checkouts set stripe_session_id = ${session.id} where ref = ${c.ref}`;
+  // Stored in one step that also returns the page it replaces: two presses at once (two tabs) each make
+  // a page, and the one replaced is closed, so only one can be paid.
+  const [prev] = await sql<{ old: string | null }[]>`
+    update paddle_checkouts c set stripe_session_id = ${session.id}
+    from (select ref, stripe_session_id as old from paddle_checkouts where ref = ${c.ref} for update) o
+    where c.ref = o.ref returning o.old`;
+  if (prev?.old && prev.old !== session.id) await expireCheckoutSession(prev.old, opts).catch(() => {});
   return session;
 }
 
@@ -356,7 +362,8 @@ export async function continueCheckout(token: unknown, plan: CheckoutPlan, opts:
 /** How long after it was prepared a checkout can be reopened, or its done page read. */
 export const CHECKOUT_RETURN_HOURS = 2;
 
-export type CheckoutInfo = { plan: CheckoutPlan; trial: boolean; confirmFirst: boolean; started: boolean; completed: boolean };
+/** completed: null when Stripe couldn't be asked just now (the done page then says it is still confirming). */
+export type CheckoutInfo = { plan: CheckoutPlan; trial: boolean; confirmFirst: boolean; started: boolean; completed: boolean | null };
 
 /**
  * The checkout behind a reference this browser was given (the done and closed pages), if it was
@@ -370,9 +377,9 @@ export async function findCheckout(ref: unknown, opts: BillingCallOptions = {}):
     select plan, trial_allowed, address_proven, subscription_id is not null as started, completed_at is not null as completed, stripe_session_id from paddle_checkouts
     where ref = ${ref} and created_at > now() - make_interval(hours => ${CHECKOUT_RETURN_HOURS})`;
   if (!c) return null;
-  let completed = c.completed || c.started;
+  let completed: boolean | null = c.completed || c.started;
   if (!completed && c.stripe_session_id && isStripeConfigured()) {
-    completed = await getCheckoutSession(c.stripe_session_id, opts).then((x) => x.status === "complete", () => false);
+    completed = await getCheckoutSession(c.stripe_session_id, opts).then((x) => x.status === "complete", () => null);
     if (completed) await sql`update paddle_checkouts set completed_at = coalesce(completed_at, now()) where ref = ${ref}`;
   }
   return { plan: c.plan, trial: c.trial_allowed !== false, confirmFirst: !c.address_proven, started: c.started, completed };

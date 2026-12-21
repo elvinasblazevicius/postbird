@@ -7,7 +7,7 @@ export type Crumb = { href: string; label: string };
  * The trail of links above a page title. On phones it is one link back (`back`, or the page above
  * this one: "← Jobs"), so a long trail never wraps over several lines; from the sm breakpoint the whole trail.
  */
-export function Breadcrumbs({ items, dark = false, back }: { items: Crumb[]; dark?: boolean; back?: Crumb }) {
+export function Breadcrumbs({ items, dark = false, back, light = false }: { items: Crumb[]; dark?: boolean; back?: Crumb; /** On a bright blue field: stronger white (contrast). */ light?: boolean }) {
   const ld = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -17,7 +17,7 @@ export function Breadcrumbs({ items, dark = false, back }: { items: Crumb[]; dar
   const linkCls = dark ? "hover:text-white hover:underline" : "hover:text-ink hover:underline";
   return (
     <>
-      <nav aria-label="Breadcrumb" className={`text-sm ${dark ? "text-white/70" : "text-slate"}`}>
+      <nav aria-label="Breadcrumb" className={`text-sm ${dark ? (light ? "text-white/90" : "text-white/70") : "text-slate"}`}>
         {up ? (
           <p className="sm:hidden">
             <Link href={up.href} className={`inline-flex items-center gap-1 py-1 ${linkCls}`}>
@@ -56,12 +56,12 @@ export function Breadcrumbs({ items, dark = false, back }: { items: Crumb[]; dar
  */
 export function PageHeader({ title, subline, intro, crumbs, badge, compact = false, note, tone = "light", art, children }: { title: string; subline?: string; intro?: React.ReactNode; crumbs?: Crumb[]; badge?: React.ReactNode; compact?: boolean; width?: string; note?: React.ReactNode; tone?: "light" | "blue"; art?: React.ReactNode; children?: React.ReactNode }) {
   const blue = tone === "blue";
-  const soft = blue ? "text-white/85" : "text-slate";
+  const soft = blue ? "text-white/90" : "text-slate";
   return (
     <header className={blue ? "hero-blue overflow-hidden border-b border-[#0a4fa8] text-white" : "brand-band"}>
       <div className={`wrap relative ${compact ? "pb-4 pt-4 sm:pb-9 sm:pt-7" : "pb-9 pt-7"} ${blue ? "sm:pb-12" : ""}`}>
-        {art ? <div className="absolute inset-y-0 right-4 hidden w-[34%] items-center justify-end lg:flex xl:right-8"><div className="origin-right scale-[0.8]">{art}</div></div> : null}
-        {crumbs ? <div className={compact ? "hidden sm:block" : undefined}><Breadcrumbs items={crumbs} dark={blue} /></div> : null}
+        {art ? <div className="absolute inset-y-0 right-8 hidden w-[34%] items-center justify-end xl:flex"><div className="origin-right scale-[0.8]">{art}</div></div> : null}
+        {crumbs ? <div className={compact ? "hidden sm:block" : undefined}><Breadcrumbs items={crumbs} dark={blue} light={blue} /></div> : null}
         <div className={`flex items-center gap-4 ${compact ? "sm:mt-4" : "mt-4"}`}>
           {badge}
           <div className="min-w-0">
@@ -69,7 +69,7 @@ export function PageHeader({ title, subline, intro, crumbs, badge, compact = fal
             {subline ? <p className={`mt-1 text-[1.05rem] font-medium ${soft}`}>{subline}</p> : null}
           </div>
         </div>
-        {intro ? <div className={`measure mt-3 text-[1.05rem] leading-relaxed ${blue ? "text-white/90" : "text-slate"} ${compact ? "hidden sm:block" : ""}`}>{intro}</div> : null}
+        {intro ? <div className={`measure mt-3 text-[1.05rem] leading-relaxed ${blue ? "text-white" : "text-slate"} ${compact ? "hidden sm:block" : ""}`}>{intro}</div> : null}
         {/* Compact (results pages): on phones the results come first; the note is in the footer of every page too. */}
         {note ? <p className={`measure text-sm ${soft} ${compact ? "hidden sm:mt-3 sm:block" : "mt-3"}`}>{note}</p> : null}
         {children}

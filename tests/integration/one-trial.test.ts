@@ -86,6 +86,8 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
 
   let sessionSeq = 0;
   const sessionStatus = new Map<string, string>();
+  /** Sessions whose GET fails (Stripe not answering). */
+  const sessionDown = new Set<string>();
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
     process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
@@ -115,6 +117,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
         // Checkout pages: each new one gets its own id; an earlier one is looked up (open) and closed before the next.
         if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: `cs_test_${String(++sessionSeq).padStart(6, "0")}`, object: "checkout.session", url: CHECKOUT_URL });
         const cs = u.match(/\/checkout\/sessions\/(cs_test_\w+?)(\/expire)?$/);
+        if (cs && method === "GET" && sessionDown.has(cs[1])) return Response.json({ error: { message: "down" } }, { status: 500 });
         if (cs && method === "GET") return Response.json({ id: cs[1], object: "checkout.session", status: sessionStatus.get(cs[1]) ?? "open" });
         if (cs && method === "POST" && cs[2]) { sessionStatus.set(cs[1], "expired"); return Response.json({ id: cs[1], status: "expired" }); }
         const ctm = u.match(/\/customers\/(cus_\w+)$/)?.[1];
@@ -759,6 +762,57 @@ describe("pressing the continue button", () => {
       expect(await links.findCheckout("not-a-ref")).toBeNull();
       await age(ref, 3 * 60);
       expect(await links.findCheckout(ref)).toBeNull();
+    });
+
+    it("when Stripe can't be asked, the done page neither thanks nor says nothing was charged", async () => {
+      const res = await billing.startCheckout({ email: "done-down@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      await links.checkoutPageForRef(ref);
+      sessionDown.add((await sessionOf(ref))!);
+      expect(await links.findCheckout(ref)).toMatchObject({ completed: null });
+    });
+
+    it("two presses at once on the same checkout leave one payable page: the page replaced is closed", async () => {
+      const res = await billing.startCheckout({ email: "two-tabs@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      await links.checkoutPageForRef(ref);
+      const s1 = (await sessionOf(ref))!;
+      // A second page for the same reference (another tab) stored over the first: the first is expired.
+      await links.stripeCheckoutPage({ ref, subscriberId: (await sql`select subscriber_id from paddle_checkouts where ref = ${ref}`)[0].subscriber_id, email: "two-tabs@example.org", plan: "monthly", trial: true });
+      const s2 = (await sessionOf(ref))!;
+      expect(s2).not.toBe(s1);
+      expect(sessionStatus.get(s1)).toBe("expired");
+      expect(sessionStatus.get(s2)).not.toBe("expired");
+    });
+
+    it("a completed checkout whose plan never arrived stops new pages for 15 minutes only", async () => {
+      const first = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h1" });
+      const ref1 = (first as { ref: string }).ref;
+      await links.checkoutPageForRef(ref1);
+      await sql`update paddle_checkouts set completed_at = now(), created_at = now() - interval '10 minutes' where ref = ${ref1}`;
+      const second = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h2" });
+      expect(await links.checkoutPageForRef((second as { ref: string }).ref)).toEqual({ ok: false, error: links.PLAN_STARTED });
+      // Held back (e.g. a second free trial): the subscription never links, and later a new page is fine.
+      await sql`update paddle_checkouts set completed_at = now() - interval '20 minutes', created_at = now() - interval '30 minutes' where ref = ${ref1}`;
+      await age((second as { ref: string }).ref, 10);
+      const third = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h3" });
+      expect(await links.checkoutPageForRef((third as { ref: string }).ref)).toEqual({ ok: true, url: CHECKOUT_URL });
+    });
+
+    it("a payment made at checkout, before its subscription is linked, is matched by the checkout reference", async () => {
+      process.env.ANALYTICS_SALT ??= "test-analytics-salt-0123456789";
+      const res = await billing.startCheckout({ email: "paid-now@example.org", plan: "quarterly", search: null });
+      const ref = (res as { ref: string }).ref;
+      const sub = "sub_01hv8x29kz0t586xy6zn1a7900";
+      const r = await billing.handleBillingEvent({ event_id: "evt_paid_now_1", event_type: "payment.succeeded", occurred_at: new Date().toISOString(), data: { subscription_id: sub, custom_data: { ref } } });
+      expect(r.outcome).toBe("applied");
+      // Without a reference, a recent unmatched payment is an error (Stripe sends it again), and isn't recorded.
+      const other = "sub_01hv8x29kz0t586xy6zn1a7901";
+      await expect(billing.handleBillingEvent({ event_id: "evt_paid_now_2", event_type: "payment.succeeded", occurred_at: new Date().toISOString(), data: { subscription_id: other } })).rejects.toThrow(/not matched yet/);
+      expect(await sql`select 1 from paddle_events where event_id = 'evt_paid_now_2'`).toHaveLength(0);
+      // An old one is given up on.
+      const old = new Date(Date.now() - 2 * 3600_000).toISOString();
+      expect((await billing.handleBillingEvent({ event_id: "evt_paid_now_3", event_type: "payment.succeeded", occurred_at: old, data: { subscription_id: other } })).outcome).toBe("unmatched");
     });
   });
 });

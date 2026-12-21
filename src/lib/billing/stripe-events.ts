@@ -30,12 +30,15 @@ export function toBillingEvent(e: StripeEvent): BillingEvent | null {
   }
   if (e.type === "invoice.paid") {
     // The subscription is under parent.subscription_details since 2025-03-31.basil (before: invoice.subscription).
-    const parent = (obj.parent as { subscription_details?: { subscription?: unknown } } | null)?.subscription_details?.subscription;
-    const raw = parent ?? obj.subscription;
+    const details = (obj.parent as { subscription_details?: { subscription?: unknown; metadata?: Record<string, unknown> | null } } | null)?.subscription_details;
+    const raw = details?.subscription ?? obj.subscription;
     const sub = typeof raw === "string" ? raw : (raw as { id?: string } | null)?.id ?? null;
     const amount = typeof obj.amount_paid === "number" ? obj.amount_paid : 0;
+    // The checkout reference (the subscription's metadata, copied onto its invoices): a payment made at
+    // checkout can arrive before the subscription is linked to the subscriber.
+    const ref = typeof details?.metadata?.ref === "string" ? details.metadata.ref : null;
     // A trial's first invoice is for nothing: only money counts as a payment.
-    if (sub && amount > 0) return { event_id: e.id, event_type: "payment.succeeded", occurred_at: created, data: { subscription_id: sub } };
+    if (sub && amount > 0) return { event_id: e.id, event_type: "payment.succeeded", occurred_at: created, data: { subscription_id: sub, ...(ref ? { custom_data: { ref } } : {}) } };
     return { event_id: e.id, event_type: e.type, occurred_at: created, data: {} };
   }
   if (e.type === "checkout.session.completed") {

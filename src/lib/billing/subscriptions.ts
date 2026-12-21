@@ -375,11 +375,22 @@ export async function handleBillingEvent(event: BillingEvent): Promise<HandleRes
     if (ref) await tx`update paddle_checkouts set completed_at = coalesce(completed_at, now()) where ref = ${ref}`;
     if (event.event_type === "payment.succeeded") {
       const subId = typeof event.data?.subscription_id === "string" ? event.data.subscription_id : "";
+      // By the subscription once it is linked; before that (paid at checkout: Stripe sends the payment
+      // and the subscription's events together) by the checkout reference on the invoice.
+      const payRef = refOf(event.data?.custom_data);
       const [p] = SUB_ID_RE.test(subId)
         ? await tx<{ email: string; plan_interval: string | null; attribution: Record<string, string> | null }[]>`
-            select email, plan_interval, attribution from subscribers where paddle_subscription_id = ${subId}`
+            select s.email, coalesce(s.plan_interval, case c.plan when 'quarterly' then 'quarter' when 'monthly' then 'month' end) as plan_interval, s.attribution
+            from subscribers s left join paddle_checkouts c on c.ref = ${payRef ?? ""}
+            where s.paddle_subscription_id = ${subId} or (${payRef}::text is not null and s.id = c.subscriber_id)
+            order by (s.paddle_subscription_id = ${subId}) desc nulls last limit 1`
         : [];
-      if (!p) return { result: { outcome: "unmatched" } };
+      if (!p) {
+        // Not linked yet and no reference on the invoice: for an hour, answer with an error so Stripe
+        // sends it again once the subscription is linked (the event row is rolled back with this).
+        if (Date.now() - Date.parse(occurredAt) < 60 * 60 * 1000) throw new Error(`stripe: payment for ${subId} not matched yet; Stripe retries`);
+        return { result: { outcome: "unmatched" } };
+      }
       payment = { subscriptionId: subId, email: p.email, plan: p.plan_interval, source: attributionSource(p.attribution) };
       return { result: { outcome: "applied" } };
     }

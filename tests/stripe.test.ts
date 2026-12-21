@@ -105,6 +105,9 @@ describe("toBillingEvent", () => {
     const inv = (o: Record<string, unknown>) => toBillingEvent({ id: "evt_5", type: "invoice.paid", created, data: { object: { object: "invoice", ...o } } });
     expect(inv({ amount_paid: 999, parent: { subscription_details: { subscription: "sub_1QabcDEF" } } }))
       .toEqual({ event_id: "evt_5", event_type: "payment.succeeded", occurred_at: "2026-12-20T10:00:05.000Z", data: { subscription_id: "sub_1QabcDEF" } });
+    // The checkout reference copied onto the invoice comes along (a payment can arrive before its plan is linked).
+    expect(inv({ amount_paid: 999, parent: { subscription_details: { subscription: "sub_1QabcDEF", metadata: { ref: "r-123" } } } })?.data)
+      .toEqual({ subscription_id: "sub_1QabcDEF", custom_data: { ref: "r-123" } });
     // Older API versions put the subscription on the invoice itself.
     expect(inv({ amount_paid: 1999, subscription: "sub_1QabcDEF" })?.event_type).toBe("payment.succeeded");
     expect(inv({ amount_paid: 0, parent: { subscription_details: { subscription: "sub_1QabcDEF" } } })?.event_type).toBe("invoice.paid");

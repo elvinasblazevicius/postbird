@@ -17,7 +17,7 @@ const reply = (status: number, body = "") => new Response(body, { status, header
  * Stripe webhook (endpoint URL /api/stripe/webhook). Verifies the Stripe-Signature header on the
  * raw body, then records the event once (by its id) and mirrors the subscription onto the
  * subscriber, both in one transaction (see handleBillingEvent).
- * Answers quickly: the database work is a few small queries (plus at most two calls to Stripe's
+ * Answers quickly: the database work is a few small queries (plus at most three calls to Stripe's
  * API before it, each given up after WEBHOOK_STRIPE_TIMEOUT_MS), and emails (welcome, or a
  * confirmation link for an address the checkout didn't create) and canceling a subscription that
  * must not run happen after the response.

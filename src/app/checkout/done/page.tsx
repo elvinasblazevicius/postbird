@@ -20,7 +20,16 @@ export const metadata: Metadata = { title: "Checkout complete", robots: { index:
 export default async function CheckoutDonePage() {
   const ref = (await cookies()).get(CHECKOUT_COOKIE)?.value ?? "";
   const c = await findCheckout(ref, userStripeBudget()).catch(() => null);
-  if (c && !c.completed) {
+  if (c && c.completed === null) {
+    // Stripe couldn't be asked just now and its webhook hasn't arrived: neither thanks nor "not finished".
+    return (
+      <div className="wrap-text py-16">
+        <h1 className="text-ink">Confirming your checkout</h1>
+        <p className="mt-3 text-lg text-slate">We&apos;re confirming your checkout with Stripe. Refresh this page in a moment, or check your inbox: if it went through, we email you the next step.</p>
+      </div>
+    );
+  }
+  if (c && c.completed === false) {
     return (
       <div className="wrap-text py-16">
         <h1 className="text-ink">Checkout not finished</h1>
