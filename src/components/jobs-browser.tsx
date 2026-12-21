@@ -439,7 +439,7 @@ export async function JobsBrowser({
               <ul className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3 lg:hidden" aria-label="Filters in use">
                 {panelChips.map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}
                 {panelChips.length > 1 ? (
-                  <li><Link prefetch={false} href={clearHref} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
+                  <li><Link prefetch={false} href={clearHref} className="inline-flex min-h-9 items-center text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
                 ) : null}
               </ul>
             ) : null}

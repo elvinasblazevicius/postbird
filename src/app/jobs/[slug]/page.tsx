@@ -293,6 +293,7 @@ export default async function JobPage({ params }: Props) {
   const crumbs = (
     <Breadcrumbs
       back={{ href: "/jobs", label: "Jobs" }}
+      backToList
       items={[
         { href: "/", label: "Home" },
         { href: "/jobs", label: "Jobs" },
