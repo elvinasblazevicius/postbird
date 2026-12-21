@@ -10,7 +10,7 @@ import { countriesInLocation, DROP_CHARS, FOLD_FROM, FOLD_TO, locationPatterns }
 import { sql, transaction } from "@/lib/db";
 import { logoProtectedSql } from "@/lib/feeds/logos";
 import { GENERAL_SERVICE_TITLE_SQL, gradeGroupOf, LOCAL_ONLY_GRADE_SQL, LOCAL_ONLY_TITLE_SQL, NATIONAL_OFFICER_TITLE_SQL, NO_LEVEL_CAPS_SQL, PROFESSIONAL_TITLE_SQL, titleGradeGroup } from "@/lib/grades";
-import { ABBREVIATIONS, categoriesForWord, foldText, gradeTitlePattern, interpretQuery, orgNamesForTerm, placeVariants, queryWords, searchTerms, singular, wordPattern, type QueryWords } from "@/lib/search-intent";
+import { ABBREVIATIONS, LONG_FORMS, categoriesForWord, foldText, gradeTitlePattern, interpretQuery, orgNamesForTerm, placeVariants, queryWords, searchTerms, singular, wordPattern, type QueryWords } from "@/lib/search-intent";
 
 export type JobListItem = {
   id: number;
@@ -174,6 +174,23 @@ const slugs = (v: string | string[] | undefined): string[] => every(v).map((x) =
 /** The values without repeats, in a fixed (sorted) order, so the same choice always gives the same URL and saved search. */
 const tidyList = (xs: string[]): string[] => [...new Set(xs)].sort();
 
+/**
+ * A grade filter value parseFilters keeps (upper case): a grade group ("P", "NO"), a grade of the
+ * groups, or a grade as other organizations write their own scales ("A2 - A4", "CF1–CF6", "IICA 1–3",
+ * "P-AL6", "SSA-8"): letters, digits, spaces, dots, slashes and dashes, with at least one digit, at
+ * most 24 characters. Whether a listing ever had it is checked on the page (validFilters).
+ */
+export function isGradeValue(grade: string): boolean {
+  if (GRADE_GROUPS.some((g) => g.value === grade || g.grades.includes(grade))) return true;
+  if (UN_GRADE_RE.test(grade)) return true;
+  // Written like a UN or EU grade but not one ("AD-4", "D-Z"): no such grade.
+  if (/^(P|D|NO|G|GS|FS)-[0-9A-Z]$|^(AD|AST|AST\/SC)-\d+$|^FG-[IVX]+$/.test(grade)) return false;
+  return /^[A-Z0-9][A-Z0-9 ./–-]{0,23}$/.test(grade) && /\d/.test(grade);
+}
+
+/** UN grades and service contracts outside the groups' lists ("P-7", "G-9", "SB-4", "ICS-11"). */
+const UN_GRADE_RE = /^(P|D|NO|G|GS|FS)-[0-9A-E]$|^(ASG|USG)$|^(SB|SC|LICA|NPSA|IPSA|ICS)-\d{1,2}$/;
+
 /** URL query parameters (a URLSearchParams or query string) as parseFilters reads them, keeping repeated parameters. */
 export function searchParamsRecord(params: URLSearchParams | string): SP {
   const p = typeof params === "string" ? new URLSearchParams(params) : params;
@@ -186,6 +203,9 @@ export function searchParamsRecord(params: URLSearchParams | string): SP {
 export function filtersFromQuery(query: string): JobFilters {
   return parseFilters(searchParamsRecord(query));
 }
+
+/** The highest page number read from an address (a larger one is read as this, then sent to the last page). */
+export const MAX_PAGE = 100_000;
 
 /** Read filters from the URL, ignoring anything invalid. */
 export function parseFilters(sp: SP): JobFilters {
@@ -212,7 +232,7 @@ export function parseFilters(sp: SP): JobFilters {
   for (const region of slugs(sp.region)) if (regionBySlug(region)) regions.push(region);
   if (countries.length) f.country = tidyList(countries);
   if (regions.length) f.region = tidyList(regions);
-  const grades = every(sp.grade).map((g) => g.toUpperCase()).map((g) => GRADE_GROUPS.find((x) => x.value.toUpperCase() === g)?.value ?? g).filter((grade) => GRADE_GROUPS.some((g) => g.value === grade || g.grades.includes(grade)) || /^(P|D|NO|G|GS|FS)-[0-9A-E]$|^(ASG|USG)$|^(SB|SC|LICA|NPSA|IPSA|ICS)-\d{1,2}$/.test(grade));
+  const grades = every(sp.grade).map((g) => g.toUpperCase().replace(/\s+/g, " ")).map((g) => GRADE_GROUPS.find((x) => x.value.toUpperCase() === g)?.value ?? g).filter(isGradeValue);
   if (grades.length) f.grade = tidyList(grades);
   const orgtypes = slugs(sp.orgtype).filter((o) => ORG_TYPES.some((t) => t.value === o));
   if (orgtypes.length) f.orgtype = tidyList(orgtypes);
@@ -222,7 +242,8 @@ export function parseFilters(sp: SP): JobFilters {
   if (exps.length) f.exp = tidyList(exps);
   const edus = every(sp.edu).filter((e) => EDUCATION_OPTIONS.some((o) => o.value === e));
   if (edus.length) f.edu = tidyList(edus);
-  const xorgs = every(sp.xorg).filter((x) => /^[a-z0-9-]{1,80}$/.test(x)).slice(0, 20);
+  // Unknown organizations (here and in "org") are dropped on the page, which can look them up (validFilters).
+  const xorgs = slugs(sp.xorg).filter((x) => /^[a-z0-9-]{1,80}$/.test(x)).slice(0, 20);
   if (xorgs.length) f.xorg = tidyList(xorgs);
   // Places to leave out: the same values as "where" (unknown places are dropped).
   const xwheres = slugs(sp.xwhere).filter((x) => (x.startsWith("region-") ? Boolean(regionBySlug(x.slice(7))) : Boolean(countryBySlug(x)))).slice(0, 20);
@@ -245,8 +266,9 @@ export function parseFilters(sp: SP): JobFilters {
   if (first(sp.unstated) === "1" && derivedFilters(f).length) f.unstated = true;
   const sort = first(sp.sort);
   if (sort === "deadline" || sort === "relevance" || sort === "newest") f.sort = sort;
-  const page = Number(first(sp.page));
-  if (Number.isInteger(page) && page > 1 && page < 1000) f.page = page;
+  // Any page number: one past the last is sent to the last page (JobsBrowser), however far past it is.
+  const pageText = first(sp.page) ?? "";
+  if (/^\d{1,12}$/.test(pageText) && Number(pageText) > 1) f.page = Math.min(Number(pageText), MAX_PAGE);
   return f;
 }
 
@@ -342,8 +364,45 @@ export function withSearchIntent(f: JobFilters): JobFilters {
     country: f.country?.length ? f.country : f.region?.length || !i.country ? undefined : [i.country],
     // A region read from the words ("africa"), unless a place is already chosen in the filter.
     region: f.region?.length ? f.region : f.country?.length || !i.region ? undefined : [i.region],
-    sort: !i.text && f.sort === "relevance" ? undefined : f.sort,
+    // "Best match" needs words to rank by: words left as text, or words read as a filter (their title match ranks).
+    sort: !i.text && !Object.values(f.fromWords ?? fromWords).some(Boolean) && f.sort === "relevance" ? undefined : f.sort,
   };
+}
+
+/**
+ * Whether a search can be put in "Best match" order (its default): words are left to search for, or
+ * some were read as filters ("consultant" → contract type), whose word in a title ranks first.
+ */
+export function canRankByMatch(f: JobFilters): boolean {
+  const r = withSearchIntent(f);
+  return Boolean(r.q || Object.values(r.fromWords ?? {}).some(Boolean));
+}
+
+/**
+ * For "Best match": 1 when the title holds a word that a filter was read from ("consultant" →
+ * Consultancy, "p3" → P-3, "kenya" → Kenya), so "Consultant" titles come before consultancies that
+ * don't say so in their title; 0 otherwise. Null when no filter was read from the words.
+ */
+function fromWordsInTitle(f: JobFilters): Frag | null {
+  const w = f.fromWords;
+  if (!w) return null;
+  const parts: Frag[] = [];
+  const typeWord = typeTitlePattern(w.type);
+  if (typeWord && f.type?.length) parts.push(sql`pb_fold(j.title) ~ ${typeWord}`);
+  const grade = w.grade && f.grade?.length ? gradeTitlePattern(w.grade) : null;
+  if (grade) parts.push(sql`pb_fold(j.title) ~ ${grade}`);
+  if (w.country && f.country?.length) {
+    const t = titleNamesCountries(f.country.flatMap((x) => countryBySlug(x)?.code ?? []));
+    if (t) parts.push(t);
+  } else if (w.region && f.region?.length) parts.push(sql`pb_fold(j.title) ~ ${phrasePattern(w.region)}`);
+  if (w.lang && f.lang?.length) parts.push(sql`pb_fold(j.title) ~ ${wordPattern(foldText(w.lang))}`);
+  return parts.length ? sql`(case when ${parts.reduce((a, b) => sql`${a} or ${b}`)} then 1 else 0 end)` : null;
+}
+
+/** The contract word read from the search as a whole word of a title ("intern", "interns", "internship"), never the start of another word ("International"). */
+function typeTitlePattern(word: string | undefined): string | null {
+  const stem = word ? foldText(word).replace(/(ships?|s)$/, "") : null;
+  return stem ? `\\m${stem}(s|ship|ships)?\\M` : null;
 }
 
 /** The columns of a list card (JobListItem), for `jobs j left join organizations o`. Exported for the city pages' list (src/lib/landing.ts). */
@@ -438,7 +497,10 @@ function wordCondition(t: string): Frag {
   // An abbreviation for a field of work ("M&E", "HR", "IT"): its category, or the abbreviation in the
   // title or the organization's name. Never the running text, where "it" and "hr" are ordinary words.
   const abbr = ABBREVIATIONS[folded];
-  if (abbr) return sql`(j.category = any(${abbr.categories}) or pb_fold(j.title) ~ ${abbr.title} or pb_fold(o.short_name) ~ ${abbr.title})`;
+  if (abbr) {
+    const cat = abbr.categories.length ? sql`j.category = any(${abbr.categories}) or ` : sql``;
+    return sql`(${cat}pb_fold(j.title) ~ ${abbr.title} or pb_fold(o.short_name) ~ ${abbr.title})`;
+  }
   const p = wordPattern(folded);
   // A duty station's name ("geneva") is never looked for in the full text: "meetings in Geneva" in a Vienna post isn't a Geneva job.
   const placeName = placeVariants(t).length > 0;
@@ -466,7 +528,7 @@ function wordCondition(t: string): Frag {
   // A word found in more than FULL_TEXT_MAX_SHARE of open vacancies ("health", "who") is too common
   // there to mean the vacancy is about it.
   if (plain && folded.length >= 3 && !placeName) {
-    c = sql`${c} or (j.search_full @@ plainto_tsquery('simple', ${folded})
+    c = sql`${c} or (${fullTextHas(sql`plainto_tsquery('simple', ${folded})`)}
       and (select count(*) from jobs x where x.status = 'active' and x.search_full @@ plainto_tsquery('simple', ${folded}))
           <= ${FULL_TEXT_MAX_SHARE}::float8 * (select count(*) from jobs x where x.status = 'active'))`;
   }
@@ -512,6 +574,14 @@ const WORD_FAMILIES: string[][] = [
   ["evaluator", "evaluators", "evaluation", "evaluations"],
   ["communication", "communications"],
   ["programme", "programmes", "program", "programs"],
+  // British and American spellings, and the two spellings of adviser: either one finds both.
+  ["advisor", "advisors", "adviser", "advisers"],
+  ["organisation", "organisations", "organization", "organizations"],
+  ["labour", "labor"],
+  ["centre", "centres", "center", "centers"],
+  ["defence", "defense"],
+  ["modelling", "modeling"],
+  ["catalogue", "catalog"],
 ];
 const FAMILY_OF = new Map(WORD_FAMILIES.flatMap((f) => f.map((w) => [w, f] as const)));
 /**
@@ -544,14 +614,26 @@ function phraseCondition(words: string[]): Frag {
   const last = words[words.length - 1];
   // Each word with its family (WORD_FAMILIES); the last one also singular ("officers" → "officer").
   const alts = words.map((w, i) => [...new Set([...wordFamily(w), ...(i === words.length - 1 ? [singular(last)] : [])])]);
-  const titleRe = `\\m${alts.map((a) => `(?:${a.join("|")})`).join("(?:[^a-z0-9]+[a-z0-9&]+){0,2}[^a-z0-9]+")}\\M`;
+  const gap = "(?:[^a-z0-9]+[a-z0-9&]+){0,2}[^a-z0-9]+";
+  // A name that titles often abbreviate ("human resources" → "HR", LONG_FORMS) counts as one word: the name or the abbreviation.
+  const segments: { from: number; to: number; re: string }[] = [];
+  for (let i = 0; i < words.length;) {
+    const len = [4, 3, 2].find((n) => i + n <= words.length && LONG_FORMS[words.slice(i, i + n).join(" ")]);
+    const re = len
+      ? `(?:${alts.slice(i, i + len).map((a) => `(?:${a.join("|")})`).join(gap)}|${LONG_FORMS[words.slice(i, i + len).join(" ")]})`
+      : `(?:${alts[i].join("|")})`;
+    segments.push({ from: i, to: i + (len ?? 1), re });
+    i += len ?? 1;
+  }
+  const titleRe = `\\m${segments.map((g) => g.re).join(gap)}\\M`;
   // The full text: the words as typed side by side (the last one also singular), never other forms.
   const lastForms = [...new Set([last, singular(last)])];
   const textQuery = [...words.slice(0, -1), lastForms.length > 1 ? `(${lastForms.join(" | ")})` : last].join(" <-> ");
-  const each = [sql`(pb_fold(j.title) ~ ${titleRe} or j.search_full @@ to_tsquery('simple', ${textQuery}))`];
+  const each = [sql`(pb_fold(j.title) ~ ${titleRe} or ${fullTextHas(sql`to_tsquery('simple', ${textQuery})`)})`];
   // Or every word (or a form of it) in the title or the employer's name, in any order ("medecins nurse": a nurse post at Médecins Sans Frontières).
-  const named = words.map((w, i) => {
-    const forms = alts[i].length > 1 ? `\\m(?:${alts[i].join("|")})\\M` : wordPattern(w);
+  const named = segments.map(({ from, to, re }) => {
+    const w = words[from];
+    const forms = to - from > 1 ? `\\m${re}\\M` : alts[from].length > 1 ? `\\m(?:${alts[from].join("|")})\\M` : wordPattern(w);
     const p = NOT_AFTER[w] ? `${NOT_AFTER[w].map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}${forms}` : forms;
     return sql`(pb_fold(j.title) ~ ${p} or pb_fold(o.name) ~ ${p} or pb_fold(o.short_name) ~ ${p})`;
   }).reduce((a, b) => sql`${a} and ${b}`);
@@ -561,6 +643,26 @@ function phraseCondition(words: string[]): Frag {
   if (!notAfter) return sql`(${any})`;
   const title = `${notAfter.map((b) => `(?<!${b}[^a-z0-9]{1,3})`).join("")}${titleRe}`;
   return sql`((${any}) and (pb_fold(j.title) ~ ${title} or not j.search_full @@ to_tsquery('simple', ${notAfter.map((b) => `(${b} <-> ${textQuery})`).join(" | ")})))`;
+}
+
+/**
+ * An employer's standard text (the paragraph about the organization, its values, how to apply) is on
+ * every one of its vacancy pages: a word or phrase found in at least this share of one employer's open
+ * vacancies (of BOILERPLATE_MIN_JOBS or more) is read as that text, and doesn't make its vacancies
+ * match through their full text (their titles and summaries still count).
+ */
+const BOILERPLATE_SHARE = 0.6;
+const BOILERPLATE_MIN_JOBS = 5;
+
+/**
+ * The vacancy's full text holds the tsquery, outside its employer's standard text (BOILERPLATE_SHARE).
+ * The employers are worked out once per query (an uncorrelated subquery), not once per vacancy.
+ */
+function fullTextHas(query: Frag): Frag {
+  return sql`(j.search_full @@ ${query} and coalesce(j.organization_id, 0) <> all(array(
+    select x.organization_id from jobs x where x.status = 'active' and x.organization_id is not null
+    group by x.organization_id
+    having count(*) >= ${BOILERPLATE_MIN_JOBS} and count(*) filter (where x.search_full @@ ${query}) >= ${BOILERPLATE_SHARE}::float8 * count(*))))`;
 }
 
 /** See wordCondition: the share of open vacancies above which a word is too common to be looked for in their full text. */
@@ -800,7 +902,8 @@ function gradeCondition(grade: string): Frag {
   // A title naming the group counts as that group when no grade was parsed (titleGradeGroup in src/lib/grades.ts).
   if (group?.value === "NO" || group?.value === "P" || group?.value === "G") return sql`(${gradeKey()} = any(${[...group.grades, group.value]}))`;
   if (group) return sql`j.grade = any(${group.grades})`;
-  return sql`j.grade = ${grade}`;
+  // Other organizations' own grades ("CF1–CF6"), as parseFilters reads them (upper case).
+  return sql`upper(j.grade) = ${grade}`;
 }
 
 /**
@@ -880,8 +983,7 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   if (f.type?.length) {
     // The contract word as a whole word ("intern", "interns", "internship"), never the start of
     // another word ("International").
-    const stem = f.fromWords?.type ? foldText(f.fromWords.type).replace(/(ships?|s)$/, "") : null;
-    const typeWord = stem ? `\\m${stem}(s|ship|ships)?\\M` : null;
+    const typeWord = typeTitlePattern(f.fromWords?.type);
     c.type = orUnstated("type", orTitle(sql`j.job_type = any(${f.type})`, typeWord ? sql`(pb_fold(j.title) ~ ${typeWord} or pb_fold(o.name) ~ ${typeWord})` : null));
   }
   if (f.posted) c.posted = sql`coalesce(j.published_at, j.first_seen_at) >= now() - make_interval(days => ${Number(f.posted)})`;
@@ -949,7 +1051,8 @@ function whereFor(f: JobFilters, mode: MatchMode = "all") {
 export async function searchJobs(input: JobFilters, pageSize: number = LISTING_SETTINGS.pageSize, opts: { looseFallback?: boolean } = {}) {
   const f = withSearchIntent(input);
   const page = f.page ?? 1;
-  const sort = f.sort ?? (f.q ? "relevance" : "newest");
+  const fromTitle = fromWordsInTitle(f);
+  const sort = f.sort ?? (f.q || fromTitle ? "relevance" : "newest");
   const run = async (mode: MatchMode) => {
     const where = whereFor(f, mode);
     const terms = f.q ? searchWords(f.q) : [];
@@ -961,7 +1064,9 @@ export async function searchJobs(input: JobFilters, pageSize: number = LISTING_S
       sort === "deadline" ? sql`j.deadline asc nulls last, coalesce(j.published_at, j.first_seen_at) desc, j.id desc` :
       looseOrder && f.q
         ? sql`(${looseRank(terms, weights)}) desc, ts_rank(j.search_folded, ${rankQuery(f.q)}) desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc` :
-      sort === "relevance" && f.q ? sql`${titleHit ? sql`${titleHit} desc, ` : sql``}${titleBoost(f.q)} desc, ${titleWordHits(f.q)} desc, ts_rank(j.search_folded, ${rankQuery(f.q)}) desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc` :
+      sort === "relevance" && f.q ? sql`${titleHit ? sql`${titleHit} desc, ` : sql``}${titleBoost(f.q)} desc, ${titleWordHits(f.q)} desc, ${fromTitle ? sql`${fromTitle} desc, ` : sql``}ts_rank(j.search_folded, ${rankQuery(f.q)}) desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc` :
+      // Every word was read as a filter ("consultant", "p3 kenya"): titles holding those words first.
+      sort === "relevance" && fromTitle ? sql`${fromTitle} desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc` :
       sql`coalesce(j.published_at, j.first_seen_at) desc, j.id desc`;
     // Each in its own short transaction, which carries the statement time limit (see
     // transaction() in src/lib/db.ts); two of them, so the queries still run side by side.
@@ -1114,8 +1219,8 @@ export function trigramSimilarity(a: Set<string>, b: Set<string>): number {
   return shared / (a.size + b.size - shared);
 }
 
-/** The words "Did you mean …?" corrects towards, with their trigrams. */
-type Vocabulary = { words: Set<string>; trigrams: { word: string; grams: Set<string> }[] };
+/** The words "Did you mean …?" corrects towards, with their trigrams, and in how many open titles each is. */
+type Vocabulary = { words: Set<string>; trigrams: { word: string; grams: Set<string> }[]; titles: Map<string, number> };
 
 /** How long one server instance keeps the vocabulary before reading it again (new listings add words). */
 export const SUGGESTION_VOCABULARY_TTL_MS = 10 * 60_000;
@@ -1130,12 +1235,12 @@ let vocabulary: { at: number; value: Promise<Vocabulary> } | null = null;
 function suggestionVocabulary(now = Date.now()): Promise<Vocabulary> {
   if (vocabulary && now - vocabulary.at < SUGGESTION_VOCABULARY_TTL_MS) return vocabulary.value;
   const value = (async () => {
-    const rows = await transaction(async (tx) => await tx<{ w: string }[]>`
-      select distinct w from (
-        select regexp_split_to_table(pb_fold(j.title), '[^a-z0-9]+') as w from jobs j where ${isOpen()}
-      ) x where length(w) >= ${TYPO_MIN_LENGTH - 1}`);
+    const rows = await transaction(async (tx) => await tx<{ w: string; n: number }[]>`
+      select w, count(distinct id)::int as n from (
+        select j.id, regexp_split_to_table(pb_fold(j.title), '[^a-z0-9]+') as w from jobs j where ${isOpen()}
+      ) x where length(w) >= ${TYPO_MIN_LENGTH - 1} group by w`);
     const words = new Set([...rows.map((r) => r.w), ...CATEGORY_VOCABULARY.filter((w) => w.length >= TYPO_MIN_LENGTH - 1)]);
-    return { words, trigrams: [...words].map((word) => ({ word, grams: wordTrigrams(word) })) };
+    return { words, trigrams: [...words].map((word) => ({ word, grams: wordTrigrams(word) })), titles: new Map(rows.map((r) => [r.w, r.n])) };
   })();
   const entry = { at: now, value };
   vocabulary = entry;
@@ -1184,6 +1289,78 @@ const TRANSLATIONS: Record<string, string[]> = {
   publica: ["public"], publico: ["public"], publique: ["public"], alimentaire: ["food"], alimentos: ["food"],
   oficial: ["officer"], responsable: ["manager", "officer"], gerente: ["manager"], director: ["director"], directeur: ["director"],
 };
+
+/**
+ * Edit distance between two words, counting a swap of two neighbouring letters as one edit
+ * (optimal string alignment). Pure, so it is unit-tested.
+ */
+export function editDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** A word in at most this many open titles may be a misspelling of a common one ("progamme" → "programme"). */
+const RARE_TITLE_WORD_MAX = 3;
+/** …and the common word must be in this many times as many titles (and in RARE_SUGGEST_MIN or more). */
+const RARE_SUGGEST_RATIO = 5;
+const RARE_SUGGEST_MIN = 5;
+
+/**
+ * The best-known word a rare search word is probably a misspelling of, from the cached vocabulary:
+ * at most two edits away (editDistance), alike (trigram similarity 0.45 or more), in far more open
+ * titles, and not another form of the same word ("economist"/"economic", "advisor"/"advisory" share
+ * their start, so neither is offered for the other). Pure apart from the vocabulary, so it is unit-tested.
+ */
+export function commonSpelling(term: string, titles: Map<string, number>, vocab: { word: string; grams: Set<string> }[]): string | null {
+  const n = titles.get(term) ?? 0;
+  if (n > RARE_TITLE_WORD_MAX || term.length < TYPO_MIN_LENGTH || !/^[a-z]+$/.test(term)) return null;
+  const grams = wordTrigrams(term);
+  let best: { word: string; score: number; count: number } | null = null;
+  for (const v of vocab) {
+    const count = titles.get(v.word) ?? 0;
+    if (v.word === term || count < Math.max(RARE_SUGGEST_MIN, RARE_SUGGEST_RATIO * n)) continue;
+    const score = trigramSimilarity(grams, v.grams);
+    if (score < 0.45 || editDistance(term, v.word) > 2) continue;
+    let prefix = 0;
+    while (prefix < term.length && term[prefix] === v.word[prefix]) prefix++;
+    if (prefix >= Math.min(term.length, v.word.length) - 3) continue;
+    if (wordFamily(term).includes(v.word) || singular(v.word) === singular(term)) continue;
+    if (!best || score > best.score || (score === best.score && count > best.count)) best = { word: v.word, score, count };
+  }
+  return best?.word ?? null;
+}
+
+/**
+ * "Did you mean …?" for a search that found a few vacancies only because a word is misspelled the
+ * same way in them ("progamme"): the search with each rare word replaced by its common spelling
+ * (commonSpelling), or null. The page shows it only when that search finds far more.
+ */
+export async function rareWordSuggestion(q: string | undefined): Promise<{ q: string; words: string[] } | null> {
+  const text = q ? interpretQuery(q).text : null;
+  if (!q || !text || splitKeywords(q).length > 1) return null;
+  const vocab = await suggestionVocabulary();
+  let out = q;
+  const words: string[] = [];
+  for (const term of new Set(searchWords(text).map(foldText))) {
+    if (placeVariants(term).length || orgNamesForTerm(term).length || TRANSLATIONS[term]) continue;
+    const better = commonSpelling(term, vocab.titles, vocab.trigrams);
+    if (!better) continue;
+    const next = out.replace(/[\p{L}\p{N}]+/gu, (w) => (foldText(w) === term ? better : w));
+    if (next !== out) {
+      out = next;
+      words.push(better);
+    }
+  }
+  return words.length ? { q: out, words } : null;
+}
 
 export async function searchSuggestion(q: string | undefined): Promise<{ q: string; words: string[] } | null> {
   const text = q ? interpretQuery(q).text : null;
@@ -1687,6 +1864,31 @@ export async function getOrganization(slug: string) {
   const rows = await sql<{ id: number; slug: string; name: string; short_name: string | null; org_type: string | null; logo: string | null }[]>`
     select id, slug, name, short_name, org_type, case when logo is not null and not ${logoProtectedSql("organizations")} then slug end as logo from organizations where slug = ${slug}`;
   return rows[0] ?? null;
+}
+
+/**
+ * The filters without values no listing can have: organizations that don't exist (org, xorg) and
+ * grades no listing has ever had ("grade=XYZ1"; the grade groups and the UN grades are always kept).
+ * Other filters are checked against fixed lists in parseFilters already. The same object when
+ * nothing was dropped, so the page can tell (it then sends the browser to the address without them).
+ */
+export async function validFilters(f: JobFilters): Promise<JobFilters> {
+  const slugsUsed = [...new Set([...(f.org ?? []), ...(f.xorg ?? [])])];
+  const odd = (f.grade ?? []).filter((g) => !GRADE_GROUPS.some((x) => x.value === g || x.grades.includes(g)) && !UN_GRADE_RE.test(g));
+  if (!slugsUsed.length && !odd.length) return f;
+  const [known, grades] = await Promise.all([
+    slugsUsed.length ? sql<{ slug: string }[]>`select slug from organizations where slug = any(${slugsUsed})`.then((r) => new Set(r.map((o) => o.slug))) : Promise.resolve(new Set<string>()),
+    odd.length
+      ? transaction(async (tx) => await tx<{ g: string }[]>`select distinct upper(grade) as g from jobs where upper(grade) = any(${odd})`).then((r) => new Set(r.map((x) => x.g)))
+      : Promise.resolve(new Set<string>()),
+  ]);
+  const org = f.org?.filter((s) => known.has(s));
+  const xorg = f.xorg?.filter((s) => known.has(s));
+  const grade = f.grade?.filter((g) => !odd.includes(g) || grades.has(g));
+  if (org?.length === f.org?.length && xorg?.length === f.xorg?.length && grade?.length === f.grade?.length) return f;
+  const out: JobFilters = { ...f, org: org?.length ? org : undefined, xorg: xorg?.length ? xorg : undefined, grade: grade?.length ? grade : undefined };
+  if (!out.unstated || !derivedFilters(out).length) delete out.unstated;
+  return out;
 }
 
 /** Several organizations by slug (the organization filter's chips and labels), in the order given; unknown slugs are left out. */

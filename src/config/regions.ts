@@ -81,9 +81,11 @@ export function regionOf(code: string | null | undefined): Region | undefined {
 /** Grade groups for the "Grade" filter. `match` is checked against the stored grade (e.g. "P-3"). */
 export const GRADE_GROUPS: { value: string; name: string; grades: string[] }[] = [
   { value: "entry", name: "Entry level (P-1, P-2, NO-A)", grades: ["P-1", "P-2", "NO-A"] },
-  { value: "P", name: "Professional (P-1 to P-5)", grades: ["P-1", "P-2", "P-3", "P-4", "P-5"] },
+  // P-6: a few organizations' own top professional level (shown under Professional's levels, not "other grades").
+  { value: "P", name: "Professional (P-1 to P-5)", grades: ["P-1", "P-2", "P-3", "P-4", "P-5", "P-6"] },
   { value: "D", name: "Director and above (D-1, D-2, ASG, USG)", grades: ["D-1", "D-2", "ASG", "USG"] },
-  { value: "NO", name: "National Officer (NO-A to NO-E)", grades: ["NO-A", "NO-B", "NO-C", "NO-D", "NO-E"] },
+  // NO-1 to NO-5: UNICEF and others number the National Officer levels.
+  { value: "NO", name: "National Officer (NO-A to NO-E)", grades: ["NO-A", "NO-B", "NO-C", "NO-D", "NO-E", "NO-1", "NO-2", "NO-3", "NO-4", "NO-5"] },
   { value: "G", name: "General Service (G-1 to G-7)", grades: ["G-1", "G-2", "G-3", "G-4", "G-5", "G-6", "G-7", "GS-1", "GS-2", "GS-3", "GS-4", "GS-5", "GS-6", "GS-7"] },
   { value: "FS", name: "Field Service (FS)", grades: ["FS-1", "FS-2", "FS-3", "FS-4", "FS-5", "FS-6", "FS-7"] },
   { value: "SC", name: "Service contracts (SB, NPSA, IPSA, LICA, ICS)", grades: [] },
