@@ -78,7 +78,7 @@ export default function HelpPage() {
           q: "How do I get alerts for a search?",
           a: (
             <>
-              Search the <Link href="/jobs" className={link}>jobs</Link> with the keywords and filters you want, then choose &quot;Get alerts for this search&quot; above the results.
+              Search the <Link href="/jobs" className={link}>jobs</Link> with the keywords and filters you want, then choose &quot;Email me new jobs for this search&quot; above the results.
               You can add as many searches as you like.
             </>
           ),

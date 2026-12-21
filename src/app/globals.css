@@ -167,8 +167,12 @@ body {
   .btn-primary:hover { background: var(--accent); }
   .btn-outline { background: var(--paper); border-color: var(--brand); color: var(--brand); }
   .btn-outline:hover { background: var(--tint); border-color: var(--accent); color: var(--accent); }
-  .btn-gold { background: var(--gold); color: var(--ink); }
-  .btn-gold:hover { filter: brightness(0.95); }
+  /* Light honey gold: text at least 10:1 over the whole gradient, edge 3.3:1 against the page. */
+  .btn-gold {
+    background: linear-gradient(180deg, #fbe29a, #f4c55a); border-color: #b08020; color: var(--ink);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  }
+  .btn-gold:hover { background: linear-gradient(180deg, #f9d97f, #efb941); }
   .btn-quiet { background: var(--paper); border-color: var(--field); color: var(--ink); }
   .btn-quiet:hover { border-color: var(--accent); color: var(--accent); }
   .btn:disabled { opacity: 0.6; cursor: default; }

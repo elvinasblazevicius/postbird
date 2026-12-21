@@ -237,7 +237,7 @@ export default async function AccountPage() {
             <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
             <>
-              <Link href="/jobs" className={link}>Search the jobs</Link>, then choose &ldquo;Get alerts for this search&rdquo; to add one.
+              <Link href="/jobs" className={link}>Search the jobs</Link>, then choose &ldquo;Email me new jobs for this search&rdquo; to add one.
             </>
           )}
         </p>

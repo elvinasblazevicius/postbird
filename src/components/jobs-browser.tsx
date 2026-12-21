@@ -18,6 +18,7 @@ import { TrackedLink } from "./tracking";
 import { FreeWeeklyForm } from "./token-forms";
 import { EditAlertBar, SaveSearchButton } from "./account-forms";
 import { describeSearch } from "@/lib/saved-searches";
+import { alertButtonTitle } from "@/lib/alert-title";
 import { TrackOnMount } from "./tracking";
 
 function Pagination({ page, pages, filters, base, showLast = true }: { page: number; pages: number; filters: JobFilters; base: string; showLast?: boolean }) {
@@ -213,16 +214,27 @@ function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }
  * (e.g. one organization) and are not shown as editable fields.
  */
 /**
- * "Get alerts for this search": opens in place (no other page). The free weekly email for exactly
+ * "Email me new jobs for this search": opens in place (no other page). The free weekly email for exactly
  * this search, email address only; then one line offering Premium (every day, CV matching) for
  * the same search. Opened by the header's "Get job alerts" too.
  */
-function SearchAlertPanel({ search, label, hasFilters, open }: { search: string; label: string | null; hasFilters: boolean; open: boolean }) {
+function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: string; label: string | null; hasFilters: boolean; title: string; open: boolean }) {
   const p = siteConfig.premium;
   return (
     <details id="search-alert" open={open} className="group w-full scroll-mt-24 [&[open]>summary]:mb-3">
-      <summary className={`-my-1 cursor-pointer list-none justify-center max-sm:w-full [&::-webkit-details-marker]:hidden ${ALERT_BUTTON}`}>
-        {hasFilters ? "Get alerts for this search" : "Get alerts for new vacancies"}
+      {/* The button names what the email holds (the page's own vacancies, a search, or everything); the line beside
+          it answers "what does it cost, how often" before the click, and hides once the panel is open. */}
+      <summary className="-my-1 inline-flex w-fit cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:flex max-sm:w-full max-sm:flex-col max-sm:items-stretch [&::-webkit-details-marker]:hidden">
+        <span className={`${ALERT_BUTTON} max-sm:w-full`}>
+          <BellIcon />
+          Email me {title}
+        </span>
+        <span className="text-sm font-medium text-[#24364f] group-open:hidden max-sm:text-center">
+          {/* A pause between the button's words and this line, for screen readers. */}
+          <span className="sr-only">. </span>
+          <span data-premium-promo="">{BILLING_LIVE ? `Free every Monday, or daily with ${p.name}` : "Free, every Monday"}</span>
+          <span data-premium-only="">Add it to your daily email</span>
+        </span>
       </summary>
       {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
       <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
@@ -230,7 +242,8 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
         <div data-signed-in-only="" data-save-search="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="font-display text-xl font-bold text-ink">Your alerts</p>
           <p className="mt-1 text-[0.95rem] text-ink">
-            {hasFilters && label ? <>Get the new vacancies for <strong>{label}</strong></> : <>Get all new vacancies</>}
+            {/* "for this search (…)": reads right whatever the description starts with ("in Kenya", "posted in the last 24 hours"). */}
+            {hasFilters && label ? <>Get the new vacancies for this search (<strong>{label}</strong>)</> : hasFilters ? <>Get the new vacancies for this search</> : <>Get all new vacancies</>}
             <span data-premium-only=""> in your daily email.</span>
             <span data-premium-promo=""> in your free Monday email.</span>
           </p>
@@ -279,8 +292,20 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
 const FORM_ID = "job-filters";
 
 /** The alert buttons beside search results: gold, the colour of Premium (alerts are the main thing an account gives:
- *  daily with Premium, weekly free), so they stand out from the blue search controls. 44px on phones, 36px on wider screens. */
-const ALERT_BUTTON = "btn btn-gold sm:min-h-9";
+ *  daily with Premium, weekly free), so they stand out from the blue search controls. Bold and a step larger than
+ *  other buttons (it is the page's main offer). 44px on phones, 40px on wider screens. */
+const ALERT_BUTTON = "btn btn-gold text-base font-bold sm:min-h-10";
+
+/** A bell outline (a primitive shape, drawn here), beside the alert button's words. */
+function BellIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[1.15em] w-[1.15em] shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
+      <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+    </svg>
+  );
+}
+
 
 export async function JobsBrowser({
   filters,
@@ -288,6 +313,7 @@ export async function JobsBrowser({
   base = "/jobs",
   emptyHint,
   alertNoun,
+  alertTitle,
   emptyTitle,
   generalAlert = false,
   openAlert = false,
@@ -299,11 +325,13 @@ export async function JobsBrowser({
   emptyHint?: React.ReactNode;
   /** What the empty-results email offer calls these vacancies: "Get an email when new {UNICEF} vacancies are posted". */
   alertNoun?: string;
+  /** What a landing page's alert button offers, after "Email me": "new remote jobs", "new jobs in Kenya". */
+  alertTitle?: string;
   /** The empty state's heading when no filter is set (instead of "No open vacancies are listed right now."). */
   emptyTitle?: string;
   /** The empty-results email offer is the general one (no search, no noun): e.g. a landing page with no listings at all. */
   generalAlert?: boolean;
-  /** Open the "Get alerts for this search" panel (the header's "Get job alerts" link: /jobs?alert=1). */
+  /** Open the "Email me new jobs for this search" panel (the header's "Get job alerts" link: /jobs?alert=1). */
   openAlert?: boolean;
   /** "Hide …" options the filter form leaves out (one that would empty a kind-of-post page). */
   omit?: readonly HideOption[];
@@ -359,7 +387,8 @@ export async function JobsBrowser({
     <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink [&:has(details[open])>span]:hidden">
       {siteConfig.freeWeeklyEmail ? (
         // Right here, no other page: the free weekly email for this exact search, and Premium in one line.
-        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={userFilters > 0} open={openAlert} />
+        // The page's own filters (a landing page's organization or place) count too: the email holds only those vacancies.
+        <SearchAlertPanel search={alertSearch} label={alertLabel} hasFilters={!!alertSearch} title={alertButtonTitle(userFilters, alertTitle, !!alertSearch)} open={openAlert} />
       ) : (
         <TrackedLink
           href={`/pricing/trial?search=${encodeURIComponent(alertSearch)}`}

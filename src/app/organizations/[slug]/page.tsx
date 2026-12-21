@@ -8,7 +8,7 @@ import { ORG_TYPES } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
 import { getOrganization, organizationPostingMix, parseFilters, POSTING_MIX_DAYS } from "@/lib/jobs";
 import { countFor, jobTypesFor, landingMetadata } from "@/lib/landing";
-import { nonAffiliationLine, orgInText, withArticle } from "@/lib/org-names";
+import { isAcronym, nonAffiliationLine, orgInText, withArticle } from "@/lib/org-names";
 import { usuallyPosts } from "@/lib/org-profile";
 import { officialSite } from "@/lib/recruitment-system";
 import { siteConfig } from "@/lib/site";
@@ -88,7 +88,14 @@ export default async function OrganizationPage({ params, searchParams }: Props) 
         ) : null}
       </PageHeader>
       <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
-        <JobsBrowser filters={filters} fixed={{ org: [slug] }} base={`/organizations/${slug}`} alertNoun={orgInText(org.name, org.short_name) ?? undefined} />
+        <JobsBrowser
+          filters={filters}
+          fixed={{ org: [slug] }}
+          base={`/organizations/${slug}`}
+          alertNoun={orgInText(org.name, org.short_name) ?? undefined}
+          // "new UNICEF jobs"; a name without a short form reads "new jobs at the World Bank".
+          alertTitle={isAcronym(org.short_name) ? `new ${org.short_name} jobs` : `new jobs at ${orgInText(org.name, org.short_name) ?? org.name}`}
+        />
         {/* Our own EPSO workbook: after the organization's vacancies, never before them. */}
         {isEuInstitution(org.org_type) ? <EpsoBook className="mt-10" source="org-page" /> : null}
       </div>

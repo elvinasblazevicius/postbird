@@ -108,8 +108,8 @@ export function FindJobsMenu({ employers }: { employers: NavItem[] }) {
 }
 
 /**
- * The alerts button in the header, marked when you are on /alerts. It opens the "Get alerts for
- * this search" panel: in place on a page of results, otherwise on the jobs page (/jobs?alert=1).
+ * The alerts button in the header, marked when you are on /alerts. It opens the "Email me new jobs
+ * for this search" panel: in place on a page of results, otherwise on the jobs page (/jobs?alert=1).
  * On a page reached from a Meta ad (the tag is in the address) it opens /alerts with the same tag,
  * so that visitor keeps seeing the free weekly email only.
  */
@@ -134,7 +134,7 @@ function useAlertsClick() {
       return;
     }
     e.preventDefault();
-    // A page of results has its own "Get alerts for this search" panel: open it right there.
+    // A page of results has its own "Email me new jobs for this search" panel: open it right there.
     const panel = document.getElementById("search-alert") as HTMLDetailsElement | null;
     if (panel) {
       panel.open = true;

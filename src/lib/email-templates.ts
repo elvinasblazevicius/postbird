@@ -382,7 +382,7 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
     : `You're charged ${charge} ${EMAIL_TAX_NOTE}, renewing automatically until you cancel. Cancel any time from your account page.`;
   const billing = `${trial} ${CARD_STATEMENT_LINE}`;
   const steps: [string, string][] = [
-    ["Search the jobs and choose \u201cGet alerts for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
+    ["Search the jobs and choose \u201cEmail me new jobs for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
     ["Add your CV on your account page", "and new vacancies in the places you search are checked against it, requirement by requirement."],
     ["Save vacancies you like", "and we remind you 3 days before each one closes."],
   ];
@@ -655,7 +655,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
     ? `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:24px 0 0">${noFitLine} <a href="${esc(absoluteUrl("/account/matches"))}" style="color:${C.accent};font-weight:600">See all your CV matches</a></p>`
     : "";
 
-  const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(absoluteUrl("/jobs"))}" style="color:${C.accent};font-weight:600">Search the jobs</a> and choose &ldquo;Get alerts for this search&rdquo;, or <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">manage your alerts</a>.</p>`;
+  const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(absoluteUrl("/jobs"))}" style="color:${C.accent};font-weight:600">Search the jobs</a> and choose &ldquo;Email me new jobs for this search&rdquo;, or <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">manage your alerts</a>.</p>`;
   const h = `${total} new ${total === 1 ? "vacancy" : "vacancies"} for you`;
   const html = layout(
     subject,
