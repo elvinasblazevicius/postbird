@@ -2,6 +2,7 @@
  * Feed synchronisation: download every active feed, turn items into jobs,
  * de-duplicate, update, expire, and log everything to sync_runs/sync_items.
  */
+import { OPEN_DAY_ZONE, openDayToday } from "@/lib/open-day";
 import { IMPORT_SETTINGS } from "@/config/import";
 import { sql } from "@/lib/db";
 import { removeDuplicateListings } from "./dedupe";
@@ -10,8 +11,9 @@ import type { RawItem } from "./parse";
 import { normalizeItem, ItemSkipped, type ContentPolicy, type NormalizedJob } from "./extract";
 import { parseFeed, FeedParseError } from "./parse";
 import { refreshOrgLogos } from "./logos";
-import { addEmployerLinksFromBoards } from "./board-links";
+import { addEmployerLinksFromBoards, fillFactsFromBoards, type BoardFacts } from "./board-links";
 import { enrichFromVacancyPages, markLocalOnly, recheckUndatedJobs } from "./enrich";
+import { plausibleDeadline } from "./vacancy-page";
 import { fillEducation } from "./education";
 import { cleanupRateLimits } from "@/lib/rate-limit";
 import { purgeStaleSubscribers } from "@/lib/subscribers";
@@ -19,6 +21,8 @@ import { forgetExpiredSignInLinks } from "@/lib/account";
 import { purgeOpsEvents, recordOpsEvent } from "@/lib/ops-events";
 import { reduceOldClickIds } from "@/lib/analytics";
 import { canonicalizeUrl, isAggregatorUrl, LISTING_HOSTS } from "./url";
+import { isBareFrontPage } from "@/lib/apply-link";
+import { isJunkTitle } from "./title";
 import { knownOrgByHost, knownOrgByName, toOrgRef } from "./extract";
 import { isArticleLink } from "./employer-link";
 import { checkDeepSeekBalance } from "@/lib/ai-credit";
@@ -74,24 +78,30 @@ type ExistingJob = {
   page_deadline: string | null; page_country_code: string | null; page_city: string | null; page_location_text: string | null;
   page_job_type: string | null; page_grade: string | null; page_experience_years: number | null; page_languages: string[] | null;
   live_result: string | null;
+  board_facts: BoardFacts | null;
 };
 
 /**
  * The feed item's facts, with what the employer's vacancy page said (read by the vacancy-page step)
- * filling the gaps, so a re-import never wipes a closing date or place the feed doesn't carry.
+ * filling the gaps, then what a job board's listing page said (fillFactsFromBoards in board-links.ts),
+ * so a re-import never wipes a closing date or place the feed doesn't carry.
  */
-export function withPageFacts(j: NormalizedJob, ex: Pick<ExistingJob, "page_deadline" | "page_country_code" | "page_city" | "page_location_text" | "page_job_type" | "page_grade" | "page_experience_years" | "page_languages">): NormalizedJob {
+export function withPageFacts(j: NormalizedJob, ex: Pick<ExistingJob, "page_deadline" | "page_country_code" | "page_city" | "page_location_text" | "page_job_type" | "page_grade" | "page_experience_years" | "page_languages"> & { board_facts?: BoardFacts | null }): NormalizedJob {
+  const b = ex.board_facts ?? null;
   const noPlace = !j.countryCode && !j.locationText;
+  const pagePlace = Boolean(ex.page_country_code || ex.page_location_text);
+  const boardPlace = noPlace && !pagePlace && b && (b.countryCode || b.locationText) ? b : null;
+  const boardDeadline = b?.deadline ? plausibleDeadline(b.deadline) : null;
   return {
     ...j,
-    deadline: j.deadline ?? (ex.page_deadline ? String(ex.page_deadline).slice(0, 10) : null),
-    countryCode: noPlace ? ex.page_country_code : j.countryCode,
-    city: noPlace ? ex.page_city : j.city,
-    locationText: noPlace ? ex.page_location_text : j.locationText,
-    jobType: j.jobType ?? ex.page_job_type,
-    grade: j.grade ?? ex.page_grade,
-    minExperienceYears: j.minExperienceYears ?? ex.page_experience_years,
-    languages: j.languages?.length ? j.languages : ex.page_languages,
+    deadline: j.deadline ?? (ex.page_deadline ? String(ex.page_deadline).slice(0, 10) : boardDeadline),
+    countryCode: boardPlace ? boardPlace.countryCode : noPlace ? ex.page_country_code : j.countryCode,
+    city: boardPlace ? boardPlace.city : noPlace ? ex.page_city : j.city,
+    locationText: boardPlace ? boardPlace.locationText : noPlace ? ex.page_location_text : j.locationText,
+    jobType: j.jobType ?? ex.page_job_type ?? b?.jobType ?? null,
+    grade: j.grade ?? ex.page_grade ?? b?.grade ?? null,
+    minExperienceYears: j.minExperienceYears ?? ex.page_experience_years ?? b?.experienceYears ?? null,
+    languages: j.languages?.length ? j.languages : ex.page_languages?.length ? ex.page_languages : b?.languages?.length ? b.languages : ex.page_languages,
   };
 }
 
@@ -310,13 +320,19 @@ const HOLD_MAX_HOURS = 6;
 /**
  * Shows the held listings that are ready: complete from the feed (a place, or remote, and a
  * closing date), or whose employer page has been read and the AI asked where it could help (or
- * the page couldn't be read), or held for HOLD_MAX_HOURS. Their listed_at is now, so alerts and
+ * the page couldn't be read), or held for HOLD_MAX_HOURS; and always with an employer. Their listed_at is now, so alerts and
  * the weekly email pick them up as new from this moment. Returns how many were shown.
  */
 export async function markListed(): Promise<number> {
+  // A listing without an employer is not shown until one is found (the AI step, or a rule mapping its source):
+  // it is held, and listed again once it has one.
+  await sql`update jobs set held = true, updated_at = now() where status = 'active' and not held and not is_demo and organization_id is null`;
   const rows = await sql`
     update jobs set held = false, listed_at = now(), updated_at = now()
     where held and (
+      status <> 'active'
+      or organization_id is not null)
+    and (
       status <> 'active'
       or ((country_code is not null or is_remote) and deadline is not null)
       or (page_checked_at is not null and (ai_checked_at is not null or ${!process.env.DEEPSEEK_API_KEY}
@@ -383,7 +399,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     const activeFeedIds = new Set(feeds.map((f) => Number(f.id)));
     if (feeds.length === 0) notes.push("No active feeds. Add one in Admin → Feeds or set INOREADER_FEED_URLS.");
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = openDayToday();
 
     for (const feed of feeds) {
       const feedId = Number(feed.id);
@@ -453,7 +469,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
                  languages, desirable_languages, min_experience_years,
                  summary, description_html, content_policy, published_at, deadline::text as deadline,
                  page_deadline::text as page_deadline, page_country_code, page_city, page_location_text,
-                 page_job_type, page_grade, page_experience_years, page_languages, live_result
+                 page_job_type, page_grade, page_experience_years, page_languages, live_result, board_facts
           from jobs where url_hash = any(${hashes}) or (fingerprint is not null and fingerprint = any(${fps}))`;
         const byHash = new Map(existing.map((e) => [e.url_hash, e]));
         const byFp = new Map(existing.filter((e) => e.fingerprint).map((e) => [e.fingerprint!, e]));
@@ -623,6 +639,16 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
         notes.push(`Vacancy pages were not read: ${(e as Error).message}`);
       }
     }
+    // Scheduled import only: what the employer's page couldn't give, from the job board's listing the vacancy came through.
+    if (isCli && !stoppedEarly) {
+      try {
+        const b = await fillFactsFromBoards(Date.now() + 5 * 60_000);
+        const f = b.filled;
+        if (b.read || f.deadline || f.grade || f.jobType || f.place) notes.push(`Board listings: ${b.read} read for facts (${b.withFacts} with facts). Filled: ${f.deadline} closing dates, ${f.grade} grades, ${f.jobType} contract types, ${f.place} places.`);
+      } catch (e) {
+        notes.push(`Facts from board listings were not read: ${(e as Error).message}`);
+      }
+    }
     if (isCli && !stoppedEarly) {
       try {
         const c = await recheckUndatedJobs();
@@ -640,6 +666,28 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
       update jobs set status = 'removed', removed_reason = 'Links to a job board, not the employer', updated_at = now()
       where status <> 'removed' and (apply_host = any(${LISTING_HOSTS}) or apply_host like any(${LISTING_HOSTS.map((h) => `%.${h}`)}))`;
 
+    // A link only to a website's front page (an employer's home, another job board's home: "https://nato.int/",
+    // "https://prosperglobal.org"): not the vacancy, so the listing is hidden (isBareFrontPage in apply-link.ts).
+    {
+      const bare = await sql<{ id: number; apply_url: string }[]>`
+        select id::int, apply_url from jobs where status = 'active' and not is_demo and apply_url ~* '^https?://[^/?#]+/?$'`;
+      const ids = bare.filter((b) => isBareFrontPage(b.apply_url)).map((b) => b.id);
+      if (ids.length) {
+        // Archived, not removed: a later feed item with the vacancy's own link brings it back.
+        await sql`update jobs set status = 'archived', updated_at = now() where id = any(${ids})`;
+        notes.push(`${ids.length} listings linking only to a website's front page taken down.`);
+      }
+    }
+    // A title that names no vacancy ("{{pageTitle}}", "New Job"): hidden (isJunkTitle in title.ts; such items aren't imported any more).
+    {
+      const junk = (await sql<{ id: number; title: string }[]>`
+        select id::int, title from jobs where status = 'active' and not is_demo
+           and (title ~ '[{}]' or length(title) <= 24)`).filter((r) => isJunkTitle(r.title)).map((r) => r.id);
+      if (junk.length) {
+        await sql`update jobs set status = 'archived', updated_at = now() where id = any(${junk})`;
+        notes.push(`${junk.length} listings whose title names no vacancy hidden.`);
+      }
+    }
     // A funder's programme page taken for the application link (a JICA-funded UN Volunteer post
     // linking to JICA's page about the scheme, see FUNDER_PAGES in employer-link.ts): not the employer's.
     await sql`
@@ -698,7 +746,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
     // Expire / archive / clean up
     const expired = await sql`
       update jobs set status = 'expired', updated_at = now()
-      where status = 'active' and deadline is not null and deadline < (now() at time zone 'utc')::date
+      where status = 'active' and deadline is not null and deadline < (now() at time zone ${OPEN_DAY_ZONE})::date
       returning id`;
     const archived = await sql`
       update jobs set status = 'archived', updated_at = now()

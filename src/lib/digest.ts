@@ -14,6 +14,7 @@
  *  - runDailyJob(): the daily job (billing safety checks, plan emails, then the two above), each
  *    task on its own so one failure doesn't stop the rest.
  */
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import { createHash } from "node:crypto";
 import siteConfig from "@site-config";
 import { deleteAccountsWhosePlanEnded } from "@/lib/delete-account";
@@ -523,7 +524,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
     for (const r of await sql<(Parameters<typeof sameVacancyKey>[0] & { s: number })[]>`
       select a.subscriber_id::int as s, j.title, o.name as org_name, j.country_code, j.city, j.location_text, j.deadline::text as deadline
       from alert_jobs_sent a join jobs j on j.id = a.job_id left join organizations o on o.id = j.organization_id
-      where a.subscriber_id = any(${due.map((d) => d.id)}) and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)
+      where a.subscriber_id = any(${due.map((d) => d.id)}) and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)
         and a.sent_at > now() - interval '120 days'`) {
       if (!sentCopies.has(r.s)) sentCopies.set(r.s, new Set());
       sentCopies.get(r.s)!.add(sameVacancyKey(r));

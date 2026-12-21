@@ -1,3 +1,4 @@
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import type { Reason } from "@/lib/matching/score";
 import { splitKeywords } from "@/lib/keywords";
 import { stripBoardText } from "@/lib/board-text";
@@ -45,6 +46,8 @@ export type JobListItem = {
   local_only?: boolean | null;
   /** The lowest education the vacancy asks for (src/lib/feeds/education.ts). */
   min_education?: string | null;
+  /** No closing date: the text says applications are taken until the post is filled (src/lib/until-filled.ts). */
+  until_filled?: boolean | null;
 };
 
 export type JobDetail = JobListItem & {
@@ -313,7 +316,7 @@ export function activeFilterCount(f: JobFilters): number {
 
 /** A listing is shown while active and not past its published closing date (checked at query time, between syncs). */
 /** Open and shown: a new vacancy is held (not shown anywhere) until its missing details have been looked for (markListed in src/lib/feeds/sync.ts). */
-const isOpen = () => sql`j.status = 'active' and not j.held and (j.deadline is null or j.deadline >= (now() at time zone 'utc')::date)`;
+const isOpen = () => sql`j.status = 'active' and not j.held and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)`;
 
 type Frag = ReturnType<typeof isOpen>;
 
@@ -326,7 +329,7 @@ type Frag = ReturnType<typeof isOpen>;
  */
 export const isListed = () => sql`${isOpen()} and not exists (
   select 1 from jobs d
-  where d.id <> j.id and d.status = 'active' and not d.held and (d.deadline is null or d.deadline >= (now() at time zone 'utc')::date)
+  where d.id <> j.id and d.status = 'active' and not d.held and (d.deadline is null or d.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)
     and lower(btrim(d.title)) = lower(btrim(j.title))
     and d.organization_id is not distinct from j.organization_id
     and d.country_code is not distinct from j.country_code
@@ -411,7 +414,7 @@ export const listColumns = () => sql`
   case when o.logo is not null and not ${logoProtectedSql("o")} then o.slug end as org_logo,
   j.country_code, j.city, j.location_text, j.is_remote, j.category, j.job_type, j.grade,
   j.published_at, j.first_seen_at, j.deadline::text as deadline, j.status, j.is_demo, j.apply_url,
-  j.min_experience_years, j.languages, o.org_type, j.local_only, j.min_education`;
+  j.min_experience_years, j.languages, o.org_type, j.local_only, j.min_education, j.until_filled`;
 
 /** The location text normalized exactly like normalizePlace() in src/lib/country-match.ts. */
 const FOLD_FROM_SQL = [...FOLD_FROM].join("") + [...FOLD_FROM].map((c) => c.toUpperCase()).join("") + DROP_CHARS;
@@ -902,8 +905,11 @@ function gradeCondition(grade: string): Frag {
   // A title naming the group counts as that group when no grade was parsed (titleGradeGroup in src/lib/grades.ts).
   if (group?.value === "NO" || group?.value === "P" || group?.value === "G") return sql`(${gradeKey()} = any(${[...group.grades, group.value]}))`;
   if (group) return sql`j.grade = any(${group.grades})`;
+  // General Service grades are stored "G-4" (older listings "GS-4"): either spelling finds both.
+  const gs = grade.match(/^GS?-([1-7])$/i);
+  if (gs) return sql`j.grade = any(${[`G-${gs[1]}`, `GS-${gs[1]}`]})`;
   // Other organizations' own grades ("CF1–CF6"), as parseFilters reads them (upper case).
-  return sql`upper(j.grade) = ${grade}`;
+  return sql`upper(j.grade) = ${grade.toUpperCase()}`;
 }
 
 /**
@@ -987,7 +993,7 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
     c.type = orUnstated("type", orTitle(sql`j.job_type = any(${f.type})`, typeWord ? sql`(pb_fold(j.title) ~ ${typeWord} or pb_fold(o.name) ~ ${typeWord})` : null));
   }
   if (f.posted) c.posted = sql`coalesce(j.published_at, j.first_seen_at) >= now() - make_interval(days => ${Number(f.posted)})`;
-  if (f.closing) c.closing = sql`j.deadline is not null and j.deadline <= (now() at time zone 'utc')::date + ${Number(f.closing)}::int`;
+  if (f.closing) c.closing = sql`j.deadline is not null and j.deadline <= (now() at time zone ${OPEN_DAY_ZONE})::date + ${Number(f.closing)}::int`;
   // Same rule as isLocalOnly() in src/lib/grades.ts: the parsed grade, or words in the title.
   if (f.hidelocal) c.hidelocal = sql`(coalesce(j.grade, '') !~ ${LOCAL_ONLY_GRADE_SQL} and lower(j.title) !~ ${LOCAL_ONLY_TITLE_SQL} and j.title !~ ${NO_LEVEL_CAPS_SQL} and not coalesce(j.local_only, false))`;
   // Internships and traineeships: the contract type, or the word in the (folded) title. Whole words only, so
@@ -1102,7 +1108,7 @@ export async function searchJobs(input: JobFilters, pageSize: number = LISTING_S
  */
 export async function closedMatches(input: JobFilters, listedAfter: Date, listedUntil: Date): Promise<string[]> {
   const f = withSearchIntent(input);
-  const today = sql`(now() at time zone 'utc')::date`;
+  const today = sql`(now() at time zone ${OPEN_DAY_ZONE})::date`;
   const where = Object.values(filterConditions(f, "all")).reduce<Frag>((w, c) => sql`${w} and ${c}`, sql`
     j.status in ('active', 'expired') and not j.held and not j.is_demo
     and j.listed_at > ${listedAfter} and j.listed_at <= ${listedUntil}
@@ -1161,7 +1167,7 @@ export async function savedJobsClosingSoon(subscriberIds: number[] | null, days:
     where ${subscriberIds ? sql`sj.subscriber_id = any(${subscriberIds}) and` : sql``}
       sj.reminded_at is null and coalesce(sj.stage, 'saved') = 'saved'
       and ${isListed()} and not j.is_demo
-      and j.deadline is not null and j.deadline <= (now() at time zone 'utc')::date + ${days}::int
+      and j.deadline is not null and j.deadline <= (now() at time zone ${OPEN_DAY_ZONE})::date + ${days}::int
     order by j.deadline asc, j.id`;
   const out = new Map<number, JobListItem[]>();
   for (const { subscriber_id, ...job } of rows) {
@@ -1474,7 +1480,7 @@ export async function weekInReview(): Promise<WeekInReview> {
 export async function closingSoonJobs(limit = 6) {
   return sql<JobListItem[]>`
     select ${listColumns()} from jobs j left join organizations o on o.id = j.organization_id
-    where ${isListed()} and j.deadline is not null and j.deadline <= (now() at time zone 'utc')::date + 14
+    where ${isListed()} and j.deadline is not null and j.deadline <= (now() at time zone ${OPEN_DAY_ZONE})::date + 14
     order by j.deadline asc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc limit ${limit}`;
 }
 
@@ -1711,7 +1717,7 @@ export async function vacancyBreakdown(): Promise<{ active: number; listed: numb
     select count(*) filter (where j.status = 'active')::int as active,
            count(*) filter (where ${isListed()})::int as listed,
            count(*) filter (where j.status = 'active' and j.held)::int as held,
-           count(*) filter (where j.status = 'active' and not j.held and j.deadline < (now() at time zone 'utc')::date)::int as past_deadline
+           count(*) filter (where j.status = 'active' and not j.held and j.deadline < (now() at time zone ${OPEN_DAY_ZONE})::date)::int as past_deadline
     from jobs j where j.status = 'active'`;
   return { active: r.active, listed: r.listed, held: r.held, pastDeadline: r.past_deadline, duplicates: Math.max(0, r.active - r.listed - r.held - r.past_deadline) };
 }

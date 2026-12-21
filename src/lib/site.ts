@@ -1,3 +1,4 @@
+import { openDayToday } from "@/lib/open-day";
 import siteConfig from "@site-config";
 import { categoryBySlug } from "@/config/categories";
 import { DUTY_STATIONS } from "@/config/cities";
@@ -73,7 +74,8 @@ export function formatShortDate(d: Date | string | null | undefined, now: Date =
 
 export function daysUntil(deadline: string | null): number | null {
   if (!deadline) return null;
-  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z").getTime();
+  // Days counted as the listing counts them (src/lib/open-day.ts): "Closes today" until the closing day ends in US Pacific time.
+  const today = new Date(openDayToday() + "T00:00:00Z").getTime();
   return Math.round((new Date(`${deadline}T00:00:00Z`).getTime() - today) / 86_400_000);
 }
 

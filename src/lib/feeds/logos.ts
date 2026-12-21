@@ -11,7 +11,8 @@
  *    of their emblems);
  *  - the Red Cross and Red Crescent Movement: the ICRC, the IFRC and the
  *    national societies (the emblems are protected by the Geneva Conventions),
- *    recognised by name or by website (see EMBLEM_NAME_RE, EMBLEM_DOMAIN_RE).
+ *    recognised by name or by website (see EMBLEM_NAME_RE, EMBLEM_DOMAIN_RE);
+ *  - NATO (and its agencies) and INTERPOL, whose emblems need their permission.
  */
 import { sql } from "@/lib/db";
 
@@ -36,8 +37,12 @@ export const EMBLEM_DOMAIN_RE = [
   "rotkreuz", "rodekruis", "r[oø]e?dekors", "drk\\.de", "kizilay",
 ].join("|");
 
-const nameRe = new RegExp(EMBLEM_NAME_RE, "i");
-const domainRe = new RegExp(EMBLEM_DOMAIN_RE, "i");
+/** Organizations whose emblems may be used only with their permission: NATO (and its agencies) and INTERPOL. Same syntax rules. */
+export const PERMISSION_NAME_RE = ["(^|[^a-z])nato([^a-z]|$)", "north atlantic treaty", "interpol"].join("|");
+export const PERMISSION_DOMAIN_RE = ["nato\\.int", "interpol\\.int"].join("|");
+
+const nameRe = new RegExp(`${EMBLEM_NAME_RE}|${PERMISSION_NAME_RE}`, "i");
+const domainRe = new RegExp(`${EMBLEM_DOMAIN_RE}|${PERMISSION_DOMAIN_RE}`, "i");
 
 /** Whether this organization's emblem must never be fetched, stored or served. Pure, so it is unit-tested. */
 export function isLogoProtected(o: { name?: string | null; short_name?: string | null; org_type?: string | null; website?: string | null; domains?: readonly string[] }): boolean {
@@ -54,7 +59,9 @@ export const logoProtectedSql = (alias: string) => {
   const t = sql(alias);
   return sql`(coalesce(${t}.org_type, '') = any(${[...NO_LOGO_ORG_TYPES]})
     or concat_ws(' ', ${t}.name, ${t}.short_name) ~* ${EMBLEM_NAME_RE}
-    or coalesce(${t}.website, '') ~* ${EMBLEM_DOMAIN_RE})`;
+    or coalesce(${t}.website, '') ~* ${EMBLEM_DOMAIN_RE}
+    or concat_ws(' ', ${t}.name, ${t}.short_name) ~* ${PERMISSION_NAME_RE}
+    or coalesce(${t}.website, '') ~* ${PERMISSION_DOMAIN_RE})`;
 };
 
 /**
