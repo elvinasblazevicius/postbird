@@ -278,8 +278,8 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
 /** The jobs pages' one filter form. */
 const FORM_ID = "job-filters";
 
-/** The free alert buttons beside search results: outlined blue (solid blue is the header's "Get job alerts", gold is Premium). 44px on phones, 36px on wider screens. */
-// Gold, the colour of Premium: alerts are the main thing an account gives (daily with Premium, weekly free).
+/** The alert buttons beside search results: gold, the colour of Premium (alerts are the main thing an account gives:
+ *  daily with Premium, weekly free), so they stand out from the blue search controls. 44px on phones, 36px on wider screens. */
 const ALERT_BUTTON = "btn btn-gold sm:min-h-9";
 
 export async function JobsBrowser({

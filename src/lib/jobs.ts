@@ -3,7 +3,7 @@ import { splitKeywords } from "@/lib/keywords";
 import { stripBoardText } from "@/lib/board-text";
 import { cache } from "react";
 import { ALL_CATEGORIES, categoryBySlug } from "@/config/categories";
-import { countryByCode, countryBySlug } from "@/config/countries";
+import { COUNTRIES, countryByCode, countryBySlug } from "@/config/countries";
 import { GRADE_GROUPS, LANGUAGES, ORG_TYPES, REGIONS, regionBySlug, regionOf } from "@/config/regions";
 import { LISTING_SETTINGS } from "@/config/import";
 import { countriesInLocation, DROP_CHARS, FOLD_FROM, FOLD_TO, locationPatterns } from "@/lib/country-match";
@@ -839,12 +839,14 @@ function filterConditions(f: JobFilters, mode: MatchMode = "all"): Partial<Recor
   // Left out: vacancies at these organizations (a vacancy without one stays).
   if (f.xorg?.length) c.xorg = sql`coalesce(o.slug, '') <> all(${f.xorg})`;
   if (f.xwhere?.length) {
-    // Left out: vacancies in these places, by the same rule as "where" (placeCondition: the vacancy's
-    // country, or any country its location names, so "Nairobi, Kenya; Kampala, Uganda" goes with either).
-    // Remote and home-based vacancies stay (they can usually be done from elsewhere), and so does a
-    // vacancy with no known place: coalesce, as placeCondition is null without a country.
+    // Left out: vacancies only in these places, by the same rule as "where" (placeCondition: the vacancy's
+    // country, or any country its location names). A vacancy that also names a place not left out stays
+    // ("Nairobi, Kenya; Kampala, Uganda" with Kenya left out: it can still be done in Uganda). Remote and
+    // home-based vacancies stay (they can usually be done from elsewhere), and so does a vacancy with no
+    // known place: coalesce, as placeCondition is null without a country.
     const codes = [...new Set(f.xwhere.flatMap((x) => (x.startsWith("region-") ? regionBySlug(x.slice(7))?.codes ?? [] : countryBySlug(x)?.code ?? [])))];
-    if (codes.length) c.xwhere = sql`(${remoteCondition()} or not coalesce(${placeCondition(codes)}, false))`;
+    const others = COUNTRIES.map((k) => k.code).filter((k) => !codes.includes(k));
+    if (codes.length) c.xwhere = sql`(${remoteCondition()} or not coalesce(${placeCondition(codes)}, false) or coalesce(${placeCondition(others)}, false))`;
   }
   if (f.country?.length || f.region?.length) {
     // Any of the chosen countries and regions (one "where" filter).

@@ -13,21 +13,21 @@ const RETRY_KEY = "pb_page_retry";
 export default function ErrorPage({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const [retrying, setRetrying] = useState(true);
   useEffect(() => {
-    let last = 0;
+    // One automatic retry, not a loop: a second failure within half a minute shows the message. Without
+    // storage the retry can't be remembered across the reload, so there is none (the message at once).
+    let retry = false;
     try {
-      last = Number(sessionStorage.getItem(RETRY_KEY)) || 0;
+      const last = Number(sessionStorage.getItem(RETRY_KEY)) || 0;
+      if (Date.now() - last >= 30_000) {
+        sessionStorage.setItem(RETRY_KEY, String(Date.now()));
+        retry = true;
+      }
     } catch {
-      /* no storage: one retry per page view */
+      retry = false;
     }
-    // One automatic retry, not a loop: a second failure within half a minute shows the message.
-    if (Date.now() - last < 30_000) {
+    if (!retry) {
       const t = window.setTimeout(() => setRetrying(false), 0);
       return () => window.clearTimeout(t);
-    }
-    try {
-      sessionStorage.setItem(RETRY_KEY, String(Date.now()));
-    } catch {
-      /* no storage */
     }
     const t = window.setTimeout(() => window.location.reload(), 1500);
     return () => window.clearTimeout(t);

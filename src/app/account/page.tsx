@@ -209,12 +209,15 @@ export default async function AccountPage() {
                     {" · "}
                     <Link href={s.search ? `/jobs?${s.search}` : "/jobs"} className="text-accent underline underline-offset-2">See matching jobs</Link>
                   </p>
-                  <RenameSearchForm t={acct.manage_token} id={s.id} name={s.name} title={title} />
                 </div>
                 <div className="flex items-center gap-2">
                   {/* Edit: the search page with this alert's filters; its button then saves the changes over this alert. */}
-                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(title)}`} aria-label={`Edit alert: ${title}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
+                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(alertDescription(s))}`} aria-label={`Edit alert: ${title}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
                   <RemoveSearchButton t={acct.manage_token} id={s.id} name={title} />
+                </div>
+                {/* Its own row across the full width, so the name field isn't squeezed beside the buttons on phones. */}
+                <div className="col-span-2 -mt-1">
+                  <RenameSearchForm t={acct.manage_token} id={s.id} name={s.name} title={title} />
                 </div>
               </li>
               );

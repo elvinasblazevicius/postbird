@@ -60,16 +60,16 @@ describe.skipIf(!TEST_DB)("leave out places (database)", () => {
 
   const titles = async (f: Parameters<typeof jobs.searchJobs>[0]) => (await jobs.searchJobs(f, 50)).items.map((j) => j.title).sort();
 
-  it("leaves out a country's vacancies, also listings that name it, and keeps remote and placeless ones", async () => {
-    expect(await titles({ xwhere: ["kenya"] })).toEqual(["Home Based Officer", "Kampala Officer", "Paris Officer", "Placeless Officer", "Telework Officer"]);
+  it("leaves out a country's vacancies, keeps those that also name another place, and remote and placeless ones", async () => {
+    expect(await titles({ xwhere: ["kenya"] })).toEqual(["Home Based Officer", "Kampala Officer", "Paris Officer", "Placeless Officer", "Telework Officer", "Two Country Officer"]);
     expect(await titles({ xwhere: ["kenya", "uganda"] })).toEqual(["Home Based Officer", "Paris Officer", "Placeless Officer", "Telework Officer"]);
   });
 
   it("leaves out a whole region, and works with Where and the other filters", async () => {
     expect(await titles({ xwhere: ["region-africa"] })).toEqual(["Home Based Officer", "Paris Officer", "Placeless Officer", "Telework Officer"]);
     expect(await titles({ xwhere: ["region-europe"], q: "officer" })).not.toContain("Paris Officer");
-    // Where Kenya or Uganda, but not Kenya: Uganda only (the two-country listing names Kenya, so it goes).
-    expect(await titles({ country: ["kenya", "uganda"], xwhere: ["kenya"] })).toEqual(["Home Based Officer", "Kampala Officer", "Telework Officer"]);
+    // Where Kenya or Uganda, but not Kenya: Uganda, and the two-country listing (it can be done in Uganda).
+    expect(await titles({ country: ["kenya", "uganda"], xwhere: ["kenya"] })).toEqual(["Home Based Officer", "Kampala Officer", "Telework Officer", "Two Country Officer"]);
   });
 
   it("keeps the counts right", async () => {
@@ -77,8 +77,8 @@ describe.skipIf(!TEST_DB)("leave out places (database)", () => {
     // Removing the filter shows every vacancy again.
     expect(f.without.xwhere).toBe(7);
     expect(f.countries.find((c) => c.slug === "france")?.count).toBe(1);
-    expect(f.countries.find((c) => c.slug === "uganda")?.count).toBe(1);
-    expect(await jobs.countJobs({ xwhere: ["kenya"] })).toBe(5);
+    expect(f.countries.find((c) => c.slug === "uganda")?.count).toBe(2); // Kampala, and the Kenya-and-Uganda listing
+    expect(await jobs.countJobs({ xwhere: ["kenya"] })).toBe(6);
   });
 
   it("is honoured by the email alerts", async () => {

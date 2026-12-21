@@ -165,12 +165,16 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
     const chosenOut = filters.xwhere ?? [];
     const plain = placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
     return (
+      <div>
       <MultiCombobox name="xwhere" label="Leave out places" idPrefix={`${idPrefix}-x`} groups={plain} chosen={chosenOut} max={MAX_PLACES} chipsBelow={chipsBelow}
         placeholder="Type a place to leave out" itemNoun="place" itemsNoun="places" anyHint="Vacancies there are not shown, except remote ones">
         <RepeatSelect name="xwhere" label="Leave out places" idPrefix={`${idPrefix}-x`} chosen={chosenOut} max={MAX_PLACES}
           groups={plain.map((g) => ({ label: g.label, options: g.options.map((o) => ({ value: o.value, label: o.name })) }))}
           anyLabel="None left out" chooseLabel="Choose a place" addLabel="Leave out another" addHint="Vacancies there are not shown, except remote ones" removeLabel="Show this place again" itemNoun="place" />
       </MultiCombobox>
+      {/* Said where it shows, so a remote job based in a left-out country doesn't look like a mistake. */}
+      <p className="mt-1 text-sm text-slate">Remote jobs, and jobs also open in other places, still show.</p>
+      </div>
     );
   }
   const chosen = chosenPlaces(filters);
@@ -643,7 +647,7 @@ export function WatchFieldset({ facets, filters, hint, hideLegend = false, part 
     <div>
       <label htmlFor="watch-q" className="mb-1.5 block text-sm font-medium text-ink">{keywordsLabel}{part === "keywords" ? <span className="font-normal text-slate"> (optional)</span> : null}</label>
       {/* type="search" and autoComplete off: browsers otherwise offer (or fill in) the email address here. */}
-      <input id="watch-q" name="watch_q" type="search" defaultValue={filters.q ?? ""} maxLength={120} placeholder={keywordsPlaceholder} className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
+      <input id="watch-q" name="watch_q" type="search" aria-describedby={part === "keywords" ? "watch-q-hint" : undefined} defaultValue={filters.q ?? ""} maxLength={120} placeholder={keywordsPlaceholder} className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
     </div>
   );
   if (part === "keywords") return keywords;
