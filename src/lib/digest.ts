@@ -16,6 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import siteConfig from "@site-config";
+import { deleteAccountsWhosePlanEnded } from "@/lib/delete-account";
 import { continueUrl, weeklyCheckoutLinks } from "@/lib/billing/checkout-links";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { runPlanEmails, type PlanEmailsResult } from "@/lib/billing/notices";
@@ -787,6 +788,9 @@ export async function runDailyJob(): Promise<DailyJobResult> {
     const failedCancels = billing.unconfirmed.failed + billing.cancelRetries.failed;
     if (failedCancels) await recordOpsEvent("emails", `${failedCancels} subscription(s) could not be canceled in Stripe; see Admin → Overview → Billing flags.`);
   }
+  // After the billing checks, which end plans whose "canceled" event never arrived: accounts their members asked
+  // to have deleted when the plan ends ("Delete my account when my plan ends", src/lib/delete-account.ts).
+  await task("Deleting accounts whose plan ended", () => deleteAccountsWhosePlanEnded());
   const planEmails = await task("Plan emails", () => runPlanEmails());
   const digest = await task("Weekly email", () => runDigest());
   // A run that sent nothing because everything failed is shown on Admin → Overview too.

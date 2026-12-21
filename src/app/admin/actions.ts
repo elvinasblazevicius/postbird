@@ -472,3 +472,36 @@ export async function adminDeleteAccountAction(form: FormData): Promise<void> {
     : "Account deleted, with its alerts, saved jobs, CV and settings.",
   ));
 }
+
+/**
+ * Admin → Subscribers: "Delete when the plan ends", for someone with a running paid plan who asked by email to have
+ * their account deleted. The plan is set to end at the end of its period in Stripe (no further charge) and the daily
+ * job deletes the account once it has ended (deleteWhenPlanEnds in src/lib/delete-account.ts). Refunds are made in
+ * the Stripe dashboard.
+ */
+export async function adminDeleteWhenPlanEndsAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = parseId(form.get("id"));
+  if (id === null || !ticked(form)) redirect(subscribersNote("Tick the box to confirm, then click again."));
+  const { deleteWhenPlanEnds } = await import("@/lib/delete-account");
+  const { formatDate } = await import("@/lib/site");
+  const r = await deleteWhenPlanEnds(id, "admin");
+  revalidatePath("/admin/subscribers");
+  redirect(subscribersNote(
+    r.outcome === "scheduled" ? `Plan set to end${r.endsAt ? ` on ${formatDate(r.endsAt)}` : ""} with no further charge; the account is deleted when it ends.`
+    : r.outcome === "no-plan" ? "They have no running paid plan: delete the account now instead."
+    : r.outcome === "unavailable" ? "Not changed: Stripe couldn't be asked to cancel the plan. Try again in a minute."
+    : "That account was already deleted.",
+  ));
+}
+
+/** Admin → Subscribers: takes back "Delete when the plan ends" (the plan stays set to end). */
+export async function adminKeepAccountAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = parseId(form.get("id"));
+  if (id === null) redirect(subscribersNote("Unknown subscriber."));
+  const { keepAccount } = await import("@/lib/delete-account");
+  const kept = await keepAccount(id);
+  revalidatePath("/admin/subscribers");
+  redirect(subscribersNote(kept ? "The account is kept. The plan still ends as set." : "That account wasn't set to be deleted."));
+}
