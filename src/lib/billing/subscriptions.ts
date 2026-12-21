@@ -745,6 +745,11 @@ async function writeSubscription(tx: Tx, sub: SubscriptionSnapshot, b: BillingFi
       current_period_end = ${b.currentPeriodEnd},
       canceled_at = ${b.canceledAt},
       cancel_at = ${b.cancelAt},
+      -- "Delete my account when my plan ends" (src/lib/delete-account.ts) no longer holds once the plan runs on
+      -- without an end (resumed in Stripe, or a new plan), but only by a change after it was asked for: an older
+      -- event delivered late must not undo it.
+      delete_requested_at = case when ${live}::boolean and ${b.cancelAt}::timestamptz is null and s.delete_requested_at < ${occurredAt}::timestamptz then null else s.delete_requested_at end,
+      delete_requested_by = case when ${live}::boolean and ${b.cancelAt}::timestamptz is null and s.delete_requested_at < ${occurredAt}::timestamptz then null else s.delete_requested_by end,
       billing_event_at = ${occurredAt},
       -- The plan is daily alerts (weekly stays a choice on the account page), and the first one
       -- is due with the next daily run (plan_started_at, see runAlerts).

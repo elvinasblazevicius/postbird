@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 const ESSENTIALS = "https://traineeships.ec.europa.eu/about/programme-essentials_en";
 const ELIGIBILITY = "https://traineeships.ec.europa.eu/who-can-apply/eligibiliy-criteria_en";
 const PROCESS = "https://traineeships.ec.europa.eu/how-apply/process-overview_en";
-const EU_CAREERS = "https://eu-careers.europa.eu/en/node/15983";
+const ABOUT = "https://traineeships.ec.europa.eu/about_en";
 
 export default function BlueBookGuide() {
   return (
@@ -102,7 +102,7 @@ export default function BlueBookGuide() {
         { label: "European Commission traineeships: programme essentials", href: ESSENTIALS },
         { label: "European Commission traineeships: eligibility criteria", href: ELIGIBILITY },
         { label: "European Commission traineeships: application process", href: PROCESS },
-        { label: "EU Careers: Blue Book traineeships", href: EU_CAREERS },
+        { label: "European Commission traineeships: about the Blue Book traineeship", href: ABOUT },
       ]}
     />
   );

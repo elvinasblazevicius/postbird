@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isMetaVisit, META_VISIT_QUERY } from "@/lib/ad-visit";
 
 /**
@@ -16,6 +17,8 @@ const isActive = (pathname: string, href: string) => pathname === href || pathna
 /**
  * Open/closed state for a menu that closes on Escape, on a tap or click outside it and when the
  * page changes (the state remembers the page it was opened on, so a new page starts closed).
+ * Outside the header, a tap only closes the menu: an invisible backdrop (MenuBackdrop) takes it, so
+ * the link or button under the finger isn't opened as well.
  */
 function useMenu() {
   const pathname = usePathname() ?? "";
@@ -26,6 +29,8 @@ function useMenu() {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
+      // The backdrop closes the menu on its own click (closing here would remove it before the click lands on what is under it).
+      if ((e.target as Element | null)?.closest?.("[data-menu-backdrop]")) return;
       if (root.current && !root.current.contains(e.target as Node)) setOpenOn(null);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -44,6 +49,16 @@ function useMenu() {
   return { pathname, open, toggle: () => setOpenOn(open ? null : pathname), close: () => setOpenOn(null), root, trigger };
 }
 
+/**
+ * While a menu is open: a clear layer over the page under the header (the header stays usable), which
+ * takes a tap or click outside the menu and only closes it. In <body>, as the header's blur would
+ * otherwise hold a fixed layer inside the header.
+ */
+function MenuBackdrop({ open, close }: { open: boolean; close: () => void }) {
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(<div data-menu-backdrop="" aria-hidden="true" className="fixed inset-0 z-30" onClick={close} />, document.body);
+}
+
 const chevron = (open: boolean) => (
   <svg viewBox="0 0 12 12" className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true">
     <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -60,6 +75,7 @@ export function FindJobsMenu({ employers }: { employers: NavItem[] }) {
   const active = isActive(pathname, "/jobs") || employers.some((e) => isActive(pathname, e.href));
   return (
     <div ref={root} className="relative flex items-center">
+      <MenuBackdrop open={open} close={close} />
       <Link
         href="/jobs"
         aria-current={pathname === "/jobs" ? "page" : undefined}
@@ -187,6 +203,7 @@ export function MobileMenu({ main, employers, more }: { main: NavItem[]; employe
   );
   return (
     <div ref={root} className="relative">
+      <MenuBackdrop open={open} close={close} />
       <button
         ref={trigger}
         type="button"

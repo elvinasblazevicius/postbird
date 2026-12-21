@@ -8,6 +8,7 @@ import { HeroFlagRibbon } from "@/components/hero-countries";
 import { PageHeader } from "@/components/page-header";
 import { PremiumInterestForm } from "@/components/token-forms";
 import { BILLING_LIVE } from "@/lib/billing/live";
+import { planFromQuery } from "@/lib/early-access-copy";
 import { employersPhrase, euListingsOpen } from "@/lib/eu-claim";
 import { getJob } from "@/lib/jobs";
 import { describeSearch, searchFromAlertStep } from "@/lib/saved-searches";
@@ -45,6 +46,8 @@ export default async function TrialPage({ searchParams }: Props) {
   const remind = typeof sp.remind === "string" ? sp.remind : "";
   const remindId = /^\d{1,12}$/.test(remind) ? Number(remind) : null;
   const remindJob = remindId ? await getJob(remindId) : null;
+  // The plan chosen on /pricing, preselected in the form (and kept when the visitor starts over with other keywords).
+  const plan = planFromQuery(sp.plan);
 
   return (
     <>
@@ -58,8 +61,8 @@ export default async function TrialPage({ searchParams }: Props) {
         intro={
           BILLING_LIVE ? (
             <>
-              New matching vacancies by email every day, a reminder before vacancies you saved close, and AI matching to your CV. {p.trialDays} days free,
-              then {p.priceSummary}.
+              New matching vacancies by email every day, a reminder before vacancies you saved close, AI matching to your CV, and no ads while you&apos;re
+              signed in. {p.trialDays} days free, then {p.priceSummary}.
             </>
           ) : (
           <>
@@ -78,7 +81,7 @@ export default async function TrialPage({ searchParams }: Props) {
         {BILLING_LIVE ? (
           // Phones: the header's intro is hidden (compact), so the offer in one line, with the form right below.
           <p className="mb-5 text-[0.95rem] text-ink sm:hidden">
-            Be among the first to apply: new matches every day, a reminder before vacancies you saved close, and AI matching to your CV. {p.trialDays} days free.
+            Be among the first to apply: new matches every day, a reminder before vacancies you saved close, AI matching to your CV, and no ads when signed in. {p.trialDays} days free.
           </p>
         ) : null}
         {remindJob ? (
@@ -110,13 +113,14 @@ export default async function TrialPage({ searchParams }: Props) {
             source={search || restart ? "search-alert" : remindJob ? "deadline-reminder" : "pricing"}
             search={search ?? undefined}
             remindJobId={remindJob ? remindJob.id : undefined}
+            plan={plan}
             watch={
               // Only the keywords here (fewer steps before the trial): a search the visitor came from is kept
               // instead, and more searches (organization, place, grade) are added on the account page.
               searchLabel ? (
                 <p className="rounded-xl border border-sky-rule bg-sky-wash px-4 py-3 text-[0.95rem] text-ink">
                   Your daily alerts will follow your search: <strong>{searchLabel}</strong>. You can add more searches after signing up.{" "}
-                  <a href="/pricing/trial?restart=search#alert-signup" className="font-medium text-accent underline underline-offset-2">Start over with other keywords</a>
+                  <a href={`/pricing/trial?restart=search${plan ? `&plan=${plan}` : ""}#alert-signup`} className="font-medium text-accent underline underline-offset-2">Start over with other keywords</a>
                 </p>
               ) : (
                 // Open and optional, above the plans: without keywords the daily email carries every new vacancy

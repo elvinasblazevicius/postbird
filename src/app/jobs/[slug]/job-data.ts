@@ -1,3 +1,4 @@
+import { openDayToday } from "@/lib/open-day";
 import { cache } from "react";
 import { getJob, type JobDetail } from "@/lib/jobs";
 import { newerIndexableCopy } from "@/lib/job-page";
@@ -15,7 +16,7 @@ export const loadJob = cache(async (param: string) => {
 
 /** Open: still listed by its source and not past its published closing date. */
 export function isJobOpen(job: JobDetail) {
-  return job.status === "active" && (!job.deadline || job.deadline >= new Date().toISOString().slice(0, 10));
+  return job.status === "active" && (!job.deadline || job.deadline >= openDayToday());
 }
 
 /**

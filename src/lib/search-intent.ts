@@ -15,7 +15,7 @@ export type SearchIntent = {
   remote?: boolean;
   type?: string;
   country?: string;
-  /** A grade written in the search ("p3", "P-3", "NOA", "GS-6"), normalized ("P-3", "NO-A", "GS-6"). */
+  /** A grade written in the search ("p3", "P-3", "NOA", "GS-6"), normalized ("P-3", "NO-A", "G-6"). */
   grade?: string;
   /** A language the language filter knows ("french" → "French"; see languageFromWord). */
   lang?: string;
@@ -59,6 +59,11 @@ const INTERNSHIP_WORDS = new Set(["intern", "interns", "internship", "internship
 const CONSULTANCY_WORDS = new Set(["consultancy", "consultancies", "consultant", "consultants"]);
 const VOLUNTEER_WORDS = new Set(["volunteer", "volunteers", "volunteering"]);
 const FELLOWSHIP_WORDS = new Set(["fellowship", "fellowships"]);
+/** The EU's contract types of two words, and the contract-type filter's value (JOB_TYPES in src/lib/jobs.ts). Plural first. */
+const AGENT_PHRASES: [string, string][] = [
+  ["contract agents", "Contract agent"], ["contract agent", "Contract agent"],
+  ["temporary agents", "Temporary agent"], ["temporary agent", "Temporary agent"],
+];
 
 /**
  * Region words and the "Where" filter's region they pick (slugs of REGIONS in src/config/regions.ts).
@@ -96,6 +101,14 @@ const REGION_PHRASES: [string, string][] = ([
   ["pacific", "pacific"],
 ] as [string, string][]).sort((a, b) => b[0].length - a[0].length);
 
+/**
+ * Parts of a region people type that the "Where" picker has no entry of its own for ("East Africa",
+ * "Sub-Saharan Africa"), for the region that holds them; the picker offers the region and says so.
+ */
+export function regionParts(slug: string): string[] {
+  return REGION_PHRASES.filter(([phrase, s]) => s === slug && phrase !== slug.replace(/-/g, " ")).map(([phrase]) => phrase.replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase()));
+}
+
 /** The region slugs REGION_PHRASES names (a test checks each is a REGIONS slug). */
 export const SEARCH_REGION_SLUGS = [...new Set(REGION_PHRASES.map(([, slug]) => slug))];
 
@@ -127,8 +140,10 @@ export function foldText(s: string): string {
 const tidyQuery = (s: string) =>
   s.toLowerCase()
     .replace(/[“”"'’,;:!?()<>[\]{}=*\\]/g, " ")
-    // "M & E", "m and e" → "m&e" (one word, see ABBREVIATIONS)
+    // "M & E", "m and e" → "m&e" (one word, see ABBREVIATIONS); so is the name written out ("monitoring and
+    // evaluation", "monitoring & evaluation"), so both find the same vacancies.
     .replace(/(^|\s)m\s*(?:&|and)\s*e(?=\s|$)/g, "$1m&e")
+    .replace(/(^|\s)monitoring\s*(?:&|and|\/|-)?\s*evaluation(?=\s|$)/g, "$1m&e")
     .split(/\s+/)
     // Emoji, lone punctuation and the like match nothing useful.
     .filter((w) => /[\p{L}\p{N}]/u.test(w))
@@ -149,12 +164,37 @@ export function quotedPhrases(q: string | undefined | null): string[] {
  * Monitoring and evaluation category and titles such as "M&E Officer" or "M & E Specialist".
  */
 export const ABBREVIATIONS: Record<string, { categories: string[]; title: string }> = {
-  "m&e": { categories: ["monitoring-evaluation"], title: "\\mm ?& ?e\\M|\\mmeal\\M" },
+  // The title pattern also takes the name written out ("Monitoring and Evaluation Officer"), so the
+  // abbreviation and the full name find the same titles (LONG_FORMS is the other way round).
+  "m&e": { categories: ["monitoring-evaluation"], title: "\\mm ?& ?e\\M|\\mmeal\\M|\\mmonitoring[ ,/-]+((and|&) )?evaluation" },
   meal: { categories: ["monitoring-evaluation"], title: "\\mmeal\\M" },
-  hr: { categories: ["human-resources"], title: "\\mhr\\M" },
-  it: { categories: ["it"], title: "\\mit\\M" },
-  ict: { categories: ["it"], title: "\\mict\\M" },
-  gbv: { categories: ["gender"], title: "\\m(gbv|vbg)\\M" },
+  hr: { categories: ["human-resources"], title: "\\mhr\\M|\\mhuman resources?\\M" },
+  it: { categories: ["it"], title: "\\mit\\M|\\minformation (and communications? )?technology\\M" },
+  ict: { categories: ["it"], title: "\\mict\\M|\\minformation and communications? technology\\M" },
+  gbv: { categories: ["gender"], title: "\\m(gbv|vbg)\\M|\\mgender[ -]based violence\\M" },
+  wash: { categories: ["wash"], title: "\\m(wash|watsan)\\M|\\mwater,? sanitation\\M" },
+  // No category of their own: the abbreviation or the name in the title.
+  drr: { categories: [], title: "\\mdrr\\M|\\mdisaster risk reduction\\M" },
+  mhpss: { categories: [], title: "\\mmhpss\\M|\\mmental health (and )?psychosocial support\\M" },
+  psea: { categories: [], title: "\\mpsea\\M|\\mprevention of sexual exploitation\\M" },
+};
+
+/**
+ * Names written out that titles often abbreviate, as the search's words read them (folded, stop words
+ * such as "and" and "of" left out), with the abbreviation as a Postgres regex alternative: a search for
+ * "human resources officer" also finds "HR Officer". The other way round is ABBREVIATIONS.
+ */
+export const LONG_FORMS: Record<string, string> = {
+  "human resources": "hr",
+  "human resource": "hr",
+  "information technology": "it|ict",
+  "information management": "im",
+  "water sanitation hygiene": "wash|watsan",
+  "disaster risk reduction": "drr",
+  "mental health psychosocial support": "mhpss",
+  "prevention sexual exploitation abuse": "psea",
+  "camp coordination camp management": "cccm",
+  "cash voucher assistance": "cva",
 };
 
 /** Words that pick an organization type (see ORG_TYPE_PHRASES); never treated as one organization's alias. */
@@ -245,15 +285,33 @@ export function searchTerms(q: string): string[] {
 /**
  * Grades people type: P1–P7, D1–D2, NOA–NOE, G1–G7, GS1–GS7 and FS1–FS7, with or without the hyphen,
  * as a whole word. Written the way the importer stores grades (normalizeGrade in
- * src/lib/feeds/extract.ts) and parseFilters accepts them: "P-3", "NO-A", "GS-6".
+ * src/lib/feeds/extract.ts) and parseFilters accepts them: "P-3", "NO-A", "G-6" (General Service as "G-").
  */
 const GRADE_WORD_RE = /^(p|d|no|gs|g|fs)-?([1-7a-e])$/;
 const GRADE_RANGES: Record<string, RegExp> = { p: /^[1-7]$/, d: /^[12]$/, no: /^[a-e]$/, g: /^[1-7]$/, gs: /^[1-7]$/, fs: /^[1-7]$/ };
 
-/** The grade one search word names ("p3" → "P-3", "NO-B" → "NO-B", "gs6" → "GS-6"), or null. */
+/** EU grades people type: FG I to FG IV (contract agents; "fg4" too), AD 5 to AD 16, AST 1 to AST 11. */
+const EU_GRADE_WORD_RE = /^(fg|ad|ast)-?(iv|i{1,3}|\d{1,2})$/;
+const FG_LEVELS = ["I", "II", "III", "IV"];
+
+/**
+ * The grade one search word names ("p3" → "P-3", "NO-B" → "NO-B", "gs6" → "G-6", "fg4" → "FG-IV",
+ * "ad7" → "AD-7"), or the EU contract agents' group for "fg" alone, or null.
+ */
 export function gradeFromWord(word: string): string | null {
-  const m = word.toLowerCase().trim().match(GRADE_WORD_RE);
-  return m && GRADE_RANGES[m[1]].test(m[2]) ? `${m[1].toUpperCase()}-${m[2].toUpperCase()}` : null;
+  const w = word.toLowerCase().trim();
+  if (w === "fg") return "FG";
+  const m = w.match(GRADE_WORD_RE);
+  // "gs6" is "G-6", as the importer stores General Service grades.
+  if (m) return GRADE_RANGES[m[1]].test(m[2]) ? `${m[1] === "gs" ? "G" : m[1].toUpperCase()}-${m[2].toUpperCase()}` : null;
+  const eu = w.match(EU_GRADE_WORD_RE);
+  if (!eu) return null;
+  const n = /^\d+$/.test(eu[2]) ? Number(eu[2]) : FG_LEVELS.indexOf(eu[2].toUpperCase()) + 1;
+  if (eu[1] === "fg") return n >= 1 && n <= 4 ? `FG-${FG_LEVELS[n - 1]}` : null;
+  // Roman numerals only for FG; AD 5 to 16, AST 1 to 11.
+  if (!/^\d+$/.test(eu[2])) return null;
+  if (eu[1] === "ad") return n >= 5 && n <= 16 ? `AD-${n}` : null;
+  return n >= 1 && n <= 11 ? `AST-${n}` : null;
 }
 
 /**
@@ -269,6 +327,10 @@ export function languageFromWord(word: string): string | null {
 /** Takes the first grade out of a tidied query (" p3 data " → "P-3" and " data "). */
 function takeGrade(s: string): { grade?: string; word?: string; rest: string } {
   const words = s.split(" ");
+  // EU grades written in two words ("FG IV", "AD 7", "AST 3") are one.
+  for (let n = 0; n + 1 < words.length; n++) {
+    if (["fg", "ad", "ast"].includes(words[n]) && gradeFromWord(`${words[n]}${words[n + 1]}`)) words.splice(n, 2, `${words[n]}${words[n + 1]}`);
+  }
   // "G5 Sahel" is an organization, not grade G-5.
   const i = words.findIndex((w, n) => gradeFromWord(w) && !(w === "g5" && words[n + 1] === "sahel"));
   if (i < 0) return { rest: s };
@@ -282,7 +344,10 @@ function takeGrade(s: string): { grade?: string; word?: string; rest: string } {
  * and "P 3", "NO-B" as "NOB", "G-6" as "G6" or "[G6]".
  */
 export function gradeTitlePattern(grade: string): string | null {
-  const m = grade.toLowerCase().match(/^([a-z]{1,2})-([0-9a-e])$/);
+  const g = grade.toLowerCase();
+  // A group read from a word ("fg"): the word itself ("FG IV", "FG-III").
+  if (g === "fg") return "\\mfg\\M";
+  const m = g.match(/^([a-z]{1,3})-([0-9a-e]|iv|i{1,3}|\d{1,2})$/);
   return m ? `\\m${m[1]}[- ]?${m[2]}\\M` : null;
 }
 
@@ -317,6 +382,17 @@ function readQuery(q: string | undefined | null): { intent: SearchIntent; from: 
     const re = wordRe(phrase);
     if (re.test(s)) {
       intent.orgtype ??= value;
+      s = s.replace(re, " ");
+    }
+  }
+  // EU contract types named in two words ("contract agent", "temporary agents").
+  for (const [phrase, type] of AGENT_PHRASES) {
+    const re = wordRe(phrase);
+    if (re.test(s)) {
+      if (!intent.type) {
+        intent.type = type;
+        from.type = phrase;
+      }
       s = s.replace(re, " ");
     }
   }

@@ -283,7 +283,16 @@ export async function cancelSubscriptionNow(subscriptionId: string, opts: Billin
 export async function cancelSubscription(subscriptionId: string, when: "immediately" | "next_billing_period", opts: BillingCallOptions = {}): Promise<void> {
   if (!SUB_ID_RE.test(subscriptionId)) throw new Error("Invalid Stripe subscription id");
   if (when === "immediately") await stripeFetch<{ id: string }>(`/subscriptions/${subscriptionId}`, { method: "DELETE", ...opts });
-  else await stripeFetch<{ id: string }>(`/subscriptions/${subscriptionId}`, { method: "POST", params: { cancel_at_period_end: true }, ...opts });
+  else await cancelAtPeriodEnd(subscriptionId, opts);
+}
+
+/**
+ * cancelSubscription(…, "next_billing_period"), returning the subscription as Stripe has it now, so the
+ * caller knows the date it ends on (scheduled_change.effective_at) before the webhook arrives.
+ */
+export async function cancelAtPeriodEnd(subscriptionId: string, opts: BillingCallOptions = {}): Promise<SubscriptionSnapshot> {
+  if (!SUB_ID_RE.test(subscriptionId)) throw new Error("Invalid Stripe subscription id");
+  return snapshotFromStripe(await stripeFetch<StripeSubscription>(`/subscriptions/${subscriptionId}`, { method: "POST", params: { cancel_at_period_end: true }, ...opts }));
 }
 
 // ── Customers ────────────────────────────────────────────────

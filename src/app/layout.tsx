@@ -4,6 +4,7 @@ import { SIGNED_IN_SCRIPT } from "@/lib/account-session";
 import { Suspense } from "react";
 import { HtmlMarks } from "@/components/html-marks";
 import { NavProgress } from "@/components/nav-progress";
+import { ListMemory } from "@/components/list-return";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { AdsManager } from "@/components/ads";
@@ -142,9 +143,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-paper focus:px-3 focus:py-2">
           Skip to content
         </a>
+        {/* The cookie question (fixed to the bottom of the screen) comes first in the tab order, right after
+            "Skip to content", so a keyboard user reaches it at once instead of after the whole page. */}
+        <AdsManager tagId={uetTagId} metaPixelId={META_PIXEL_ID} />
         <div className="nav-progress" aria-hidden="true" />
         <HtmlMarks />
         <Suspense fallback={null}><NavProgress /></Suspense>
+        <ListMemory />
         <SiteHeader />
         <main id="main" className="flex-1">
           {children}
@@ -152,7 +157,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteFooter />
         <FeedbackButton />
         <PageviewTracker />
-        <AdsManager tagId={uetTagId} metaPixelId={META_PIXEL_ID} />
       </body>
     </html>
   );

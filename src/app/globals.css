@@ -86,6 +86,18 @@ html {
   /* Nothing can make the page slide sideways on phones (iPhones let you drag to anything past the edge).
      "clip" rather than "hidden": no scroll box is created, so sticky headers and bars keep working. */
   overflow-x: clip;
+  /* A link or field reached with Tab (or a #section link) is scrolled to below the sticky site header (72px) and
+     above whatever is fixed to the bottom of the screen: the cookie question while it is open (--consent-h, set by
+     src/components/ads.tsx) and the phones' sticky bars (--sticky-bottom, below). */
+  scroll-padding-top: 5.5rem;
+  scroll-padding-bottom: calc(var(--consent-h, 0px) + var(--sticky-bottom, 0px));
+}
+/* While the cookie question is open, the page can scroll its last links (the footer's) up above it. */
+body { padding-bottom: var(--consent-h, 0px); }
+/* Below lg: a vacancy's Apply bar, and the jobs pages' open filter panel with its "Show jobs" bar, stay at the
+   bottom of the screen. */
+@media (max-width: 1023.98px) {
+  html:has([data-sticky-apply], [data-mobile-filters][open]) { --sticky-bottom: 5.25rem; }
 }
 
 body {
@@ -337,9 +349,11 @@ a {
   background-color: var(--mist);
 }
 
-/* Home search on phones: labels stay for screen readers but take no space. */
+/* Home search on phones: labels stay for screen readers but take no space (also the no-JavaScript Where field's
+   legend, shown until the picker replaces it, so the form doesn't change height once the page's script runs). */
 @media (max-width: 639px) {
-  #hero-search .hero-main label:not(:has(input)) {
+  #hero-search .hero-main label:not(:has(input)),
+  #hero-search .hero-main legend {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -404,26 +418,27 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 /* Home search: with "More filters" open, the white search box takes the hero's whole width
    (the flags step aside), so the extra filters have room. */
 @media (min-width: 1024px) {
-  .hero-row:has(#hero-more:checked) > .hero-card { grid-column: 1 / -1; }
-  .hero-row:has(#hero-more:checked) > .hero-flags { display: none; }
+  .hero-row:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) > .hero-card { grid-column: 1 / -1; }
+  .hero-row:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) > .hero-flags { display: none; }
 }
 
-/* Home search, "More filters": a tick box and its label (src/components/search-forms.tsx HeroSearch). */
+/* Home search, "More filters": a tick box (a disclosure button once the script runs, aria-expanded) and its label
+   (src/components/search-forms.tsx HeroSearch, hero-more-toggle.tsx). */
 [data-more-open] { display: none; }
 /* Browsers without :has() (Safari before 15.4, Firefox before 121) couldn't open it, so there the filters
    simply stay open and the toggle is left out. */
 @supports selector(:has(*)) { #hero-more-panel { display: none; } }
 @supports not selector(:has(*)) { label[for="hero-more"] { display: none; } }
-#hero-search:has(#hero-more:checked) #hero-more-panel { display: block; }
-#hero-search:has(#hero-more:checked) [data-more-open] { display: inline; }
-#hero-search:has(#hero-more:checked) [data-more-closed] { display: none; }
-#hero-search:has(#hero-more:checked) [data-more-chevron] { transform: rotate(180deg); }
+#hero-search:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) #hero-more-panel { display: block; }
+#hero-search:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) [data-more-open] { display: inline; }
+#hero-search:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) [data-more-closed] { display: none; }
+#hero-search:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) [data-more-chevron] { transform: rotate(180deg); }
 #hero-search:has(#hero-more:focus-visible) label[for="hero-more"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Phones: What, Where and Search fill the first screen, with the newest jobs right under them; "Hide" and
    Organization join the other filters behind "More filters" (its button stays in view). */
 @media (max-width: 639.98px) {
-  #hero-search:not(:has(#hero-more:checked)) [data-hero-hide],
-  #hero-search:not(:has(#hero-more:checked)) [data-hero-org] > :first-child { display: none; }
+  #hero-search:not(:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"]))) [data-hero-hide],
+  #hero-search:not(:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"]))) [data-hero-org] > :first-child { display: none; }
   /* A hidden Hide option or organization that is on still shows on the closed button. */
   #hero-search:has([data-hero-hide] input:checked, [data-hero-org] input[type="hidden"][name="org"], [data-hero-org] select[name="org"] option:checked:not([value=""]), #hero-more-panel input:checked, #hero-more-panel option:checked:not([value=""])) [data-more-on] { display: inline; }
 }
@@ -442,6 +457,9 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 
 /* A Premium member's browser (src/components/premium-member.tsx): no Premium promotions. */
 html[data-premium] [data-premium-promo] { display: none; }
+/* While an alert is edited (EditAlertBar in src/components/account-forms.tsx), the page's "Email me new jobs…" offers
+   would add a second alert instead of changing that one: hidden until it is saved or editing stops. */
+html[data-editing-alert] [data-alert-offer] { display: none !important; }
 /* …and a list row holding only such a promotion (a partner row in search results), so the list keeps even gaps. */
 html[data-premium] li:has(> [data-premium-promo]:only-child) { display: none; }
 /* …a wrapper holding only one (the EPSO book above a guide), so no empty margin is left; and when a hidden promotion
@@ -533,4 +551,12 @@ html:not([data-signed-in]) [data-signed-in-only], html[data-signed-in] [data-sig
   /* The ribbon was faded for the pale sky; on the blue, any see-through flag turns blue-tinted (a violet Swiss
      flag), so the flags show true: no fading, and no fade-out at the row ends either. */
   .hero-blue .flag-ribbon { opacity: 1; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* Phones: the example alert email (src/components/alert-example.tsx) is a short preview that scrolls with the
+   page instead of a tall box that catches the thumb; "See the full example" under it opens the whole email. */
+@media (max-width: 639.98px) {
+  [data-example-phone] iframe { height: 400px; pointer-events: none; }
+  [data-example-phone]:has([data-example-more][open]) iframe { height: 540px; pointer-events: auto; }
+  [data-example-phone]:has([data-example-more][open]) [data-example-fade] { display: none; }
 }

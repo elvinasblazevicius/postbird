@@ -85,7 +85,7 @@ export const KNOWN_ORGS: KnownOrg[] = [
   { name: "International Committee of the Red Cross", short: "ICRC", type: "International organization", aliases: ["ICRC"], domains: ["icrc.org"] },
   { name: "IFRC", short: "IFRC", type: "International organization", aliases: ["International Federation of Red Cross and Red Crescent Societies"], domains: ["ifrc.org"] },
   { name: "Médecins Sans Frontières", short: "MSF", type: "NGO", aliases: ["MSF", "Medecins Sans Frontieres", "Doctors Without Borders", "Médecins Sans Frontières en Suisse", "MSF Switzerland", "Médecins Sans Frontières Suisse", "Médicos Sin Fronteras"], domains: ["msf.org"] },
-  { name: "Save the Children", type: "NGO", domains: ["savethechildren.net", "savethechildren.org"] },
+  { name: "Save the Children", type: "NGO", aliases: ["Save the Children International", "Save the Children Federation", "Save the Children Federation, Inc.", "Save the Children Fund", "Save the Children UK", "Save the Children US", "Save the Children USA"], domains: ["savethechildren.net", "savethechildren.org", "savethechildren.org.uk"] },
   { name: "International Rescue Committee", short: "IRC", type: "NGO", aliases: ["IRC"], domains: ["rescue.org", "theirc.wd1.myworkdayjobs.com"] },
   { name: "Norwegian Refugee Council", short: "NRC", type: "NGO", aliases: ["NRC"], domains: ["nrc.no"] },
   { name: "Oxfam", type: "NGO", aliases: ["Oxfam International"], domains: ["oxfam.org"] },
@@ -93,7 +93,7 @@ export const KNOWN_ORGS: KnownOrg[] = [
   { name: "Danish Refugee Council", short: "DRC", type: "NGO", domains: ["drc.ngo"] },
   // Mercy Corps took the name Prosper Global in September 2026.
   { name: "Prosper Global", type: "NGO", aliases: ["Mercy Corps"], domains: ["prosperglobal.org", "mercycorps.org"] },
-  { name: "World Vision", type: "NGO", aliases: ["World Vision International", "WVI"], domains: ["wvi.org", "worldvision.org"] },
+  { name: "World Vision", type: "NGO", aliases: ["World Vision International", "WVI"], domains: ["wvi.org", "worldvision.org", "worldvision.wd1.myworkdayjobs.com"] },
   { name: "ACTED", short: "ACTED", type: "NGO", aliases: ["Agency for Technical Cooperation and Development"], domains: ["acted.org"] },
   { name: "IMPACT Initiatives", short: "IMPACT", type: "NGO", aliases: ["IMPACT"], domains: ["impact-initiatives.org"] },
   { name: "CERN", short: "CERN", site: { country: "CH", city: "Geneva" }, type: "International organization", aliases: ["European Organization for Nuclear Research"], domains: ["cern.ch", "careers.cern"] },
@@ -167,7 +167,7 @@ export const KNOWN_ORGS: KnownOrg[] = [
   { name: "Europol", short: "Europol", type: "EU institution", aliases: ["European Union Agency for Law Enforcement Cooperation"], domains: ["europol.europa.eu"], site: { country: "NL", city: "The Hague" } },
   { name: "Eurojust", short: "Eurojust", type: "EU institution", aliases: ["European Union Agency for Criminal Justice Cooperation"], domains: ["eurojust.europa.eu"], site: { country: "NL", city: "The Hague" } },
   { name: "European Union Agency for Asylum", short: "EUAA", type: "EU institution", aliases: ["EUAA", "European Asylum Support Office", "EASO"], domains: ["euaa.europa.eu"] },
-  { name: "eu-LISA", short: "eu-LISA", badge: "LISA", type: "EU institution", aliases: ["EU-LISA", "European Union Agency for the Operational Management of Large-Scale IT Systems in the Area of Freedom, Security and Justice"], domains: ["eulisa.europa.eu"] },
+  { name: "eu-LISA", short: "eu-LISA", badge: "LISA", type: "EU institution", aliases: ["EU-LISA", "EU LISA", "euLISA", "European Union Agency for the Operational Management of Large-Scale IT Systems in the Area of Freedom, Security and Justice", "European Union Agency for the Operational Management of Large-Scale IT Systems"], domains: ["eulisa.europa.eu"] },
   { name: "European Medicines Agency", badge: "EMA", type: "EU institution", domains: ["ema.europa.eu"], site: { country: "NL", city: "Amsterdam" } },
   { name: "European Food Safety Authority", short: "EFSA", type: "EU institution", aliases: ["EFSA"], domains: ["efsa.europa.eu"], site: { country: "IT", city: "Parma" } },
   { name: "European Chemicals Agency", short: "ECHA", type: "EU institution", aliases: ["ECHA"], domains: ["echa.europa.eu"], site: { country: "FI", city: "Helsinki" } },
@@ -211,4 +211,10 @@ export const KNOWN_ORGS: KnownOrg[] = [
   { name: "International Criminal Court", badge: "ICC", type: "International organization", aliases: ["Cour pénale internationale"], domains: ["icc-cpi.int"] },
   { name: "UNRISD", short: "UNRISD", type: "UN system", aliases: ["United Nations Research Institute for Social Development"], domains: ["unrisd.org"], site: { country: "CH", city: "Geneva" } },
   { name: "European Southern Observatory", short: "ESO", type: "International organization", aliases: ["ESO"], domains: ["eso.org"] },
+  // Employers seen without an organization type or without a name (Dec 2026).
+  { name: "European Public Prosecutor's Office", short: "EPPO", type: "EU institution", aliases: ["EPPO", "European Public Prosecutors Office", "European Public Prosecutor’s Office"], domains: ["eppo.europa.eu"], site: { country: "LU", city: "Luxembourg" } },
+  { name: "European Investment Fund", short: "EIF", type: "International financial institution", aliases: ["EIF"], domains: ["eif.org"], site: { country: "LU", city: "Luxembourg" } },
+  { name: "UNFCCC", short: "UNFCCC", type: "UN system", aliases: ["United Nations Framework Convention on Climate Change", "UN Climate Change", "UN Climate Change Secretariat"], domains: ["unfccc.int"] },
+  { name: "UNICC", short: "UNICC", type: "UN system", aliases: ["United Nations International Computing Centre", "UN International Computing Centre", "International Computing Centre"], domains: ["unicc.org"] },
+  { name: "Global Health EDCTP3 Joint Undertaking", short: "Global Health EDCTP3", badge: "EDCTP", type: "EU institution", aliases: ["GHEDCTP3", "GH EDCTP3", "Global Health EDCTP3", "EDCTP3", "Global Health EDCTP3 JU"], domains: ["global-health-edctp3.europa.eu"], site: { country: "BE", city: "Brussels" } },
 ];

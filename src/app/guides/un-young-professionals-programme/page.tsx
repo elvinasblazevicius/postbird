@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 const AI = "https://policy.un.org/sites/policy.un.org/files/files/documents/2022/Apr/ai_2012_-_2_rev.1_young_professionals_programme.consolidated.pdf";
-const BROCHURE = "https://hr.un.org/sites/hr.un.org/files/2023%20YPP%20Brochure%20-%20English.pdf";
+const YPP_PAGE = "https://careers.un.org/ypp";
 
 export default function YppGuide() {
   return (
@@ -92,7 +92,7 @@ export default function YppGuide() {
       ]}
       sources={[
         { label: "UN administrative instruction ST/AI/2012/2/Rev.1: Young Professionals Programme (consolidated)", href: AI },
-        { label: "UN Young Professionals Programme brochure (2023)", href: BROCHURE },
+        { label: "UN Careers: Young Professionals Programme", href: YPP_PAGE },
       ]}
     />
   );

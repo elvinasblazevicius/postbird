@@ -26,7 +26,7 @@ export const DUTY_STATIONS: Record<string, string> = {
   "Doha": "QA", "Dubai": "AE", "Abu Dhabi": "AE", "Kuwait City": "KW", "Jerusalem": "PS", "Ramallah": "PS", "Gaza City": "PS",
   "Tehran": "IR", "Baku": "AZ", "Tbilisi": "GE", "Yerevan": "AM", "Kyiv": "UA", "Kiev": "UA", "Chisinau": "MD",
   "Belgrade": "RS", "Sarajevo": "BA", "Pristina": "XK", "Skopje": "MK", "Tirana": "AL", "Podgorica": "ME",
-  "Addis Ababa": "ET", "Juba": "SS", "Khartoum": "SD", "Port Sudan": "SD", "Mogadishu": "SO", "Hargeisa": "SO",
+  "Addis Ababa": "ET", "Juba": "SS", "Entebbe": "UG", "Khartoum": "SD", "Port Sudan": "SD", "Mogadishu": "SO", "Hargeisa": "SO",
   "Kampala": "UG", "Kigali": "RW", "Bujumbura": "BI", "Dar es Salaam": "TZ", "Dodoma": "TZ", "Arusha": "TZ",
   "Kinshasa": "CD", "Goma": "CD", "Bukavu": "CD", "Lubumbashi": "CD", "Brazzaville": "CG", "Bangui": "CF",
   "Yaoundé": "CM", "Yaounde": "CM", "Douala": "CM", "N'Djamena": "TD", "Ndjamena": "TD", "Niamey": "NE",

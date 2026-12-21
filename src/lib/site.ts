@@ -1,3 +1,4 @@
+import { openDayToday } from "@/lib/open-day";
 import siteConfig from "@site-config";
 import { categoryBySlug } from "@/config/categories";
 import { DUTY_STATIONS } from "@/config/cities";
@@ -71,15 +72,25 @@ export function formatShortDate(d: Date | string | null | undefined, now: Date =
   return date.getUTCFullYear() === now.getUTCFullYear() ? shortFmt.format(date) : dateFmt.format(date);
 }
 
-export function daysUntil(deadline: string | null): number | null {
+export function daysUntil(deadline: string | null, now: Date = new Date()): number | null {
   if (!deadline) return null;
-  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z").getTime();
-  return Math.round((new Date(`${deadline}T00:00:00Z`).getTime() - today) / 86_400_000);
+  // Days left by the UTC calendar, so no date ever gets a day too many (the emails go out at 06:23 UTC, when
+  // US Pacific time is still on the day before). A vacancy still listed after its UTC day has ended (it stays
+  // until the day ends in US Pacific time, src/lib/open-day.ts) is in its last hours: 0, "Closes today", never "Closed".
+  const today = new Date(now.toISOString().slice(0, 10) + "T00:00:00Z").getTime();
+  const n = Math.round((new Date(`${deadline}T00:00:00Z`).getTime() - today) / 86_400_000);
+  return n < 0 && deadline >= openDayToday(now) ? 0 : n;
+}
+
+/** Past its UTC closing day but still listed, as it stays until the day ends in US Pacific time: its last hours. */
+export function isLastHours(deadline: string | null, now: Date = new Date()): boolean {
+  return Boolean(deadline) && deadline! < now.toISOString().slice(0, 10) && deadline! >= openDayToday(now);
 }
 
 export function deadlineLabel(deadline: string | null): { text: string; urgent: boolean } | null {
   const n = daysUntil(deadline);
   if (n === null) return null;
+  if (isLastHours(deadline)) return { text: "Closing now", urgent: true };
   if (n < 0) return { text: "Closed", urgent: false };
   if (n === 0) return { text: "Closes today", urgent: true };
   if (n === 1) return { text: "Closes tomorrow", urgent: true };

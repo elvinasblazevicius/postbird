@@ -1,3 +1,4 @@
+import { mayHaveClosedNote } from "@/lib/until-filled";
 import type { Metadata } from "next";
 import { Flag } from "@/components/flag";
 import Link from "next/link";
@@ -29,7 +30,10 @@ import { orgInText } from "@/lib/org-names";
 import { applyTarget } from "@/lib/recruitment-system";
 import { extraLocation } from "@/lib/place-text";
 import { titleLanguage } from "@/lib/title-language";
-import { absoluteUrl, daysUntil, jsonLd, deadlineLabel, formatDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
+import { absoluteUrl, daysUntil, isLastHours, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
+import { closesLead } from "@/lib/deadline-words";
+import { jobMetaDescription } from "@/lib/job-meta";
+import { LocalCloses } from "@/components/local-closes";
 import { ClosedJobPage } from "./closed-page";
 import { isJobIndexable, isJobOpen as isOpen, loadJob, loadNewerCopy } from "./job-data";
 
@@ -56,9 +60,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const where = locationLabel(job);
   const title = `${job.title}${job.org_name ? ` — ${job.org_name}` : ""}${where !== NOT_SPECIFIED ? `, ${where}` : ""}`;
-  const description = job.summary
-    ? job.summary.slice(0, 155)
-    : `${job.title}${job.org_name ? ` at ${job.org_name}` : ""}${where !== NOT_SPECIFIED ? ` in ${where}` : ""}.${job.deadline ? ` Apply by ${formatDate(job.deadline)}` : ""} on the employer's website.`;
+  // Title, employer, place and closing date first, then the summary without employer boilerplate (src/lib/job-meta.ts).
+  const description = jobMetaDescription({
+    title: job.title,
+    org: job.org_name,
+    where: where !== NOT_SPECIFIED ? where : null,
+    closes: job.deadline ? formatDate(job.deadline) : null,
+    summary: job.summary,
+  });
   // A page kept out of search indexes has no canonical at all: "noindex" beside a canonical (above all one to
   // another address) gives search engines two contradicting signals.
   if (!isJobIndexable(job, LISTING_SETTINGS.indexJobsWithoutDescription)) {
@@ -170,9 +179,10 @@ export default async function JobPage({ params }: Props) {
   // Google's job markup, only for a listed vacancy with the employer's full text (src/lib/job-posting.ts).
   const ld = jobPostingLd(job, { url: absoluteUrl(canonical), open: true, listed: !newer });
   const dl = deadlineLabel(job.deadline);
+  const staleNote = mayHaveClosedNote(job);
   // "Closes in 75 days" (the date itself is on the line under it).
   const left = daysUntil(job.deadline);
-  const closesIn = left === null || left < 0 ? null : left === 0 ? "Closes today" : left === 1 ? "Closes tomorrow" : `Closes in ${left} days`;
+  const closesIn = left === null || left < 0 ? null : closesLead(left, "page", isLastHours(job.deadline));
   const category = categoryBySlug(job.category);
   const where = locationLabel(job);
   const grade = displayGrade(job);
@@ -218,7 +228,8 @@ export default async function JobPage({ params }: Props) {
   const deadlineBlock = job.deadline && left !== null && left >= 0 ? (
     <div>
       <div className={`rounded-[10px] px-4 py-3 ${deadlineTone(left)}`}>
-        <p className="text-lg font-bold leading-snug">{closesIn}</p>
+        {/* Said again in the visitor's time zone once the page has loaded (the server counts in UTC). */}
+        <p className="text-lg font-bold leading-snug">{closesIn ? <LocalCloses deadline={job.deadline} initial={closesIn} variant="page" /> : null}</p>
         <p className="mt-0.5 text-[0.95rem] leading-snug">{WEEKDAY_LONG.format(new Date(`${job.deadline}T00:00:00Z`))} {formatDate(job.deadline)}</p>
       </div>
       <p className="mt-2.5 text-sm">
@@ -230,8 +241,12 @@ export default async function JobPage({ params }: Props) {
     </div>
   ) : job.deadline ? (
     <p className="rounded-[10px] bg-due-none-bg px-4 py-3 font-semibold text-slate">Closed {formatDate(job.deadline)}</p>
+  ) : job.until_filled ? (
+    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate"><span className="font-semibold">Open until filled.</span> The posting gives no closing date (open until filled, or reviewed on a rolling basis), so apply early.</p>
   ) : (
-    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate">No closing date given. Check the employer&apos;s page.</p>
+    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate">
+      No closing date given.{staleNote ? ` ${staleNote}.` : ""} Check the employer&apos;s page.
+    </p>
   );
 
   /** Where Apply goes, that applying is free, and the guides for this kind of vacancy. */
@@ -241,7 +256,11 @@ export default async function JobPage({ params }: Props) {
         {target.text}
         {target.host ? <span className="mt-0.5 block break-all text-xs text-slate">{target.host}</span> : null}
       </p>
-      <p className="mt-2 text-sm leading-snug text-ink">Applying is free. {siteConfig.name} never charges a fee to apply.</p>
+      {/* On every open vacancy: job scams target exactly these applicants (fake "UN" offers asking for a processing or visa fee). */}
+      <p className="mt-2 text-sm leading-snug text-ink">
+        <strong className="font-semibold">Never pay to apply.</strong> Genuine international organizations don&apos;t charge fees at any stage of
+        recruitment (application, test, interview or training): treat any request for payment as a scam. {siteConfig.name} never charges a fee to apply either.
+      </p>
       {guides.length ? (
         <ul className="mt-2 space-y-1 text-sm">
           {guides.map((g) => (
@@ -293,6 +312,7 @@ export default async function JobPage({ params }: Props) {
   const crumbs = (
     <Breadcrumbs
       back={{ href: "/jobs", label: "Jobs" }}
+      backToList
       items={[
         { href: "/", label: "Home" },
         { href: "/jobs", label: "Jobs" },
@@ -339,8 +359,18 @@ export default async function JobPage({ params }: Props) {
   const updated = <>Listing last updated from our source {formatDate(job.last_seen_at)}.</>;
   // `hideFrom`: the breakpoint from which the page shows Apply in view without it.
   const stickyBar = (hideFrom: "sm:hidden" | "lg:hidden") => (
-    <div className={`sticky bottom-0 z-30 -mx-4 flex items-center gap-3 border-t border-rule bg-paper px-4 py-3 shadow-[0_-2px_8px_rgb(11_31_58/0.08)] ${hideFrom}`}>
-      {dl ? <p className={`shrink-0 text-sm ${dl.urgent ? "font-semibold text-signal" : "text-slate"}`}>{dl.text}</p> : null}
+    <div data-sticky-apply="" className={`sticky bottom-0 z-30 -mx-4 flex items-center gap-3 border-t border-rule bg-paper px-4 py-3 shadow-[0_-2px_8px_rgb(11_31_58/0.08)] ${hideFrom}`}>
+      {/* How long is left and the date, as on the cards and in the alert emails ("Closes in 29 days", "19 Jan 2027"). */}
+      {dl ? (
+        <p className={`shrink-0 text-sm leading-tight ${dl.urgent ? "font-semibold text-signal" : "text-slate"}`}>
+          {job.deadline && left !== null && left >= 0 && left <= 60 ? (
+            <>
+              <LocalCloses deadline={job.deadline} initial={dl.text} variant="page" />
+              <span className="block text-xs font-normal">{formatShortDate(job.deadline)}</span>
+            </>
+          ) : dl.text}
+        </p>
+      ) : null}
       <div className="min-w-0 flex-1">{applyButton}</div>
     </div>
   );

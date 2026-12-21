@@ -9,7 +9,7 @@ import { unsubscribeCancelLinkAction, unsubscribeSignInLinkAction } from "@/app/
 import siteConfig from "@site-config";
 import { adConversion, AttributionField } from "./ads";
 import { EarlyAccessDone } from "./early-access";
-import { EARLY_ACCESS_BUTTON, earlyAccessLine } from "@/lib/early-access-copy";
+import { EARLY_ACCESS_BUTTON, earlyAccessLine, type PlanChoiceValue } from "@/lib/early-access-copy";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { FollowsLabel } from "./follows-label";
 
@@ -223,8 +223,8 @@ const field = "field";
  * search started on the jobs page. While billing is off: the early-access form of the concept test
  * (records interest, takes no payment). Once billing is live: plan, email and the Stripe checkout.
  */
-export function PremiumInterestForm({ source = "pricing", search, remindJobId, watch }: { source?: string; search?: string; remindJobId?: number; watch?: React.ReactNode }) {
-  if (BILLING_LIVE) return <TrialCheckoutForm source={source} search={search} watch={watch} />;
+export function PremiumInterestForm({ source = "pricing", search, remindJobId, watch, plan }: { source?: string; search?: string; remindJobId?: number; watch?: React.ReactNode; /** The plan chosen on /pricing (?plan=), preselected. */ plan?: PlanChoiceValue | null }) {
+  if (BILLING_LIVE) return <TrialCheckoutForm source={source} search={search} watch={watch} defaultPlan={plan ?? undefined} />;
   return <EarlyAccessForm source={source} search={search} remindJobId={remindJobId} watch={watch} />;
 }
 

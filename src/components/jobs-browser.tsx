@@ -1,13 +1,13 @@
 import { KeywordField } from "./keyword-field";
 import { splitKeywords } from "@/lib/keywords";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { categoryBySlug } from "@/config/categories";
 import { countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { andList, leftOutPlaceNames, orList, placeNames, placeValueName, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
-import { activeFilterCount, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
+import { activeFilterCount, canRankByMatch, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, filtersFromQuery, getOrganizations, jobsUrl, latestJobs, rareWordSuggestion, searchJobs, searchSuggestion, validFilters, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters, type JobListItem } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
@@ -274,6 +274,7 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
         </div>
         {BILLING_LIVE ? (
           <PremiumCard
+            headingLevel={3}
             promo
             badge={`${p.trialDays} days free`}
             lead="Daily email: the same search, working harder for you."
@@ -286,6 +287,18 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
       </div>
     </details>
   );
+}
+
+/** "Did you mean …?" for a misspelled word is looked for when a search finds this many or fewer… */
+const RARE_RESULTS_MAX = 10;
+/** …and offered when the usual spelling finds this many times as many, and at least this many more. */
+const RARE_SUGGEST_FACTOR = 3;
+const RARE_SUGGEST_MORE = 5;
+
+/** The filters of a "Remove …" link of the empty state (its address), with the landing page's own filters, as the page reads them. */
+function widerFilters(href: string, fixed: Partial<JobFilters>): JobFilters {
+  const f = filtersFromQuery(href.split("?")[1] ?? "");
+  return { ...f, ...fixed, ...(fixed.country || fixed.region ? { country: fixed.country, region: fixed.region } : {}), page: undefined };
 }
 
 /** The jobs pages' one filter form. */
@@ -308,7 +321,7 @@ function BellIcon() {
 
 
 export async function JobsBrowser({
-  filters,
+  filters: given,
   fixed = {},
   base = "/jobs",
   emptyHint,
@@ -336,11 +349,15 @@ export async function JobsBrowser({
   /** "Hide …" options the filter form leaves out (one that would empty a kind-of-post page). */
   omit?: readonly HideOption[];
 }) {
+  // An organization or grade no listing has (an old or mistyped link, "xorg=nonsense"): the same address
+  // without it, so no filter that can't do anything is shown as a chip.
+  const filters = await validFilters(given);
+  if (filters !== given) redirect(jobsUrl(filters, base));
   // A landing page fixed to a place (/locations/kenya) replaces every place in the URL rather than adding to them.
   const effective: JobFilters = { ...filters, ...fixed, ...(fixed.country || fixed.region ? { country: fixed.country, region: fixed.region } : {}) };
   const [result, facetsAll] = await Promise.all([searchJobs(effective, undefined, { looseFallback: true }), filteredFacets(effective)]);
-  // Pages past the end (old links, guessed URLs) are a 404 rather than an empty, indexable page.
-  if (result.page > result.pages) notFound();
+  // A page past the end (an old link, a guessed address, page=99999): the last page there is.
+  if (result.page > result.pages) redirect(jobsUrl({ ...filters, page: result.pages }, base));
   const facets = await withSelected(result.matchMode === "any" ? await filteredFacets(effective, "any") : facetsAll, filters);
   const hidden: Record<string, string> = {};
   if (fixed.org) hidden.org = fixed.org.join(",");
@@ -351,7 +368,6 @@ export async function JobsBrowser({
   if (fixed.orgtype?.length) hidden.orgtype = fixed.orgtype.join(",");
   // On landing pages the fixed filter is in the path, so don't repeat it in the form.
   const formHidden = base === "/jobs" ? {} : Object.fromEntries(Object.keys(hidden).map((k) => [k, ""]));
-  const fallback = result.total === 0 ? await latestJobs(6) : [];
   const userFilters = activeFilterCount(filters);
   const { chips, removals: removalList, clearHref } = filterChips(filters, fixed, base, facets);
   const panelChips = chips.filter((c) => c.key !== "q" && c.key !== "intitle");
@@ -368,9 +384,26 @@ export async function JobsBrowser({
   const removals = removalList
     .map((c) => ({ ...c, count: facets.without[c.key] ?? 0 }))
     .sort((a, b) => b.count - a.count);
+  // Nothing found: the newest vacancies with the filter whose removal leaves the most (with "Grade: D-2" and
+  // "Nigeria", the vacancies in Nigeria), or simply the newest when one filter or none is set.
+  const widest = result.total === 0 && removals.length > 1 && removals[0].count > 0 ? removals[0] : null;
+  const fallback: { jobs: JobListItem[]; without: string | null } = result.total > 0
+    ? { jobs: [], without: null }
+    : widest
+      ? { jobs: (await searchJobs(widerFilters(widest.href, fixed), 6).catch(() => ({ items: [] }))).items, without: widest.label }
+      : { jobs: await latestJobs(6), without: null };
   // "Did you mean finance?" when the words matched nothing exactly (or only loosely).
   const suggestion = filters.q && (result.total === 0 || result.matchMode === "any") ? await searchSuggestion(filters.q).catch(() => null) : null;
   const suggestionHref = suggestion ? jobsUrl({ ...filters, q: suggestion.q, page: undefined }, base) : null;
+  // A few results only because a word is misspelled the same way in them ("progamme"): offer the usual
+  // spelling when it finds far more.
+  const rare = filters.q && result.matchMode === "all" && result.total > 0 && result.total <= RARE_RESULTS_MAX
+    ? await rareWordSuggestion(filters.q).then(async (r) => {
+      if (!r) return null;
+      const n = await countJobs({ ...effective, q: r.q, page: undefined });
+      return n >= Math.max(RARE_SUGGEST_FACTOR * result.total, result.total + RARE_SUGGEST_MORE) ? { ...r, count: n } : null;
+    }).catch(() => null)
+    : null;
   // Filters read from the posting's text leave out listings that don't state the detail: say how many, with a way to add them.
   // Not for a detail read from the search words ("russian", "consultancy"): a vacancy that doesn't
   // state it doesn't hold the word, and a result always holds the search words.
@@ -384,7 +417,8 @@ export async function JobsBrowser({
   // so they would not send those jobs). Above the results, once (the panel holds a form).
   const alertRow = result.total > 0 && result.matchMode === "all" ? (
     // The coverage line beside the button is hidden while the panel is open: the Premium choice says it there.
-    <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink [&:has(details[open])>span]:hidden">
+    // data-alert-offer: hidden while an alert is edited (EditAlertBar), where it would add a second alert.
+    <div data-alert-offer="" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink [&:has(details[open])>span]:hidden">
       {siteConfig.freeWeeklyEmail ? (
         // Right here, no other page: the free weekly email for this exact search, and Premium in one line.
         // The page's own filters (a landing page's organization or place) count too: the email holds only those vacancies.
@@ -408,6 +442,10 @@ export async function JobsBrowser({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr] lg:gap-8">
       <aside>
+        {/* Keyboard and screen reader users can pass the filters (dozens of fields) and go straight to the results. */}
+        <a href="#results" className="sr-only focus:not-sr-only focus:mb-3 focus:inline-block focus:rounded-lg focus:bg-paper focus:px-3 focus:py-2 focus:font-medium focus:text-accent focus:underline">
+          Skip to results
+        </a>
         {/* One filter form for every screen; CSS alone decides where it shows, so nothing jumps while the page loads.
             From lg up: a sticky column that scrolls on its own. Below: the keyword box, then a card with the folded
             Filters panel (globals.css shows it while the disclosure before it is open) and the filters in use as chips. */}
@@ -439,7 +477,7 @@ export async function JobsBrowser({
               <ul className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3 lg:hidden" aria-label="Filters in use">
                 {panelChips.map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}
                 {panelChips.length > 1 ? (
-                  <li><Link prefetch={false} href={clearHref} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
+                  <li><Link prefetch={false} href={clearHref} className="inline-flex min-h-9 items-center text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
                 ) : null}
               </ul>
             ) : null}
@@ -449,7 +487,7 @@ export async function JobsBrowser({
 
       {/* The search on this page, for the header's "Get job alerts" button (src/components/site-nav.tsx). */}
       <div hidden data-alert-search={generalAlert ? "" : alertSearch} />
-      <section aria-labelledby="results-heading" className="max-lg:border-t max-lg:border-rule max-lg:pt-5">
+      <section id="results" tabIndex={-1} aria-labelledby="results-heading" className="outline-none max-lg:border-t max-lg:border-rule max-lg:pt-5">
         {/* "Edit" from the account page: saves this search over that alert (also when nothing matches yet). */}
         <EditAlertBar search={alertSearch} description={alertLabel} />
         {chips.length ? (
@@ -461,7 +499,7 @@ export async function JobsBrowser({
                 <li key={c.label} className={c.key === "q" ? "max-lg:hidden" : undefined}><ChipLink chip={c} /></li>
               ))}
               {chips.length > 1 ? (
-                <li><Link prefetch={false} href={jobsUrl({}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear all</Link></li>
+                <li><Link prefetch={false} href={jobsUrl({}, base)} className="text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
               ) : null}
             </ul>
           </div>
@@ -480,7 +518,7 @@ export async function JobsBrowser({
               <span className="mr-1 text-slate max-sm:sr-only">Sort:</span>
               {[
                 // "Best match" (the default with keywords) only when words are left to rank by.
-                ...(filters.q && interpretQuery(filters.q).text ? [{ key: "relevance", label: "Best match" }] : []),
+                ...(filters.q && canRankByMatch(filters) ? [{ key: "relevance", label: "Best match" }] : []),
                 { key: "newest", label: "Newest" },
                 { key: "deadline", label: "Closing soonest" },
               ].map((o) => {
@@ -501,7 +539,15 @@ export async function JobsBrowser({
           ) : null}
         </div>
 
-        {unstatedHref ? (
+        {rare ? (
+          <p className="mb-3 text-[0.95rem] text-ink">
+            Did you mean <Link href={jobsUrl({ ...filters, q: rare.q, page: undefined }, base)} className="font-medium text-accent underline underline-offset-2">{rare.q}</Link>?{" "}
+            <span className="text-slate">{rare.count.toLocaleString("en-US")} vacancies</span>
+          </p>
+        ) : null}
+
+        {/* With no results the empty state offers this first (below). */}
+        {unstatedHref && result.total > 0 ? (
           <p className="mb-3 text-sm text-slate" title={`Only vacancies that state ${andList(derived.map((k) => STATED_DETAIL[k]))} are shown.`}>
             <Link href={unstatedHref} className="font-medium text-accent underline underline-offset-2">
               + {unstatedMore.toLocaleString("en-US")} more that {unstatedMore === 1 ? "doesn't" : "don't"} state {andList(derived.map((k) => STATED_DETAIL[k]))}
@@ -519,7 +565,7 @@ export async function JobsBrowser({
               ) : null}
             </p>
             {/* The alert follows every word, so it is the way to hear about an exact match when one is posted. */}
-            <Link href={alertHref} prefetch={false} className={`mt-3 ${ALERT_BUTTON}`}>Email me when an exact match is posted</Link>
+            <Link data-alert-offer="" href={alertHref} prefetch={false} className={`mt-3 ${ALERT_BUTTON}`}>Email me when an exact match is posted</Link>
           </div>
         ) : null}
 
@@ -550,9 +596,17 @@ export async function JobsBrowser({
                 Did you mean <Link href={suggestionHref} className="font-medium text-accent underline underline-offset-2">{suggestion.q}</Link>?
               </p>
             ) : null}
+            {unstatedHref ? (
+              // First: often the whole reason for no results (most vacancies don't state a grade or years of experience).
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Link href={unstatedHref} className="btn btn-sm btn-quiet text-accent max-sm:min-h-11">
+                  Include {unstatedMore.toLocaleString("en-US")} that {unstatedMore === 1 ? "doesn't" : "don't"} state {andList(derived.map((k) => STATED_DETAIL[k]))}
+                </Link>
+              </p>
+            ) : null}
             {removals.length ? (
               <>
-                <p className="mt-2 text-slate">{removals.length > 1 ? "Remove one filter to see what is open:" : "Remove it to see what is open:"}</p>
+                <p className="mt-2 text-slate">{removals.length > 1 ? `${unstatedHref ? "Or remove" : "Remove"} one filter to see what is open:` : `${unstatedHref ? "Or remove" : "Remove"} it to see what is open:`}</p>
                 <ul className="mt-3 space-y-2">
                   {removals.map((r) => (
                     <li key={r.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -573,7 +627,7 @@ export async function JobsBrowser({
                 without it (all open vacancies on /jobs), so the same link isn't offered twice. */}
             {/* Nothing open now: the email when one is posted is the main next step, the ways out come after it. */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link href={alertHref} prefetch={false} className={ALERT_BUTTON}>
+              <Link data-alert-offer="" href={alertHref} prefetch={false} className={ALERT_BUTTON}>
                 Email me when new {noun ? `${noun} ` : ""}vacancies are posted
               </Link>
               {removals.length === 1 && base === "/jobs" ? null : (
@@ -585,10 +639,12 @@ export async function JobsBrowser({
             </div>
           </div>
         )}
-        {fallback.length ? (
+        {fallback.jobs.length ? (
           <div className="mt-8">
-            <h3 className="mb-3 font-sans text-base font-medium text-slate">Newest vacancies instead</h3>
-            <JobList jobs={fallback} showNew={false} bookSource="search-fallback" partnerSource="search-fallback" />
+            <h3 className="mb-3 font-sans text-base font-medium text-slate">
+              {fallback.without ? `Newest vacancies without this filter: ${fallback.without}` : "Newest vacancies instead"}
+            </h3>
+            <JobList jobs={fallback.jobs} showNew={false} bookSource="search-fallback" partnerSource="search-fallback" />
           </div>
         ) : null}
 

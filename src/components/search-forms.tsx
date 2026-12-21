@@ -8,7 +8,10 @@ import { FILTER_GRADE_GROUPS, gradeGroupOf, gradeText } from "@/lib/grades";
 import { derivedFilters, JOB_TYPES, jobsUrl, type JobFilters } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { AutoSubmit } from "./auto-submit";
-import { MultiCombobox, type ComboGroup } from "./multi-combobox";
+import { HeroMoreToggle } from "./hero-more-toggle";
+import { MultiCombobox, type ComboGroup, type ComboVia } from "./multi-combobox";
+import { cityPageFor } from "@/lib/city-pages";
+import { regionParts } from "@/lib/search-intent";
 
 export type FacetData = {
   orgs: { slug: string; name: string; count: number }[];
@@ -56,18 +59,25 @@ const withCount = (name: string, count: number) => `${name} (${count})`;
 /** The chosen places as "where" values: "region-africa", "kenya". */
 const chosenPlaces = (f: JobFilters) => [...(f.region ?? []).map((r) => `region-${r}`), ...(f.country ?? [])];
 
-/** Regions first, then countries, with their counts (the type-ahead picker). Places with no vacancies for this search stay offered (count 0). */
-/** Duty-station cities by country code, so typing "Nairobi" or "Geneva" offers Kenya or Switzerland. */
-const CITIES_BY_COUNTRY = Object.entries(DUTY_STATIONS).reduce<Record<string, string[]>>((m, [city, code]) => ((m[code] ??= []).push(city), m), {});
+/**
+ * Duty-station cities by country code, so typing "Nairobi" or "Geneva" offers Kenya or Switzerland (saying
+ * so, with the city's own page when it has one: the filter is by country).
+ */
+const CITIES_BY_COUNTRY = Object.entries(DUTY_STATIONS).reduce<Record<string, ComboVia[]>>((m, [city, code]) => {
+  const page = cityPageFor(city, code);
+  (m[code] ??= []).push(page ? { name: city, href: `/locations/${page.slug}`, linkText: `Jobs in ${page.name} only` } : { name: city });
+  return m;
+}, {});
 
+/** Regions first, then countries, with their counts (the type-ahead picker). Places with no vacancies for this search stay offered (count 0). */
 function placeChoices(facets: FacetData): ComboGroup[] {
   return [
-    { label: "Regions", options: facets.regions.map((r) => ({ value: `region-${r.slug}`, name: r.name, count: r.count })) },
+    { label: "Regions", options: facets.regions.map((r) => ({ value: `region-${r.slug}`, name: r.name, count: r.count, via: regionParts(r.slug).map((name) => ({ name })) })) },
     {
       label: "Countries",
       options: facets.countries.map((c) => {
         const country = countryBySlug(c.slug);
-        return { value: c.slug, name: c.name, count: c.count, flag: country?.code, keys: [...(country?.aliases ?? []), ...(country ? CITIES_BY_COUNTRY[country.code] ?? [] : [])] };
+        return { value: c.slug, name: c.name, count: c.count, flag: country?.code, keys: country?.aliases ?? [], via: country ? CITIES_BY_COUNTRY[country.code] : undefined };
       }),
     },
   ];
@@ -97,8 +107,8 @@ const MAX_ORGS = 5;
 
 /**
  * A field that may hold several values (a listing matching any of them matches): one select per
- * chosen value (or one empty select), and under it an "Add another …" link-style button that opens
- * one more select. Works without JavaScript: the button is a native disclosure (details/summary),
+ * chosen value (or one empty select), and under the chosen ones an "Add another …" link-style button
+ * that opens one more select. Works without JavaScript: the button is a native disclosure (details/summary),
  * each select is a repeated field of the same name, and an empty one is ignored.
  */
 function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseLabel, addLabel, addHint, removeLabel, itemNoun, max }: {
@@ -135,7 +145,10 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
           </select>
         ))}
       </div>
-      {chosen.length < max ? (
+      {/* Only once something is chosen: with nothing chosen the empty select above already takes the first choice, and a
+          second full copy of the list there doubled the page's options (this fallback is in every page's HTML, also for
+          visitors with JavaScript, until the picker replaces it). Without JavaScript, more are added after each search. */}
+      {chosen.length > 0 && chosen.length < max ? (
         <details className="group/add mt-1.5">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-sm font-medium text-accent hover:underline [&::-webkit-details-marker]:hidden">
             <svg viewBox="0 0 12 12" className="h-3 w-3 transition-transform group-open/add:rotate-45" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
@@ -243,7 +256,9 @@ export function gradeGroupCounts(facets: { grades: { grade: string; count: numbe
  * Several can be ticked; a listing with any of them matches. Grades outside the groups come last.
  */
 function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilters }) {
-  const selected = new Set(filters.grade ?? []);
+  const chosen = new Set(filters.grade ?? []);
+  // The address holds grades in capitals (parseFilters); a stored grade may not be.
+  const selected = { has: (grade: string) => chosen.has(grade) || chosen.has(grade.toUpperCase()) };
   const groups = FILTER_GRADE_GROUPS.map((g) => {
     const { count, exact } = gradeGroupCounts(facets, g.value, (grade) => selected.has(grade));
     return { key: g.value, name: g.name.replace(/ \(.*\)$/, ""), any: anyLevelLabel(g.name), count, exact, show: count > 0 || selected.has(g.value) || exact.length > 0 };
@@ -253,7 +268,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
   const legacy = selected.has("entry");
   if (!groups.length && !other.length && !legacy) return null;
   const box = (value: string, label: React.ReactNode, count: number | null) => (
-    <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink">
+    <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11">
       <input type="checkbox" name="grade" value={value} defaultChecked={selected.has(value)} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
       <span>{label}{count !== null ? <> <span className="text-slate">({count})</span></> : null}</span>
     </label>
@@ -268,7 +283,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
             {box(g.key, g.any, g.count)}
             {g.exact.length ? (
               <details data-fold={`levels-${g.key}`} className="group/levels ml-6" open={g.exact.some((x) => selected.has(x.grade))}>
-                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent max-sm:min-h-9 [&::-webkit-details-marker]:hidden">
+                <summary className="inline-flex cursor-pointer list-none min-h-7 items-center gap-1 text-xs font-medium text-accent max-lg:min-h-11 [&::-webkit-details-marker]:hidden">
                   {g.name} levels
                   <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open/levels:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
                 </summary>
@@ -283,7 +298,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
           // Grades of other organizations' own scales: folded, so the UN and EU groups stay readable.
           <li>
             <details data-fold="levels-other" className="group/levels" open={other.some((x) => selected.has(x.grade))}>
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-[0.95rem] text-ink max-sm:min-h-9 [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex cursor-pointer list-none min-h-7 items-center gap-1 py-1 text-[0.95rem] text-ink max-lg:min-h-11 [&::-webkit-details-marker]:hidden">
                 Other organizations&apos; grades <span className="text-slate">({other.reduce((n, x) => n + x.count, 0)})</span>
                 <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 text-accent transition-transform group-open/levels:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
               </summary>
@@ -303,14 +318,14 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
  * A multiple choice as tick boxes (any ticked value matches). Long lists show the first few and fold
  * the rest away; the list opens by itself when a folded choice is ticked.
  */
-function CheckList({ name, label, options, selected, visible = 6 }: { name: string; label: string; options: { value: string; label: string; count?: number }[]; selected?: string[]; visible?: number }) {
+function CheckList({ name, label, options, selected, visible = 6, hint }: { name: string; label: string; options: { value: string; label: string; count?: number }[]; selected?: string[]; visible?: number; /** A line under the label. */ hint?: string }) {
   const chosen = new Set(selected ?? []);
   // Every choice stays in the list; ones with no vacancies for this search come last, in grey.
   const shown = [...options.filter((o) => (o.count ?? 1) > 0 || chosen.has(o.value)), ...options.filter((o) => o.count === 0 && !chosen.has(o.value))];
   if (!shown.length) return null;
   const box = (o: (typeof shown)[number]) => (
     <li key={o.value}>
-      <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink">
+      <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11">
         <input type="checkbox" name={name} value={o.value} defaultChecked={chosen.has(o.value)} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
         <span className={o.count === 0 && !chosen.has(o.value) ? "text-slate" : undefined}>{o.label}{o.count !== undefined ? <> <span className="text-slate">({o.count})</span></> : null}</span>
       </label>
@@ -321,10 +336,11 @@ function CheckList({ name, label, options, selected, visible = 6 }: { name: stri
   return (
     <fieldset>
       <legend className="mb-1 block text-sm font-medium text-ink">{label}</legend>
+      {hint ? <p className="-mt-0.5 mb-1 text-xs text-slate">{hint}</p> : null}
       <ul>{head.map(box)}</ul>
       {rest.length ? (
         <details data-fold={`list-${name}`} className="group/list" open={rest.some((o) => chosen.has(o.value))}>
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none min-h-7 items-center gap-1 text-xs font-medium text-accent max-lg:min-h-11 max-sm:text-sm [&::-webkit-details-marker]:hidden">
             {rest.length} more
             <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open/list:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           </summary>
@@ -344,6 +360,9 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
       {/* By importance: experience and contract first; type of organization last. */}
       {checks && facets.exps ? (
         <CheckList name="exp" label="Experience required" selected={filters.exp}
+          // Most vacancies don't state a number of years: say before the tick that those are left out (the
+          // "Also show vacancies that don't state…" box and the results' "+ N more" bring them back).
+          hint="Leaves out vacancies that don't state the years."
           options={facets.exps.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
       ) : null}
       {checks && facets.types ? (
@@ -427,7 +446,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           Search button comes after the filters below them, where a phone's thumb ends up. */}
       <div className="hero-main grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div>
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow submitOnEnter titleOnly={false} />
         </div>
         {/* Where, with "Remote only" under it, level with the hint and "In job titles only" under What. */}
         <div>
@@ -440,13 +459,13 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </div>
         </div>
         {/* Level with the fields: below the height of their labels (which phones hide). */}
-        <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
+        <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.75rem]">Search jobs</button>
       </div>
       {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
           option reads as "show only"; the two that need it say what they are in a few words. */}
-      {/* The "More filters" tick box sits before everything it opens (Hide, Organization, the panel), so keyboard and
-          screen-reader users reach them next. A fixed name: from the label it would read "Fewer filters, checked" once open. */}
-      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-hide hero-more-panel" aria-label="More filters" />
+      {/* "More filters" sits before everything it opens (Hide, Organization, the panel), so keyboard and screen-reader
+          users reach them next: a tick box until the page's script runs, then a disclosure button (hero-more-toggle.tsx). */}
+      <HeroMoreToggle />
       {/* The tinted box hangs out by its own padding (-mx-3 px-3), so "Hide" and its tick boxes line up with
           "In job titles only" and the rest of the form's left edge. "Hide" is a line above the options. */}
       <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 pb-1 pt-2.5">
@@ -464,9 +483,9 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </div>
         </div>
       </fieldset>
-      {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
-          label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
-          globals.css shows them while it is ticked. Works without JavaScript. */}
+      {/* Organization, with "More filters" beside it. The control (HeroMoreToggle above: no name, so nothing is sent) and
+          this label are apart, so the button can sit in this row while the filters it opens span the whole box below; the
+          CSS in globals.css shows them while it is ticked or expanded. Works without JavaScript. */}
       <div data-hero-org="" className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
         <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow placeholder="Any organization (choose several)" />
         <div>
@@ -580,7 +599,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
           <legend className="sr-only">Hide types of vacancy</legend>
           {hideOptions.map((o) => (
-            <label key={o.name} className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
+            <label key={o.name} className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink max-sm:min-h-11 max-sm:py-2.5">
               <input type="checkbox" name={o.name} value="1" defaultChecked={!!filters[o.name]} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               {"hint" in o ? (
                 <span>
