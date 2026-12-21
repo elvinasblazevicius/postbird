@@ -92,7 +92,7 @@ export const PLAN_STARTED = "Your plan has already started: check your inbox for
  * so two would be two charges). Throws CheckoutStarted if one of them was completed meanwhile, and
  * any Stripe error as it is (the caller then prepares nothing: better no page than a second payable one).
  */
-async function closeOpenPages(subscriberId: number, opts: BillingCallOptions): Promise<void> {
+export async function closeOpenPages(subscriberId: number, opts: BillingCallOptions): Promise<void> {
   // A page completed in the last few minutes whose subscription Stripe hasn't reported yet: that plan
   // is on its way. (Longer ago, it was held back, e.g. a second free trial: then a new page is fine.)
   const [done] = await sql`

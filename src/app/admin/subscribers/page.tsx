@@ -1,7 +1,7 @@
 import { sql } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { adminCancelPlanAction, endGiftPlanAction, giftPlanAction, notifyWaitlistAction, resendConfirmationsAction, sendDigestNowAction } from "../actions";
+import { adminCancelPlanAction, adminDeleteAccountAction, endGiftPlanAction, giftPlanAction, notifyWaitlistAction, resendConfirmationsAction, sendDigestNowAction } from "../actions";
 import { isLiveStatus } from "@/lib/billing/statuses";
 import { CONFIRMATION_RESEND_HOURS } from "../confirmations";
 import { requireAdmin } from "../guard";
@@ -153,13 +153,14 @@ export default async function SubscribersPage({ searchParams }: Props) {
       <p className="mt-2 text-sm text-slate">
         To cancel a plan a subscriber asked to cancel: find them, choose when, tick the box and press Cancel plan. &ldquo;At the end of the
         period&rdquo; stops renewal with no further charge (a free trial just ends); &ldquo;Now&rdquo; ends it at once. Refunds are made in the Stripe dashboard.
+        To delete an account someone asked to have deleted, tick its box and press Delete account. A running paid plan has to be canceled first (Cancel plan, above it), and the account can be deleted once the plan has ended; a free plan you gave ends with the account.
         &ldquo;Email problem&rdquo;: the address bounced for good or reported our email as spam, so nothing more is sent to it.
       </p>
       <p className="mt-3 text-sm text-ink" role="status">
         {list.total.toLocaleString("en-US")} {list.total === 1 ? "address" : "addresses"}{filtered ? (list.total === 1 ? " matches" : " match") : ""}{list.pages > 1 ? ` · page ${list.page} of ${list.pages}` : ""}
       </p>
       <div className="mt-2">
-        <Table stack head={["Email", "Email confirmed?", "Email problem", "Plan and emails", "Watching for", "Change plan"]}>
+        <Table stack head={["Email", "Email confirmed?", "Email problem", "Plan and emails", "Watching for", "Change plan or delete"]}>
           {list.rows.map((s) => (
             <tr key={s.id} className="align-top">
               <td className="max-w-[17rem] px-4 py-2 [overflow-wrap:anywhere]">
@@ -202,7 +203,15 @@ export default async function SubscribersPage({ searchParams }: Props) {
                     <ConfirmTick className="!text-xs max-sm:!text-sm">End their free plan</ConfirmTick>
                     <button className={`self-start ${smallBtn} hover:border-red-700 hover:text-red-700`}>End free plan</button>
                   </form>
-                ) : <span className="text-xs text-slate max-sm:hidden">—</span>}
+                ) : null}
+                {/* Not while a paid plan runs (Stripe would go on charging): cancel it first, then delete (src/lib/delete-account.ts). */}
+                {s.has_sub && isLiveStatus(s.billing_status) && !s.plan_gift ? null : (
+                  <form action={adminDeleteAccountAction} className={`flex flex-col gap-1.5 text-xs text-ink max-sm:text-sm ${(s.has_sub && isLiveStatus(s.billing_status)) || (s.plan_gift && !s.has_sub) ? "mt-3 border-t border-rule pt-3" : ""}`}>
+                    <input type="hidden" name="id" value={s.id} />
+                    <ConfirmTick className="!text-xs max-sm:!text-sm">Delete everything kept for them</ConfirmTick>
+                    <button className={`self-start ${smallBtn} hover:border-red-700 hover:text-red-700`}>Delete account</button>
+                  </form>
+                )}
               </td>
             </tr>
           ))}

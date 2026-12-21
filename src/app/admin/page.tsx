@@ -883,6 +883,7 @@ const OPS_LABELS: Record<string, string> = {
   ai: "AI services",
   sync: "Scheduled import",
   emails: "Scheduled emails",
+  accounts: "Accounts",
 };
 
 const FLAG_LABELS: Record<string, string> = {

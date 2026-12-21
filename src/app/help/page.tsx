@@ -91,6 +91,10 @@ export default function HelpPage() {
           q: "How do I change or remove a search, or stop the emails?",
           a: <>On your account page, each search has &quot;Remove&quot;. To change one, remove it and add the new search from the jobs page. Every email has an unsubscribe link at the bottom, and so does the account page.</>,
         },
+        {
+          q: "How do I delete my account?",
+          a: <>At the bottom of your account page, under &quot;Delete your account&quot;: tick the box and choose &quot;Delete my account&quot;. Your address, alerts, saved jobs, CV and settings are deleted at once. A running {p.name} plan must be canceled first; once it has ended you can delete the account. See the <Link href="/privacy#delete" className={link}>privacy policy</Link>.</>,
+        },
       ],
     },
     {
