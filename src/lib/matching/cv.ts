@@ -10,7 +10,7 @@ export const CV_MAX_BYTES = 2 * 1024 * 1024;
 /** Enough for a long CV; the rest is cut. */
 const MAX_CHARS = 30_000;
 
-export type SavedCv = { file_name: string | null; facts: CvFacts; chars: number; updated_at: Date; matched_at: Date | null; ai_consent_at: Date | null };
+export type SavedCv = { file_name: string | null; facts: CvFacts; chars: number; updated_at: Date; matched_at: Date | null; ai_consent_at: Date | null; match_asked_at?: Date | null };
 
 export class CvError extends Error {}
 
@@ -88,7 +88,8 @@ export async function setAiConsent(subscriberId: number, on: boolean): Promise<v
 /** CV matches from anywhere (`on`) or only in the places of the member's saved searches; matched again at the next run. */
 export async function setCvMatchAnywhere(subscriberId: number, on: boolean): Promise<void> {
   await sql`update subscribers set cv_match_anywhere = ${on} where id = ${subscriberId}`;
-  await sql`update subscriber_cvs set matched_at = null where subscriber_id = ${subscriberId}`;
+  // match_asked_at: when it was asked for, so the account page can tell "being matched" from "taking longer than usual".
+  await sql`update subscriber_cvs set matched_at = null, match_asked_at = now() where subscriber_id = ${subscriberId}`;
 }
 
 export async function deleteCv(subscriberId: number): Promise<void> {
@@ -101,7 +102,7 @@ export async function deleteCv(subscriberId: number): Promise<void> {
 
 export async function getCv(subscriberId: number): Promise<SavedCv | null> {
   const [row] = await sql<SavedCv[]>`
-    select file_name, facts, length(cv_text)::int as chars, updated_at, matched_at, ai_consent_at
+    select file_name, facts, length(cv_text)::int as chars, updated_at, matched_at, ai_consent_at, match_asked_at
     from subscriber_cvs where subscriber_id = ${subscriberId}`;
   return row ?? null;
 }

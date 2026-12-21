@@ -314,7 +314,7 @@ export default function PrivacyPage() {
         </p>
         <p id="delete">
           You can also delete your account yourself, at the bottom of your account page. It deletes at once your address, your alerts and their names, your saved jobs and
-          notes, your CV and its matches, and your settings.{BILLING_LIVE ? <> A paid plan that is still running must be canceled first; once it has ended you can delete the account. A free plan we gave you ends with the account.</> : null}{" "}
+          the progress you noted on them, your CV and its matches, and your settings.{BILLING_LIVE ? <> While a paid plan is still running, the account can&apos;t be deleted at once: you can choose to have the plan canceled so it doesn&apos;t renew and the account deleted when the plan ends (within a day of its end). A free plan we gave you ends with the account.</> : null}{" "}
           Messages you sent us are kept without your address or the name on a published quote (to have them deleted too, write to us){BILLING_LIVE ? <>, Stripe and Link keep their payment records, and if you had a plan we keep the one-way code described above for 24 months</> : null}.
           Visit counts aren&apos;t linked to your account, so they stay. Copies of your address in our email provider&apos;s sending records and in our own
           notification emails aren&apos;t reached by this button: write to us and we delete them too.

@@ -38,6 +38,10 @@ export type Account = {
   manage_token: string;
   /** A plan given for free by the site owner (migration 037). */
   plan_gift: boolean;
+  /** "Delete my account when my plan ends" was asked for (migration 069): the daily job deletes it once the plan has ended. */
+  delete_requested_at?: Date | null;
+  /** The last free weekly email (for "Next email" on the account page). */
+  last_digest_at?: Date | null;
 };
 
 /** Tokens are 64 hex characters (see db/migrations/004_billing.sql). */
@@ -50,7 +54,7 @@ export async function findByManageToken(t: unknown): Promise<Account | null> {
   const [row] = await sql<Account[]>`
     select id::int as id, email, status, weekly_email, frequency, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, canceled_at, confirmed_at, plan_gift,
            paddle_customer_id, paddle_customer_verified_at, paddle_subscription_id, unconfirmed_trial_sub, unsubscribe_token, manage_token,
-           coalesce(cv_match_anywhere, false) as cv_match_anywhere
+           coalesce(cv_match_anywhere, false) as cv_match_anywhere, delete_requested_at, last_digest_at
     from subscribers where manage_token = ${t}`;
   return row ?? null;
 }

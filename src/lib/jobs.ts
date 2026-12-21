@@ -1177,7 +1177,7 @@ export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: R
  * Open vacancies matched to a subscriber's CV by AI (cv_matches, written by src/lib/matching/run.ts),
  * best first. `listedAfter`: only those first listed since then (the daily alert's new ones).
  */
-export async function cvMatchedJobs(subscriberId: number, opts: { limit: number; minScore: number; listedAfter?: Date; excludeDemo?: boolean }): Promise<CvMatchedJob[]> {
+export async function cvMatchedJobs(subscriberId: number, opts: { limit: number; minScore: number; listedAfter?: Date; excludeDemo?: boolean; /** Only matches made since then (not those of a CV replaced since). */ computedSince?: Date }): Promise<CvMatchedJob[]> {
   return await sql<CvMatchedJob[]>`
     select ${listColumns()}, m.score::int as match_score, m.reasons as match_reasons
     from cv_matches m
@@ -1188,6 +1188,7 @@ export async function cvMatchedJobs(subscriberId: number, opts: { limit: number;
       and exists (select 1 from subscriber_cvs c where c.subscriber_id = m.subscriber_id and c.ai_consent_at is not null)
       ${opts.excludeDemo ? sql`and not j.is_demo` : sql``}
       ${opts.listedAfter ? sql`and coalesce(j.listed_at, j.first_seen_at) > ${opts.listedAfter}` : sql``}
+      ${opts.computedSince ? sql`and m.computed_at >= ${opts.computedSince}` : sql``}
     order by m.score desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc
     limit ${opts.limit}`;
 }

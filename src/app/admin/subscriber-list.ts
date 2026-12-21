@@ -39,6 +39,8 @@ export type SubscriberRow = {
   id: number; email: string; status: string; wants_alerts: boolean; premium_waitlist: boolean; billing_status: string | null; plan_interval: string | null;
   source: string | null; created_at: Date; preferences: Record<string, string> | null; searches: string[];
   email_problem: string | null; email_problem_at: Date | null; waitlist_note: string | null; has_sub: boolean; trial_ends_at: Date | null; plan_gift: boolean;
+  /** "Delete when the plan ends" was asked for (migration 069); `plan_ends_at`: when the running plan ends without renewing. */
+  delete_requested_at: Date | null; plan_ends_at: Date | null;
 };
 
 export const isSubscriberStatus = (v: unknown): v is SubscriberStatus => (SUBSCRIBER_STATUSES as readonly unknown[]).includes(v);
@@ -58,6 +60,7 @@ export async function listSubscribers(opts: { q?: string; status?: SubscriberSta
   const rows = await sql<SubscriberRow[]>`
     select s.id::int as id, s.email, s.status, s.wants_alerts, s.premium_waitlist, s.billing_status, s.plan_interval, s.source, s.created_at, s.preferences, s.waitlist_note,
            s.paddle_subscription_id is not null as has_sub, s.trial_ends_at, s.plan_gift, s.email_problem, s.email_problem_at,
+           s.delete_requested_at, coalesce(s.cancel_at, case when s.billing_status = 'trialing' then coalesce(s.trial_ends_at, s.current_period_end) else s.current_period_end end) as plan_ends_at,
            coalesce((select array_agg(ss.search order by ss.id) from saved_searches ss where ss.subscriber_id = s.id), '{}') as searches
     from subscribers s where ${where}
     order by s.id desc limit ${perPage} offset ${(page - 1) * perPage}`;

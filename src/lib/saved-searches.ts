@@ -271,7 +271,18 @@ export async function replaceSavedSearch(subscriberId: number, id: number, searc
   });
 }
 
-export async function removeSavedSearch(subscriberId: number, id: number): Promise<boolean> {
-  const rows = await sql`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId} returning id`;
-  return rows.length === 1;
+export async function removeSavedSearch(subscriberId: number, id: number): Promise<{ search: string; name: string | null } | null> {
+  const [row] = await sql<{ search: string; name: string | null }[]>`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId} returning search, name`;
+  return row ?? null;
+}
+
+/**
+ * "Undo" after removing an alert on the account page: the search (already normalized) is added again with its name.
+ * It starts again like a new alert (its first email looks back a day or a week), and vacancies an earlier alert
+ * listed are still never listed again (alert_jobs_sent).
+ */
+export async function restoreSavedSearch(subscriberId: number, search: string, name: string | null): Promise<AddSearchResult> {
+  const res = await addSavedSearch(subscriberId, search);
+  if (res.ok && name) await sql`update saved_searches set name = ${name} where subscriber_id = ${subscriberId} and search = ${search} and name is null`;
+  return res;
 }

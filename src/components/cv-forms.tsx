@@ -4,10 +4,11 @@
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { deleteCvAction, saveCvAction, setAiMatchingAction, setCvAnywhereAction } from "@/app/cv-actions";
+import { notify } from "./account-forms";
 
 const initial: FormState = { status: "idle", message: "" };
 const primary = "btn btn-primary";
-const secondary = "rounded-lg border border-rule bg-paper px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60";
+const secondary = "min-h-11 rounded-lg border border-rule bg-paper px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60";
 
 function Message({ state }: { state: FormState }) {
   if (state.status === "idle") return null;
@@ -66,13 +67,29 @@ export function CvUploadForm({ t, replacing, askAi, label }: { t: string; replac
   );
 }
 
+/**
+ * "Delete my CV": asks once more (it can't be undone: the text and every match go), then deletes. The page is drawn
+ * again without the CV, and this button with it, so the message goes to the CV section's AccountNotice.
+ */
 export function CvDeleteButton({ t }: { t: string }) {
-  const [state, action, pending] = useActionState(deleteCvAction, initial);
+  const [asking, setAsking] = useState(false);
+  const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
+    const r = await deleteCvAction(prev, form);
+    if (r.status === "success") notify({ area: "cv", message: r.message });
+    return r;
+  }, initial);
+  if (!asking) {
+    return <button type="button" onClick={() => setAsking(true)} className={secondary}>Delete my CV</button>;
+  }
   return (
-    <form action={action}>
+    <form action={action} className="rounded-lg border border-rule bg-mist p-3">
       <input type="hidden" name="t" value={t} />
-      <button disabled={pending} className={secondary}>{pending ? "Deleting…" : "Delete my CV"}</button>
-      <Message state={state} />
+      <p className="text-[0.95rem] text-ink">Delete your CV and its matches? This can&apos;t be undone.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-4">
+        <button disabled={pending} className={`${secondary} hover:border-red-700 hover:text-red-700`}>{pending ? "Deleting…" : "Yes, delete my CV"}</button>
+        <button type="button" disabled={pending} onClick={() => setAsking(false)} className="min-h-11 text-sm font-medium text-accent underline underline-offset-2">Keep it</button>
+      </div>
+      {state.status === "error" ? <Message state={state} /> : null}
     </form>
   );
 }

@@ -61,8 +61,18 @@ export default async function AlertsPage({ searchParams }: Props) {
         search={search ?? undefined}
         searchLabel={searchLabel}
         kept={kept}
-        keywords={<WatchFields part="keywords" search={search} searchLabel={searchLabel} />}
-        // Only keywords here: organizations and places are added on the jobs page or in the account, so the free card stays short.
+        // Only keywords here, so the free card stays short: organizations and places are set on the jobs page, which
+        // the line under the field says (unless a search carried over from there already holds them).
+        keywords={
+          <>
+            <WatchFields part="keywords" search={search} searchLabel={searchLabel} />
+            {search ? null : (
+              <p className="text-sm text-slate">
+                To follow a country or an organization, choose it on the <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">jobs page</Link>, then press &ldquo;Email me new jobs&rdquo; there.
+              </p>
+            )}
+          </>
+        }
       />
     );
     return (

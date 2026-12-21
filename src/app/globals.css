@@ -457,6 +457,9 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 
 /* A Premium member's browser (src/components/premium-member.tsx): no Premium promotions. */
 html[data-premium] [data-premium-promo] { display: none; }
+/* While an alert is edited (EditAlertBar in src/components/account-forms.tsx), the page's "Email me new jobs…" offers
+   would add a second alert instead of changing that one: hidden until it is saved or editing stops. */
+html[data-editing-alert] [data-alert-offer] { display: none !important; }
 /* …and a list row holding only such a promotion (a partner row in search results), so the list keeps even gaps. */
 html[data-premium] li:has(> [data-premium-promo]:only-child) { display: none; }
 /* …a wrapper holding only one (the EPSO book above a guide), so no empty margin is left; and when a hidden promotion
