@@ -491,7 +491,7 @@ export default async function AdminHome({ searchParams }: Props) {
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label={oneDay ? "Visitors not from ads" : "Visits not from ads"} value={<>{ev.visitors - ev.ads}<Change now={ev.visitors - ev.ads} before={prev.visitors - prev.ads} /></>} hint={`search engines, direct visits, other sites; ${ev.ads} more came from ads. ▲▼ compare with the ${oneDay ? "day" : `${period.days} days`} before`} />
-        <Stat label="Page views" value={ev.pageviews} hint="every page opened, by anyone" />
+        <Stat label="Page views" value={ev.pageviews} hint="every page a person opened" />
         <Stat label="Apply clicks" value={<>{ev.apply}<Change now={ev.apply} before={prev.apply} /></>} hint={`${ev.apply_email} of them from emails; on the site, ${rate(ev.apply - ev.apply_email, ev.job_views_site)} of job views led to one`} />
         <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} searches`} />
       </div>
@@ -553,6 +553,11 @@ export default async function AdminHome({ searchParams }: Props) {
           direct visits and other sites. {AD_MEANING} Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
           Visits from the internet connection you open this page on are also left out for the rest of that day, including other people on the same Wi-Fi.
+          Page views, job views and searches count once the visitor uses the page (moves the mouse, scrolls, touches the screen, clicks
+          or types), so automated browsers that only load pages aren&apos;t counted; from 21 December 2026 figures are a little lower than
+          before for that reason (also visitors who leave without touching the page, and ad visits compared with Meta&apos;s and Microsoft&apos;s
+          own counts). Visits on 6–8 and 20 December 2026 that looked automated (in the United States, new, with no referring site, ad
+          or email link, and only page and job views) were taken out.
         </p>
       </Fold>
 

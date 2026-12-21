@@ -793,6 +793,8 @@ async function retentionCleanup(): Promise<string[]> {
   await step("import logs", () => sql`delete from sync_items where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepImportLogsDays})`);
   await step("import runs", () => sql`delete from sync_runs where started_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepImportLogsDays * 3})`);
   await step("old visit counts", () => sql`delete from events where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepAnalyticsDays})`);
+  // Visits taken out as automated (migration 067) are kept no longer than the counts themselves.
+  await step("old automated visits", () => sql`delete from events_excluded where created_at < now() - make_interval(days => ${IMPORT_SETTINGS.keepAnalyticsDays})`);
   // Privacy policy: a Microsoft click id kept with the visit counts becomes "present" after 90 days.
   await step("old click ids", () => reduceOldClickIds());
   // Organizations whose icon was blocked are kept, so the block survives while they have no listings.
