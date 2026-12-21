@@ -75,6 +75,7 @@ export default function HowToGetAUnJob() {
               <li>Each organization has its own application system. The UN Secretariat publishes all its vacancies on the UN Careers portal, which sends you to the right system to apply; other organizations use their own portals.</li>
               <li>Answer the competencies the vacancy lists, with concrete examples, in your cover letter or the screening questions.</li>
               <li>State your languages honestly: they may be tested.</li>
+              <li>If you are shortlisted, expect a competency-based interview: see <Link href="/guides/un-competency-based-interview">UN interview questions and how to answer them</Link>.</li>
               <li>Apply before the closing date in the organization&apos;s time zone. New vacancies can close within a week or two, so <Link href="/alerts">job alerts</Link> help you see them in time.</li>
             </ul>
           ),
