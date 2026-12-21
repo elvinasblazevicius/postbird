@@ -12,7 +12,7 @@ import { displayGrade, gradeHint, localOnlyLabel } from "@/lib/grades";
 import { titleLanguage } from "@/lib/title-language";
 import { Flag } from "./flag";
 import { SaveButton } from "./job-tools";
-import { daysUntil, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { daysUntil, formatShortDate, isLastHours, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 import { ApplyLink } from "./tracking";
 import { applyLinkKind } from "@/lib/apply-link";
 import { orgDisplayName } from "@/lib/org-display";
@@ -56,7 +56,7 @@ function DeadlinePill({ deadline, untilFilled }: { deadline: string | null; unti
     return <p className="text-xs text-slate sm:text-sm">No closing date given</p>;
   }
   if (n < 0) return <p className="inline-flex rounded-full bg-due-none-bg px-3 py-1 text-sm font-semibold text-slate">Closed {formatShortDate(deadline)}</p>;
-  const lead = closesLead(n, "card");
+  const lead = closesLead(n, "card", isLastHours(deadline));
   // One line: phones leave out the weekday ("Closes in 2 days  16 Nov"), so it fits beside Apply. Only on the narrowest
   // phones beside the longer "Careers site" button does the day move under it, rather than being cut off.
   return (

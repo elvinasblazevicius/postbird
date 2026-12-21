@@ -17,7 +17,7 @@ function StagePicker({ job, list }: { job: SavedJob; list: SavedJob[] }) {
   const set = (stage: Stage) =>
     write(list.map((j) => (j.id === job.id ? { ...j, stage, stageAt: new Date().toISOString() } : j)));
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-sm">
       <label htmlFor={id} className="text-slate">Your progress</label>
       <select
         id={id}

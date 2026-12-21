@@ -30,7 +30,7 @@ import { orgInText } from "@/lib/org-names";
 import { applyTarget } from "@/lib/recruitment-system";
 import { extraLocation } from "@/lib/place-text";
 import { titleLanguage } from "@/lib/title-language";
-import { absoluteUrl, daysUntil, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
+import { absoluteUrl, daysUntil, isLastHours, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
 import { closesLead } from "@/lib/deadline-words";
 import { jobMetaDescription } from "@/lib/job-meta";
 import { LocalCloses } from "@/components/local-closes";
@@ -182,7 +182,7 @@ export default async function JobPage({ params }: Props) {
   const staleNote = mayHaveClosedNote(job);
   // "Closes in 75 days" (the date itself is on the line under it).
   const left = daysUntil(job.deadline);
-  const closesIn = left === null || left < 0 ? null : closesLead(left, "page");
+  const closesIn = left === null || left < 0 ? null : closesLead(left, "page", isLastHours(job.deadline));
   const category = categoryBySlug(job.category);
   const where = locationLabel(job);
   const grade = displayGrade(job);
@@ -242,7 +242,7 @@ export default async function JobPage({ params }: Props) {
   ) : job.deadline ? (
     <p className="rounded-[10px] bg-due-none-bg px-4 py-3 font-semibold text-slate">Closed {formatDate(job.deadline)}</p>
   ) : job.until_filled ? (
-    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate"><span className="font-semibold">Open until filled.</span> Applications are taken until the post is filled, so apply early.</p>
+    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate"><span className="font-semibold">Open until filled.</span> The posting gives no closing date (open until filled, or reviewed on a rolling basis), so apply early.</p>
   ) : (
     <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate">
       No closing date given.{staleNote ? ` ${staleNote}.` : ""} Check the employer&apos;s page.
@@ -258,8 +258,8 @@ export default async function JobPage({ params }: Props) {
       </p>
       {/* On every open vacancy: job scams target exactly these applicants (fake "UN" offers asking for a processing or visa fee). */}
       <p className="mt-2 text-sm leading-snug text-ink">
-        <strong className="font-semibold">Never pay to apply.</strong> Genuine employers never charge a fee at any stage of recruitment
-        (application, test, interview, visa or training). Anyone asking for money is not the employer. {siteConfig.name} never charges a fee to apply either.
+        <strong className="font-semibold">Never pay to apply.</strong> Genuine international organizations don&apos;t charge fees at any stage of
+        recruitment (application, test, interview or training): treat any request for payment as a scam. {siteConfig.name} never charges a fee to apply either.
       </p>
       {guides.length ? (
         <ul className="mt-2 space-y-1 text-sm">

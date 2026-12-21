@@ -107,7 +107,7 @@ export default async function PricingPage() {
     ? [
         { color: "bg-[#0A9EF7]", ink: "text-ink", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Use any filter: keywords, places, organizations, grades.` },
         BILLING_LIVE
-          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
+          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every day with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
           : { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
         { color: "bg-gold", ink: "text-ink", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
       ]
@@ -132,7 +132,7 @@ export default async function PricingPage() {
             <p className="mt-3 max-w-xl leading-relaxed text-tint-ink sm:text-lg">
               {siteConfig.freeWeeklyEmail
                 ? BILLING_LIVE
-                  ? `Search and every filter are free. ${p.name} emails you new matches every morning, shows which vacancies fit your CV and what's missing, and reminds you before saved ones close, so you apply early.`
+                  ? `Search and every filter are free. ${p.name} emails you new matches every day, shows which vacancies fit your CV and what's missing, and reminds you before saved ones close, so you apply early.`
                   : `Search and every filter are free. ${p.name}, launching soon, adds daily matches, AI matching to your CV and deadline reminders.`
                 : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
             </p>

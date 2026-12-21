@@ -160,7 +160,8 @@ export async function deleteAccountsWhosePlanEnded(limit = 200): Promise<{ delet
   const rows = await sql<{ id: number; by: string | null }[]>`
     select id::int as id, delete_requested_by as by from subscribers
     where delete_requested_at is not null
-      and not (billing_status = any(${LIVE_STATUSES}) and not plan_gift and paddle_subscription_id is not null)
+      -- Any running plan keeps the account, a free one given after the request too.
+      and not (billing_status = any(${LIVE_STATUSES}))
     order by delete_requested_at limit ${limit}`;
   let deleted = 0, waiting = 0;
   for (const r of rows) {

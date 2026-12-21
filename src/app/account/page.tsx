@@ -121,8 +121,9 @@ export default async function AccountPage() {
     : paying ? (alertsOn && searches.length ? nextEmailLine({ kind: acct.frequency, lastSentAt: lastAlert }) : null)
     : weekly ? nextEmailLine({ kind: "free-weekly", lastSentAt: acct.last_digest_at ?? null }) : null;
   // A running paid plan's end if it doesn't renew, and whether the account is to be deleted then (migration 069).
-  const planEnds = paidRunning ? planEndDate(acct) : null;
-  const deleteAtEnd = paidRunning && Boolean(acct.delete_requested_at);
+  // Marked for deletion: shown (with "Keep my account") until the daily job deletes it, also after the plan has ended.
+  const deleteAtEnd = Boolean(acct.delete_requested_at);
+  const planEnds = paidRunning || deleteAtEnd ? planEndDate(acct) : null;
 
   // The summary at the top: one tile per part of the account, each a link to its section.
   const planTile = {
@@ -215,7 +216,9 @@ export default async function AccountPage() {
             <h2 id="searches-h" className="h2-sub text-ink">Job alerts</h2>
             <p className={intro}>
               {unsubscribed
-                ? "You're unsubscribed, so we don't email you. Your searches are kept for when you turn emails back on."
+                ? paying
+                  ? "You're unsubscribed, so we don't email you. Your searches are kept for when you turn emails back on."
+                  : "You're unsubscribed, so we don't email you. Your account and searches are deleted 30 days after unsubscribing, unless you turn emails back on."
                 : paying
                 ? "One email with the new vacancies for all your searches."
                 : weekly
@@ -423,9 +426,7 @@ export default async function AccountPage() {
           <Link href="/privacy#retention" className="text-accent underline underline-offset-2">Privacy policy</Link>
         </p>
         <AccountNotice area="delete" />
-        {!paidRunning ? (
-          <DeleteAccountForm t={acct.manage_token} />
-        ) : deleteAtEnd ? (
+        {deleteAtEnd ? (
           // Asked for: the plan ends without renewing, then the daily job deletes the account (src/lib/delete-account.ts).
           <div className="mt-4 rounded-lg border border-[#f0d9b5] bg-signal-bg p-4 text-[0.95rem] text-ink">
             <p className="font-semibold">
@@ -436,6 +437,8 @@ export default async function AccountPage() {
             <p className="mt-1">Your plan won&apos;t renew and nothing more is charged. Until then everything works as now.</p>
             <KeepAccountButton t={acct.manage_token} />
           </div>
+        ) : !paidRunning ? (
+          <DeleteAccountForm t={acct.manage_token} />
         ) : (
           // A running paid plan can't be deleted at once (Stripe would go on charging): it ends first, then the account goes.
           <>

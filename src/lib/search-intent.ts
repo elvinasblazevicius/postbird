@@ -302,7 +302,8 @@ export function gradeFromWord(word: string): string | null {
   const w = word.toLowerCase().trim();
   if (w === "fg") return "FG";
   const m = w.match(GRADE_WORD_RE);
-  if (m) return GRADE_RANGES[m[1]].test(m[2]) ? `${m[1].toUpperCase()}-${m[2].toUpperCase()}` : null;
+  // "gs6" is "G-6", as the importer stores General Service grades.
+  if (m) return GRADE_RANGES[m[1]].test(m[2]) ? `${m[1] === "gs" ? "G" : m[1].toUpperCase()}-${m[2].toUpperCase()}` : null;
   const eu = w.match(EU_GRADE_WORD_RE);
   if (!eu) return null;
   const n = /^\d+$/.test(eu[2]) ? Number(eu[2]) : FG_LEVELS.indexOf(eu[2].toUpperCase()) + 1;

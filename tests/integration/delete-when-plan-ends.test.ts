@@ -145,6 +145,15 @@ describe.skipIf(!TEST_DB)("deleting an account when its plan ends (database)", (
     expect(await exists(unmarked.id)).toBe(true);
   });
 
+  it("a free plan given after the plan ended keeps the account (the job skips any running plan)", async () => {
+    const me = await paying("gifted-later@example.org", "sub_later000099");
+    await lib.deleteWhenPlanEnds(me.id, "member");
+    // The plan ends; before the daily run the owner gives a free plan (what giftPlanAction writes, mark kept to test the job's own guard).
+    await sql`update subscribers set billing_status = 'active', plan_gift = true, paddle_subscription_id = null where id = ${me.id}`;
+    expect(await lib.deleteAccountsWhosePlanEnded()).toEqual({ deleted: 0, waiting: 0 });
+    expect(await exists(me.id)).toBe(true);
+  });
+
   it("Keep my account takes the mark back; the plan stays set to end", async () => {
     const me = await paying("keeper@example.org", "sub_later000006");
     await lib.deleteWhenPlanEnds(me.id, "member");

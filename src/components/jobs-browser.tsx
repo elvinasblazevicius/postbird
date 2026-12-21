@@ -499,7 +499,7 @@ export async function JobsBrowser({
                 <li key={c.label} className={c.key === "q" ? "max-lg:hidden" : undefined}><ChipLink chip={c} /></li>
               ))}
               {chips.length > 1 ? (
-                <li><Link prefetch={false} href={jobsUrl({}, base)} className="px-1 text-sm font-medium text-accent underline underline-offset-2">Clear all</Link></li>
+                <li><Link prefetch={false} href={jobsUrl({}, base)} className="text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
               ) : null}
             </ul>
           </div>

@@ -273,6 +273,9 @@ async function tidyTowns(out: TidyResult, dryRun: boolean) {
   }
 }
 
+/** Labels that name an application's own closing date (not a deliverable's "Deadline:"). */
+const APPLICATION_DEADLINE_RE = /\b(closing date|application(s)? (deadline|close|due)|deadline for applications?|apply (by|before)|vacancy closes|date limite (de|des) (candidature|dépôt)|fecha (l[ií]mite|de cierre))\b/i;
+
 /** A closing date the text labels as one ("Application deadline: 22 November 2026"), anywhere in it. */
 export function labelledDeadline(html: string): string | null {
   return extractDeadline(htmlToText(html));
@@ -289,9 +292,14 @@ async function tidyDeadlines(out: TidyResult, dryRun: boolean) {
   // expiry step) or within a year ahead (not a contract end date read by mistake).
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
   const yearOut = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
   for (const r of rows) {
     const d = labelledDeadline(r.text);
     if (!d || d < since || d > yearOut) continue;
+    // A past date closes the listing, so only an application's own label may ("Closing date", "Application
+    // deadline", "Apply by"), never a bare "Deadline:" (a deliverable's), nor a text that takes applications
+    // until the post is filled.
+    if (d < today && (!APPLICATION_DEADLINE_RE.test(htmlToText(r.text)) || saysUntilFilled(`${r.title} ${htmlToText(r.text)}`))) continue;
     out.deadlines++;
     out.lines.push(`#${r.id}: closing date ${d}`);
     if (!dryRun) await sql`update jobs set deadline = ${d}, updated_at = now() where id = ${r.id}`;

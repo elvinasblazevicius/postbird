@@ -68,7 +68,7 @@ export default async function AlertsPage({ searchParams }: Props) {
             <WatchFields part="keywords" search={search} searchLabel={searchLabel} />
             {search ? null : (
               <p className="text-sm text-slate">
-                To follow a country or an organization, choose it on the <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">jobs page</Link>, then press &ldquo;Email me new jobs&rdquo; there.
+                To follow a country or an organization, choose it on the <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">jobs page</Link>, then press &ldquo;Email me new jobs for this search&rdquo; there.
               </p>
             )}
           </>

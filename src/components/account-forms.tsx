@@ -100,7 +100,7 @@ export function ResubscribeButton({ t }: { t: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="t" value={t} />
-      <button disabled={pending} className={primary}>{pending ? "Saving…" : "Resubscribe"}</button>
+      <button disabled={pending} className={primary}>{pending ? "Saving…" : "Turn emails back on"}</button>
       <Message state={state} />
     </form>
   );

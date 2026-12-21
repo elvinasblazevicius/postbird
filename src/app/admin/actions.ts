@@ -429,7 +429,9 @@ export async function giftPlanAction(form: FormData): Promise<void> {
   }
   if (!s) redirect(subscribersNote("Couldn't add that address."));
   await sql`
-    update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null
+    update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null,
+      -- A free plan given now keeps the account: a deletion asked for earlier (when a plan ends) is called off.
+      delete_requested_at = null, delete_requested_by = null
     where id = ${s.id}`;
   // Someone new: the free-plan email goes out once they confirm (src/app/actions.ts). Someone confirmed: now.
   let msg = "Free plan given: they confirm their address first, then get an email about the free plan.";

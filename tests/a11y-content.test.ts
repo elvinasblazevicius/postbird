@@ -175,7 +175,7 @@ describe("content", () => {
     }
   });
   it("warns on every vacancy page that genuine employers never charge fees", () => {
-    expect(read("src/app/jobs/[slug]/page.tsx")).toContain("Genuine employers never charge a fee at any stage of recruitment");
+    expect(read("src/app/jobs/[slug]/page.tsx")).toContain("Genuine international organizations don&apos;t charge fees at any stage of");
   });
   it("says on /contact why the address is on nuevanova.com", () => {
     expect(read("src/app/contact/page.tsx")).toContain("the address is on nuevanova.com because {siteConfig.operator.name} runs {siteConfig.name}");

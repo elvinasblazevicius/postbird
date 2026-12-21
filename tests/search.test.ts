@@ -57,8 +57,8 @@ describe("interpretQuery", () => {
     expect(interpretQuery("programme officer p-4")).toEqual({ text: "programme officer", grade: "P-4" });
     expect(interpretQuery("D1")).toEqual({ text: null, grade: "D-1" });
     expect(interpretQuery("g5 assistant").grade).toBe("G-5");
-    expect(interpretQuery("GS-6 finance").grade).toBe("GS-6");
-    expect(interpretQuery("gs6").grade).toBe("GS-6");
+    expect(interpretQuery("GS-6 finance").grade).toBe("G-6");
+    expect(interpretQuery("gs6").grade).toBe("G-6");
     expect(interpretQuery("NOA health")).toEqual({ text: "health", grade: "NO-A" });
     expect(interpretQuery("no-b").grade).toBe("NO-B");
     expect(interpretQuery("FS-5 logistics").grade).toBe("FS-5");

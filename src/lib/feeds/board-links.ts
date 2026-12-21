@@ -15,7 +15,7 @@
 import { sql } from "@/lib/db";
 import type { RawItem } from "./parse";
 import { canonicalizeUrl, hostOf, isAggregatorUrl, isListingSite, sha256 } from "./url";
-import { allowed } from "./enrich";
+import { allowed, backOff, isBackedOff, loadBackoff } from "./enrich";
 import { factsFromBoardPage, hasFacts, plausibleDeadline, type PageFacts } from "./vacancy-page";
 import { isRemotePlace } from "./extract";
 import type { RobotsRules } from "./robots";
@@ -98,6 +98,8 @@ async function readBoardPage(listing: string, robots: Map<string, RobotsRules>):
   if (!(await allowed(listing, robots))) return null;
   try {
     const res = await fetch(listing, { signal: AbortSignal.timeout(15_000), headers: { "user-agent": IMPORT_SETTINGS.vacancyPages.userAgent, accept: "text/html" } });
+    // "Too many requests": the board is left alone for some hours, as employer sites are (src/lib/feeds/enrich.ts).
+    if (res.status === 429) { await res.body?.cancel().catch(() => {}); await backOff(hostOf(listing), "HTTP 429 (board listing)"); return null; }
     if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) { await res.body?.cancel().catch(() => {}); return null; }
     return (await res.text()).slice(0, 3_000_000);
   } catch {
@@ -167,7 +169,7 @@ export async function addEmployerLinksFromBoards(items: RawItem[], deadline: num
 // ── Facts from the boards' listing pages ─────────────────────
 
 /** Listing pages read for facts per run (one at a time, DELAY_MS apart), and when a page that gave none is tried again. */
-const FACTS_PER_RUN = 150;
+const FACTS_PER_RUN = 80;
 const FACTS_RETRY_DAYS = 7;
 
 /** The facts kept for a listing (as stored in board_links.facts and jobs.board_facts). */
@@ -206,6 +208,7 @@ export function boardFill(job: Pick<Gappy, "deadline" | "country_code" | "locati
 export async function fillFactsFromBoards(deadlineAt: number): Promise<{ read: number; withFacts: number; filled: { deadline: number; grade: number; jobType: number; place: number } }> {
   const out = { read: 0, withFacts: 0, filled: { deadline: 0, grade: 0, jobType: 0, place: 0 } };
   if (process.env.VITEST) return out;
+  await loadBackoff(); // boards that answered 429 in the last hours are skipped
   const links = await sql<{ source_url: string; target_url: string; facts: BoardFacts | null; due: boolean }[]>`
     select source_url, target_url, facts,
            (facts_checked_at is null or (facts is null and facts_checked_at < now() - make_interval(days => ${FACTS_RETRY_DAYS}))) as due
@@ -228,7 +231,7 @@ export async function fillFactsFromBoards(deadlineAt: number): Promise<{ read: n
     const link = byHash.get(j.url_hash)!;
     let facts = link.facts;
     const missing = !j.deadline || !j.grade || !j.job_type || (!j.country_code && !j.location_text);
-    if (link.due && missing && out.read < FACTS_PER_RUN && Date.now() < deadlineAt && BOARD_RESOLVERS.some((r) => r.host.test(hostOf(link.source_url)))) {
+    if (link.due && missing && out.read < FACTS_PER_RUN && Date.now() < deadlineAt && !isBackedOff(hostOf(link.source_url)) && BOARD_RESOLVERS.some((r) => r.host.test(hostOf(link.source_url)))) {
       out.read++;
       const html = await readBoardPage(link.source_url, robots);
       const f = html ? factsFromBoardPage(j.title, html) : null;

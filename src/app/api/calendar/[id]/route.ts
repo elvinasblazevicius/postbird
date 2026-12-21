@@ -1,3 +1,4 @@
+import { openDayToday } from "@/lib/open-day";
 import { getJob } from "@/lib/jobs";
 import { absoluteUrl, jobPath, siteConfig } from "@/lib/site";
 
@@ -33,8 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const id = Number(raw);
   const job = await getJob(id);
   if (!job || job.status === "removed" || !job.deadline) return new Response("This vacancy has no deadline to add.", { status: 404 });
-  // A closed vacancy, or one past its closing date (UTC, as the listings): nothing left to remind of.
-  if (job.status !== "active" || job.deadline < new Date().toISOString().slice(0, 10)) return new Response("This vacancy has closed.", { status: 404 });
+  // A closed vacancy, or one past its closing date (counted as the listings count it, src/lib/open-day.ts): nothing left to remind of.
+  if (job.status !== "active" || job.deadline < openDayToday()) return new Response("This vacancy has closed.", { status: 404 });
 
   const start = job.deadline.replace(/-/g, "");
   const endDate = new Date(`${job.deadline}T00:00:00Z`);

@@ -459,7 +459,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </div>
         </div>
         {/* Level with the fields: below the height of their labels (which phones hide). */}
-        <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.625rem]">Search jobs</button>
+        <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.75rem]">Search jobs</button>
       </div>
       {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
           option reads as "show only"; the two that need it say what they are in a few words. */}

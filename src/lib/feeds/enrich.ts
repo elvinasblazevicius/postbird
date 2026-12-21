@@ -113,7 +113,7 @@ export async function loadBackoff(): Promise<Set<string>> {
 }
 
 /** A website answered 429 (or its robots.txt couldn't be read because of it): left alone for BACKOFF_HOURS. */
-async function backOff(host: string, reason: string): Promise<void> {
+export async function backOff(host: string, reason: string): Promise<void> {
   backedOff.add(host);
   if (process.env.VITEST) return;
   await sql`insert into host_backoff (host, until, reason) values (${host}, now() + make_interval(hours => ${BACKOFF_HOURS}), ${reason})

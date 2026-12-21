@@ -235,7 +235,8 @@ export function parseFilters(sp: SP): JobFilters {
   for (const region of slugs(sp.region)) if (regionBySlug(region)) regions.push(region);
   if (countries.length) f.country = tidyList(countries);
   if (regions.length) f.region = tidyList(regions);
-  const grades = every(sp.grade).map((g) => g.toUpperCase().replace(/\s+/g, " ")).map((g) => GRADE_GROUPS.find((x) => x.value.toUpperCase() === g)?.value ?? g).filter(isGradeValue);
+  // "GS-6" is stored "G-6" (src/lib/feeds/extract.ts): one spelling, so one box and one chip.
+  const grades = every(sp.grade).map((g) => g.toUpperCase().replace(/\s+/g, " ").replace(/^GS-([1-7])$/, "G-$1")).map((g) => GRADE_GROUPS.find((x) => x.value.toUpperCase() === g)?.value ?? g).filter(isGradeValue);
   if (grades.length) f.grade = tidyList(grades);
   const orgtypes = slugs(sp.orgtype).filter((o) => ORG_TYPES.some((t) => t.value === o));
   if (orgtypes.length) f.orgtype = tidyList(orgtypes);
@@ -662,10 +663,17 @@ const BOILERPLATE_MIN_JOBS = 5;
  * The employers are worked out once per query (an uncorrelated subquery), not once per vacancy.
  */
 function fullTextHas(query: Frag): Frag {
+  // Matches are counted through the full-text index (search_full @@ … in a WHERE, not inside count(*) filter,
+  // which would read every vacancy's text), and each employer's total separately: a few ms, not hundreds.
   return sql`(j.search_full @@ ${query} and coalesce(j.organization_id, 0) <> all(array(
-    select x.organization_id from jobs x where x.status = 'active' and x.organization_id is not null
-    group by x.organization_id
-    having count(*) >= ${BOILERPLATE_MIN_JOBS} and count(*) filter (where x.search_full @@ ${query}) >= ${BOILERPLATE_SHARE}::float8 * count(*))))`;
+    select t.organization_id
+    from (select organization_id, count(*) as n from jobs
+          where status = 'active' and organization_id is not null
+          group by organization_id having count(*) >= ${BOILERPLATE_MIN_JOBS}) t
+    join (select organization_id, count(*) as h from jobs
+          where status = 'active' and organization_id is not null and search_full @@ ${query}
+          group by organization_id) m using (organization_id)
+    where m.h >= ${BOILERPLATE_SHARE}::float8 * t.n)))`;
 }
 
 /** See wordCondition: the share of open vacancies above which a word is too common to be looked for in their full text. */

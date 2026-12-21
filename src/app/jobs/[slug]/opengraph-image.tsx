@@ -18,7 +18,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   return shareImage({
     eyebrow: job.org_name ?? undefined,
     title: job.title,
-    lines: [where !== NOT_SPECIFIED ? where : null, job.deadline ? null : "No closing date in our source"].filter((x): x is string => Boolean(x)),
+    lines: [where !== NOT_SPECIFIED ? where : null, job.deadline ? null : job.until_filled ? "Open until filled" : "No closing date given"].filter((x): x is string => Boolean(x)),
     stamp: closingStamp(job.deadline, "lg"),
     footer: "Independent listing · apply on the employer's site",
   });

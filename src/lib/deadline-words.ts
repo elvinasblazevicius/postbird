@@ -22,7 +22,9 @@ export function daysBetween(deadline: string, today: string): number {
  * "Closes"; "page": a vacancy's own page, which says how many days at any distance (the date is on the line under it).
  * "Closed" once the day has passed.
  */
-export function closesLead(n: number, variant: "card" | "page"): string {
+export function closesLead(n: number, variant: "card" | "page", lastHours = false): string {
+  // Its closing day is over here but not yet everywhere (it stays listed until the day ends in US Pacific time).
+  if (lastHours) return "Closing now";
   if (n < 0) return "Closed";
   if (n === 0) return "Closes today";
   if (n === 1) return "Closes tomorrow";

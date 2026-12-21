@@ -118,7 +118,7 @@ const CDN_CACHED_PAGES = [
  * (opens the alert panel on /jobs), and _rsc (Next.js's own: the page's data, not its HTML).
  */
 export const CACHE_KEY_PARAMS = [
-  "q", "intitle", "where", "country", "region", "org", "xorg", "xwhere", "orgtype", "category", "grade", "type", "lang", "exp", "edu",
+  "plan", "q", "intitle", "where", "country", "region", "org", "xorg", "xwhere", "orgtype", "category", "grade", "type", "lang", "exp", "edu",
   "posted", "closing", "remote", "unstated", "hidelocal", "hideintern", "hideconsult", "hidevol", "hidesecond",
   "sort", "page", "alert", "step", "search", "restart", "remind", "_rsc",
 ];
