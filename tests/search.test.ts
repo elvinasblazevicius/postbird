@@ -396,3 +396,24 @@ describe("entry-level words", () => {
     expect(interpretQuery("graduate").text).toBeNull();
   });
 });
+
+describe("leave out places (xwhere)", () => {
+  it("reads countries and regions like Where, drops unknown places, and writes them back in a fixed order", () => {
+    const f = parseFilters({ xwhere: ["Uganda", "region-africa", "kenya", "atlantis", "region-nowhere", "kenya"] });
+    expect(f.xwhere).toEqual(["kenya", "region-africa", "uganda"]);
+    expect(jobsUrl(f)).toBe("/jobs?xwhere=kenya&xwhere=region-africa&xwhere=uganda");
+    expect(filtersFromQuery("xwhere=kenya").xwhere).toEqual(["kenya"]);
+    expect(parseFilters({ xwhere: "region-" }).xwhere).toBeUndefined();
+    // Each place left out counts as one filter, like each place chosen in Where.
+    expect(activeFilterCount({ xwhere: ["kenya", "region-africa"], country: ["france"] })).toBe(3);
+    // Kept in a saved search, and through the alert sign-up's "What should we watch for?" step.
+    expect(normalizeSearch("xwhere=uganda&xwhere=kenya&q=data")).toBe("q=data&xwhere=kenya&xwhere=uganda");
+    expect(searchFromAlertStep({ step: "watch", q: "data", xwhere: ["kenya", "region-europe"], xorg: ["who", "unicef"] })).toBe("q=data&xorg=unicef&xorg=who&xwhere=kenya&xwhere=region-europe");
+    expect(alertStepKeep("q=data&xwhere=kenya&xwhere=region-europe")).toEqual([["xwhere", "kenya"], ["xwhere", "region-europe"]]);
+  });
+
+  it("names the places left out in a saved search's label, regions first", async () => {
+    expect(await describeSearch("q=data&xwhere=kenya&xwhere=uganda")).toBe("“data”, not in Kenya or Uganda");
+    expect(await describeSearch("country=france&xwhere=region-africa&xwhere=kenya")).toBe("in France, not in Africa or Kenya");
+  });
+});

@@ -144,6 +144,7 @@ describe("Stripe's checkout page, with or without the trial", () => {
       mode: "subscription",
       managed_payments: { enabled: true },
       line_items: [{ price: PRICE, quantity: 1 }],
+      allow_promotion_codes: true,
       customer_email: "c@example.org",
       client_reference_id: REF,
       metadata: { ref: REF },

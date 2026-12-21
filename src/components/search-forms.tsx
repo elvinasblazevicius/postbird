@@ -158,7 +158,25 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
  * matches): a type-ahead picker with chips (regions listed above countries); without JavaScript,
  * one select per chosen place and "Add another place" under them.
  */
-export function WhereFields({ facets, filters, idPrefix, label = "Where", name = "where", placeholder = "Anywhere: type a place", counts = true, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; label?: string; name?: string; placeholder?: string; counts?: boolean; chipsBelow?: boolean }) {
+export function WhereFields({ facets, filters, idPrefix, label = "Where", name = "where", placeholder = "Anywhere: type a place", counts = true, exclude = false, chipsBelow = false }: { facets: FacetData; filters: JobFilters; idPrefix: string; label?: string; name?: string; placeholder?: string; counts?: boolean; /** "Leave out places": the xwhere filter. */ exclude?: boolean; chipsBelow?: boolean }) {
+  if (exclude) {
+    // Every place, also those with nothing in this search right now (leaving one out keeps it out of
+    // later results and alerts). No counts: they would mislead here, as choosing one removes its vacancies.
+    const chosenOut = filters.xwhere ?? [];
+    const plain = placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
+    return (
+      <div>
+      <MultiCombobox name="xwhere" label="Leave out places" idPrefix={`${idPrefix}-x`} groups={plain} chosen={chosenOut} max={MAX_PLACES} chipsBelow={chipsBelow}
+        placeholder="Type a place to leave out" itemNoun="place" itemsNoun="places" anyHint="Vacancies there are not shown, except remote ones">
+        <RepeatSelect name="xwhere" label="Leave out places" idPrefix={`${idPrefix}-x`} chosen={chosenOut} max={MAX_PLACES}
+          groups={plain.map((g) => ({ label: g.label, options: g.options.map((o) => ({ value: o.value, label: o.name })) }))}
+          anyLabel="None left out" chooseLabel="Choose a place" addLabel="Leave out another" addHint="Vacancies there are not shown, except remote ones" removeLabel="Show this place again" itemNoun="place" />
+      </MultiCombobox>
+      {/* Said where it shows, so a remote job based in a left-out country doesn't look like a mistake. */}
+      <p className="mt-1 text-sm text-slate">Remote jobs, and jobs also open in other places, still show.</p>
+      </div>
+    );
+  }
   const chosen = chosenPlaces(filters);
   // Without counts (the alert sign-up, where every country is offered): "Kenya", not "Kenya (0)".
   const groups = counts ? placeChoices(facets) : placeChoices(facets).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, count: undefined })) }));
@@ -179,8 +197,10 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
 export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false, chipsBelow = false, placeholder = "Any organization: type a name" }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean; chipsBelow?: boolean; placeholder?: string }) {
   const chosen = (exclude ? filters.xorg : filters.org) ?? [];
   if (exclude) {
-    // Every organization with vacancies (counts would mislead here: choosing one removes its vacancies).
-    const all = facets.orgs.filter((o) => o.count > 0 || chosen.includes(o.slug));
+    // Every organization we know, also those with nothing in this search right now (typing "red cross"
+    // finds them all, and leaving one out keeps it out of later results and alerts). No counts: they
+    // would mislead here, as choosing one removes its vacancies.
+    const all = facets.orgs;
     return (
       <MultiCombobox name="xorg" label="Leave out organizations" idPrefix={`${idPrefix}-x`} groups={[{ label: "", options: all.map((o) => ({ value: o.slug, name: o.name, keys: orgKeys(o.name) })) }]}
         chosen={chosen} max={MAX_ORGS} placeholder="Type a name to leave out" itemNoun="organization" itemsNoun="organizations" anyHint="Their vacancies are not shown">
@@ -373,7 +393,7 @@ function MoreToggle() {
   );
 }
 
-const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.edu?.length || f.orgtype?.length || f.xorg?.length);
+const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.edu?.length || f.orgtype?.length || f.xorg?.length || f.xwhere?.length);
 
 /**
  * "Also show vacancies that don't state a grade": with a filter read from the posting's text in
@@ -430,9 +450,10 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* The tinted box hangs out by its own padding (-mx-3 px-3), so "Hide" and its tick boxes line up with
           "In job titles only" and the rest of the form's left edge. "Hide" is a line above the options. */}
       <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 pb-1 pt-2.5">
-        <legend className="sr-only">Hide</legend>
+        <legend className="sr-only">Leave these out of the results</legend>
         <div>
-          <span aria-hidden="true" className="block text-sm font-semibold text-ink">Hide</span>
+          {/* "Hide" alone read as a list of what to include: the heading says what a tick does. */}
+          <span aria-hidden="true" className="block text-sm font-semibold text-ink">Leave these out of the results</span>
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
             {HERO_HIDE.map((h) => (
               <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">
@@ -481,6 +502,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* The rest of the jobs page's filters, so "More filters" holds them all. */}
         <div className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-2 sm:items-start">
           <OrgFields facets={facets} filters={{}} idPrefix="hero-x" exclude chipsBelow />
+          <WhereFields facets={facets} filters={{}} idPrefix="hero-x" exclude chipsBelow />
         </div>
         {/* Phones and tablets: the list is long, so a search button at its end too. */}
         <button type="submit" className="btn btn-primary mt-5 w-full lg:hidden">Search jobs</button>
@@ -582,6 +604,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         <div className="mt-3 space-y-4">
           <MoreFilterFields idPrefix={P} filters={filters} facets={facets} hideOrgType={"orgtype" in hidden} />
           {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
+          {!("country" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
         </div>
       </details>
       {/* Outside "More filters": it also applies to the grade boxes above. */}
@@ -624,7 +647,7 @@ export function WatchFieldset({ facets, filters, hint, hideLegend = false, part 
     <div>
       <label htmlFor="watch-q" className="mb-1.5 block text-sm font-medium text-ink">{keywordsLabel}{part === "keywords" ? <span className="font-normal text-slate"> (optional)</span> : null}</label>
       {/* type="search" and autoComplete off: browsers otherwise offer (or fill in) the email address here. */}
-      <input id="watch-q" name="watch_q" type="search" defaultValue={filters.q ?? ""} maxLength={120} placeholder={keywordsPlaceholder} className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
+      <input id="watch-q" name="watch_q" type="search" aria-describedby={part === "keywords" ? "watch-q-hint" : undefined} defaultValue={filters.q ?? ""} maxLength={120} placeholder={keywordsPlaceholder} className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
     </div>
   );
   if (part === "keywords") return keywords;

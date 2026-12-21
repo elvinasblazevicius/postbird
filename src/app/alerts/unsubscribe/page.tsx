@@ -24,7 +24,11 @@ export default async function UnsubscribePage({ searchParams }: Props) {
   const renewal = sub ? planRenewal(sub) : null;
   // Several saved searches: one can be stopped and the rest kept (the link under a search in an email picks it).
   const searches = sub && sub.status !== "unsubscribed"
-    ? await Promise.all((await listSavedSearches(sub.id).catch(() => [])).map(async (s) => ({ id: s.id, label: s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies") })))
+    ? await Promise.all((await listSavedSearches(sub.id).catch(() => [])).map(async (s) => {
+      const described = s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies");
+      // The member's name for the alert (as the email's "Stop a search" link reads), its search in words below it.
+      return { id: s.id, label: s.name || described, detail: s.name ? described : undefined };
+    }))
     : [];
   const picked = searches.length > 1 ? searches.find((s) => String(s.id) === (typeof params.search === "string" ? params.search : "")) : undefined;
   const others = searches.length > 1 ? searches.filter((s) => s !== picked) : [];
@@ -42,7 +46,7 @@ export default async function UnsubscribePage({ searchParams }: Props) {
         <ul className="mt-4 divide-y divide-rule border-t border-rule">
           {others.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 py-3">
-              <span className="min-w-0 flex-1 text-ink">{s.label}</span>
+              <span className="min-w-0 flex-1 text-ink">{s.label}{s.detail ? <span className="block text-sm text-slate">{s.detail}</span> : null}</span>
               <StopSearchForm token={token} id={s.id} />
             </li>
           ))}

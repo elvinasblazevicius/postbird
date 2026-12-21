@@ -4,9 +4,10 @@
 import { useActionState, useEffect, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
+import { ALERT_NAME_MAX } from "@/lib/alert-name";
 import { CANCEL_REASONS } from "@/lib/cancel-reasons";
 import {
-  accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, restartPlanAction, resubscribeAction,
+  accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, renameSearchAction, restartPlanAction, resubscribeAction,
 } from "@/app/billing-actions";
 
 const initial: FormState = { status: "idle", message: "" };
@@ -34,6 +35,33 @@ export function RemoveSearchButton({ t, id, name }: { t: string; id: number; nam
       <button disabled={pending} aria-label={name ? `Remove alert: ${name}` : undefined} className={secondary}>{pending ? "Removing…" : "Remove"}</button>
       {state.status === "error" ? <Message state={state} /> : null}
     </form>
+  );
+}
+
+/**
+ * "Rename" an alert on the account page: a folded field for the member's own name for it (empty = back
+ * to its description). `name`: its current name; `title`: what it is called now, for screen readers.
+ */
+export function RenameSearchForm({ t, id, name, title }: { t: string; id: number; name: string | null; title: string }) {
+  const [state, action, pending] = useActionState(renameSearchAction, initial);
+  const fieldId = `alert-name-${id}`;
+  return (
+    <details className="mt-1">
+      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center text-sm font-medium text-accent underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+        {name ? "Rename" : "Name this alert"}<span className="sr-only">: {title}</span>
+      </summary>
+      <form action={action} className="mt-1 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="t" value={t} />
+        <input type="hidden" name="id" value={String(id)} />
+        <div className="min-w-0 flex-1 basis-56">
+          <label htmlFor={fieldId} className="mb-1 block text-sm font-medium text-ink">Alert name</label>
+          <input id={fieldId} name="name" type="text" defaultValue={name ?? ""} maxLength={ALERT_NAME_MAX} placeholder="e.g. Data jobs in East Africa" autoComplete="off" aria-describedby={`${fieldId}-hint`} className={field} />
+        </div>
+        <button disabled={pending} className={secondary}>{pending ? "Saving…" : "Save name"}</button>
+      </form>
+      <p id={`${fieldId}-hint`} className="mt-1 text-xs text-slate">Up to {ALERT_NAME_MAX} characters. Leave it empty to show the search instead.</p>
+      <Message state={state} />
+    </details>
   );
 }
 
@@ -85,8 +113,9 @@ function stopEditing() {
  * "Edit" an alert: the account page opens the jobs page with that alert's search (?edit=<id>). This bar
  * stays above the results (also when nothing matches) while the search is changed, for this tab only,
  * and saves the search on the page over that alert. Shown only when signed in on this browser.
+ * `description`: the page's search in words (describeSearch), shown under the alert's name.
  */
-export function EditAlertBar({ search }: { search: string }) {
+export function EditAlertBar({ search, description }: { search: string; description?: string | null }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address or this tab's storage after the page loads
@@ -111,6 +140,7 @@ export function EditAlertBar({ search }: { search: string }) {
           <input type="hidden" name="replace" value={editing.id} />
           <p className="min-w-0 flex-1 basis-64 text-[0.95rem] text-ink">
             <strong>Editing your alert{editing.name ? <>: {editing.name}</> : null}.</strong> Change the search on this page, then save it.
+            {description && description !== editing.name ? <span className="mt-0.5 block text-sm text-slate">Search on this page: {description}</span> : null}
           </p>
           <span className="flex items-center gap-3">
             <button disabled={pending} className={primary}>{pending ? "Saving…" : "Save changes to this alert"}</button>

@@ -64,6 +64,8 @@ describe("recruitment systems", () => {
       jobDescription: "<p><b>DEADLINE FOR APPLICATIONS</b></p>6 December 2026-23:59-GMT+02:00 Eastern European Standard Time (Cairo)<br/><p>About the role</p>" } });
     expect(wfp("2026-12-07")?.deadline).toBe("2026-12-06");
     expect(wfp("2026-12-20")?.deadline).toBe("2026-12-20");
+    // Workday's own title carries the grade the feed's title leaves out (WFP "Data Analyst, P2").
+    expect(factsFromSystem("workday", { jobPostingInfo: { title: "Data Analyst, P2", location: "Rome, Italy", country: { descriptor: "Italy" } } })?.grade).toBe("P-2");
   });
 });
 

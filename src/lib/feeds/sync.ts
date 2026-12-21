@@ -609,6 +609,11 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
                    where status = 'active' and not is_demo
                      and (deadline is null or (country_code is null and coalesce(location_text, '') = ''))
                      and page_checked_at < '2026-11-16T03:00:00Z'`;
+        // Once: open Workday listings without a grade are read again, now that the grade is taken from
+        // Workday's own title ("Data Analyst, P2" at WFP, 21 Dec 2026).
+        await sql`update jobs set page_checked_at = null, page_attempts = 0
+                   where status = 'active' and not is_demo and grade is null
+                     and apply_url ~* 'myworkday(jobs|site)\.com' and page_checked_at < '2026-12-21T12:00:00Z'`;
         const e = await enrichFromVacancyPages();
         if (e.checked) {
           const f = e.filled;

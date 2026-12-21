@@ -10,7 +10,7 @@
   --sky: #38c6ff;
   --candy: #b42318;
   /* The one gold: the logo's gold flag, the Premium crown and ring, and Premium actions (trial buttons).
-     Navy text on it is 7.9:1. Free actions are blue: solid for the main one, outlined for the rest.
+     Navy text on it is 7.9:1. Also the alert buttons beside search results. Other free actions are blue: solid for the main one, outlined for the rest.
      (--highlight is the same colour under its old name: site.config.ts sets it on <html>.) */
   --highlight: #e8a825;
   --gold: var(--highlight);

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RestartPlanButton } from "@/components/account-forms";
+import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvPlacesForm, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
@@ -18,7 +18,7 @@ import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/
 import { describeFacts } from "@/lib/matching/facts";
 import { fitLabel, GOOD } from "@/lib/matching/score";
 import { listSavedJobs } from "@/lib/saved-jobs";
-import { listSavedSearches, searchLimit } from "@/lib/saved-searches";
+import { alertDescription, alertTitle, listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -160,6 +160,17 @@ export default async function AccountPage() {
         ))}
       </nav>
 
+      {/* The step that makes Premium most useful, right under the summary until it's done. */}
+      {paying && !cv ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-gold bg-[#fff8e6] px-5 py-4">
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">Next: add your CV</p>
+            <p className="mt-0.5 text-[0.95rem] text-ink">AI checks each new vacancy&apos;s requirements against it and puts the best matches in your alerts.</p>
+          </div>
+          <a href="#cv" className="btn btn-gold">Add your CV</a>
+        </div>
+      ) : null}
+
       {paying && !alertsOn ? (
         <p className="mt-4 rounded-lg border border-[#f0d9b5] bg-signal-bg px-4 py-3 text-[0.95rem] text-ink">
           Your alerts are on hold. <a href="#plan" className={link}>See Plan and billing</a> to restart them.
@@ -184,11 +195,15 @@ export default async function AccountPage() {
 
         {searches.length ? (
           <ul className="mt-5 divide-y divide-rule border-y border-rule">
-            {searches.map((s) => (
+            {searches.map((s) => {
+              // The member's name for the alert, with its search in words below it; without a name, the search in words.
+              const title = alertTitle(s);
+              return (
               // The buttons keep their own column, so they line up however long the search's description is.
               <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 py-3">
                 <div className="min-w-0">
-                  <p className="font-medium text-ink">{s.label || "All new vacancies"}</p>
+                  <p className="font-medium text-ink">{title}</p>
+                  {s.name ? <p className="text-sm text-slate">{alertDescription(s)}</p> : null}
                   <p className="text-sm text-slate">
                     {s.last_sent_at ? `Last alert ${formatDate(s.last_sent_at)}` : "No alert sent yet"}
                     {" · "}
@@ -197,11 +212,16 @@ export default async function AccountPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {/* Edit: the search page with this alert's filters; its button then saves the changes over this alert. */}
-                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(s.label || "All new vacancies")}`} aria-label={`Edit alert: ${s.label || "All new vacancies"}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
-                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={s.label || "All new vacancies"} />
+                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(alertDescription(s))}`} aria-label={`Edit alert: ${title}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
+                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={title} />
+                </div>
+                {/* Its own row across the full width, so the name field isn't squeezed beside the buttons on phones. */}
+                <div className="col-span-2 -mt-1">
+                  <RenameSearchForm t={acct.manage_token} id={s.id} name={s.name} title={title} />
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         ) : (
           <p className="mt-5 rounded-lg bg-mist p-3 text-[0.95rem] text-ink">

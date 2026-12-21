@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { categoryBySlug } from "@/config/categories";
 import { countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
-import { andList, orList, placeNames, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
+import { andList, leftOutPlaceNames, orList, placeNames, placeValueName, resultsHeading, STATED_DETAIL } from "@/lib/filter-labels";
 import { gradeLabel } from "@/lib/grades";
 import { activeFilterCount, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, getOrganizations, jobsUrl, latestJobs, searchJobs, searchSuggestion, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
@@ -108,6 +108,9 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   if (regions.length + countries.length) {
     removals.push({ key: "where", label: regions.length + countries.length > 1 ? `Location: ${orList(placeNames(own))}` : chips[chips.length - 1].label, href: href({ country: undefined, region: undefined }) });
   }
+  const xwheres = own.xwhere ?? [];
+  for (const x of xwheres) chips.push({ key: "xwhere", label: `Not in ${placeValueName(x)}`, href: href({ xwhere: without(xwheres, x) }), fromSearch: false });
+  if (xwheres.length) removals.push({ key: "xwhere", label: `Not in ${orList(leftOutPlaceNames(own))}`, href: href({ xwhere: undefined }) });
   const grades = own.grade ?? [];
   for (const g of grades) chips.push({ key: "grade", label: `Grade: ${gradeLabel(g)}`, href: href({ grade: without(grades, g) }), fromSearch: fromSearch("grade") });
   if (grades.length) removals.push({ key: "grade", label: `Grade: ${orList(grades.map(gradeLabel))}`, href: href({ grade: undefined }) });
@@ -166,7 +169,8 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
     const orgs = await getOrganizations(missing).catch(() => []);
     out.orgs = [...f.orgs, ...orgs.map((o) => ({ slug: o.slug, name: o.name, count: 0 }))];
   }
-  for (const slug of filters.country ?? []) {
+  // The places chosen in "Where" and in "Leave out places".
+  for (const slug of [...(filters.country ?? []), ...(filters.xwhere ?? []).filter((x) => !x.startsWith("region-"))]) {
     const c = countryBySlug(slug);
     if (c && !out.countries.some((x) => x.slug === c.slug)) out.countries = [...out.countries, { code: c.code, slug: c.slug, name: c.name, count: 0 }];
   }
@@ -230,7 +234,8 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
             <span data-premium-only=""> in your daily email.</span>
             <span data-premium-promo=""> in your free Monday email.</span>
           </p>
-          <SaveSearchButton search={search} />
+          {/* Keyed by the search: a changed search offers "Add" again (the last one stays added). */}
+          <SaveSearchButton key={search} search={search} />
         </div>
         {/* A Premium member not signed in on this browser: sign in to add the search (no offers). */}
         <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
@@ -273,8 +278,9 @@ function SearchAlertPanel({ search, label, hasFilters, open }: { search: string;
 /** The jobs pages' one filter form. */
 const FORM_ID = "job-filters";
 
-/** The free alert buttons beside search results: outlined blue (solid blue is the header's "Get job alerts", gold is Premium). 44px on phones, 36px on wider screens. */
-const ALERT_BUTTON = "btn btn-outline sm:min-h-9";
+/** The alert buttons beside search results: gold, the colour of Premium (alerts are the main thing an account gives:
+ *  daily with Premium, weekly free), so they stand out from the blue search controls. 44px on phones, 36px on wider screens. */
+const ALERT_BUTTON = "btn btn-gold sm:min-h-9";
 
 export async function JobsBrowser({
   filters,
@@ -416,7 +422,7 @@ export async function JobsBrowser({
       <div hidden data-alert-search={generalAlert ? "" : alertSearch} />
       <section aria-labelledby="results-heading" className="max-lg:border-t max-lg:border-rule max-lg:pt-5">
         {/* "Edit" from the account page: saves this search over that alert (also when nothing matches yet). */}
-        <EditAlertBar search={alertSearch} />
+        <EditAlertBar search={alertSearch} description={alertLabel} />
         {chips.length ? (
           // On phones the keyword is already in the search box above: its chip is left out there (and the row, when it is the only one).
           <div className="mb-4 max-lg:hidden">
