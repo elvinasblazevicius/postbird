@@ -107,6 +107,33 @@ export function noTrialLine(plan: "monthly" | "quarterly" = "quarterly") {
   return `You've had a free trial before, so your plan starts today: ${price}, ${RENEWING} until you cancel.`;
 }
 
+export type PlanChoiceValue = "monthly" | "quarterly";
+
+/**
+ * The plan preselected when the visitor hasn't chosen one: the 3-month plan (it brings more money in up
+ * front, which pays for ads; site.config.ts). Its card says what is charged when the trial ends.
+ */
+export const DEFAULT_PLAN: PlanChoiceValue = "quarterly";
+
+/** "monthly" or "quarterly" from a query string (?plan=, carried from /pricing to /pricing/trial), else null. */
+export function planFromQuery(v: string | string[] | undefined | null): PlanChoiceValue | null {
+  const one = Array.isArray(v) ? v[0] : v;
+  return one === "monthly" || one === "quarterly" ? one : null;
+}
+
+/** The trial page with the plan chosen on /pricing preselected. */
+export function trialHref(plan: PlanChoiceValue): string {
+  return `/pricing/trial?plan=${plan}`;
+}
+
+/**
+ * Under a plan's price in the plan choice: what is charged, and when ("$19.99 charged when your trial ends"),
+ * so the 3-month total is in view next to its per-month price.
+ */
+export function chargeLine(price: string, trial: boolean): string {
+  return `${price} charged ${trial ? "when your trial ends" : "today"}`;
+}
+
 /** Plan choices for the checkout form; the 3-month plan (best value) comes first and is preselected. */
 export type PlanOption = {
   value: "monthly" | "quarterly";

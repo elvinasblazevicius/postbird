@@ -106,8 +106,8 @@ const MAX_ORGS = 5;
 
 /**
  * A field that may hold several values (a listing matching any of them matches): one select per
- * chosen value (or one empty select), and under it an "Add another …" link-style button that opens
- * one more select. Works without JavaScript: the button is a native disclosure (details/summary),
+ * chosen value (or one empty select), and under the chosen ones an "Add another …" link-style button
+ * that opens one more select. Works without JavaScript: the button is a native disclosure (details/summary),
  * each select is a repeated field of the same name, and an empty one is ignored.
  */
 function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseLabel, addLabel, addHint, removeLabel, itemNoun, max }: {
@@ -144,7 +144,10 @@ function RepeatSelect({ name, label, idPrefix, chosen, groups, anyLabel, chooseL
           </select>
         ))}
       </div>
-      {chosen.length < max ? (
+      {/* Only once something is chosen: with nothing chosen the empty select above already takes the first choice, and a
+          second full copy of the list there doubled the page's options (this fallback is in every page's HTML, also for
+          visitors with JavaScript, until the picker replaces it). Without JavaScript, more are added after each search. */}
+      {chosen.length > 0 && chosen.length < max ? (
         <details className="group/add mt-1.5">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-sm font-medium text-accent hover:underline [&::-webkit-details-marker]:hidden">
             <svg viewBox="0 0 12 12" className="h-3 w-3 transition-transform group-open/add:rotate-45" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
@@ -264,7 +267,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
   const legacy = selected.has("entry");
   if (!groups.length && !other.length && !legacy) return null;
   const box = (value: string, label: React.ReactNode, count: number | null) => (
-    <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink">
+    <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11">
       <input type="checkbox" name="grade" value={value} defaultChecked={selected.has(value)} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
       <span>{label}{count !== null ? <> <span className="text-slate">({count})</span></> : null}</span>
     </label>
@@ -279,7 +282,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
             {box(g.key, g.any, g.count)}
             {g.exact.length ? (
               <details data-fold={`levels-${g.key}`} className="group/levels ml-6" open={g.exact.some((x) => selected.has(x.grade))}>
-                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent max-sm:min-h-9 [&::-webkit-details-marker]:hidden">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
                   {g.name} levels
                   <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open/levels:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
                 </summary>
@@ -294,7 +297,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
           // Grades of other organizations' own scales: folded, so the UN and EU groups stay readable.
           <li>
             <details data-fold="levels-other" className="group/levels" open={other.some((x) => selected.has(x.grade))}>
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-[0.95rem] text-ink max-sm:min-h-9 [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-[0.95rem] text-ink max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
                 Other organizations&apos; grades <span className="text-slate">({other.reduce((n, x) => n + x.count, 0)})</span>
                 <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 text-accent transition-transform group-open/levels:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
               </summary>
@@ -321,7 +324,7 @@ function CheckList({ name, label, options, selected, visible = 6, hint }: { name
   if (!shown.length) return null;
   const box = (o: (typeof shown)[number]) => (
     <li key={o.value}>
-      <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink">
+      <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11">
         <input type="checkbox" name={name} value={o.value} defaultChecked={chosen.has(o.value)} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
         <span className={o.count === 0 && !chosen.has(o.value) ? "text-slate" : undefined}>{o.label}{o.count !== undefined ? <> <span className="text-slate">({o.count})</span></> : null}</span>
       </label>
@@ -336,7 +339,7 @@ function CheckList({ name, label, options, selected, visible = 6, hint }: { name
       <ul>{head.map(box)}</ul>
       {rest.length ? (
         <details data-fold={`list-${name}`} className="group/list" open={rest.some((o) => chosen.has(o.value))}>
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent max-sm:min-h-11 max-sm:text-sm [&::-webkit-details-marker]:hidden">
             {rest.length} more
             <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open/list:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           </summary>
@@ -595,7 +598,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
           <legend className="sr-only">Hide types of vacancy</legend>
           {hideOptions.map((o) => (
-            <label key={o.name} className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink">
+            <label key={o.name} className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink max-sm:min-h-11 max-sm:py-2.5">
               <input type="checkbox" name={o.name} value="1" defaultChecked={!!filters[o.name]} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               {"hint" in o ? (
                 <span>

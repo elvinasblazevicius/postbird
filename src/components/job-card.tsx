@@ -200,10 +200,6 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   // Consultancies, internships and volunteer posts in a quieter grey pill: the other tints already mean "New" and a later closing date.
   const nonStaff = Boolean(job.job_type && NON_STAFF.has(job.job_type));
   const gradeMissing = !grade && GRADED_TYPES.has(job.org_type ?? "") && !nonStaff;
-  // Phones: a place and one more pill (the usual pair) stay on one line, a long place name giving way with "…";
-  // anything else wraps as on wider screens.
-  const pillCount = (remote ? 1 : 0) + (place || !remote ? 1 : 0) + (grade ? 1 : (gradeMissing ? 1 : 0) + (job.job_type ? 1 : 0));
-  const oneLine = Boolean(place) && !remote && pillCount === 2;
   // Phones leave education out of the line (it is on the vacancy's page), as they did when it was a pill, to keep cards short.
   const phoneHidden = (f: CardFact) => f.key === "education";
   return (
@@ -233,7 +229,8 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
       </div>
       {/* The pills, then the quiet line: beside them when it is short ("Posted today"), under them when it is long. */}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <ul className={`flex min-w-0 max-w-full items-center gap-1.5 ${oneLine ? "sm:flex-wrap" : "flex-wrap"}`}>
+        {/* The pills share a line while both fit in full; when one would be cut ("Maputo, Mo…"), it wraps to the next line instead. */}
+        <ul data-card-pills="" className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
           {/* Always in this order: remote, place, grade with contract. */}
           {remote ? <li className={`${pill} border-transparent bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
           {place ? <li className={`${primary} min-w-0 shrink-[1000]`} title={shortCountries(place)}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>

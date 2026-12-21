@@ -105,8 +105,11 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
     cv.length ? "with a sample CV" : null,
   ].filter(Boolean).join(", ");
 
+  // Phones: a short preview that scrolls with the page (a 540px box inside the page caught the thumb), faded at its
+  // foot, and "See the full example" under it opens the whole email (a native disclosure, no JavaScript; globals.css).
+  const onDark = variant === "phone";
   const phone = (
-    <figure className="mx-auto w-full max-w-[340px]">
+    <figure data-example-phone="" className="mx-auto w-full min-w-0 max-w-[340px]">
       {/* A phone's frame (a plain shape, drawn in CSS), the inbox line, then the email itself. */}
       <div className="rounded-[2.2rem] bg-ink p-2 shadow-[0_24px_60px_-20px_rgba(11,31,58,0.55)] ring-1 ring-white/10">
         <div className="overflow-hidden rounded-[1.75rem] bg-paper">
@@ -115,6 +118,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
             <p className="text-xs font-semibold text-ink">{siteConfig.name}</p>
             <p className="mt-0.5 truncate text-[0.85rem] font-semibold leading-snug text-ink">{email.subject}</p>
           </div>
+          <div className="relative">
           <iframe
             srcDoc={email.html}
             title={`Example email: ${email.subject}`}
@@ -123,10 +127,19 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
             loading="lazy"
             className="block h-[540px] w-full border-0 bg-page"
           />
+          <div data-example-fade="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-paper to-transparent sm:hidden" />
+          </div>
         </div>
       </div>
-      <figcaption className={`mt-3 text-center text-xs leading-relaxed ${variant === "phone" ? "text-white/75" : "text-slate"}`}>
-        Example email, {caption}. Scroll it to see it all.
+      <details data-example-more="" className="group/exmore mt-2 text-center sm:hidden">
+        <summary className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[0.95rem] font-semibold underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden ${onDark ? "text-white" : "text-accent"}`}>
+          <span className="group-open/exmore:hidden">See the full example</span>
+          <span className="hidden group-open/exmore:inline">Show a shorter preview</span>
+          <svg viewBox="0 0 12 12" className="h-3 w-3 transition-transform group-open/exmore:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+        </summary>
+      </details>
+      <figcaption className={`mt-2 text-center text-xs leading-relaxed sm:mt-3 ${onDark ? "text-white/75" : "text-slate"}`}>
+        Example email, {caption}.<span className="max-sm:hidden"> Scroll it to see it all.</span>
       </figcaption>
     </figure>
   );
@@ -136,7 +149,7 @@ export async function AlertExample({ heading = "What an alert looks like", kind 
   const intro = ownEmpty
     ? `Nothing new matches your search ${kind === "daily" ? "in the past week" : "this week"}, so this example is built from other current listings. Your emails follow your own search, and when nothing new matches, we don’t send one.`
     : kind === "daily"
-      ? "The real email, filled with current listings. Scroll it as you would in your inbox."
+      ? `The real email, built from ${pastWeek ? "this week’s" : "today’s"} listings: new matches for one saved search${cv.length ? ", the vacancies that best fit a sample CV" : ""}, and when each one closes. Every vacancy links to the employer’s own site.`
       : "The real weekly email, filled with this week’s listings.";
   const notes = kind === "daily" ? [NOTES.closing, NOTES.cv, NOTES.apply] : [NOTES.monday, NOTES.closing, NOTES.apply];
   const stale = ownEmpty ? null : (

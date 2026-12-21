@@ -12,8 +12,8 @@ import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { checkoutDoneAction, continueCheckoutAction, metaCheckoutAction, resumeCheckoutAction, startCheckoutAction, type CheckoutState } from "@/app/billing-actions";
 import {
-  CARD_STATEMENT_LINE, CHECK_INBOX_FIRST, CONFIRM_FIRST_DONE, NO_TRIAL_RENEWAL_ACK, noTrialButton, noTrialLine, ONE_TRIAL_SHORT, planOptions, planPriceNumber, RENEWING, RENEWS,
-  TAX_LINE, TRIAL_CONFIRM_NOTE, TRIAL_RENEWAL_ACK, TRIAL_TERMS, trialButton, trialSummary,
+  CARD_STATEMENT_LINE, chargeLine, CHECK_INBOX_FIRST, DEFAULT_PLAN, CONFIRM_FIRST_DONE, NO_TRIAL_RENEWAL_ACK, noTrialButton, noTrialLine, ONE_TRIAL_SHORT, planOptions, planPriceNumber, RENEWING, RENEWS,
+  TAX_LINE, TRIAL_CONFIRM_NOTE, TRIAL_RENEWAL_ACK, TRIAL_TERMS, trialButton, trialSummary, type PlanChoiceValue,
 } from "@/lib/early-access-copy";
 import { adConversion, AttributionField, metaMatchValue } from "./ads";
 
@@ -74,10 +74,12 @@ function DoneBox({ phase, dark }: { phase: Done; dark: boolean }) {
 }
 
 /**
- * The plan choice (3 months preselected, the best value). On light pages the chosen plan turns into
- * the Premium card's look (deep navy with a gold edge, as on /pricing); the other stays white.
+ * The plan choice (the one chosen on /pricing, else 3 months). On light pages the chosen plan turns into
+ * the Premium card's look (deep navy with a gold edge, as on /pricing); the other stays white. One badge
+ * per card at most ("Save 33%"), and each card says what is charged and when, so the 3-month total
+ * is in view next to its per-month price.
  */
-function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: boolean; compact: boolean; plan: "monthly" | "quarterly"; setPlan: (p: "monthly" | "quarterly") => void; locked?: boolean }) {
+function PlanChoice({ dark, compact, plan, setPlan, locked = false, trial }: { dark: boolean; compact: boolean; plan: PlanChoiceValue; setPlan: (p: PlanChoiceValue) => void; locked?: boolean; trial: boolean }) {
   const plans = planOptions();
   return (
     <fieldset className="mb-4" disabled={locked}>
@@ -94,8 +96,8 @@ function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: bo
                 : "border-rule bg-paper text-ink hover:border-gold has-[:checked]:border-gold has-[:checked]:bg-[#0A2566] has-[:checked]:text-white has-[:checked]:shadow-[0_8px_22px_rgba(10,37,102,0.25)] has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-[var(--accent)] has-[:focus-visible]:ring-offset-2"
             }`}
           >
-            {p.best ? (
-              <span className="absolute -top-3 left-3 rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold tracking-wide text-ink shadow-sm sm:left-4">Best value</span>
+            {p.note ? (
+              <span className="absolute -top-3 left-3 rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold tracking-wide text-ink shadow-sm sm:left-4">{p.note}</span>
             ) : null}
             <span className="flex items-center justify-between gap-2">
               <span className="font-semibold">{p.label}</span>
@@ -105,13 +107,11 @@ function PlanChoice({ dark, compact, plan, setPlan, locked = false }: { dark: bo
               <span className="font-display text-[1.6rem] font-semibold leading-none sm:text-3xl">{p.price}</span>
               <span className={`text-sm max-[440px]:basis-full ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{p.per}</span>
             </span>
-            <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              {p.perMonth ? <span className={`font-semibold ${dark ? "text-white" : "text-ink group-has-[:checked]:text-gold"}`}>{p.perMonth}</span> : null}
-              {p.note ? (
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${dark ? "bg-white/15 text-white" : "bg-[#fff3d1] text-ink group-has-[:checked]:bg-gold"}`}>{p.note}</span>
-              ) : null}
-              {!p.perMonth && !p.note ? <span className={dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}>{p.detail}, cancel any time</span> : null}
+            <span className="mt-1.5 text-sm">
+              {p.perMonth ? <span className={`font-semibold ${dark ? "text-white" : "text-ink group-has-[:checked]:text-gold"}`}>{p.perMonth}</span>
+                : <span className={dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}>{p.detail}, cancel any time</span>}
             </span>
+            <span data-charge-line="" className={`mt-auto pt-1 text-sm ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{chargeLine(p.price, trial)}</span>
           </label>
         ))}
       </div>
@@ -208,16 +208,16 @@ function useTrialEnds(daysBefore = 0) {
 }
 
 /**
- * Plan choice (3 months preselected, the best value), email, and
+ * Plan choice (the plan chosen on /pricing, else 3 months), email, and
  * "Start 14-day free trial". `compact` is the one-line version used in the
  * small sign-up boxes; `tone="dark"` for coloured backgrounds. A confirmed
  * address, or one that has or had a plan, gets "check your inbox" and the next
  * step by email, the same reply whichever it is.
  */
-export function TrialCheckoutForm({ source, search, compact = false, tone = "light", watch }: { source: string; search?: string; compact?: boolean; tone?: "light" | "dark"; watch?: React.ReactNode }) {
+export function TrialCheckoutForm({ source, search, compact = false, tone = "light", watch, defaultPlan = DEFAULT_PLAN }: { source: string; search?: string; compact?: boolean; tone?: "light" | "dark"; watch?: React.ReactNode; /** The plan chosen on /pricing (?plan=). */ defaultPlan?: PlanChoiceValue }) {
   const [state, action, pending] = useActionState(startCheckoutAction, initial);
   const dark = tone === "dark";
-  const [plan, setPlan] = useState<"monthly" | "quarterly">("quarterly");
+  const [plan, setPlan] = useState<PlanChoiceValue>(defaultPlan);
   const trialEnds = useTrialEnds();
   const reminder = useTrialEnds(3);
   useGoToCheckout(state);
@@ -242,7 +242,7 @@ export function TrialCheckoutForm({ source, search, compact = false, tone = "lig
         <label>Leave empty<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label>
       </div>
       {watch ? <div className="mb-4 sm:mb-6">{watch}</div> : null}
-      <PlanChoice dark={dark} compact={compact} plan={plan} setPlan={setPlan} />
+      <PlanChoice dark={dark} compact={compact} plan={plan} setPlan={setPlan} trial />
       <label htmlFor={id("email")} className={`mb-1.5 block text-sm font-medium ${dark ? "text-white/90" : "text-ink"}`}>Email address</label>
       <input id={id("email")} name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={field} />
       <TermsAndButton dark={dark} trial confirmNote plan={plan} trialEnds={trialEnds} busy={pending || going} label={pending ? "Preparing…" : going ? "Opening checkout…" : trialButton} />
@@ -283,7 +283,7 @@ export function ContinueCheckoutForm({ token, trial, defaultPlan }: { token: str
   return (
     <form action={action} className="@container w-full">
       <input type="hidden" name="token" value={token} />
-      <PlanChoice dark={false} compact={false} plan={ready ? ready.plan : plan} setPlan={setPlan} locked={Boolean(ready)} />
+      <PlanChoice dark={false} compact={false} plan={ready ? ready.plan : plan} setPlan={setPlan} locked={Boolean(ready)} trial={ready ? ready.trial : trial} />
       <TermsAndButton dark={false} trial={ready ? ready.trial : trial} plan={ready ? ready.plan : plan} trialEnds={trialEnds} busy={pending || Boolean(ready)} label={label} />
       {error ? <p role="alert" className="mt-2 text-sm text-[#9b1c1c]">{error}</p> : null}
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate">

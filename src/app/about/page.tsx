@@ -78,11 +78,11 @@ export default async function AboutPage() {
               {covered.map((g) => (
                 <div key={g.name}>
                   <h3 className="text-base font-semibold text-ink">{g.name}</h3>
-                  <ul className="mt-1.5 flex flex-wrap gap-x-1 text-[0.98rem] text-ink">
-                    {g.orgs.map((o, i) => (
-                      <li key={o.slug}>
-                        <Link href={`/organizations/${o.slug}`} className="text-accent hover:underline">{o.name}</Link>
-                        {i < g.orgs.length - 1 ? <span className="text-slate">,</span> : null}
+                  {/* Chips, tall enough to tap on a phone (a comma-separated line of links was 19px high). */}
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {g.orgs.map((o) => (
+                      <li key={o.slug} className="max-w-full">
+                        <Link href={`/organizations/${o.slug}`} className="inline-flex min-h-11 max-w-full items-center rounded-full border border-rule bg-paper px-3.5 py-1.5 text-[0.95rem] leading-snug text-accent no-underline hover:border-accent hover:bg-tint sm:min-h-9">{o.name}</Link>
                       </li>
                     ))}
                   </ul>
