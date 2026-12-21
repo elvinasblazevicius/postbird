@@ -959,6 +959,10 @@ function TimeChart({ title, labels, future, series }: {
   const path = (v: number[]) => v.slice(0, drawnCount).map((n, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(n).toFixed(1)}`).join("");
   const ticks = [0, Math.round(labels.length / 2) - 1, labels.length - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
   const total = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  // Numbers above the points for up to a month of days (or a day of hours), and on longer ranges while points
+  // above zero are few enough not to crowd each other.
+  const marked = series.reduce((n, s) => n + s.values.slice(0, drawnCount).filter(Boolean).length, 0);
+  const numbered = labels.length <= 31 || marked <= 24;
   return (
     <Card className="max-sm:p-4">
       <div className="text-sm text-slate">{title}</div>
@@ -980,13 +984,13 @@ function TimeChart({ title, labels, future, series }: {
         {series.map((s) => (
           <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2.2" strokeDasharray={s.dashed ? "5 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />
         ))}
-        {/* A dot on every point above zero, and on short ranges its number above it. */}
+        {/* A dot on every point above zero, with its number above it (see `numbered`). */}
         {series.map((s, k) =>
           s.values.slice(0, drawnCount).map((v, i) =>
             v ? (
               <g key={`${s.name}${i}`} aria-hidden="true">
                 <circle cx={x(i)} cy={y(v)} r="2.8" fill={s.color} />
-                {labels.length <= 14 ? (
+                {numbered ? (
                   <text x={x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + (k - (series.length - 1) / 2) * 9} y={y(v) - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
                 ) : null}
               </g>
