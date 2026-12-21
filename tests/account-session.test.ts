@@ -37,6 +37,8 @@ describe("the account pages and the sign-in cookie", () => {
   it("signing out forgets it", async () => {
     const res = await signOut(new NextRequest("https://x.test/account/signout", { method: "POST", headers: sameSite }));
     expect(res.status).toBe(303);
+    // To the sign-in page, which says "You're signed out".
+    expect(res.headers.get("location")).toBe("https://x.test/account/login?signedout=1");
     const set = res.headers.getSetCookie().join("\n");
     expect(set).toMatch(new RegExp(`${ACCOUNT_COOKIE}=;`));
     expect(set).toMatch(new RegExp(`${SIGNED_IN_MARK}=;`));

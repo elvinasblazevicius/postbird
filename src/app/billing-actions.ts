@@ -22,7 +22,7 @@ import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor
 import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { RETURN_COOKIE, RETURN_MAX_AGE, safeReturnPath } from "@/lib/return-to";
-import { addSavedSearch, ALERT_NAME_MAX, cleanAlertName, normalizeSearch, removeSavedSearch, renameSavedSearch, replaceSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
+import { addSavedSearch, ALERT_NAME_MAX, cleanAlertName, normalizeSearch, removeSavedSearch, renameSavedSearch, replaceSavedSearch, restoreSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
 import { absoluteUrl, parseId, siteConfig } from "@/lib/site";
 import type { FormState } from "@/app/actions";
@@ -237,9 +237,42 @@ export async function removeSearchAction(_prev: FormState, form: FormData): Prom
     if (!acct) return INVALID_LINK;
     const id = parseId(form.get("id"));
     if (id === null) return { status: "error", message: "Unknown search." };
-    await removeSavedSearch(acct.id, id);
+    const removed = await removeSavedSearch(acct.id, id);
     refresh();
-    return { status: "success", message: "Search removed." };
+    return { status: "success", message: removed ? "Alert removed." : "That alert was already removed." };
+  });
+}
+
+/** "Undo" after "Remove" on the account page: the alert's search and name are added back (restoreSavedSearch). */
+export async function restoreSearchAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return guarded("restore search", async () => {
+    const acct = await accountFrom(form);
+    if (!acct) return INVALID_LINK;
+    const search = normalizeSearch(String(form.get("search") ?? ""));
+    const name = cleanAlertName(form.get("name"));
+    if (search === null || name === false) return { status: "error", message: "That alert can't be added back. Add it again from the jobs page." };
+    const res = await restoreSavedSearch(acct.id, search, name);
+    if (!res.ok) return { status: "error", message: res.error };
+    refresh();
+    return { status: "success", message: "Alert added back." };
+  });
+}
+
+/**
+ * After "Save changes to this alert" on the jobs page (Edit from the account page): renames the alert, in a
+ * signed-in browser (the account cookie, as saveSearchFromJobsAction). Empty: back to its search in words.
+ */
+export async function renameFromJobsAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return guarded("rename from jobs", async () => {
+    const token = (await cookies()).get(ACCOUNT_COOKIE)?.value ?? "";
+    const acct = token ? await findByManageToken(token) : null;
+    if (!acct) return { status: "error", message: "Sign in on this browser first: open the sign-in link we email you." };
+    const id = parseId(form.get("id"));
+    if (id === null) return { status: "error", message: "Unknown alert." };
+    const name = cleanAlertName(form.get("name"));
+    if (name === false) return { status: "error", message: `Use at most ${ALERT_NAME_MAX} characters.` };
+    if (!(await renameSavedSearch(acct.id, id, name))) return { status: "error", message: "That alert was already removed." };
+    return { status: "success", message: name ? `Renamed to “${name}”.` : "Name removed. The alert shows its search instead." };
   });
 }
 

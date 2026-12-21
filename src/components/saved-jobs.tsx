@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { JobListItem } from "@/lib/jobs";
+import { sortSaved } from "@/lib/saved-sort";
 import { JobCard } from "./job-card";
 import { savedFailed, savedSignedOut, STAGES, useSavedJobs, useSignedIn, write, type SavedJob, type Stage } from "./job-tools";
 
@@ -33,7 +34,35 @@ function StagePicker({ job, list }: { job: SavedJob; list: SavedJob[] }) {
   );
 }
 
-/** The /saved page: saved vacancies that are still open, newest saved first. */
+/**
+ * The saved vacancies just removed (the bookmark on a card, or clearing closed ones), with the list as it was, for
+ * "Undo": found by comparing each new list with the one before, so any way of removing is covered.
+ */
+type Removed = { jobs: SavedJob[]; before: SavedJob[] };
+
+function UndoNote({ removed, list, onDone }: { removed: Removed; list: SavedJob[]; onDone: () => void }) {
+  const undo = () => {
+    const now = new Map(list.map((j) => [j.id, j]));
+    const back = new Map(removed.jobs.map((j) => [j.id, j]));
+    // Back where they were, with their progress; anything saved meanwhile stays first.
+    const restored = removed.before.filter((j) => now.has(j.id) || back.has(j.id)).map((j) => now.get(j.id) ?? j);
+    const added = list.filter((j) => !removed.before.some((b) => b.id === j.id));
+    write([...added, ...restored]);
+    onDone();
+  };
+  const one = removed.jobs.length === 1;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-remote-bg px-4 py-1.5 text-[0.95rem] text-ink">
+      <span className="py-1.5">
+        {one ? <>Removed from your saved jobs: <strong>{removed.jobs[0].title}</strong>.</> : <>{removed.jobs.length} vacancies removed from your saved jobs.</>}
+        {removed.jobs.some((j) => j.stage && j.stage !== "saved") ? " Undo keeps your progress." : null}
+      </span>
+      <button type="button" onClick={undo} className="min-h-11 font-semibold text-accent underline underline-offset-2">Undo</button>
+      <button type="button" onClick={onDone} aria-label="Close this message" className="ml-auto min-h-11 text-sm text-slate underline underline-offset-2">Close</button>
+    </div>
+  );
+}
+
 /** Signed out: saving needs an account (and anything saved in this browser before moves into it). */
 function SignInNote({ hasLocal }: { hasLocal: boolean }) {
   return (
@@ -55,6 +84,15 @@ function SignInNote({ hasLocal }: { hasLocal: boolean }) {
 export function SavedJobs() {
   const signedIn = useSignedIn();
   const list = useSavedJobs();
+  const [sort, setSort] = useState<"closing" | "saved">("closing");
+  // Removals, found by comparing each list with the one before (state set while rendering: React's way for derived state).
+  const [seen, setSeen] = useState<SavedJob[] | null>(null);
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  if (list !== seen) {
+    setSeen(list);
+    const gone = seen && list ? seen.filter((j) => !list.some((n) => n.id === j.id)) : [];
+    if (gone.length && seen) setRemoved({ jobs: gone, before: seen });
+  }
   const ids = useMemo(() => (list ?? []).map((j) => j.id), [list]);
   const key = ids.join(",");
   const [result, setResult] = useState<{ key: string; jobs: JobListItem[] } | { key: string; error: true } | null>(null);
@@ -70,6 +108,10 @@ export function SavedJobs() {
     };
   }, [key]);
 
+  // One live region, always there, so "Removed … Undo" is heard when it appears.
+  const undoNote = (
+    <div role="status">{removed && list ? <UndoNote removed={removed} list={list} onDone={() => setRemoved(null)} /> : null}</div>
+  );
   if (list === null) return <p className="text-slate">Loading your saved jobs…</p>;
   // The account no longer accepted this browser's sign-in (401): reloading wouldn't help, signing in again does.
   if (!signedIn && savedSignedOut() && !list.length) {
@@ -87,17 +129,19 @@ export function SavedJobs() {
   if (signedIn && savedFailed() && !list.length) return <p role="alert" className="text-ink">We couldn&apos;t load your saved vacancies just now. Please reload the page.</p>;
   if (!list.length) {
     return (
+      <>
+      {undoNote}
       <div className="rounded-xl border border-dashed border-rule p-6">
         <p className="text-ink">You haven&apos;t saved any vacancies yet.</p>
         <p className="mt-1 text-slate">Use the bookmark beside a vacancy, or Save on its page, to keep it here.</p>
         <p className="mt-4"><Link href="/jobs" className="font-medium text-accent underline">Browse open vacancies</Link></p>
       </div>
+      </>
     );
   }
-  if (!result || result.key !== key) return <p className="text-slate">Checking which saved vacancies are still open…</p>;
+  if (!result || result.key !== key) return <>{undoNote}<p className="text-slate">Checking which saved vacancies are still open…</p></>;
   if ("error" in result) return <p role="alert" className="text-ink">We couldn&apos;t check your saved vacancies just now. Please reload the page.</p>;
-  const order = new Map(ids.map((id, i) => [id, i]));
-  const open = [...result.jobs].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  const open = sortSaved(result.jobs, ids, sort);
   const byId = new Map(list.map((j) => [j.id, j]));
   const closed = list.filter((j) => !open.some((o) => o.id === j.id));
   // Closed vacancies you applied to stay, with their progress; the others can be cleared.
@@ -106,6 +150,7 @@ export function SavedJobs() {
   const counts = STAGES.filter((s) => s.value !== "saved").map((s) => ({ ...s, n: list.filter((j) => j.stage === s.value).length })).filter((s) => s.n);
   return (
     <div>
+      {undoNote}
       {!signedIn ? <SignInNote hasLocal /> : null}
       {/* Premium's deadline reminder (runSavedReminders in src/lib/digest.ts), by the browser's Premium mark. */}
       {signedIn ? (
@@ -121,6 +166,17 @@ export function SavedJobs() {
       ) : (
         <p className="mb-4 text-sm text-slate">Track your applications: set &ldquo;Your progress&rdquo; under each vacancy.</p>
       )}
+      {open.length > 1 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-sm" role="group" aria-label="Sort saved jobs">
+          <span className="mr-1 text-slate">Sort:</span>
+          {([["closing", "Closing soonest"], ["saved", "Recently saved"]] as const).map(([key, label]) => (
+            <button key={key} type="button" onClick={() => setSort(key)} aria-pressed={sort === key}
+              className={`inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 max-sm:min-h-11 ${sort === key ? "bg-brand text-white" : "text-accent hover:bg-tint"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {open.length ? (
         <ul className="grid gap-4">
           {open.map((j) => (

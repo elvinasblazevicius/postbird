@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { AccountUnsubscribe, CancelPlanButton, DeleteAccountForm, FrequencyForm, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton } from "@/components/account-forms";
+import { AccountNotice, AccountUnsubscribe, CancelPlanButton, DeleteAccountForm, DeleteWhenPlanEndsForm, FrequencyForm, KeepAccountButton, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton, ResubscribeButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvPlacesForm, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
@@ -17,6 +17,9 @@ import { getCv } from "@/lib/matching/cv";
 import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/free-check";
 import { describeFacts } from "@/lib/matching/facts";
 import { fitLabel, GOOD } from "@/lib/matching/score";
+import { aiBudgetUsedUp, MATCH_RUNNING, MATCH_SLOW, matchProgress } from "@/lib/matching/progress";
+import { planEndDate } from "@/lib/delete-account";
+import { nextEmailLine } from "@/lib/next-email";
 import { listSavedJobs } from "@/lib/saved-jobs";
 import { alertDescription, alertTitle, listSavedSearches, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
@@ -95,7 +98,9 @@ export default async function AccountPage() {
   // Only for an address that has never had a plan: an ex-member is offered Premium again, not a free check.
   const freeCheck = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
   const freeCheckOpen = freeCheck && !freeCheck.usedAt ? await freeCheckBudgetOpen().catch(() => false) : true;
-  const cv = paying || freeCheck?.usedAt ? await getCv(acct.id).catch(() => null) : null;
+  // Any CV kept for the account is shown with its Delete button, with or without a plan (an ex-member's, or a free
+  // check's after unsubscribing), so it can always be seen and deleted here.
+  const cv = await getCv(acct.id).catch(() => null);
   const topMatches = !cv?.matched_at ? []
     : paying ? await cvMatchedJobs(acct.id, { limit: 3, minScore: GOOD }).catch(() => [])
     : freeCheck?.doneAt && acct.billing_status === "none" ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }).catch(() => []) : [];
@@ -106,7 +111,18 @@ export default async function AccountPage() {
   const saved = await listSavedJobs(acct.id).catch(() => []);
   const applied = saved.filter((j) => j.stage && j.stage !== "saved").length;
   const aiOn = Boolean(cv?.ai_consent_at);
-  const matchesReady = Boolean(aiOn && cv?.matched_at && cv.matched_at >= cv.updated_at);
+  // Ready, running, or taking longer than usual (hours since it was asked for, or this month's AI budget used up).
+  const progress = paying && cv && aiOn ? matchProgress(cv, { budgetUsedUp: !cv.matched_at || cv.matched_at < cv.updated_at ? await aiBudgetUsedUp() : false }) : null;
+  const matchesReady = progress === "ready";
+  const unsubscribed = acct.status === "unsubscribed";
+  // When the next email can come (only if there's something new): paid alerts by their frequency, or the free Monday email.
+  const lastAlert = searches.reduce<Date | null>((m, x) => (x.last_sent_at && (!m || x.last_sent_at > m) ? x.last_sent_at : m), null);
+  const nextEmail = acct.status !== "confirmed" ? null
+    : paying ? (alertsOn && searches.length ? nextEmailLine({ kind: acct.frequency, lastSentAt: lastAlert }) : null)
+    : weekly ? nextEmailLine({ kind: "free-weekly", lastSentAt: acct.last_digest_at ?? null }) : null;
+  // A running paid plan's end if it doesn't renew, and whether the account is to be deleted then (migration 069).
+  const planEnds = paidRunning ? planEndDate(acct) : null;
+  const deleteAtEnd = paidRunning && Boolean(acct.delete_requested_at);
 
   // The summary at the top: one tile per part of the account, each a link to its section.
   const planTile = {
@@ -118,15 +134,17 @@ export default async function AccountPage() {
       : acct.billing_status === "none" ? (BILLING_LIVE && !hadPlan ? `Try ${siteConfig.premium.name} free` : "No plan")
       : STATUS_TEXT[acct.billing_status],
   };
-  const alertTile = paying
+  const alertTile = unsubscribed
+    ? { value: "Unsubscribed", detail: "No emails are sent" }
+    : paying
     ? alertsOn ? { value: `${how} email`, detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}` : "No search yet" } : { value: "On hold", detail: "See Plan and billing" }
     : weekly ? { value: "Weekly email", detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
-    : { value: "Off", detail: "Add a search on the jobs page" };
+    : { value: "Off", detail: searches.length ? "No email is sent" : "Add a search on the jobs page" };
   const cvTile = freeCheck ? (freeCheck.doneAt ? (cv ? { value: "Free CV check done", detail: "See the result below" } : { value: "Free CV check used", detail: "CV deleted" }) : freeCheck.usedAt && cv ? { value: "Free CV check running", detail: "Ready within two hours" } : freeCheckOpen ? { value: "One free CV check", detail: "Add your CV below" } : { value: "Free CV checks", detail: "Used up this month" })
-    : !paying ? { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` }
+    : !paying ? (cv ? { value: "CV saved", detail: "See or delete it below" } : { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` })
     : !cv ? { value: "No CV yet", detail: "Add it below" }
     : !aiOn ? { value: "AI matching off", detail: "Turn it on below" }
-    : { value: "AI matching on", detail: matchesReady ? `${topMatches.length ? "Good matches found" : "No strong match yet"}` : "Matching in progress" };
+    : { value: "AI matching on", detail: matchesReady ? `${topMatches.length ? "Good matches found" : "No strong match yet"}` : progress === "slow" ? "Taking longer than usual" : "Matching in progress" };
   const tiles = [
     { href: "#alerts", label: "Job alerts", ...alertTile },
     { href: "#cv", label: "CV matching", ...cvTile },
@@ -134,6 +152,17 @@ export default async function AccountPage() {
     { href: "#plan", label: "Plan", ...planTile },
   ];
   const sectionHead = "flex flex-wrap items-start justify-between gap-3";
+  // A CV kept without a plan (an ex-member's, a free check's after unsubscribing, or one a free check didn't use):
+  // always shown with its Delete button, so it can be seen and deleted.
+  const storedCv = cv ? (
+    <div className="mt-2">
+      <p className="text-[0.95rem] text-ink">
+        {cv.file_name ? <><span className="font-medium">{cv.file_name}</span>, saved {formatDate(cv.updated_at)}</> : <>Your CV, saved {formatDate(cv.updated_at)}</>}
+      </p>
+      <p className="text-sm text-slate">It isn&apos;t matched to new vacancies without {siteConfig.premium.name}, and it&apos;s deleted 30 days after you added it or your plan ended, whichever is later.</p>
+      <div className="mt-3"><CvDeleteButton t={acct.manage_token} /></div>
+    </div>
+  ) : null;
   const intro = "mt-1 text-[0.95rem] text-slate";
   const link = "font-semibold text-accent underline underline-offset-2";
 
@@ -185,24 +214,30 @@ export default async function AccountPage() {
           <div className="min-w-0">
             <h2 id="searches-h" className="h2-sub text-ink">Job alerts</h2>
             <p className={intro}>
-              {paying
+              {unsubscribed
+                ? "You're unsubscribed, so we don't email you. Your searches are kept for when you turn emails back on."
+                : paying
                 ? "One email with the new vacancies for all your searches."
                 : weekly
                   ? "Your free email on Mondays lists the past week's new vacancies for your searches."
                   : siteConfig.freeWeeklyEmail ? "Save a search and its new vacancies come in a free email every Monday." : "Save a search to get its new vacancies by email."}
             </p>
           </div>
-          {paying ? <FrequencyForm t={acct.manage_token} current={acct.frequency} /> : null}
+          {unsubscribed ? <ResubscribeButton t={acct.manage_token} /> : paying ? <FrequencyForm t={acct.manage_token} current={acct.frequency} /> : null}
         </div>
+        {nextEmail ? <p className="mt-2 text-sm text-slate">{nextEmail}</p> : null}
 
+        {/* "Alert removed", with Undo: the removed alert's row is gone, so the message is shown here. */}
+        <AccountNotice area="alerts" />
         {searches.length ? (
           <ul className="mt-5 divide-y divide-rule border-y border-rule">
             {searches.map((s) => {
               // The member's name for the alert, with its search in words below it; without a name, the search in words.
               const title = alertTitle(s);
               return (
-              // The buttons keep their own column, so they line up however long the search's description is.
-              <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 py-3">
+              // From sm up the buttons keep their own column, so they line up however long the search's description is;
+              // on phones they go under the text, which keeps the full width.
+              <li key={s.id} className="grid grid-cols-1 items-start gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">{title}</p>
                   {s.name ? <p className="text-sm text-slate">{alertDescription(s)}</p> : null}
@@ -214,11 +249,12 @@ export default async function AccountPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {/* Edit: the search page with this alert's filters; its button then saves the changes over this alert. */}
-                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(alertDescription(s))}`} aria-label={`Edit alert: ${title}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
-                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={title} />
+                  {/* editname: what the member calls it (its name, or its search in words); named: it has a name of its own. */}
+                  <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(title)}${s.name ? "&named=1" : ""}`} aria-label={`Edit alert: ${title}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
+                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={title} search={s.search} alertName={s.name} />
                 </div>
-                {/* Its own row across the full width, so the name field isn't squeezed beside the buttons on phones. */}
-                <div className="col-span-2 -mt-1">
+                {/* Its own row across the full width, so the name field isn't squeezed beside the buttons. */}
+                <div className="-mt-1 sm:col-span-2">
                   <RenameSearchForm t={acct.manage_token} id={s.id} name={s.name} title={title} />
                 </div>
               </li>
@@ -246,14 +282,23 @@ export default async function AccountPage() {
       {/* 2. The CV (Premium). */}
       <section id="cv" className={`${card} mt-6 scroll-mt-24`} aria-labelledby="cv-h">
         <h2 id="cv-h" className="h2-sub text-ink">CV matching</h2>
+        {/* "Your CV is deleted": its forms go away with it, so the message is shown here. */}
+        <AccountNotice area="cv" />
         {freeCheck ? (
-          <FreeCvCheck t={acct.manage_token} state={freeCheck} cv={cv} matches={topMatches} planHref="#plan" hasSearch={searches.some((s) => s.search)}
-            open={freeCheckOpen} hadPlan={acct.billing_status !== "none"} />
+          <>
+            <FreeCvCheck t={acct.manage_token} state={freeCheck} cv={cv} matches={topMatches} planHref="#plan" hasSearch={searches.some((s) => s.search)}
+              open={freeCheckOpen} hadPlan={acct.billing_status !== "none"} />
+            {/* The finished check shows its own Delete button; a running one shows the CV, so only the button is added. */}
+            {!cv || freeCheck.doneAt ? null : freeCheck.usedAt && cv.ai_consent_at ? <div className="mt-4"><CvDeleteButton t={acct.manage_token} /></div> : storedCv}
+          </>
         ) : !paying ? (
-          <p className={intro}>
-            With {siteConfig.premium.name}, add your CV and AI checks each vacancy&apos;s requirements against it, showing what fits and what&apos;s missing.
-            {BILLING_LIVE ? <> <a href="#plan" className={link}>See Plan and billing</a>.</> : null}
-          </p>
+          <>
+            {storedCv}
+            <p className={cv ? "mt-4 text-[0.95rem] text-slate" : intro}>
+              With {siteConfig.premium.name}, add your CV and AI checks each vacancy&apos;s requirements against it, showing what fits and what&apos;s missing.
+              {BILLING_LIVE ? <> <a href="#plan" className={link}>See Plan and billing</a>.</> : null}
+            </p>
+          </>
         ) : !cv ? (
           <>
             <p className={intro}>Add your CV and AI checks each vacancy&apos;s requirements against it. The best new matches come in your alerts.</p>
@@ -271,7 +316,7 @@ export default async function AccountPage() {
                 places={searches.some((s) => { const f = withSearchIntent(filtersFromQuery(s.search)); return !!(f.country?.length || f.region?.length || f.remote); })} />
             ) : null}
             {!aiOn ? null : !matchesReady ? (
-              <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">Your CV is being matched against the open vacancies. The list is ready within about two hours.</p>
+              <p className="mt-3 rounded-lg bg-remote-bg p-3 text-[0.95rem] text-ink">{progress === "slow" ? MATCH_SLOW : MATCH_RUNNING}</p>
             ) : topMatches.length ? (
               <ul className="mt-4 divide-y divide-rule border-y border-rule">
                 {topMatches.map((j) => (
@@ -294,7 +339,7 @@ export default async function AccountPage() {
             </details>
           </>
         )}
-        {paying ? (
+        {paying || (cv && !freeCheck) ? (
           <p className="mt-4 text-sm text-slate">
             We keep only your CV&apos;s text and never show it to employers. <Link href="/privacy#cv" className="text-accent underline underline-offset-2">How we use your CV</Link>
           </p>
@@ -327,6 +372,7 @@ export default async function AccountPage() {
           <dd className="font-semibold text-ink">{STATUS_TEXT[acct.billing_status]}</dd>
         </dl>
         {planLines(acct).map((l) => <p key={l} className="mt-3 text-[0.95rem] text-ink">{l}</p>)}
+        {deleteAtEnd ? <p className="mt-3 text-[0.95rem] text-ink">Your account will be deleted when the plan ends, as you asked (see &ldquo;Delete your account&rdquo; below).</p> : null}
         {!paying ? (
           <p className="mt-3 text-[0.95rem] text-ink">
             {siteConfig.premium.name} sends your matches every day, reminds you before saved vacancies close, and uses AI to check each vacancy&apos;s requirements against your CV.
@@ -368,7 +414,7 @@ export default async function AccountPage() {
       <section className={`${card} mt-6`} aria-labelledby="delete-h">
         <h2 id="delete-h" className="h2-sub text-ink">Delete your account</h2>
         <p className={intro}>
-          Deletes your address, your alerts and their names, your saved jobs and notes, your CV and its matches, and your settings.
+          Deletes your address, your alerts and their names, your saved jobs and the progress you noted on them, your CV and its matches, and your settings.
           {acct.plan_gift && paying ? " Your free plan ends with it." : ""}
         </p>
         <p className="mt-2 text-sm text-slate">
@@ -376,18 +422,32 @@ export default async function AccountPage() {
           {hadTrialBefore(acct) ? <>; and, as you&apos;ve had a plan, a coded record (not your address) for 24 months, so the free trial is used once</> : null}.{" "}
           <Link href="/privacy#retention" className="text-accent underline underline-offset-2">Privacy policy</Link>
         </p>
-        {paidRunning ? (
-          <p className="mt-4 rounded-lg bg-mist p-3 text-[0.95rem] text-ink">
-            {acct.cancel_at
-              ? isPast(acct.cancel_at)
-                ? `Your plan ended on ${formatDate(acct.cancel_at)}. You can delete your account here once Stripe confirms the end, usually within a day.`
-                : `Your plan is set to end on ${formatDate(acct.cancel_at)}. Once it has ended you can delete your account here.`
-              : acct.billing_status === "trialing"
-                ? `Your free trial is still running${acct.trial_ends_at ? ` until ${formatDate(acct.trial_ends_at)}` : ""}. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here.`
-                : "Your paid plan is still running. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here."}
-          </p>
-        ) : (
+        <AccountNotice area="delete" />
+        {!paidRunning ? (
           <DeleteAccountForm t={acct.manage_token} />
+        ) : deleteAtEnd ? (
+          // Asked for: the plan ends without renewing, then the daily job deletes the account (src/lib/delete-account.ts).
+          <div className="mt-4 rounded-lg border border-[#f0d9b5] bg-signal-bg p-4 text-[0.95rem] text-ink">
+            <p className="font-semibold">
+              {planEnds && !isPast(planEnds)
+                ? `Your account will be deleted when your plan ends on ${formatDate(planEnds)}.`
+                : "Your plan has ended, so your account will be deleted within a day."}
+            </p>
+            <p className="mt-1">Your plan won&apos;t renew and nothing more is charged. Until then everything works as now.</p>
+            <KeepAccountButton t={acct.manage_token} />
+          </div>
+        ) : (
+          // A running paid plan can't be deleted at once (Stripe would go on charging): it ends first, then the account goes.
+          <>
+            <p className="mt-4 rounded-lg bg-mist p-3 text-[0.95rem] text-ink">
+              {acct.cancel_at && isPast(acct.cancel_at)
+                ? `Your plan ended on ${formatDate(acct.cancel_at)}. You can delete your account here once Stripe confirms the end, usually within a day, or choose below to have it deleted then.`
+                : acct.billing_status === "trialing"
+                  ? `Your free trial runs${planEnds ? ` until ${formatDate(planEnds)}` : ""}, so your account can't be deleted today. We can ${acct.cancel_at ? "" : "cancel the trial now, so nothing is charged, and "}delete your account when it ends.`
+                  : `Your paid plan runs${planEnds ? ` until ${formatDate(planEnds)}` : ""}, so your account can't be deleted today. We can ${acct.cancel_at ? "" : "cancel the plan now, so it doesn't renew, and "}delete your account when it ends.`}
+            </p>
+            <DeleteWhenPlanEndsForm t={acct.manage_token} endsOn={planEnds ? formatDate(planEnds) : null} canceled={Boolean(acct.cancel_at)} />
+          </>
         )}
       </section>
 
