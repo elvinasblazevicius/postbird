@@ -27,7 +27,7 @@ import { recentCapiEvents } from "@/lib/meta-capi";
 import { requireAdmin } from "./guard";
 import { ADMIN_TZ, PERIODS, periodOf, type Range } from "./period";
 import { planEmailProblems } from "./subscriber-list";
-import { A, AdminShell, Card, Fold, fmtDateTime, olderThanHours, Stat, StatusPill, SyncNowForm, Table, tap, triggerWords, weekWords } from "./ui";
+import { A, AdminShell, Card, columnMax, Fold, fmtDateTime, NumCell, olderThanHours, Stat, StatusPill, SyncNowForm, Table, tap, triggerWords, weekWords } from "./ui";
 
 export const dynamic = "force-dynamic";
 
@@ -355,6 +355,13 @@ export default async function AdminHome({ searchParams }: Props) {
 
   // Newest first; hours with no activity are left out. Only the last 7 rows unless asked for all.
   const dayRows = [...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.partner + d.signups + d.trials + d.paid > 0);
+  // Each table's numbers in column order, and each column's largest value, for the shading (NumCell).
+  const dayCells = (d: (typeof daily)[number]) => [d.visitors, d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.partner, d.signups, d.trials, d.paid];
+  const dayMax = columnMax(dayRows, dayCells);
+  const countryCells = (c: (typeof countries)[number]) => [c.visitors, c.organic, c.ads, c.returning, c.job_views, c.applies];
+  const countryMax = columnMax(countries, countryCells);
+  const catMax = columnMax(topCats, (c) => [c.views, c.applies]);
+  const orgMax = columnMax(topOrgs, (o) => [o.views, o.applies]);
   const timeLabel = (d: { day: string }) => (period.hourly ? d.day : dayLabel(d.day));
   const showAllDays = sp.rows === "all";
   const rate = share;
@@ -535,9 +542,9 @@ export default async function AdminHome({ searchParams }: Props) {
           {(showAllDays ? dayRows : dayRows.slice(0, 7)).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
-              <td className="px-4 py-2 tabular-nums">{d.visitors}</td>
+              <NumCell n={d.visitors} max={dayMax[0]} />
               <td className="px-4 py-2"><Countries list={d.countries} /></td>
-              {[d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.partner, d.signups, d.trials, d.paid].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {dayCells(d).slice(1).map((n, i) => <NumCell key={i} n={n} max={dayMax[i + 1]} goal={i >= 6} />)}
             </tr>
           ))}
           {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={15} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
@@ -566,7 +573,7 @@ export default async function AdminHome({ searchParams }: Props) {
           {countries.map((c) => (
             <tr key={c.cc ?? "unknown"}>
               <td className="px-4 py-2">{c.cc ? <span className="inline-flex items-center gap-2"><Flag code={c.cc} />{countryByCode(c.cc)?.name ?? c.cc}</span> : <span className="text-slate">Not known</span>}</td>
-              {[c.visitors, c.organic, c.ads, c.returning, c.job_views, c.applies].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {countryCells(c).map((n, i) => <NumCell key={i} n={n} max={countryMax[i]} goal={i === 5} />)}
             </tr>
           ))}
           {countries.length === 0 ? <tr><td colSpan={7} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
@@ -577,11 +584,11 @@ export default async function AdminHome({ searchParams }: Props) {
       <Fold title="What visitors look at">
         <div className="grid min-w-0 gap-6 lg:grid-cols-2">
           <Table head={["Category", "Job views", "Apply clicks"]}>
-            {topCats.map((c) => <tr key={c.category}><td className="px-4 py-2">{categoryName(c.category)}</td><td className="px-4 py-2 tabular-nums">{c.views}</td><td className="px-4 py-2 tabular-nums">{c.applies}</td></tr>)}
+            {topCats.map((c) => <tr key={c.category}><td className="px-4 py-2">{categoryName(c.category)}</td><NumCell n={c.views} max={catMax[0]} /><NumCell n={c.applies} max={catMax[1]} goal /></tr>)}
             {topCats.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
           </Table>
           <Table head={["Organization", "Job views", "Apply clicks"]}>
-            {topOrgs.map((o) => <tr key={o.name}><td className="px-4 py-2">{o.name}</td><td className="px-4 py-2 tabular-nums">{o.views}</td><td className="px-4 py-2 tabular-nums">{o.applies}</td></tr>)}
+            {topOrgs.map((o) => <tr key={o.name}><td className="px-4 py-2">{o.name}</td><NumCell n={o.views} max={orgMax[0]} /><NumCell n={o.applies} max={orgMax[1]} goal /></tr>)}
             {topOrgs.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
           </Table>
           <Table head={["Most-applied jobs", "Apply clicks"]}>
@@ -939,8 +946,8 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
 /**
  * Small counts over time as lines (sign-ups, trials, payments; book and partner clicks), in the same style as the
  * visitors chart: each line's total in the legend, whole-number scale, future hours left out. Every day (or hour) has a
- * hover band that lights up and shows all its numbers; on short ranges (14 points or fewer) the numbers are also written
- * above the points. Plain SVG, drawn on the server.
+ * hover band that lights up and shows all its numbers; the numbers are also written above the points where they fit
+ * (see `numbered` and the placing below). Plain SVG, drawn on the server.
  */
 function TimeChart({ title, labels, future, series }: {
   title: string;
@@ -963,6 +970,28 @@ function TimeChart({ title, labels, future, series }: {
   // above zero are few enough not to crowd each other.
   const marked = series.reduce((n, s) => n + s.values.slice(0, drawnCount).filter(Boolean).length, 0);
   const numbered = labels.length <= 31 || marked <= 24;
+  // Where each number goes: above its dot, moved sideways only when other series also have a point that day
+  // (at most a third of a day's width), and left out when it would touch a number already placed (the hover
+  // note still has every value).
+  const step = labels.length > 1 ? (W - L - R) / (labels.length - 1) : W;
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const numberAt = new Map<string, { x: number; anchor: "start" | "middle" | "end" }>();
+  if (numbered) {
+    for (let i = 0; i < drawnCount; i++) {
+      const here = series.map((s) => ({ s, v: s.values[i] })).filter((p) => p.v);
+      here.forEach(({ s, v }, j) => {
+        const shift = here.length > 1 ? (j - (here.length - 1) / 2) * Math.min(9, step / 3 / Math.max(1, (here.length - 1) / 2)) : 0;
+        const anchor = i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle";
+        const cx = x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + shift;
+        const w = String(v).length * 6.5 + 3;
+        const x0 = anchor === "start" ? cx : anchor === "end" ? cx - w : cx - w / 2;
+        const box = { x0, x1: x0 + w, y0: y(v) - 16, y1: y(v) - 6 };
+        if (placed.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) return;
+        placed.push(box);
+        numberAt.set(`${s.name}|${i}`, { x: cx, anchor });
+      });
+    }
+  }
   return (
     <Card className="max-sm:p-4">
       <div className="text-sm text-slate">{title}</div>
@@ -985,13 +1014,13 @@ function TimeChart({ title, labels, future, series }: {
           <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2.2" strokeDasharray={s.dashed ? "5 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />
         ))}
         {/* A dot on every point above zero, with its number above it (see `numbered`). */}
-        {series.map((s, k) =>
+        {series.map((s) =>
           s.values.slice(0, drawnCount).map((v, i) =>
             v ? (
               <g key={`${s.name}${i}`} aria-hidden="true">
                 <circle cx={x(i)} cy={y(v)} r="2.8" fill={s.color} />
-                {numbered ? (
-                  <text x={x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + (k - (series.length - 1) / 2) * 9} y={y(v) - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
+                {numberAt.has(`${s.name}|${i}`) ? (
+                  <text x={numberAt.get(`${s.name}|${i}`)!.x} y={y(v) - 6} textAnchor={numberAt.get(`${s.name}|${i}`)!.anchor} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
                 ) : null}
               </g>
             ) : null,
