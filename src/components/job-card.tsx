@@ -16,6 +16,7 @@ import { applyLinkKind } from "@/lib/apply-link";
 import { orgDisplayName } from "@/lib/org-display";
 import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 import { educationLabel } from "@/lib/education-label";
+import { mayHaveClosedNote } from "@/lib/until-filled";
 
 export function Tag({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "lilac" | "remote" | "signal" | "demo" }) {
   const tones = {
@@ -44,8 +45,10 @@ export function deadlineTone(daysLeft: number): string {
  * when the employer publishes no date. The words carry the same information as the colour. (The
  * job's own page has the link that adds the date to a calendar.)
  */
-function DeadlinePill({ deadline }: { deadline: string | null }) {
+function DeadlinePill({ deadline, untilFilled }: { deadline: string | null; untilFilled?: boolean | null }) {
   const n = daysUntil(deadline);
+  // No date because applications are taken until the post is filled: said so, as quietly.
+  if ((deadline === null || n === null) && untilFilled) return <p className="text-xs text-slate sm:text-sm">Open until filled</p>;
   if (deadline === null || n === null) {
     // Quiet on purpose: the dated vacancies' closing dates are what should stand out.
     return <p className="text-xs text-slate sm:text-sm">No closing date given</p>;
@@ -186,6 +189,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   // "Nationals of Kenya only" for National Officer posts, "Local post · Kenya" for other local posts (localOnlyLabel).
   const localLabel = localOnlyLabel(job, countryName);
   const posted = postedMarker(job);
+  const staleNote = mayHaveClosedNote(job);
   const title = titleWithoutGrade(job.title, grade, Boolean(localLabel));
   // Remote shown one way everywhere: its own green pill first, whether the feed flagged it or the place says so.
   const remote = Boolean(job.is_remote) || REMOTE_PLACE.test(where);
@@ -270,8 +274,9 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
         {/* The two dates together: when it closes, then (quietly) when it was posted, unless "New" says so. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <DeadlinePill deadline={job.deadline} />
+          <DeadlinePill deadline={job.deadline} untilFilled={job.until_filled} />
           {posted && !isNew ? <span className="text-xs leading-5 text-slate sm:text-sm">Posted {posted.text}</span> : null}
+          {!posted && staleNote ? <span className="text-xs leading-5 text-slate sm:text-sm">{staleNote}</span> : null}
         </div>
         {/* Straight to the employer's vacancy, above the card's link (relative z-10). A careers home page says so. */}
         {/* Outlined, 36px: on touch screens the area that takes the tap is 44px tall (the ::before). */}

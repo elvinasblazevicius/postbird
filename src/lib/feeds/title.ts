@@ -50,6 +50,16 @@ function tidyCapsRuns(t: string): string {
   });
 }
 
+/**
+ * A title that names no vacancy: a website's template placeholder ("{{pageTitle}}", "${title}") or a
+ * stand-in ("New Job", "Vacancy", "undefined"). Such items are not imported, and listings already in are hidden.
+ */
+export function isJunkTitle(title: string): boolean {
+  const t = title.trim();
+  return /\{\{|\}\}|\$\{[^}]*\}|\[\[[^\]]*\]\]/.test(t)
+    || /^(?:new (?:job|position|vacancy|posting|opening)|job(?: title)?|vacancy|position|untitled|title|undefined|null|test|tbd|n\/a)\s*\d*$/i.test(t);
+}
+
 export function cleanTitle(raw: string): string {
   // Zero-width characters some sites put in titles; spaces just inside brackets ("( Displacement …").
   let t = raw.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
@@ -110,8 +120,10 @@ export function cleanTitle(raw: string): string {
     .replace(/^Women\s+(?=UN Women\b)/, "")
     // A city written twice ("Seoul, Seoul").
     .replace(/\b(\p{Lu}[\p{L}-]{2,20}),\s*\1\b/gu, "$1")
-    // A name written twice ("PAHO PAHO Consultant").
-    .replace(/^(\p{L}{2,12})\s+\1\b/iu, "$1")
+    // A name or role written twice ("PAHO PAHO Consultant", "Staff Officer Staff Officer (Budget)").
+    .replace(/^(\p{L}{2,12}(?:\s+\p{L}{2,15}){0,3})\s+\1\b/iu, "$1")
+    // A value a website's script never filled in ("Staffing Exercise : undefined").
+    .replace(/\s*[:–—|-]?\s*\b(?:undefined|null|NaN)\b\s*$/g, "")
     .replace(/\s*,(?:\s*,)+/g, ",")
     .replace(/[\s,]+$/, "");
   // "Field Documentation Officer || موثق/ـة ميداني/ـة": keep the Latin-script part.

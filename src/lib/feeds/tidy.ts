@@ -7,16 +7,24 @@
  *     account or title names one; a known organization stored under a second spelling moves to its entry;
  *   - job-board text in descriptions (src/lib/board-text.ts);
  *   - grades in the import's form ("P4" → "P-4");
- *   - the place a listing's own description states, when it has none.
+ *   - the place a listing's own description states, when it has none;
+ *   - a closing date its text labels anywhere ("Application deadline: …"), "open until filled" wording, place text
+ *     written backwards or garbled, remote places, a job board's wording in summaries, and organization types.
  * A listing's address (slug) never changes, so shared links keep working. `dryRun` reports only.
  */
 import { sql } from "@/lib/db";
 import { countryByCode } from "@/config/countries";
-import { stripBoardText } from "@/lib/board-text";
+import { stripBoardSummary, stripBoardText } from "@/lib/board-text";
+import { saysUntilFilled } from "@/lib/until-filled";
 import { factsFromPage } from "./vacancy-page";
+import { extractDeadline } from "./dates";
+import { htmlToText } from "@/lib/text";
 import { isGuideLink } from "./employer-link";
-import { isUnitCode, placeFromTitle, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromText, orgFromTitleAndLink, orgFromTitleCodes, toOrgRef, withoutTrailingPlace } from "./extract";
+import { APPLICATION_SERVICES, isBareFrontPage } from "@/lib/apply-link";
+import { isRemotePlace, isUnitCode, placeFromTitle, tidyPlaceText, placeFromWorkdayUrl, knownOrgByAtsPath, knownOrgByHost, knownOrgByName, knownOrgFromTitle, normalizeGrade, orgFromText, orgFromTitleAndLink, orgFromTitleCodes, toOrgRef, withoutTrailingPlace } from "./extract";
 import { cleanTitle, completeCutTitle, stripOrgFromTitle } from "./title";
+
+const isApplicationService = (host: string) => APPLICATION_SERVICES.some((d) => host === d || host.endsWith(`.${d}`));
 
 export type TidyResult = { checked: number; titles: number; employers: number; descriptions: number; grades: number; places: number; links: number; deadlines: number; lines: string[] };
 
@@ -43,7 +51,11 @@ export async function tidyListings({ dryRun = false }: { dryRun?: boolean } = {}
   await tidyTowns(out, dryRun);
   await tidyTitlesAndEmployers(out, dryRun);
   await tidyDescriptions(out, dryRun);
+  await tidySummaries(out, dryRun);
   await tidyGrades(out, dryRun);
+  await tidyUntilFilled(out, dryRun);
+  await tidyOrgTypes(out, dryRun);
+  await tidyPlaceTexts(out, dryRun);
   return out;
 }
 
@@ -88,8 +100,12 @@ async function tidyTitlesAndEmployers(out: TidyResult, dryRun: boolean) {
     // A title that opens with its employer's name, filed under another (UN Women's posts on the UN's site).
     const titled = TITLE_EMPLOYERS.find((t) => t.re.test(j.title.replace(/^Women\s+(?=UN Women\b)/, "")));
     const retitled = titled && j.org_name !== titled.name ? toOrgRef(titled.name) : null;
-    const canonical = retitled ?? (j.org_name && knownOrgByName(j.org_name) ? toOrgRef(j.org_name) : null);
-    const misfiled = Boolean(retitled) || Boolean(canonical && j.org_slug && canonical.slug !== j.org_slug && orgSlugs.has(canonical.slug));
+    // A recruitment-system account that belongs to one employer (worldvision.wd1.myworkdayjobs.com) decides over a
+    // name the title starts with ("Global Fund Grant Manager" is World Vision's post on a Global Fund grant).
+    const tenant = j.apply_host && isApplicationService(j.apply_host) ? knownOrgByHost(j.apply_host) : undefined;
+    const byTenant = tenant && j.org_name && knownOrgByName(j.org_name)?.name !== tenant.name ? toOrgRef(tenant.name) : null;
+    const canonical = retitled ?? byTenant ?? (j.org_name && knownOrgByName(j.org_name) ? toOrgRef(j.org_name) : null);
+    const misfiled = Boolean(retitled) || Boolean(byTenant) || Boolean(canonical && j.org_slug && canonical.slug !== j.org_slug && orgSlugs.has(canonical.slug));
     // An employer's internal unit stored as the organization ("AF_COD Democratic Republic of Congo"): found again, or none.
     const replace = misfiled || Boolean(j.org_name && isUnitCode(j.org_name));
     const current = replace ? null : j.org_name;
@@ -124,12 +140,79 @@ async function tidyTitlesAndEmployers(out: TidyResult, dryRun: boolean) {
 async function tidyDescriptions(out: TidyResult, dryRun: boolean) {
   const rows = await sql<{ id: number; description_html: string }[]>`
     select id::int, description_html from jobs where status = 'active' and description_html is not null
-       and description_html ~* '(unjobnet|untalent|impactpool|unjobs[.]org|reliefweb|email.{0,10}protected|no longer open|show advice for this position)'`;
+       and description_html ~* '(unjobnet|untalent|impactpool|unjobs[.]org|reliefweb|email.{0,10}protected|no longer open|show advice for this position|[0-9]:[0-9]{2}:[0-9]{2} ?[AP]M)'`;
   for (const r of rows) {
     const clean = stripBoardText(r.description_html);
     if (clean === r.description_html) continue;
     out.descriptions++;
     if (!dryRun) await sql`update jobs set description_html = ${clean || null}, updated_at = now() where id = ${r.id}`;
+  }
+}
+
+/** A job board's wording in a listing's plain-text summary ("This position is no longer open.", shown when there is no description). */
+async function tidySummaries(out: TidyResult, dryRun: boolean) {
+  const rows = await sql<{ id: number; summary: string }[]>`
+    select id::int, summary from jobs where status = 'active' and summary ~* '(no longer open|before you apply|at impactpool we do our best)'`;
+  for (const r of rows) {
+    const clean = stripBoardSummary(r.summary);
+    if (clean === r.summary) continue;
+    out.descriptions++;
+    if (!dryRun) await sql`update jobs set summary = ${clean || null}, updated_at = now() where id = ${r.id}`;
+  }
+}
+
+/** Undated listings whose text says applications are taken until the post is filled ("Open until filled" on the site). */
+async function tidyUntilFilled(out: TidyResult, dryRun: boolean) {
+  const rows = await sql<{ id: number; title: string; until_filled: boolean; text: string | null }[]>`
+    select id::int, title, until_filled, concat_ws(' ', summary, left(description_html, 60000), left(page_text, 20000)) as text
+      from jobs where status = 'active' and not is_demo
+       and (until_filled or (deadline is null
+            -- Only texts that could say so are read (saysUntilFilled decides).
+            and concat_ws(' ', title, summary, description_html, page_text) ~* '(filled|rolling|ongoing|continuous|continual|first[- ]come|no (fixed )?(closing date|application deadline)|(closing date|deadline)[^a-z0-9]{0,4}(open|none))'))`;
+  const yes: number[] = [];
+  const no: number[] = [];
+  for (const r of rows) {
+    const says = saysUntilFilled(`${r.title} ${r.text ?? ""}`);
+    if (says && !r.until_filled) yes.push(r.id);
+    if (!says && r.until_filled) no.push(r.id);
+  }
+  out.lines.push(...yes.map((id) => `#${id}: open until filled`));
+  if (dryRun) return;
+  if (yes.length) await sql`update jobs set until_filled = true, updated_at = now() where id = any(${yes})`;
+  if (no.length) await sql`update jobs set until_filled = false, updated_at = now() where id = any(${no})`;
+}
+
+/** Organizations stored without a type (so missing from the "UN system", "EU institution"… groups) that the known list names. */
+async function tidyOrgTypes(out: TidyResult, dryRun: boolean) {
+  const rows = await sql<{ id: number; name: string; short_name: string | null }[]>`select id::int, name, short_name from organizations where org_type is null`;
+  for (const r of rows) {
+    const k = knownOrgByName(r.name) ?? knownOrgByName(r.name.replace(/\s*\([^()]*\)\s*$/, "")) ?? knownOrgByName(r.short_name);
+    if (!k) continue;
+    out.lines.push(`organization #${r.id} "${r.name}": type ${k.type}`);
+    if (!dryRun) await sql`update organizations set org_type = ${k.type}, short_name = coalesce(short_name, ${k.short ?? null}) where id = ${r.id}`;
+  }
+}
+
+/**
+ * Place text written backwards, twice or with garbled letters ("Juba Sudan Republic of South, South Sudan" → "Juba,
+ * South Sudan"), a mission's base abroad ("Entebbe" filed under DR Congo → Uganda), and places that are themselves
+ * remote ("Home based", "Anywhere") marked remote.
+ */
+async function tidyPlaceTexts(out: TidyResult, dryRun: boolean) {
+  const rows = await sql<{ id: number; location_text: string; city: string | null; country_code: string | null; is_remote: boolean | null }[]>`
+    select id::int, location_text, city, country_code, is_remote from jobs
+     where status = 'active' and not is_demo and coalesce(location_text, '') <> ''`;
+  for (const r of rows) {
+    let text = tidyPlaceText(r.location_text);
+    let country = r.country_code;
+    let city = r.city ? tidyPlaceText(r.city) : r.city;
+    if (/\bEntebbe\b/i.test(text) && country && country !== "UG" && (!city || /^entebbe$/i.test(city))) { country = "UG"; city = "Entebbe"; text = "Entebbe, Uganda"; }
+    const remote = r.is_remote !== true && isRemotePlace(text);
+    if (text === r.location_text && country === r.country_code && city === r.city && !remote) continue;
+    out.places++;
+    out.lines.push(`#${r.id}: place "${r.location_text}" → "${text}"${remote ? " (remote)" : ""}`);
+    if (!dryRun) await sql`update jobs set location_text = ${text.slice(0, 200)}, country_code = ${country}, city = ${city},
+      is_remote = case when ${remote} then true else is_remote end, updated_at = now() where id = ${r.id}`;
   }
 }
 
@@ -190,17 +273,25 @@ async function tidyTowns(out: TidyResult, dryRun: boolean) {
   }
 }
 
+/** A closing date the text labels as one ("Application deadline: 22 November 2026"), anywhere in it. */
+export function labelledDeadline(html: string): string | null {
+  return extractDeadline(htmlToText(html));
+}
+
 /** Closing dates the listing's own description states ("Closing Date: Dec 3, 2026"), for listings without one. */
 async function tidyDeadlines(out: TidyResult, dryRun: boolean) {
-  const rows = await sql<{ id: number; title: string; apply_url: string | null; description_html: string }[]>`
-    select id::int, title, apply_url, description_html from jobs
-     where status = 'active' and not is_demo and deadline is null and description_html is not null`;
-  const today = new Date().toISOString().slice(0, 10);
+  const rows = await sql<{ id: number; title: string; apply_url: string | null; text: string }[]>`
+    select id::int, title, apply_url,
+           concat_ws('', description_html, '<p>' || summary || '</p>', '<p>' || left(page_text, 20000) || '</p>') as text from jobs
+     where status = 'active' and not is_demo and deadline is null
+       and concat_ws(' ', description_html, summary, page_text) ~* '(deadline|closing|close[sd]? on|apply (by|before)|applications? (are )?due|date limite|fecha)'`;
+  // A labelled closing date within the last two months (the listing has closed: it is closed by the import's
+  // expiry step) or within a year ahead (not a contract end date read by mistake).
+  const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
   const yearOut = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
   for (const r of rows) {
-    const d = factsFromPage(r.title, r.apply_url ?? "", r.description_html)?.deadline;
-    // Only a date still to come and within a year (not a contract end date read by mistake).
-    if (!d || d < today || d > yearOut) continue;
+    const d = labelledDeadline(r.text);
+    if (!d || d < since || d > yearOut) continue;
     out.deadlines++;
     out.lines.push(`#${r.id}: closing date ${d}`);
     if (!dryRun) await sql`update jobs set deadline = ${d}, updated_at = now() where id = ${r.id}`;
@@ -257,7 +348,8 @@ async function tidyApplyLinks(out: TidyResult, dryRun: boolean) {
     const id = rule && !onPage ? (r.description_html ?? "").match(rule.id)?.[1] ?? r.title.match(rule.id)?.[1] : undefined;
     // No vacancy page to build: a link to a page about recruitment becomes the employer's job search, which the button calls "Careers site".
     const home = !id && r.apply_url && isGuideLink(r.apply_url)
-      ? CAREERS_HOMES.find(([re]) => re.test(r.org_name ?? "") || re.test(r.org_short ?? ""))?.[1] ?? siteUrl(r.org_website)
+      // Never the organization's bare front page (isBareFrontPage): such a listing is taken down instead.
+      ? CAREERS_HOMES.find(([re]) => re.test(r.org_name ?? "") || re.test(r.org_short ?? ""))?.[1] ?? (isBareFrontPage(siteUrl(r.org_website)) ? null : siteUrl(r.org_website))
       : null;
     if (!id && !home) continue;
     const url = id ? rule!.url(id) : home!;

@@ -1,3 +1,4 @@
+import { mayHaveClosedNote } from "@/lib/until-filled";
 import type { Metadata } from "next";
 import { Flag } from "@/components/flag";
 import Link from "next/link";
@@ -170,6 +171,7 @@ export default async function JobPage({ params }: Props) {
   // Google's job markup, only for a listed vacancy with the employer's full text (src/lib/job-posting.ts).
   const ld = jobPostingLd(job, { url: absoluteUrl(canonical), open: true, listed: !newer });
   const dl = deadlineLabel(job.deadline);
+  const staleNote = mayHaveClosedNote(job);
   // "Closes in 75 days" (the date itself is on the line under it).
   const left = daysUntil(job.deadline);
   const closesIn = left === null || left < 0 ? null : left === 0 ? "Closes today" : left === 1 ? "Closes tomorrow" : `Closes in ${left} days`;
@@ -230,8 +232,12 @@ export default async function JobPage({ params }: Props) {
     </div>
   ) : job.deadline ? (
     <p className="rounded-[10px] bg-due-none-bg px-4 py-3 font-semibold text-slate">Closed {formatDate(job.deadline)}</p>
+  ) : job.until_filled ? (
+    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate"><span className="font-semibold">Open until filled.</span> Applications are taken until the post is filled, so apply early.</p>
   ) : (
-    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate">No closing date given. Check the employer&apos;s page.</p>
+    <p className="rounded-[10px] bg-due-none-bg px-4 py-3 text-sm text-slate">
+      No closing date given.{staleNote ? ` ${staleNote}.` : ""} Check the employer&apos;s page.
+    </p>
   );
 
   /** Where Apply goes, that applying is free, and the guides for this kind of vacancy. */
