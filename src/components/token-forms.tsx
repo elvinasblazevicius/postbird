@@ -51,6 +51,13 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
       <>
         <h1 className="text-ink">{heading}</h1>
         <div className="mt-4"><Result state={state} /></div>
+        {/* Premium: the CV is what makes the plan most useful, so it is the first thing suggested. */}
+        {kind === "paid" ? (
+          <div className="mt-4 rounded-xl border-2 border-gold bg-[#fff8e6] px-5 py-4">
+            <p className="font-semibold text-ink">Next: add your CV</p>
+            <p className="mt-0.5 text-[0.95rem] text-ink">Open your account from the email we&apos;re sending now and add your CV: AI then checks each new vacancy&apos;s requirements against it.</p>
+          </div>
+        ) : null}
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link href="/jobs" className="btn btn-primary">Browse open jobs</Link>
           {state.confirmed?.offerDaily ? (
@@ -121,9 +128,10 @@ export function StopSearchForm({ token, id, label = "Stop this search", primary 
 /**
  * The searches on "Manage your alerts": each with "Remove" while more than one is left. A removed search
  * leaves the list at once (the page's own address no longer has the link in it, so it can't be reloaded),
- * and the last one left has no button: stopping it is "Unsubscribe".
+ * and the last one left has no button: stopping it is "Unsubscribe". `label`: the alert's name (or its
+ * search in words); `detail`: its search in words, under a name.
  */
-export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string }[] }) {
+export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string; detail?: string }[] }) {
   const [gone, setGone] = useState<number[]>([]);
   const left = searches.filter((s) => !gone.includes(s.id));
   return (
@@ -131,7 +139,7 @@ export function ManageSearchList({ token, searches }: { token: string; searches:
       <ul className="mt-3 divide-y divide-rule border-t border-rule">
         {left.map((s) => (
           <li key={s.id} className="flex items-center justify-between gap-3 py-3">
-            <span className="min-w-0 flex-1 text-ink">{s.label}</span>
+            <span className="min-w-0 flex-1 text-ink">{s.label}{s.detail ? <span className="block text-sm text-slate">{s.detail}</span> : null}</span>
             {left.length > 1 ? <RemoveSearchRow token={token} id={s.id} onDone={() => setGone((g) => [...g, s.id])} /> : null}
           </li>
         ))}

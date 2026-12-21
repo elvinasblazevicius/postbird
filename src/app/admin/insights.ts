@@ -7,7 +7,7 @@ import { countryByCode, countryBySlug } from "@/config/countries";
 import { ORG_TYPES, regionBySlug } from "@/config/regions";
 import { sql } from "@/lib/db";
 import { planPriceNumber } from "@/lib/early-access-copy";
-import { gradeShortName } from "@/lib/filter-labels";
+import { gradeShortName, placeValueName } from "@/lib/filter-labels";
 import { categoryName } from "@/lib/site";
 import type { Period, Range } from "./period";
 
@@ -217,7 +217,7 @@ const PLACE = (alias = "") => sql`coalesce(${sql.unsafe(alias)}props->>'place', 
 const SEARCH_FILTERS = sql`jsonb_strip_nulls((props - 'q'::text - 'results'::text - 'match'::text - 'country'::text - 'place'::text) || jsonb_build_object('country', ${PLACE()}))`;
 
 const FILTER_NAMES: Record<string, string> = {
-  org: "Organization", xorg: "Not at", country: "Country", region: "Region", grade: "Grade", category: "Category", type: "Contract",
+  org: "Organization", xorg: "Not at", xwhere: "Not in", country: "Country", region: "Region", grade: "Grade", category: "Category", type: "Contract",
   orgtype: "Employer type", lang: "Language", exp: "Experience", edu: "Education", posted: "Posted within", closing: "Closing within",
 };
 const FLAG_NAMES: Record<string, string> = {
@@ -231,6 +231,7 @@ export function filterValueName(kind: string, value: string, orgNames: Map<strin
   if (kind === "country") return countryBySlug(value)?.name ?? countryByCode(value)?.name ?? value;
   if (kind === "orgtype") return ORG_TYPES.find((o) => o.value === value)?.name ?? value;
   if (kind === "region") return regionBySlug(value)?.name ?? value;
+  if (kind === "xwhere") return placeValueName(value);
   if (kind === "grade") return gradeShortName(value);
   if (kind === "category") return categoryName(value);
   if (kind === "posted" || kind === "closing") return `${value} days`;
@@ -287,7 +288,7 @@ export type SearchInsights = {
 };
 
 /** The filters that can be counted one value at a time, in the order they are named. */
-const COUNTED_FILTERS = ["org", "region", "grade", "category", "type", "orgtype", "lang", "exp", "edu", "xorg"] as const;
+const COUNTED_FILTERS = ["org", "region", "grade", "category", "type", "orgtype", "lang", "exp", "edu", "xorg", "xwhere"] as const;
 
 /** The most searched keywords (with how many of those searches found nothing) and the most used filter values. */
 export async function searchInsights(range: Range): Promise<SearchInsights> {

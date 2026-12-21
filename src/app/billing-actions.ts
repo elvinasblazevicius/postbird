@@ -22,7 +22,7 @@ import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor
 import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { RETURN_COOKIE, RETURN_MAX_AGE, safeReturnPath } from "@/lib/return-to";
-import { addSavedSearch, normalizeSearch, removeSavedSearch, replaceSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
+import { addSavedSearch, ALERT_NAME_MAX, cleanAlertName, normalizeSearch, removeSavedSearch, renameSavedSearch, replaceSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
 import { absoluteUrl, parseId, siteConfig } from "@/lib/site";
 import type { FormState } from "@/app/actions";
@@ -240,6 +240,21 @@ export async function removeSearchAction(_prev: FormState, form: FormData): Prom
     await removeSavedSearch(acct.id, id);
     refresh();
     return { status: "success", message: "Search removed." };
+  });
+}
+
+/** Names an alert on the account page (or, left empty, goes back to its description). Only the signed-in account's own alerts. */
+export async function renameSearchAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return guarded("rename search", async () => {
+    const acct = await accountFrom(form);
+    if (!acct) return INVALID_LINK;
+    const id = parseId(form.get("id"));
+    if (id === null) return { status: "error", message: "Unknown search." };
+    const name = cleanAlertName(form.get("name"));
+    if (name === false) return { status: "error", message: `Use at most ${ALERT_NAME_MAX} characters.` };
+    if (!(await renameSavedSearch(acct.id, id, name))) return { status: "error", message: "That alert was already removed." };
+    refresh();
+    return { status: "success", message: name ? "Name saved." : "Name removed. The alert shows its search again." };
   });
 }
 

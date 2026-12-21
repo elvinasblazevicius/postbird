@@ -58,8 +58,11 @@ permissions:
   contents: read
   actions: read
 
+# Email runs and imports queue apart: GitHub keeps only the newest waiting run in a group, so in one
+# group a late import queued behind a running one would cancel a waiting email run. An import and
+# an email run may now run side by side (the email run reads what is imported so far).
 concurrency:
-  group: scheduled-jobs
+  group: scheduled-jobs-${{ (startsWith(github.event.schedule, '23 ') || inputs.task == 'digest') && 'emails' || 'other' }}
   cancel-in-progress: false
 
 jobs:

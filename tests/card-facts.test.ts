@@ -35,11 +35,11 @@ describe("a card's line of facts", () => {
       { ...base, grade: "P-4", country_code: "CH", city: "Geneva", languages: ["French", "Arabic", "Russian"], min_experience_years: 7, min_education: "Master's" },
       { now },
     );
-    expect(facts.map((f) => f.key)).toEqual(["pay", "who", "languages", "experience", "education", "posted"]);
+    expect(facts.map((f) => f.key)).toEqual(["pay", "who", "languages", "experience", "education"]);
     expect(facts[0].text).toMatch(/^Est\. US\$ [\d,]+\/month net$/);
     // The pay estimate keeps its tooltip (how it was worked out).
     expect(facts[0].title).toBeTruthy();
-    expect(facts.slice(1).map((f) => f.text)).toEqual(["International post", "Languages: French, Arabic", "7+ years experience", "Master's degree", "Posted 4d ago"]);
+    expect(facts.slice(1).map((f) => f.text)).toEqual(["International post", "Languages: French, Arabic", "7+ years experience", "Master's degree"]);
     expect(facts[2].title).toBe("The posting asks for French and Arabic");
   });
 
@@ -57,14 +57,9 @@ describe("a card's line of facts", () => {
     expect(texts({ title: "Médecin référent (H/F)", languages: ["French"] }).filter((t) => /French/.test(t))).toEqual(["Language: French"]);
   });
 
-  it("counts identical posts and leaves out the date when the New pill already says it", () => {
-    expect(texts({}, { posts: 3 })).toEqual(["3 posts", "Posted 4d ago"]);
-    const fresh = { published_at: hoursAgo(5), first_seen_at: hoursAgo(5) };
-    expect(texts(fresh, { isNew: true })).toEqual([]);
-    // Sorted newest first there is no New pill, so the line says "Posted today".
-    expect(texts(fresh, { isNew: false })).toEqual(["Posted today"]);
-    // Older than 30 days: no date at all.
-    expect(texts({ published_at: hoursAgo(24 * 40), first_seen_at: hoursAgo(24 * 40) })).toEqual([]);
+  it("counts identical posts; the posting date is in the card's footer, not this line", () => {
+    expect(texts({}, { posts: 3 })).toEqual(["3 posts"]);
+    expect(texts({ published_at: hoursAgo(5), first_seen_at: hoursAgo(5) }, { isNew: false })).toEqual([]);
   });
 
   it("gives no pay estimate outside the UN scales", () => {

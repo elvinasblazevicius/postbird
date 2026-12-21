@@ -162,9 +162,7 @@ export function cardFacts(
   const education = educationLabel(job.min_education);
   if (education) facts.push({ key: "education", text: education });
   if ((opts.posts ?? 1) > 1) facts.push({ key: "posts", text: `${opts.posts} posts` });
-  // When it was posted, unless the "New" pill already says so.
-  const posted = postedMarker(job, opts.now);
-  if (posted && !(posted.fresh && opts.isNew)) facts.push({ key: "posted", text: `Posted ${posted.text}` });
+  // When it was posted is in the card's footer, beside the closing date (JobCard).
   return facts;
 }
 
@@ -270,7 +268,11 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
       </div>
       {/* Date and Apply share one row on every width. */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
-        <DeadlinePill deadline={job.deadline} />
+        {/* The two dates together: when it closes, then (quietly) when it was posted, unless "New" says so. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+          <DeadlinePill deadline={job.deadline} />
+          {posted && !isNew ? <span className="text-xs leading-5 text-slate sm:text-sm">Posted {posted.text}</span> : null}
+        </div>
         {/* Straight to the employer's vacancy, above the card's link (relative z-10). A careers home page says so. */}
         {/* Outlined, 36px: on touch screens the area that takes the tap is 44px tall (the ::before). */}
         {job.apply_url ? (

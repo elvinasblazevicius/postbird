@@ -152,7 +152,7 @@ export default function PrivacyPage() {
         {siteConfig.freeWeeklyEmail ? (
           <p>
             <strong>Free weekly email.</strong> For the free weekly email we also store the searches you saved (keywords, organization, location and any other
-            filters, or none), a private link to change it, when you confirmed and when we last emailed you. Nothing is sent until you confirm your address with
+            filters, or none, and any names you give them), a private link to change it, when you confirmed and when we last emailed you. Nothing is sent until you confirm your address with
             the link we email you. We email you once when you confirm (the past week&apos;s open vacancies for your search, if there are any), then only on Mondays
             (or, if a Monday send fails, later that week), and only when there are new vacancies for your search. If an email to you can&apos;t be
             delivered for good, or is reported as spam, our email provider tells us; we then stop sending alerts and weekly emails to that address and note
