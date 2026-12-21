@@ -143,7 +143,7 @@ export default function HelpPage() {
         },
         {
           q: "Can I get a refund?",
-          a: <>Yes, within 14 days of any charge: email us and we refund it in full. See the <Link href="/refunds" className={link}>refund policy</Link>.</>,
+          a: <>Yes, within 14 days of any charge: email us and we refund it in full. A refund also cancels your plan, so your alerts stop, unless you ask us to keep it running. See the <Link href="/refunds" className={link}>refund policy</Link>.</>,
         },
       ],
     },

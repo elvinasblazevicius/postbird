@@ -36,7 +36,9 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
   );
 }
 
-export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, trust, size = "md", className = "", headingId, promo = false, price = false, memberView = false, pricesFirst = false }: {
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, ctaLink, footnote, trust, size = "md", className = "", headingId, promo = false, price = false, memberView = false, pricesFirst = false }: {
+  /** In place of the plain trial link: one that carries the plan chosen on the card (the pricing page's PlanTrialLink). */
+  ctaLink?: React.ReactNode;
   /** The price list and the button right under the name, then what you get (the pricing page: price and button on the first screen). */
   pricesFirst?: boolean;
   /** A short reassurance under the button ("Secure checkout by Stripe · Cancel any time"). */
@@ -70,11 +72,14 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
     </div>
   ) : null;
   const button = (space: string) => (
-    <div data-premium-promo={memberView ? "" : undefined} className={`relative ${space}`}>
-      <TrackedLink href={cta.href} event="premium_cta_click" source={cta.source} className="btn btn-gold w-full">
-        {cta.label}
-      </TrackedLink>
-      {trust ? <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-xs font-medium text-white">{trust}</p> : null}
+    <div data-premium-promo={memberView ? "" : undefined} className={`@container relative ${space}`}>
+      {ctaLink ?? (
+        <TrackedLink href={cta.href} event="premium_cta_click" source={cta.source} className="btn btn-gold w-full">
+          {cta.label}
+        </TrackedLink>
+      )}
+      {/* Plain centred text, so a narrow card wraps it between its parts instead of cutting it off. */}
+      {trust ? <p className="mt-2.5 text-center text-xs font-medium leading-relaxed text-white">{trust}</p> : null}
       {footnote ? <p className="mt-2 text-xs leading-snug text-[#c9d7f5]">{footnote}</p> : null}
     </div>
   );

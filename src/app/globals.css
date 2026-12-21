@@ -337,9 +337,11 @@ a {
   background-color: var(--mist);
 }
 
-/* Home search on phones: labels stay for screen readers but take no space. */
+/* Home search on phones: labels stay for screen readers but take no space (also the no-JavaScript Where field's
+   legend, shown until the picker replaces it, so the form doesn't change height once the page's script runs). */
 @media (max-width: 639px) {
-  #hero-search .hero-main label:not(:has(input)) {
+  #hero-search .hero-main label:not(:has(input)),
+  #hero-search .hero-main legend {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -533,4 +535,12 @@ html:not([data-signed-in]) [data-signed-in-only], html[data-signed-in] [data-sig
   /* The ribbon was faded for the pale sky; on the blue, any see-through flag turns blue-tinted (a violet Swiss
      flag), so the flags show true: no fading, and no fade-out at the row ends either. */
   .hero-blue .flag-ribbon { opacity: 1; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* Phones: the example alert email (src/components/alert-example.tsx) is a short preview that scrolls with the
+   page instead of a tall box that catches the thumb; "See the full example" under it opens the whole email. */
+@media (max-width: 639.98px) {
+  [data-example-phone] iframe { height: 400px; pointer-events: none; }
+  [data-example-phone]:has([data-example-more][open]) iframe { height: 540px; pointer-events: auto; }
+  [data-example-phone]:has([data-example-more][open]) [data-example-fade] { display: none; }
 }
