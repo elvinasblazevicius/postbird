@@ -51,20 +51,49 @@ function whenShown(send: () => void) {
   document.addEventListener("prerenderingchange", check);
 }
 
+/**
+ * Page views, job views and searches also wait until a person uses the page: moves the mouse, touches
+ * the screen, turns the mouse wheel or presses a key. Automated browsers that only load pages (crawlers
+ * and scrapers that run the page's code under an ordinary browser name) do none of these, and once
+ * counted as hundreds of "visitors" in a day. Scripted scrolling doesn't count, and neither do events a
+ * page's own code makes up (isTrusted). Once a person was seen, later pages opened in the site count at
+ * once; nothing is stored on the device (a reload waits for the next touch or mouse move).
+ */
+const PERSON_SIGNALS = ["pointermove", "pointerdown", "touchstart", "wheel", "keydown"] as const;
+let personSeen = false;
+const waitingForPerson: (() => void)[] = [];
+function onPersonSignal(ev: Event) {
+  if (!ev.isTrusted) return;
+  personSeen = true;
+  for (const s of PERSON_SIGNALS) window.removeEventListener(s, onPersonSignal, true);
+  for (const f of waitingForPerson.splice(0)) f();
+}
+function whenPerson(send: () => void) {
+  if (personSeen) return send();
+  if (waitingForPerson.length === 0) for (const s of PERSON_SIGNALS) window.addEventListener(s, onPersonSignal, { capture: true, passive: true });
+  waitingForPerson.push(send);
+}
+
 /** Send an analytics event. Cookieless; never blocks navigation; never runs on private pages. */
 export function track(e: EventPayload) {
-  if (PASSIVE.includes(e.type)) return whenShown(() => send(e));
+  if (PASSIVE.includes(e.type)) {
+    // The page's address now: by the time a person is seen, the site may have moved to another page.
+    const now = { ...e, path: e.path ?? safePath() };
+    return whenShown(() => whenPerson(() => send(now)));
+  }
   send(e);
 }
 
 function send(e: EventPayload) {
-  if (isPrivatePath(location.pathname)) return;
+  // The page the event belongs to (a view waiting for a person keeps its own page's address).
+  const path = e.path ?? safePath();
+  if (isPrivatePath(path.split("?")[0]) || isPrivatePath(location.pathname)) return;
   // The site owner's browsers (src/lib/owner.ts) send nothing but one note per page load, which marks
   // today's connection as the owner's so the owner's other devices on it aren't counted either.
   if (isOwnerCookie(document.cookie)) return noteOwner();
   if (UET_EVENTS[e.type]) uetEvent(UET_EVENTS[e.type], { event_category: "engagement" });
   try {
-    const body = JSON.stringify({ ...e, path: e.path ?? safePath(), ref: document.referrer ? document.referrer.split("?")[0] : undefined });
+    const body = JSON.stringify({ ...e, path, ref: document.referrer ? document.referrer.split("?")[0] : undefined });
     if (navigator.sendBeacon) {
       navigator.sendBeacon("/api/track", new Blob([body], { type: "application/json" }));
     } else {
