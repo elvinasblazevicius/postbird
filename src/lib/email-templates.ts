@@ -3,7 +3,7 @@ import type { JobListItem } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
-import { absoluteUrl, daysUntil, formatDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { absoluteUrl, daysUntil, formatDate, formatShortDate, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 import { freeCheckPreview, freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { fitLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
@@ -136,7 +136,7 @@ export function newVacancyCount(groups: AlertGroup[]): number {
   return ids.size + groups.reduce((n, g) => n + Math.max(0, g.total - g.jobs.length), 0);
 }
 
-/** "UNICEF · Nairobi, Kenya · P-3 · Closes 30 Nov 2026": what is known, nothing guessed (the plain-text email; the HTML rows say it as "Closes in 5 days"). */
+/** "UNICEF · Nairobi, Kenya · P-3 · Closes in 5 days (Mon 30 Nov)": what is known, nothing guessed (the plain-text email; the HTML rows say the same in a coloured label). */
 function jobMeta(j: JobListItem): string {
   const where = locationLabel(j);
   return [
@@ -145,18 +145,23 @@ function jobMeta(j: JobListItem): string {
     displayGrade(j),
     // "Nationals only" or "Local post", as the badge in the site's lists says.
     localOnlyShort(j),
-    j.deadline ? `Closes ${formatDate(j.deadline)}` : null,
+    j.deadline ? closingText(j.deadline) : null,
   ].filter(Boolean).join(" · ");
 }
 
-/** "Closes today", "Closes tomorrow", "Closes in 5 days (Fri 27 Nov)", "Closes 30 Jan 2027". */
-function closingText(deadline: string): string {
+/**
+ * How long is left and the date, as the site's cards say it: "Closes today (Tue 22 Dec)", "Closes tomorrow (Wed 23 Dec)",
+ * "Closes in 29 days (Tue 19 Jan 2027)", and past 60 days (or for a date already past) the date alone, "Closes 30 Mar 2027".
+ * The date is always there because an email is often read days after it was sent.
+ */
+export function closingText(deadline: string): string {
   const n = daysUntil(deadline);
-  const day = new Date(`${deadline}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  if (n === null || n < 0) return `Closes ${formatDate(deadline)}`;
-  if (n === 0) return "Closes today";
+  const weekday = new Date(`${deadline}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  const day = `${weekday} ${formatShortDate(deadline)}`;
+  if (n === null || n < 0 || n > 60) return `Closes ${formatDate(deadline)}`;
+  if (n === 0) return `Closes today (${day})`;
   if (n === 1) return `Closes tomorrow (${day})`;
-  return n <= 14 ? `Closes in ${n} days (${day})` : `Closes ${formatDate(deadline)}`;
+  return `Closes in ${n} days (${day})`;
 }
 
 /** The closing date as a coloured label: red for today or tomorrow, amber within a week, grey after. */
