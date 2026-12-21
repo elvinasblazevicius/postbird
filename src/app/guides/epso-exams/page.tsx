@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   ...shareMetadata(sharedTitle(TITLE), DESCRIPTION),
 };
 
-const MODEL = "https://eu-careers.europa.eu/en/competition-model-permanent-officials";
+const MODEL = "https://selection.eu-careers.europa.eu/en/competition-overview";
 
 export default function EpsoGuide() {
   return (
@@ -94,8 +94,8 @@ export default function EpsoGuide() {
         { label: "EU contract agent posts (FG I to FG IV)", href: "/jobs?grade=FG" },
       ]}
       sources={[
-        { label: "EU Careers (EPSO): competition model for permanent officials", href: MODEL },
-        { label: "EPSO: tests used in selection procedures", href: "https://selection.eu-careers.europa.eu/mt/selection-procedure/epso-tests" },
+        { label: "EPSO: competition overview (how competitions for permanent officials work)", href: MODEL },
+        { label: "EPSO: tests used in selection procedures", href: "https://selection.eu-careers.europa.eu/en/selection-procedure/epso-tests" },
       ]}
     />
   );

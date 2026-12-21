@@ -7,9 +7,9 @@ import { AlertsChoice } from "@/components/alerts-choice";
 import { JobList } from "@/components/job-card";
 import { Flag } from "@/components/flag";
 import { HeroFlags } from "@/components/hero-flags";
-import { HeroCountries, HeroFlagRibbon } from "@/components/hero-countries";
+import { compactCountryName, HeroCountries, HeroFlagRibbon } from "@/components/hero-countries";
 import { HeroSearch } from "@/components/search-forms";
-import { WEEK_IN_REVIEW_MIN, WeekInReviewStrip } from "@/components/week-in-review";
+import { UNSORTED_LABEL, unsortedCount, WEEK_IN_REVIEW_MIN, WeekInReviewStrip } from "@/components/week-in-review";
 import { jobsUrl, type WeekInReview } from "@/lib/jobs";
 import { closingSoonJobs, categoryFacets, countryFacets, experienceFacets, gradeFacets, jobTypeFacets, languageFacets, latestJobs, organizationFacets, orgTypeFacets, regionFacets, siteStats, weekInReview } from "@/lib/jobs";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
@@ -62,7 +62,7 @@ function PhoneWeekAndPlaces({ week, countries }: { week: WeekInReview; countries
               <li key={c.slug}>
                 <Link prefetch={false} href={`/locations/${c.slug}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rule px-2.5 py-1.5 text-sm font-semibold text-ink hover:border-accent hover:text-accent">
                   <Flag code={c.code} className="shadow-[0_0_0_1px_rgba(14,27,44,0.15)]" />
-                  {c.name}
+                  {compactCountryName(c.code, c.name)}
                   <span className="font-normal text-slate">{c.count}</span>
                 </Link>
               </li>
@@ -99,9 +99,15 @@ export default async function HomePage() {
   const closingSoon = closingFresh.slice(0, closingFresh.length >= 4 ? 4 : closingFresh.length >= 2 ? 2 : 0);
 
   const showTotal = stats.active >= siteConfig.showVacancyCountFrom;
+  // The duty-station row, busiest first as in the hero card. With more than 8 countries, wide screens (where the hero card
+  // shows the top 8) get the next 8 instead of the same ones again.
+  const stations = [...countries].sort((a, b) => b.count - a.count);
+  const hasMoreStations = stations.length > 8;
   // Entry points by employer type (the row under the hero search): the types with open jobs, with their counts
   // (a type with none stays reachable from /organizations).
   const employerTypes = EMPLOYER_TYPE_PAGES.map((t) => ({ ...t, count: orgTypes.find((o) => o.value === t.orgtype)?.count ?? 0 })).filter((t) => t.count > 0);
+  // Listings whose employer isn't sorted into a type yet: said beside the types, so they add up to the headline's total.
+  const unsorted = unsortedCount(stats.active, employerTypes.map((t) => t.count));
   // The headline names the EU only while EU institutions have open vacancies here.
   const copy = homeCopy((orgTypes.find((o) => o.value === "eu")?.count ?? 0) > 0);
 
@@ -180,6 +186,9 @@ export default async function HomePage() {
                     </Link>
                   </li>
                 ))}
+                {showTotal && unsorted > 0 ? (
+                  <li className="self-center px-1 text-sm text-white">+{unsorted.toLocaleString("en-US")} {UNSORTED_LABEL}</li>
+                ) : null}
               </ul>
             </nav> : null}
           </div>
@@ -229,17 +238,20 @@ export default async function HomePage() {
           <div className="space-y-3">
             {countries.length ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
-                <span className="shrink-0 text-sm font-medium text-slate sm:w-28 sm:pt-1.5">Duty stations</span>
+                {/* Wide screens already list the top 8 in the hero ("Where the jobs are now"), so this row goes on with the next 8 there. */}
+                <span className="shrink-0 text-sm font-medium text-slate sm:w-28 sm:pt-1.5">
+                  {hasMoreStations ? <><span className="lg:hidden">Duty stations</span><span className="max-lg:hidden">More duty stations</span></> : "Duty stations"}
+                </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  {countries.slice(0, 8).map((c) => (
+                  {stations.slice(0, hasMoreStations ? 16 : 8).map((c, i) => (
                     <Link
                       key={c.slug}
                       prefetch={false}
                       href={`/locations/${c.slug}`}
-                      className="inline-flex items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent hover:text-accent max-sm:min-h-11"
+                      className={`inline-flex items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent hover:text-accent max-sm:min-h-11 ${hasMoreStations ? (i < 8 ? "lg:hidden" : "max-lg:hidden") : ""}`}
                     >
                       <Flag code={c.code} className="shadow-[0_0_0_1px_rgba(14,27,44,0.15)]" />
-                      {c.name}
+                      {compactCountryName(c.code, c.name)}
                       <span className="font-normal text-slate">{c.count}</span>
                     </Link>
                   ))}
