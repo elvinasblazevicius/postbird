@@ -4,6 +4,7 @@ import { closesLead } from "@/lib/deadline-words";
 import { parseFilters } from "@/lib/jobs";
 import { gradeFromWord } from "@/lib/search-intent";
 import { CACHE_KEY_PARAMS } from "../next.config";
+import { applicationDeadline } from "@/lib/feeds/tidy";
 
 describe("pre-deploy fixes", () => {
   it("counts days by the UTC calendar (the 06:23 UTC emails never get a day too many)", () => {
@@ -28,6 +29,12 @@ describe("pre-deploy fixes", () => {
     expect(parseFilters({ grade: "GS-6" }).grade).toEqual(["G-6"]);
     expect(gradeFromWord("gs6")).toBe("G-6");
     expect(gradeFromWord("g6")).toBe("G-6");
+  });
+
+  it("takes a past closing date only from an application's own label", () => {
+    expect(applicationDeadline("Application deadline: see the website. Report deadline: 10 December 2026.")).toBeNull();
+    expect(applicationDeadline("Deliverable 1: Inception report. Deadline: 20 November 2026.")).toBeNull();
+    expect(applicationDeadline("Closing date: 3 December 2026. Apply online.")).toBe("2026-12-03");
   });
 
   it("keys the cached trial page on the chosen plan", () => {

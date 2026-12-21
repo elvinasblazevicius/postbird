@@ -434,7 +434,7 @@ export default async function AccountPage() {
                 ? `Your account will be deleted when your plan ends on ${formatDate(planEnds)}.`
                 : "Your plan has ended, so your account will be deleted within a day."}
             </p>
-            <p className="mt-1">Your plan won&apos;t renew and nothing more is charged. Until then everything works as now.</p>
+            <p className="mt-1">{planEnds && !isPast(planEnds) ? "Your plan won’t renew and nothing more is charged. Until then everything works as now." : "Nothing more is charged."}</p>
             <KeepAccountButton t={acct.manage_token} />
           </div>
         ) : !paidRunning ? (

@@ -88,18 +88,18 @@ export function boardListingOf(item: RawItem): { listing: string; apply: string;
 }
 
 /** The employer's address read from a board's listing page (fetched once, robots rules permitting). */
-async function readListing(listing: string, fromPage: (html: string, listing: string) => string | null, robots: Map<string, RobotsRules>): Promise<string | null> {
+async function readListing(listing: string, fromPage: (html: string, listing: string) => string | null, robots: Map<string, RobotsRules>): Promise<string | null | "busy"> {
   const html = await readBoardPage(listing, robots);
-  return html ? fromPage(html, listing) : null;
+  return html === "busy" ? "busy" : html ? fromPage(html, listing) : null;
 }
 
-/** A board's listing page, robots rules permitting; null when it can't be read. */
-async function readBoardPage(listing: string, robots: Map<string, RobotsRules>): Promise<string | null> {
+/** A board's listing page, robots rules permitting; null when it can't be read, "busy" when it answered 429. */
+async function readBoardPage(listing: string, robots: Map<string, RobotsRules>): Promise<string | null | "busy"> {
   if (!(await allowed(listing, robots))) return null;
   try {
     const res = await fetch(listing, { signal: AbortSignal.timeout(15_000), headers: { "user-agent": IMPORT_SETTINGS.vacancyPages.userAgent, accept: "text/html" } });
     // "Too many requests": the board is left alone for some hours, as employer sites are (src/lib/feeds/enrich.ts).
-    if (res.status === 429) { await res.body?.cancel().catch(() => {}); await backOff(hostOf(listing), "HTTP 429 (board listing)"); return null; }
+    if (res.status === 429) { await res.body?.cancel().catch(() => {}); await backOff(hostOf(listing), "HTTP 429 (board listing)"); return "busy"; }
     if (!res.ok || !/html/i.test(res.headers.get("content-type") ?? "")) { await res.body?.cancel().catch(() => {}); return null; }
     return (await res.text()).slice(0, 3_000_000);
   } catch {
@@ -148,8 +148,12 @@ export async function addEmployerLinksFromBoards(items: RawItem[], deadline: num
   for (const w of wanted) {
     if (!w.b || known.has(w.b.listing)) continue;
     if (looked >= MAX_PER_RUN || Date.now() > deadline) break;
+    // A board that answered 429 is left alone for some hours (src/lib/feeds/enrich.ts), and nothing is recorded as a miss.
+    if (isBackedOff(hostOf(w.b.listing))) continue;
     looked++;
-    const target = w.b.fromPage ? await readListing(w.b.listing, w.b.fromPage, robots) : await lookBehind(w.b.apply, robots);
+    const got = w.b.fromPage ? await readListing(w.b.listing, w.b.fromPage, robots) : await lookBehind(w.b.apply, robots);
+    if (got === "busy") continue;
+    const target = got;
     known.set(w.b.listing, target);
     await sql`insert into board_links (source_url, target_url, checked_at) values (${w.b.listing}, ${target}, now())
       on conflict (source_url) do update set target_url = excluded.target_url, checked_at = now()`;
@@ -234,6 +238,8 @@ export async function fillFactsFromBoards(deadlineAt: number): Promise<{ read: n
     if (link.due && missing && out.read < FACTS_PER_RUN && Date.now() < deadlineAt && !isBackedOff(hostOf(link.source_url)) && BOARD_RESOLVERS.some((r) => r.host.test(hostOf(link.source_url)))) {
       out.read++;
       const html = await readBoardPage(link.source_url, robots);
+      // "Too many requests": not recorded as a page without facts, so it is tried again once the back-off ends.
+      if (html === "busy") continue;
       const f = html ? factsFromBoardPage(j.title, html) : null;
       facts = f ? toStored(f) : null;
       if (facts) out.withFacts++;

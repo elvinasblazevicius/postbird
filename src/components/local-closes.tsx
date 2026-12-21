@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { closesLead, daysBetween, localTodayISO } from "@/lib/deadline-words";
+import { openDayToday } from "@/lib/open-day";
 
 /**
  * How long is left before a closing date, in the visitor's own time zone (src/lib/deadline-words.ts). The page
@@ -15,9 +16,11 @@ export function LocalCloses({ deadline, initial, variant }: { deadline: string; 
     // midnight it is in its last hours ("Closes today"), as the listing keeps it until the day ends in US Pacific time.
     const t = window.setTimeout(() => {
       const n = daysBetween(deadline, localTodayISO());
-      setText(closesLead(n, variant, n < 0 && !/^Closed/.test(initial)));
+      // Last hours: past the visitor's own midnight but not yet past the day in US Pacific time (src/lib/open-day.ts),
+      // worked out here rather than from the server's words, which a cached page may hold for a while.
+      setText(closesLead(n, variant, n < 0 && deadline >= openDayToday()));
     }, 0);
     return () => window.clearTimeout(t);
-  }, [deadline, variant, initial]);
+  }, [deadline, variant]);
   return <>{text}</>;
 }

@@ -15,7 +15,7 @@ export type SearchIntent = {
   remote?: boolean;
   type?: string;
   country?: string;
-  /** A grade written in the search ("p3", "P-3", "NOA", "GS-6"), normalized ("P-3", "NO-A", "GS-6"). */
+  /** A grade written in the search ("p3", "P-3", "NOA", "GS-6"), normalized ("P-3", "NO-A", "G-6"). */
   grade?: string;
   /** A language the language filter knows ("french" → "French"; see languageFromWord). */
   lang?: string;
@@ -285,7 +285,7 @@ export function searchTerms(q: string): string[] {
 /**
  * Grades people type: P1–P7, D1–D2, NOA–NOE, G1–G7, GS1–GS7 and FS1–FS7, with or without the hyphen,
  * as a whole word. Written the way the importer stores grades (normalizeGrade in
- * src/lib/feeds/extract.ts) and parseFilters accepts them: "P-3", "NO-A", "GS-6".
+ * src/lib/feeds/extract.ts) and parseFilters accepts them: "P-3", "NO-A", "G-6" (General Service as "G-").
  */
 const GRADE_WORD_RE = /^(p|d|no|gs|g|fs)-?([1-7a-e])$/;
 const GRADE_RANGES: Record<string, RegExp> = { p: /^[1-7]$/, d: /^[12]$/, no: /^[a-e]$/, g: /^[1-7]$/, gs: /^[1-7]$/, fs: /^[1-7]$/ };
@@ -295,7 +295,7 @@ const EU_GRADE_WORD_RE = /^(fg|ad|ast)-?(iv|i{1,3}|\d{1,2})$/;
 const FG_LEVELS = ["I", "II", "III", "IV"];
 
 /**
- * The grade one search word names ("p3" → "P-3", "NO-B" → "NO-B", "gs6" → "GS-6", "fg4" → "FG-IV",
+ * The grade one search word names ("p3" → "P-3", "NO-B" → "NO-B", "gs6" → "G-6", "fg4" → "FG-IV",
  * "ad7" → "AD-7"), or the EU contract agents' group for "fg" alone, or null.
  */
 export function gradeFromWord(word: string): string | null {
