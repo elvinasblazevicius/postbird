@@ -274,6 +274,7 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
         </div>
         {BILLING_LIVE ? (
           <PremiumCard
+            headingLevel={3}
             promo
             badge={`${p.trialDays} days free`}
             lead="Daily email: the same search, working harder for you."
@@ -408,6 +409,10 @@ export async function JobsBrowser({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr] lg:gap-8">
       <aside>
+        {/* Keyboard and screen reader users can pass the filters (dozens of fields) and go straight to the results. */}
+        <a href="#results" className="sr-only focus:not-sr-only focus:mb-3 focus:inline-block focus:rounded-lg focus:bg-paper focus:px-3 focus:py-2 focus:font-medium focus:text-accent focus:underline">
+          Skip to results
+        </a>
         {/* One filter form for every screen; CSS alone decides where it shows, so nothing jumps while the page loads.
             From lg up: a sticky column that scrolls on its own. Below: the keyword box, then a card with the folded
             Filters panel (globals.css shows it while the disclosure before it is open) and the filters in use as chips. */}
@@ -449,7 +454,7 @@ export async function JobsBrowser({
 
       {/* The search on this page, for the header's "Get job alerts" button (src/components/site-nav.tsx). */}
       <div hidden data-alert-search={generalAlert ? "" : alertSearch} />
-      <section aria-labelledby="results-heading" className="max-lg:border-t max-lg:border-rule max-lg:pt-5">
+      <section id="results" tabIndex={-1} aria-labelledby="results-heading" className="outline-none max-lg:border-t max-lg:border-rule max-lg:pt-5">
         {/* "Edit" from the account page: saves this search over that alert (also when nothing matches yet). */}
         <EditAlertBar search={alertSearch} description={alertLabel} />
         {chips.length ? (

@@ -314,7 +314,9 @@ export function MultiCombobox({ name, label, idPrefix, groups: given, chosen: in
                       key={o.value}
                       id={optionId(i)}
                       role="option"
-                      aria-selected={isActive}
+                      // No aria-selected: the active option is announced through aria-activedescendant, and options
+                      // already chosen leave the list (they are the chips), so none here is "selected". Marking the
+                      // active one selected made screen readers say "selected" for options that were not chosen.
                       // Keep the focus in the input while choosing with the mouse.
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseMove={() => setActive(i)}

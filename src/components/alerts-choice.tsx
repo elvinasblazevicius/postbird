@@ -52,6 +52,7 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
   );
   const daily = BILLING_LIVE ? (
     <PremiumCard
+      headingLevel={3}
       badge={`${p.trialDays} days free`}
       lead="We find the vacancies that fit you."
       items={premiumItems({
