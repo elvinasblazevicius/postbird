@@ -27,6 +27,7 @@ export function GuideLayout({
   sources,
   before,
   parent,
+  checked,
 }: {
   path: string;
   title: string;
@@ -40,13 +41,16 @@ export function GuideLayout({
   before?: React.ReactNode;
   /** A guide this one sits under (a duty station's page under the local salaries guide), for the breadcrumbs. */
   parent?: GuideLink;
+  /** When this guide's sources were checked, if not with the others (a newer guide): "21 December 2026" and "2026-12-21". */
+  checked?: { label: string; iso: string };
 }) {
+  const checkedLabel = checked?.label ?? GUIDES_CHECKED;
   const ld = {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: title,
     description,
-    dateModified: GUIDES_CHECKED_ISO,
+    dateModified: checked?.iso ?? GUIDES_CHECKED_ISO,
     mainEntityOfPage: absoluteUrl(path),
     author: { "@type": "Organization", name: siteConfig.name, url: absoluteUrl("/") },
     publisher: { "@type": "Organization", name: siteConfig.operator.name },
@@ -96,7 +100,7 @@ export function GuideLayout({
         <section aria-labelledby="sources-h" className="mt-10 text-[0.95rem]">
           <h2 id="sources-h" className="h2-sub">Official sources</h2>
           <p className="mt-1 text-sm text-slate">
-            Checked on {GUIDES_CHECKED}. Rules and figures change, so the organization&apos;s own page always decides.
+            Checked on {checkedLabel}. Rules and figures change, so the organization&apos;s own page always decides.
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             {sources.map((s) => (

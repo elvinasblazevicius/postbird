@@ -190,6 +190,7 @@ export default function HowToReadAVacancyPage() {
             <li><Link href="/jobs" className="font-medium text-accent underline">Browse open vacancies</Link></li>
             <li><Link href="/jobs?hidelocal=1" className="font-medium text-accent underline">Browse vacancies without local-only posts</Link></li>
             <li><Link href="/grades" className="font-medium text-accent underline">Grades and contract types explained</Link></li>
+            <li><Link href="/guides/un-competency-based-interview" className="font-medium text-accent underline">Preparing for a UN competency-based interview</Link></li>
           </ul>
         </section>
       </div>

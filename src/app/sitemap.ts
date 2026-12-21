@@ -46,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: absoluteUrl("/grades"), changeFrequency: "yearly", priority: 0.3 },
     { url: absoluteUrl("/guides/how-to-read-a-un-vacancy"), changeFrequency: "yearly", priority: 0.3 },
     { url: absoluteUrl("/guides/how-to-get-a-un-job"), changeFrequency: "monthly", priority: 0.5 },
+    { url: absoluteUrl("/guides/un-competency-based-interview"), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl("/guides/un-salaries"), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl("/guides/un-internships"), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl("/guides/jpo-programme"), changeFrequency: "monthly", priority: 0.5 },
