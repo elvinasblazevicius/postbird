@@ -22,7 +22,24 @@ export function isDecodablePath(pathname: string): boolean {
 }
 
 /**
- * Sends a browser that isn't signed in from the account pages to the sign-in page (src/lib/account-session.ts), keeps /admin behind the admin login (and marks a signed-in browser as the owner's, so its
+ * The lower-case form of a page address typed or linked with capitals ("/Pricing", "/JOBS"), or null
+ * when it has none. Every page and slug of the site is lower case. Compared decoded, so the
+ * capitals of percent-encoding ("%C3%A9") don't count. Pure, so it is unit-tested.
+ */
+export function lowerCasePath(pathname: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (pathname.startsWith("/_next/") || pathname.startsWith("/api/")) return null;
+  const lower = decoded.toLowerCase();
+  return lower === decoded ? null : lower;
+}
+
+/**
+ * Sends an address with capitals to its lower-case form (permanently), sends a browser that isn't signed in from the account pages to the sign-in page (src/lib/account-session.ts), keeps /admin behind the admin login (and marks a signed-in browser as the owner's, so its
  * visits aren't counted), and answers 400 for a path with
  * malformed percent-encoding. The matcher below only sends it /admin and
  * paths that contain a "%", so ordinary pages (including the CDN-cached
@@ -35,6 +52,12 @@ export function proxy(request: NextRequest) {
       status: 400,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
+  }
+  const lower = lowerCasePath(pathname);
+  if (lower) {
+    const url = request.nextUrl.clone();
+    url.pathname = lower;
+    return NextResponse.redirect(url, 308);
   }
   if (ACCOUNT_PAGES.includes(pathname)) {
     // A token in the address never signs a browser in (only "Continue" on a sign-in link does, a form POST
@@ -73,6 +96,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Static files (/_next/static, /_next/image) are never matched; any other path with a "%" is, and the two account pages.
-  matcher: ["/admin", "/admin/:path*", "/((?!_next/static/|_next/image).*%.*)", "/account", "/account/matches"],
+  // Static files (/_next/static, /_next/image) are never matched; any other path with a "%" is, and the two account pages,
+  // and any page address with a capital letter (not /_next or /api), which is sent to its lower-case form.
+  matcher: ["/admin", "/admin/:path*", "/((?!_next/static/|_next/image).*%.*)", "/account", "/account/matches", "/((?!_next/|api/)[^A-Z]*[A-Z].*)"],
 };

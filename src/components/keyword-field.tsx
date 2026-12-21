@@ -13,15 +13,17 @@ let refocus: { id: string; text: string; until: number } | null = null;
 /**
  * The "What" field with several keywords: type one and press comma or Add, and it becomes a chip
  * under the field (removable with its ×); a vacancy matching any chip is shown (textCondition in
- * src/lib/jobs.ts). Enter adds what is typed as a chip (and, in a form that searches as it changes,
- * searches); Enter on the empty field sends the form. What is still typed is searched too. The form gets one
+ * src/lib/jobs.ts). Enter adds what is typed as a chip (and, in a form that searches as it changes or with
+ * `submitOnEnter`, searches); Enter on the empty field sends the form. What is still typed is searched too. The form gets one
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
 /** The hint under every keyword box (the home search, the jobs page and its phone box): one wording everywhere. */
 export const KEYWORD_HINT = "Separate keywords with commas.";
+/** Under the box once a keyword is chosen: a second keyword widens the search (any of them), which people don't expect. */
+export const KEYWORDS_ANY_HINT = "Matches any of these keywords.";
 
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate" }: {
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, submitOnEnter = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate" }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -31,6 +33,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   form?: string;
   /** With `form`: search as soon as a keyword is added or removed (the jobs page). */
   searchOnChange?: boolean;
+  /** Enter with a keyword typed adds it and sends the form in one step (the home search), as on the jobs pages. */
+  submitOnEnter?: boolean;
   /** Shows "In job titles only" under the field (checked or not); undefined hides it. */
   titleOnly?: boolean;
   /** Chips under the field (the home search, where fields sit side by side). */
@@ -76,13 +80,24 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit();
     });
   }
-  function add() {
+  function add(submit = false) {
     const more = splitKeywords(text).filter((k) => !chips.some((c) => c.toLowerCase() === k.toLowerCase()));
-    if (!more.length) return;
-    setChips([...chips, ...more].slice(0, 8));
     setText("");
+    if (!more.length) {
+      if (submit) sendForm();
+      return;
+    }
+    setChips([...chips, ...more].slice(0, 8));
     // A form that searches as its fields change (the jobs page's filters) searches again.
     notify();
+    if (submit) sendForm();
+  }
+  /** Sends the field's form once React has written the new keywords into the hidden field. */
+  function sendForm() {
+    requestAnimationFrame(() => {
+      const f = form ? (document.getElementById(form) as HTMLFormElement | null) : inputRef.current?.form;
+      f?.requestSubmit();
+    });
   }
   function remove(k: string) {
     setChips(chips.filter((c) => c !== k));
@@ -131,10 +146,10 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(); }
-            // Enter adds what is typed as a keyword; on an empty field it sends the form (searches).
-            if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
+            // Enter adds what is typed as a keyword (and, with submitOnEnter, searches); on an empty field it sends the form.
+            if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); add(submitOnEnter && !searchOnChange); }
           }}
-          placeholder={chips.length ? "Add another keyword" : placeholder}
+          placeholder={chips.length ? "Or another keyword" : placeholder}
           aria-describedby={hintId}
           autoComplete="off"
           className={`${inputClassName} ${text.trim() ? "pr-[5.5rem]" : ""}`}
@@ -142,7 +157,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
           name={hydrated ? undefined : name}
         />
         {text.trim() ? (
-          <button type="button" onClick={add} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-brand px-3 py-1 text-sm font-semibold text-white hover:bg-accent">
+          <button type="button" onClick={() => add()} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-brand px-3 py-1 text-sm font-semibold text-white hover:bg-accent">
             + Add
           </button>
         ) : null}
@@ -152,8 +167,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       {chipsBelow ? chipList : null}
       {/* Directly under the box: how to give several keywords; then "In job titles only". */}
       {/* The short hint stays on one line (the home search's column is exactly its width on small laptops). */}
-      <p id={hintId} className={`${hintClassName} ${chips.length > 1 ? "" : "whitespace-nowrap"}`}>
-        {chips.length > 1 ? "Vacancies matching any of these are shown." : KEYWORD_HINT}
+      <p id={hintId} className={`${hintClassName} whitespace-nowrap`}>
+        {chips.length ? KEYWORDS_ANY_HINT : KEYWORD_HINT}
       </p>
       {titleOnly !== undefined ? (
         <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-sm text-ink">
