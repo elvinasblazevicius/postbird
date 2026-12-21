@@ -160,6 +160,17 @@ export default async function AccountPage() {
         ))}
       </nav>
 
+      {/* The step that makes Premium most useful, right under the summary until it's done. */}
+      {paying && !cv ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-gold bg-[#fff8e6] px-5 py-4">
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">Next: add your CV</p>
+            <p className="mt-0.5 text-[0.95rem] text-ink">AI checks each new vacancy&apos;s requirements against it and puts the best matches in your alerts.</p>
+          </div>
+          <a href="#cv" className="btn btn-gold">Add your CV</a>
+        </div>
+      ) : null}
+
       {paying && !alertsOn ? (
         <p className="mt-4 rounded-lg border border-[#f0d9b5] bg-signal-bg px-4 py-3 text-[0.95rem] text-ink">
           Your alerts are on hold. <a href="#plan" className={link}>See Plan and billing</a> to restart them.

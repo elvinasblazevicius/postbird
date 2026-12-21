@@ -51,6 +51,13 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
       <>
         <h1 className="text-ink">{heading}</h1>
         <div className="mt-4"><Result state={state} /></div>
+        {/* Premium: the CV is what makes the plan most useful, so it is the first thing suggested. */}
+        {kind === "paid" ? (
+          <div className="mt-4 rounded-xl border-2 border-gold bg-[#fff8e6] px-5 py-4">
+            <p className="font-semibold text-ink">Next: add your CV</p>
+            <p className="mt-0.5 text-[0.95rem] text-ink">Open your account from the email we&apos;re sending now and add your CV: AI then checks each new vacancy&apos;s requirements against it.</p>
+          </div>
+        ) : null}
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link href="/jobs" className="btn btn-primary">Browse open jobs</Link>
           {state.confirmed?.offerDaily ? (

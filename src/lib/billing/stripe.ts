@@ -362,6 +362,9 @@ export function checkoutSessionParams(c: CheckoutSessionInput, now = Date.now())
     mode: "subscription",
     managed_payments: { enabled: true },
     line_items: [{ price: c.priceId, quantity: 1 }],
+    // A "Promotion code" field on Stripe's page, for codes made in Stripe's dashboard (Product catalog →
+    // Coupons): a promotion, or a free plan for testing. A code that makes the plan free still asks for a card.
+    allow_promotion_codes: true,
     customer_email: c.email,
     client_reference_id: c.ref,
     metadata: { ref: c.ref },
