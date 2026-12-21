@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { AccountUnsubscribe, CancelPlanButton, FrequencyForm, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton } from "@/components/account-forms";
+import { AccountUnsubscribe, CancelPlanButton, DeleteAccountForm, FrequencyForm, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvPlacesForm, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
@@ -83,6 +83,8 @@ export default async function AccountPage() {
   const hadPlan = hadTrialBefore(acct, await trialUsedElsewhere(acct.email, acct.id));
   const alertsOn = acct.billing_status === "trialing" || acct.billing_status === "active";
   const paying = LIVE_STATUSES.includes(acct.billing_status);
+  // A running paid plan (not a free one given by the owner) is canceled before the account can be deleted (src/lib/delete-account.ts).
+  const paidRunning = paying && !acct.plan_gift && Boolean(acct.paddle_subscription_id);
   const limit = searchLimit();
   // Billing (Stripe's portal) once there is a Stripe customer or subscription; the customer is checked against this address before it opens.
   const billing = Boolean(acct.paddle_customer_id || acct.paddle_subscription_id);
@@ -235,7 +237,7 @@ export default async function AccountPage() {
             <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
             <>
-              <Link href="/jobs" className={link}>Search the jobs</Link>, then choose &ldquo;Get alerts for this search&rdquo; to add one.
+              <Link href="/jobs" className={link}>Search the jobs</Link>, then choose &ldquo;Email me new jobs for this search&rdquo; to add one.
             </>
           )}
         </p>
@@ -360,6 +362,33 @@ export default async function AccountPage() {
         <div className="mt-2">
           <AccountUnsubscribe t={acct.manage_token} unsubscribed={acct.status === "unsubscribed"} paying={paying} />
         </div>
+      </section>
+
+      {/* 6. Deleting the account: kept quiet at the bottom. A running paid plan is canceled first (src/lib/delete-account.ts). */}
+      <section className={`${card} mt-6`} aria-labelledby="delete-h">
+        <h2 id="delete-h" className="h2-sub text-ink">Delete your account</h2>
+        <p className={intro}>
+          Deletes your address, your alerts and their names, your saved jobs and notes, your CV and its matches, and your settings.
+          {acct.plan_gift && paying ? " Your free plan ends with it." : ""}
+        </p>
+        <p className="mt-2 text-sm text-slate">
+          What stays: {hadTrialBefore(acct) ? <>payment records, kept by Stripe and Link, who sell the plan; </> : null}visit counts, which aren&apos;t linked to you; messages you sent us, without your address
+          {hadTrialBefore(acct) ? <>; and, as you&apos;ve had a plan, a coded record (not your address) for 24 months, so the free trial is used once</> : null}.{" "}
+          <Link href="/privacy#retention" className="text-accent underline underline-offset-2">Privacy policy</Link>
+        </p>
+        {paidRunning ? (
+          <p className="mt-4 rounded-lg bg-mist p-3 text-[0.95rem] text-ink">
+            {acct.cancel_at
+              ? isPast(acct.cancel_at)
+                ? `Your plan ended on ${formatDate(acct.cancel_at)}. You can delete your account here once Stripe confirms the end, usually within a day.`
+                : `Your plan is set to end on ${formatDate(acct.cancel_at)}. Once it has ended you can delete your account here.`
+              : acct.billing_status === "trialing"
+                ? `Your free trial is still running${acct.trial_ends_at ? ` until ${formatDate(acct.trial_ends_at)}` : ""}. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here.`
+                : "Your paid plan is still running. Cancel it first under “Cancel your plan” above. Once it has ended you can delete your account here."}
+          </p>
+        ) : (
+          <DeleteAccountForm t={acct.manage_token} />
+        )}
       </section>
 
       <div className="mt-8 border-t border-rule pt-5 text-sm text-slate">

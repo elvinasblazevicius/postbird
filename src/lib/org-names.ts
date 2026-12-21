@@ -10,7 +10,8 @@ const NEEDS_THE = /\b(bank|programme|program|organi[sz]ation|fund|office|commiss
 export function withArticle(name: string): string {
   const n = name.trim();
   if (/^the\s/i.test(n)) return n.replace(/^The\s/, "the ");
-  return NEEDS_THE.test(n) && !/^[A-Z0-9-]{2,}\b/.test(n) ? `the ${n}` : n;
+  // An acronym-led name reads without "the" ("UNICEF Innocenti"), but not an EU body ("the EU Agency for Railways").
+  return NEEDS_THE.test(n) && (!/^[A-Z0-9-]{2,}\b/.test(n) || /^EU\s/.test(n)) ? `the ${n}` : n;
 }
 
 /** An acronym-style short name ("WFP", "UNICEF", "UN-Habitat", "UN Women"), usable on its own without "the". */

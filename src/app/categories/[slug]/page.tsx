@@ -41,7 +41,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         intro={`${cat.blurb} Openings at UN agencies and international organizations.`}
       />
       <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
-        <JobsBrowser filters={filters} fixed={{ category: [slug] }} base={`/categories/${slug}`} />
+        <JobsBrowser
+          filters={filters}
+          fixed={{ category: [slug] }}
+          base={`/categories/${slug}`}
+          // "new jobs in monitoring and evaluation", "new jobs in IT" (an acronym keeps its capitals).
+          alertTitle={cat.slug === "other" ? "new jobs in other fields" : `new jobs in ${cat.name === cat.name.toUpperCase() ? cat.name : cat.name.charAt(0).toLowerCase() + cat.name.slice(1)}`}
+        />
       </div>
     </>
   );

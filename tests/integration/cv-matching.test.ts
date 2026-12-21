@@ -190,6 +190,32 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     expect((await sql`select count(*)::int as n from alert_jobs_sent where subscriber_id = ${subId}`)[0].n).toBe(2);
   });
 
+  it("says in one line when nothing new fits the CV, only if the CV was just matched", async () => {
+    const { runAlerts } = await import("@/lib/digest");
+    const addWaterJob = async (slug: string, title: string, seen: Date) => sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, page_text)
+      values (${slug}, ${title}, (select id from organizations where slug = 'cv-agency'), ${`https://example.org/${slug}`}, 'example.org', ${`hash-${slug}`}, 'active', ${seen}, ${seen},
+              ${`${title}. ${"Requirements: a degree and years of relevant experience. ".repeat(10)}`})`;
+    const lastMail = () => sent.filter((m) => m.to === "cv@example.org").at(-1)!.text;
+    const NO_FIT = "None of the new vacancies checked against your CV so far fits it closely.";
+    // Matched an hour before the run: the new vacancies were screened, and none fits.
+    const day1 = new Date(Date.now() + 86_400_000);
+    await addWaterJob("water-tester", "Water Tester", new Date());
+    await sql`update subscriber_cvs set matched_at = ${new Date(day1.getTime() - 3_600_000)} where subscriber_id = ${subId}`;
+    expect(await runAlerts({ now: day1 })).toMatchObject({ sent: 1, failed: 0 });
+    expect(lastMail()).toContain("Water Tester");
+    expect(lastMail()).toContain(NO_FIT);
+    // Matched two days before (the AI budget used up since, say): nothing is claimed.
+    const day2 = new Date(Date.now() + 2 * 86_400_000);
+    // Seen after the day-1 email (the run's clock is moved on, the vacancy's first-seen time with it).
+    await addWaterJob("water-pump", "Water Pump Mechanic", new Date(day1.getTime() + 3_600_000));
+    await sql`update subscriber_cvs set matched_at = now() where subscriber_id = ${subId}`;
+    expect(await runAlerts({ now: day2 })).toMatchObject({ sent: 1, failed: 0 });
+    expect(lastMail()).toContain("Water Pump Mechanic");
+    expect(lastMail()).not.toContain("fits it closely");
+    await sql`delete from jobs where slug in ('water-tester', 'water-pump')`;
+  });
+
   it("turning AI matching off stops matching and forgets what the AI said", async () => {
     const { setAiConsent } = await import("@/lib/matching/cv");
     await setAiConsent(subId, false);

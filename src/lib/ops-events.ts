@@ -8,7 +8,8 @@
  */
 import { sql, type Db } from "@/lib/db";
 
-export type OpsSource = "webhook" | "sync" | "emails" | "ai";
+/** "accounts": a deleted account whose trial marker couldn't be written (src/lib/delete-account.ts); routine deletions aren't recorded. */
+export type OpsSource = "webhook" | "sync" | "emails" | "ai" | "accounts";
 
 /** Records (or counts again) an unexpected error. Never throws: recording must not hide the original error. */
 export async function recordOpsEvent(source: OpsSource, message: string): Promise<void> {

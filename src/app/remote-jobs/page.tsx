@@ -30,7 +30,7 @@ export default async function RemoteJobsPage({ searchParams }: Props) {
         intro="Vacancies whose posting says the work is remote, home-based or teleworking. Many are consultancies; check each posting for time-zone or nationality requirements."
       />
       <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">
-        <JobsBrowser filters={filters} fixed={{ remote: true }} base="/remote-jobs" />
+        <JobsBrowser filters={filters} fixed={{ remote: true }} base="/remote-jobs" alertTitle="new remote jobs" />
       </div>
     </>
   );

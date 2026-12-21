@@ -499,9 +499,15 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
       from saved_searches where subscriber_id = any(${due.map((d) => d.id)}) order by created_at, id`;
 
     // Premium subscribers whose CV has been matched: their alert starts with the new vacancies that fit it best.
-    const cvTokens = new Map((await sql<{ id: number; manage_token: string }[]>`
-      select s.id::int as id, s.manage_token from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
-      where c.subscriber_id = any(${due.map((d) => d.id)}) and c.matched_at is not null`.catch(() => [])).map((r) => [r.id, r.manage_token]));
+    // `fresh`: matched in the last hours (matching runs after every import, the last just before the emails), so
+    // most new vacancies were checked; only then does the email say none checked so far fits (not after days of a
+    // used-up AI budget or an AI outage). The wording claims no more than that.
+    const cvRows = await sql<{ id: number; manage_token: string; fresh: boolean }[]>`
+      select s.id::int as id, s.manage_token, c.matched_at >= ${now}::timestamptz - interval '6 hours' as fresh
+      from subscriber_cvs c join subscribers s on s.id = c.subscriber_id
+      where c.subscriber_id = any(${due.map((d) => d.id)}) and c.matched_at is not null`.catch(() => []);
+    const cvTokens = new Map(cvRows.map((r) => [r.id, r.manage_token]));
+    const cvFresh = new Set(cvRows.filter((r) => r.fresh).map((r) => r.id));
 
     // What earlier alerts listed to each subscriber: never listed again.
     const sentBefore = new Map<number, Set<number>>();
@@ -526,7 +532,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
 
     let sent = 0, failed = 0, empty = 0;
     const errors: string[] = [];
-    const outbox: { sub: DueRow; groups: AlertGroup[]; cv: AlertGroup | null; reminders: JobListItem[]; key: string }[] = [];
+    const outbox: { sub: DueRow; groups: AlertGroup[]; cv: AlertGroup | null; cvMatched: boolean; reminders: JobListItem[]; key: string }[] = [];
     // Premium's deadline reminders for vacancies they saved: at the top of the alert they get today
     // (the rest go out in an email of their own, runSavedReminders).
     const reminders = await savedJobsClosingSoon(due.map((d) => d.id), SAVED_REMINDER_DAYS);
@@ -547,7 +553,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
         const oneClick = absoluteUrl(`/api/unsubscribe?token=${c.unsubscribe_token}`);
         return {
           to: c.email,
-          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, reminders: o.reminders, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`), unsubscribeUrl }),
+          ...alertEmail({ groups: withStopLinks(o.groups, c.unsubscribe_token), cv: o.cv, cvMatched: o.cvMatched, reminders: o.reminders, frequency: o.sub.frequency, accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`), unsubscribeUrl }),
           headers: { "List-Unsubscribe": `<${oneClick}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           idempotencyKey: o.key,
         };
@@ -680,7 +686,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
             empty++;
             continue;
           }
-          outbox.push({ sub, groups: kept, cv: cvKept, reminders: remind, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
+          outbox.push({ sub, groups: kept, cv: cvKept, cvMatched: cvFresh.has(sub.id) && !cv?.jobs.length, reminders: remind, key: alertKey(sub.id, searches.filter((x) => x.subscriber_id === sub.id)) });
         } catch (e) {
           // Not sent with only some of its searches: that would move every search's window on.
           lookupFailed(e);

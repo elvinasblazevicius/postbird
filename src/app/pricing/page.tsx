@@ -70,7 +70,7 @@ export default async function PricingPage() {
           "What's in the free weekly email?",
           <>
             A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save as many searches as
-            you like: on the jobs page, choose your filters and press &ldquo;Get alerts for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
+            you like: on the jobs page, choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
             card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
         ],

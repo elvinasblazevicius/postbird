@@ -54,6 +54,7 @@ export async function EmployerTypeListing({ orgtype, searchParams }: { orgtype: 
           fixed={{ orgtype: [orgtype] }}
           base={page.path}
           alertNoun={empty ? undefined : page.alertNoun}
+          alertTitle={`new ${page.alertNoun} jobs`}
           emptyTitle={empty ? `We don't list any vacancies from ${page.emptyName} right now.` : undefined}
           generalAlert={empty}
         />

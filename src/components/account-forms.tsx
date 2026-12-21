@@ -4,6 +4,7 @@
 import { useActionState, useEffect, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
+import { deleteAccountAction } from "@/app/delete-account-actions";
 import { ALERT_NAME_MAX } from "@/lib/alert-name";
 import { CANCEL_REASONS } from "@/lib/cancel-reasons";
 import {
@@ -205,6 +206,26 @@ export function CancelPlanButton({ t }: { t: string }) {
       </select>
       <p className="mb-3 text-sm text-slate">We keep your answer without your address, to improve the plan.</p>
       <button disabled={pending} className={secondary}>{pending ? "Opening Stripe…" : "Cancel plan"}</button>
+      <Message state={state} />
+    </form>
+  );
+}
+
+/**
+ * "Delete my account" (src/app/delete-account-actions.ts): a tick box the browser requires before it submits;
+ * the action checks it again. On success the action signs this browser out and opens /account/deleted.
+ */
+export function DeleteAccountForm({ t }: { t: string }) {
+  const [state, action, pending] = useActionState(deleteAccountAction, initial);
+  return (
+    <form action={action} className="mt-4">
+      <input type="hidden" name="t" value={t} />
+      {/* Box and words on one left edge with the button below them; the whole label is the tap area. */}
+      <label className="flex min-h-11 items-center gap-2.5 text-[0.95rem] text-ink">
+        <input type="checkbox" name="confirm" required className="h-4 w-4 shrink-0 accent-[var(--color-brand)]" />
+        I understand this can&apos;t be undone
+      </label>
+      <button disabled={pending} className={`${secondary} mt-2`}>{pending ? "Deleting…" : "Delete my account"}</button>
       <Message state={state} />
     </form>
   );

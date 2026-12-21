@@ -50,6 +50,7 @@ export async function JobTypeListing({ path, searchParams }: { path: string; sea
           fixed={{ type: page.types }}
           base={page.path}
           alertNoun={empty ? undefined : page.alertNoun}
+          alertTitle={`new ${page.emptyName}`}
           emptyTitle={empty ? `We don't list any ${page.emptyName} right now.` : undefined}
           generalAlert={empty}
           // The filter panel's "Hide internships" (or consultancies, volunteer posts) would empty this page: not offered here.

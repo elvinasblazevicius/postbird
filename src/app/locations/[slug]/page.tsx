@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JobList } from "@/components/job-card";
 import { JobsBrowser } from "@/components/jobs-browser";
+import { placeInText } from "@/lib/place-names";
 import { Flag } from "@/components/flag";
 import { PageHeader } from "@/components/page-header";
 import { countryByCode, countryBySlug } from "@/config/countries";
@@ -161,7 +162,7 @@ export default async function LocationPage({ params, searchParams }: Props) {
         intro={`Vacancies with a duty station in ${place.isRegion ? "this region" : place.name}. Home-based roles are listed separately under remote jobs.`}
       />
       <div className="wrap py-8">
-        <JobsBrowser filters={filters} fixed={place.fixed} base={`/locations/${slug}`} />
+        <JobsBrowser filters={filters} fixed={place.fixed} base={`/locations/${slug}`} alertTitle={`new jobs in ${placeInText(place.name)}`} />
       </div>
     </>
   );

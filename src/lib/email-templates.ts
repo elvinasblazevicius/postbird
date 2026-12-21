@@ -382,7 +382,7 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
     : `You're charged ${charge} ${EMAIL_TAX_NOTE}, renewing automatically until you cancel. Cancel any time from your account page.`;
   const billing = `${trial} ${CARD_STATEMENT_LINE}`;
   const steps: [string, string][] = [
-    ["Search the jobs and choose \u201cGet alerts for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
+    ["Search the jobs and choose \u201cEmail me new jobs for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
     ["Add your CV on your account page", "and new vacancies in the places you search are checked against it, requirement by requirement."],
     ["Save vacancies you like", "and we remind you 3 days before each one closes."],
   ];
@@ -611,9 +611,10 @@ const pickMatch = (j: JobListItem) => {
  * search's new vacancies in one list, see alertListing) and "Best fits for your CV" (Premium with
  * a matched CV); above them, on the days there are any, the saved vacancies closing soon
  * (`reminders`, Premium's deadline reminder). Each vacancy's closing date is a coloured label on its row: red for today or
- * tomorrow, amber within a week. Either section may be empty, not both.
+ * tomorrow, amber within a week. Either section may be empty, not both. With a matched CV (`cvMatched`)
+ * but no new vacancy that fits it, one quiet line says so, so the member knows the matching ran.
  */
-export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null; reminders?: JobListItem[]; frequency: "daily" | "weekly"; accountUrl: string; unsubscribeUrl: string }) {
+export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null; cvMatched?: boolean; reminders?: JobListItem[]; frequency: "daily" | "weekly"; accountUrl: string; unsubscribeUrl: string }) {
   const reminders = opts.reminders ?? [];
   const savedUrl = absoluteUrl("/saved");
   const { search, cv, tags } = alertListing(opts.groups, opts.cv ?? null);
@@ -647,14 +648,22 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
   const cvHtml = cv.length && opts.cv
     ? `${sectionHead("Best fits for your CV", `${cv.length} new`, "AI checked each one's requirements against your CV.")}${jobRowsHtml(cv, "alert")}${moreLink(opts.cv.url, "See all your CV matches")}`
     : "";
+  // No CV section, and no CV match shown under a search row either: say so in one line.
+  const noFit = !!opts.cvMatched && !cv.length && !search.some((j) => (j as JobListItem & Matched).match_score != null);
+  // "checked so far": reviews are capped per day and only vacancies with enough text are screened, so the line
+  // claims only what was checked.
+  const noFitLine = "None of the new vacancies checked against your CV so far fits it closely.";
+  const noFitHtml = noFit
+    ? `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:24px 0 0">${noFitLine} <a href="${esc(absoluteUrl("/account/matches"))}" style="color:${C.accent};font-weight:600">See all your CV matches</a></p>`
+    : "";
 
-  const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(absoluteUrl("/jobs"))}" style="color:${C.accent};font-weight:600">Search the jobs</a> and choose &ldquo;Get alerts for this search&rdquo;, or <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">manage your alerts</a>.</p>`;
+  const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(absoluteUrl("/jobs"))}" style="color:${C.accent};font-weight:600">Search the jobs</a> and choose &ldquo;Email me new jobs for this search&rdquo;, or <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">manage your alerts</a>.</p>`;
   const h = `${total} new ${total === 1 ? "vacancy" : "vacancies"} for you`;
   const html = layout(
     subject,
     `${h1(h)}
      <p style="font-size:15px;line-height:1.55;color:${C.slate};margin:0">${esc(lead)}</p>
-     ${reminderHtml(reminders, savedUrl)}${searchHtml}${cvHtml}${manage}`,
+     ${reminderHtml(reminders, savedUrl)}${searchHtml}${cvHtml}${noFitHtml}${manage}`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl, "alerts"),
     reminders.length ? `${reminders.length === 1 ? "A vacancy you saved closes" : `${reminders.length} vacancies you saved close`} soon. ${lead}` : lead,
   );
@@ -667,6 +676,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
         more.map((g) => `\n\nSee all ${g.total} new for ${g.label}: ${g.url}`).join("") +
         stops.map((g) => `\nStop ${g.label}: ${g.stopUrl}`).join("")] : []),
       ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new)\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
+      ...(noFit ? [`${noFitLine} See all your CV matches: ${absoluteUrl("/account/matches")}`] : []),
     ].join("\n\n---\n\n") +
     `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;
   return { subject, html, text };
