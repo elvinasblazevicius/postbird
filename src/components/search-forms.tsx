@@ -8,7 +8,9 @@ import { FILTER_GRADE_GROUPS, gradeGroupOf, gradeText } from "@/lib/grades";
 import { derivedFilters, JOB_TYPES, jobsUrl, type JobFilters } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { AutoSubmit } from "./auto-submit";
-import { MultiCombobox, type ComboGroup } from "./multi-combobox";
+import { MultiCombobox, type ComboGroup, type ComboVia } from "./multi-combobox";
+import { cityPageFor } from "@/lib/city-pages";
+import { regionParts } from "@/lib/search-intent";
 
 export type FacetData = {
   orgs: { slug: string; name: string; count: number }[];
@@ -56,18 +58,25 @@ const withCount = (name: string, count: number) => `${name} (${count})`;
 /** The chosen places as "where" values: "region-africa", "kenya". */
 const chosenPlaces = (f: JobFilters) => [...(f.region ?? []).map((r) => `region-${r}`), ...(f.country ?? [])];
 
-/** Regions first, then countries, with their counts (the type-ahead picker). Places with no vacancies for this search stay offered (count 0). */
-/** Duty-station cities by country code, so typing "Nairobi" or "Geneva" offers Kenya or Switzerland. */
-const CITIES_BY_COUNTRY = Object.entries(DUTY_STATIONS).reduce<Record<string, string[]>>((m, [city, code]) => ((m[code] ??= []).push(city), m), {});
+/**
+ * Duty-station cities by country code, so typing "Nairobi" or "Geneva" offers Kenya or Switzerland (saying
+ * so, with the city's own page when it has one: the filter is by country).
+ */
+const CITIES_BY_COUNTRY = Object.entries(DUTY_STATIONS).reduce<Record<string, ComboVia[]>>((m, [city, code]) => {
+  const page = cityPageFor(city, code);
+  (m[code] ??= []).push(page ? { name: city, href: `/locations/${page.slug}`, linkText: `Jobs in ${page.name} only` } : { name: city });
+  return m;
+}, {});
 
+/** Regions first, then countries, with their counts (the type-ahead picker). Places with no vacancies for this search stay offered (count 0). */
 function placeChoices(facets: FacetData): ComboGroup[] {
   return [
-    { label: "Regions", options: facets.regions.map((r) => ({ value: `region-${r.slug}`, name: r.name, count: r.count })) },
+    { label: "Regions", options: facets.regions.map((r) => ({ value: `region-${r.slug}`, name: r.name, count: r.count, via: regionParts(r.slug).map((name) => ({ name })) })) },
     {
       label: "Countries",
       options: facets.countries.map((c) => {
         const country = countryBySlug(c.slug);
-        return { value: c.slug, name: c.name, count: c.count, flag: country?.code, keys: [...(country?.aliases ?? []), ...(country ? CITIES_BY_COUNTRY[country.code] ?? [] : [])] };
+        return { value: c.slug, name: c.name, count: c.count, flag: country?.code, keys: country?.aliases ?? [], via: country ? CITIES_BY_COUNTRY[country.code] : undefined };
       }),
     },
   ];
@@ -243,7 +252,9 @@ export function gradeGroupCounts(facets: { grades: { grade: string; count: numbe
  * Several can be ticked; a listing with any of them matches. Grades outside the groups come last.
  */
 function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilters }) {
-  const selected = new Set(filters.grade ?? []);
+  const chosen = new Set(filters.grade ?? []);
+  // The address holds grades in capitals (parseFilters); a stored grade may not be.
+  const selected = { has: (grade: string) => chosen.has(grade) || chosen.has(grade.toUpperCase()) };
   const groups = FILTER_GRADE_GROUPS.map((g) => {
     const { count, exact } = gradeGroupCounts(facets, g.value, (grade) => selected.has(grade));
     return { key: g.value, name: g.name.replace(/ \(.*\)$/, ""), any: anyLevelLabel(g.name), count, exact, show: count > 0 || selected.has(g.value) || exact.length > 0 };
@@ -303,7 +314,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
  * A multiple choice as tick boxes (any ticked value matches). Long lists show the first few and fold
  * the rest away; the list opens by itself when a folded choice is ticked.
  */
-function CheckList({ name, label, options, selected, visible = 6 }: { name: string; label: string; options: { value: string; label: string; count?: number }[]; selected?: string[]; visible?: number }) {
+function CheckList({ name, label, options, selected, visible = 6, hint }: { name: string; label: string; options: { value: string; label: string; count?: number }[]; selected?: string[]; visible?: number; /** A line under the label. */ hint?: string }) {
   const chosen = new Set(selected ?? []);
   // Every choice stays in the list; ones with no vacancies for this search come last, in grey.
   const shown = [...options.filter((o) => (o.count ?? 1) > 0 || chosen.has(o.value)), ...options.filter((o) => o.count === 0 && !chosen.has(o.value))];
@@ -321,6 +332,7 @@ function CheckList({ name, label, options, selected, visible = 6 }: { name: stri
   return (
     <fieldset>
       <legend className="mb-1 block text-sm font-medium text-ink">{label}</legend>
+      {hint ? <p className="-mt-0.5 mb-1 text-xs text-slate">{hint}</p> : null}
       <ul>{head.map(box)}</ul>
       {rest.length ? (
         <details data-fold={`list-${name}`} className="group/list" open={rest.some((o) => chosen.has(o.value))}>
@@ -344,6 +356,9 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
       {/* By importance: experience and contract first; type of organization last. */}
       {checks && facets.exps ? (
         <CheckList name="exp" label="Experience required" selected={filters.exp}
+          // Most vacancies don't state a number of years: say before the tick that those are left out (the
+          // "Also show vacancies that don't state…" box and the results' "+ N more" bring them back).
+          hint="Leaves out vacancies that don't state the years."
           options={facets.exps.map((e) => ({ value: e.value, label: e.name, count: e.count }))} />
       ) : null}
       {checks && facets.types ? (
@@ -427,7 +442,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           Search button comes after the filters below them, where a phone's thumb ends up. */}
       <div className="hero-main grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div>
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow submitOnEnter titleOnly={false} />
         </div>
         {/* Where, with "Remote only" under it, level with the hint and "In job titles only" under What. */}
         <div>
