@@ -128,7 +128,7 @@ export function Table({ head, children, stack = false }: { head: string[]; child
  * partner clicks) are green and bold whenever they aren't zero; the others are blue.
  */
 export function NumCell({ n, max, goal = false }: { n: number; max: number; goal?: boolean }) {
-  if (!n) return <td className="px-4 py-2 tabular-nums text-[#aab6c4]">0</td>;
+  if (!n) return <td className="px-4 py-2 tabular-nums text-[#8593a5]">0</td>;
   const share = max > 0 ? Math.min(1, n / max) : 0;
   const bg = goal ? `rgba(31,138,76,${(0.1 + 0.22 * share).toFixed(3)})` : `rgba(36,89,201,${(0.04 + 0.2 * share).toFixed(3)})`;
   return <td className={`px-4 py-2 tabular-nums ${goal ? "font-semibold text-[#145c34]" : "text-ink"}`} style={{ backgroundColor: bg }}>{n}</td>;
