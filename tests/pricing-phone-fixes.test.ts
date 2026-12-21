@@ -151,7 +151,8 @@ describe("cards and filters on phones", () => {
   it("give tick boxes, '… more' and footer links a 44px tap height on phones", () => {
     const forms = src("components", "search-forms.tsx");
     expect(forms.match(/text-\[0\.95rem\] text-ink max-sm:min-h-11/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(forms).toMatch(/text-accent max-sm:min-h-11 max-sm:text-sm \[&::-webkit-details-marker\]:hidden">\s*\{rest\.length\} more/);
+    // 44px below lg (the filters panel) and 28px above it, from the accessibility fixes.
+    expect(forms).toMatch(/text-accent max-lg:min-h-11 max-sm:text-sm \[&::-webkit-details-marker\]:hidden">\s*\{rest\.length\} more/);
     expect(src("components", "site-footer.tsx")).toContain("max-sm:[&_a]:py-3");
     expect(src("app", "about", "page.tsx")).toContain("min-h-11");
   });
