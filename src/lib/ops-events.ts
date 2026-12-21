@@ -8,7 +8,7 @@
  */
 import { sql, type Db } from "@/lib/db";
 
-/** "accounts": not an error, a note that an account was deleted (src/lib/delete-account.ts), so the owner sees it. */
+/** "accounts": a deleted account whose trial marker couldn't be written (src/lib/delete-account.ts); routine deletions aren't recorded. */
 export type OpsSource = "webhook" | "sync" | "emails" | "ai" | "accounts";
 
 /** Records (or counts again) an unexpected error. Never throws: recording must not hide the original error. */

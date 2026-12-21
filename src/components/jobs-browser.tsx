@@ -232,8 +232,8 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
         <span className="text-sm font-medium text-[#24364f] group-open:hidden max-sm:text-center">
           {/* A pause between the button's words and this line, for screen readers. */}
           <span className="sr-only">. </span>
-          <span data-premium-promo="">{BILLING_LIVE ? `Free every Monday, or daily with ${p.name}` : "Free, every Monday"}</span>
-          <span data-premium-only="">Add it to your daily email</span>
+          <span data-premium-promo="">{BILLING_LIVE ? `Free every Monday, or daily with ${p.name}` : "Free every Monday"}</span>
+          <span data-premium-only="">Add it to your alerts</span>
         </span>
       </summary>
       {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
@@ -244,7 +244,7 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
           <p className="mt-1 text-[0.95rem] text-ink">
             {/* "for this search (…)": reads right whatever the description starts with ("in Kenya", "posted in the last 24 hours"). */}
             {hasFilters && label ? <>Get the new vacancies for this search (<strong>{label}</strong>)</> : hasFilters ? <>Get the new vacancies for this search</> : <>Get all new vacancies</>}
-            <span data-premium-only=""> in your daily email.</span>
+            <span data-premium-only=""> in your alert emails.</span>
             <span data-premium-promo=""> in your free Monday email.</span>
           </p>
           {/* Keyed by the search: a changed search offers "Add" again (the last one stays added). */}

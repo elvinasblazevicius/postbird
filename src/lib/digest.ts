@@ -499,8 +499,9 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
       from saved_searches where subscriber_id = any(${due.map((d) => d.id)}) order by created_at, id`;
 
     // Premium subscribers whose CV has been matched: their alert starts with the new vacancies that fit it best.
-    // `fresh`: matched in the last hours (matching runs just before the emails), so the new vacancies were
-    // screened; only then may the email say none fit (not while the AI budget is used up or the AI is down).
+    // `fresh`: matched in the last hours (matching runs after every import, the last just before the emails), so
+    // most new vacancies were checked; only then does the email say none checked so far fits (not after days of a
+    // used-up AI budget or an AI outage). The wording claims no more than that.
     const cvRows = await sql<{ id: number; manage_token: string; fresh: boolean }[]>`
       select s.id::int as id, s.manage_token, c.matched_at >= ${now}::timestamptz - interval '6 hours' as fresh
       from subscriber_cvs c join subscribers s on s.id = c.subscriber_id

@@ -197,7 +197,7 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
       values (${slug}, ${title}, (select id from organizations where slug = 'cv-agency'), ${`https://example.org/${slug}`}, 'example.org', ${`hash-${slug}`}, 'active', ${seen}, ${seen},
               ${`${title}. ${"Requirements: a degree and years of relevant experience. ".repeat(10)}`})`;
     const lastMail = () => sent.filter((m) => m.to === "cv@example.org").at(-1)!.text;
-    const NO_FIT = "No new vacancy since yesterday's email fits your CV closely.";
+    const NO_FIT = "None of the new vacancies checked against your CV so far fits it closely.";
     // Matched an hour before the run: the new vacancies were screened, and none fits.
     const day1 = new Date(Date.now() + 86_400_000);
     await addWaterJob("water-tester", "Water Tester", new Date());
@@ -212,7 +212,7 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     await sql`update subscriber_cvs set matched_at = now() where subscriber_id = ${subId}`;
     expect(await runAlerts({ now: day2 })).toMatchObject({ sent: 1, failed: 0 });
     expect(lastMail()).toContain("Water Pump Mechanic");
-    expect(lastMail()).not.toContain("fits your CV closely");
+    expect(lastMail()).not.toContain("fits it closely");
     await sql`delete from jobs where slug in ('water-tester', 'water-pump')`;
   });
 

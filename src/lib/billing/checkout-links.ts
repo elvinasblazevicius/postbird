@@ -139,6 +139,13 @@ export async function stripeCheckoutPage(
     update paddle_checkouts c set stripe_session_id = ${session.id}
     from (select ref, stripe_session_id as old from paddle_checkouts where ref = ${c.ref} for update) o
     where c.ref = o.ref returning o.old`;
+  // The account was deleted while this page was being made (its checkout row went with it; a row that isn't
+  // made yet is normal for a link's first press). The page is closed so it can't start a plan with no account
+  // behind it; the caller shows CHECKOUT_UNAVAILABLE.
+  if (!prev && !(await sql`select 1 from subscribers where id = ${c.subscriberId}`).length) {
+    await expireCheckoutSession(session.id, opts).catch((e) => recordOpsEvent("webhook", `Billing: couldn't close a Stripe checkout page of a deleted account (${session.id.slice(0, 14)}…): ${(e as Error).message}`));
+    throw new Error("The checkout is gone (account deleted)");
+  }
   if (prev?.old && prev.old !== session.id) {
     // Shown in Admin → Overview if Stripe couldn't close it: the replaced page could still be paid.
     await expireCheckoutSession(prev.old, opts).catch((e) => recordOpsEvent("webhook", `Billing: couldn't close a replaced Stripe checkout page (${prev.old!.slice(0, 14)}…): ${(e as Error).message}`));

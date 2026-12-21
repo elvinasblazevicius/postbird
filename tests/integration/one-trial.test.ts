@@ -785,6 +785,18 @@ describe("pressing the continue button", () => {
       expect(sessionStatus.get(s2)).not.toBe("expired");
     });
 
+    it("an account deleted while its page is being made gets no payable page: the page is closed", async () => {
+      const res = await billing.startCheckout({ email: "deleted-mid@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      const [{ subscriber_id }] = await sql`select subscriber_id::int as subscriber_id from paddle_checkouts where ref = ${ref}`;
+      await sql`delete from subscribers where id = ${subscriber_id}`;
+      const before = new Set(sessionStatus.keys());
+      await expect(links.stripeCheckoutPage({ ref, subscriberId: subscriber_id, email: "deleted-mid@example.org", plan: "monthly", trial: true })).rejects.toThrow(/account deleted/);
+      const made = [...sessionStatus.keys()].filter((k) => !before.has(k));
+      expect(made).toHaveLength(1);
+      expect(sessionStatus.get(made[0])).toBe("expired");
+    });
+
     it("a completed checkout whose plan never arrived stops new pages for 15 minutes only", async () => {
       const first = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h1" });
       const ref1 = (first as { ref: string }).ref;

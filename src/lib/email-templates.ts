@@ -650,7 +650,9 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
     : "";
   // No CV section, and no CV match shown under a search row either: say so in one line.
   const noFit = !!opts.cvMatched && !cv.length && !search.some((j) => (j as JobListItem & Matched).match_score != null);
-  const noFitLine = `No new vacancy ${when} fits your CV closely.`;
+  // "checked so far": reviews are capped per day and only vacancies with enough text are screened, so the line
+  // claims only what was checked.
+  const noFitLine = "None of the new vacancies checked against your CV so far fits it closely.";
   const noFitHtml = noFit
     ? `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:24px 0 0">${noFitLine} <a href="${esc(absoluteUrl("/account/matches"))}" style="color:${C.accent};font-weight:600">See all your CV matches</a></p>`
     : "";

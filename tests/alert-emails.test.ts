@@ -210,15 +210,15 @@ describe("stop one search from an email", () => {
   });
   it("with a matched CV but no new fit, says so in one line; not when a fit is listed, nor without a CV", () => {
     const none = alertEmail({ groups: [group(3, 0)], cvMatched: true, frequency: "daily", ...links });
-    expect(none.html).toContain("No new vacancy since yesterday's email fits your CV closely.");
-    expect(none.text).toContain("No new vacancy since yesterday's email fits your CV closely. See all your CV matches:");
-    expect(alertEmail({ groups: [group(3, 0)], cvMatched: true, frequency: "weekly", ...links }).text).toContain("since last week's email fits your CV closely.");
-    expect(alertEmail({ groups: [group(3, 0)], frequency: "daily", ...links }).html).not.toContain("fits your CV closely");
+    expect(none.html).toContain("None of the new vacancies checked against your CV so far fits it closely.");
+    expect(none.text).toContain("None of the new vacancies checked against your CV so far fits it closely. See all your CV matches:");
+    expect(alertEmail({ groups: [group(3, 0)], cvMatched: true, frequency: "weekly", ...links }).text).toContain("checked against your CV so far fits it closely.");
+    expect(alertEmail({ groups: [group(3, 0)], frequency: "daily", ...links }).html).not.toContain("fits it closely");
     const fit = { ...job(900), match_score: 88, match_reasons: [] } as Parameters<typeof alertEmail>[0]["groups"][number]["jobs"][number];
     const withFit = alertEmail({ groups: [group(3, 0)], cv: { label: "Best fits for your CV", url: "https://x.test/account/matches", jobs: [fit], total: 1 }, cvMatched: true, frequency: "daily", ...links });
-    expect(withFit.html).not.toContain("fits your CV closely");
+    expect(withFit.html).not.toContain("fits it closely");
     // The fit is also one of the search's vacancies: its match shows under that row, so no line either.
     const inSearch = { ...job(1), match_score: 85, match_reasons: [] } as typeof fit;
-    expect(alertEmail({ groups: [group(3, 0)], cv: { label: "Best fits for your CV", url: "https://x.test/account/matches", jobs: [inSearch], total: 1 }, cvMatched: true, frequency: "daily", ...links }).html).not.toContain("fits your CV closely");
+    expect(alertEmail({ groups: [group(3, 0)], cv: { label: "Best fits for your CV", url: "https://x.test/account/matches", jobs: [inSearch], total: 1 }, cvMatched: true, frequency: "daily", ...links }).html).not.toContain("fits it closely");
   });
 });
