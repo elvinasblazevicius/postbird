@@ -115,8 +115,8 @@ export default function UnCompetencyBasedInterviewGuide() {
                 <li><strong>Other questions.</strong> Interviews can also include technical questions about the work itself and motivational questions about why you want the job: UNICEF, for example, describes &ldquo;blended&rdquo; interviews that mix them.</li>
               </ul>
               <p>
-                Interviews are often held by video. The UN&apos;s guidance for applicants suggests that, in a video interview, you check with the
-                panel whether you have answered their question fully.
+                Interviews may be held in person, by video or by phone. The UN&apos;s guidance for applicants suggests that, in a video interview,
+                you check with the panel whether you have answered their question fully.
               </p>
             </>
           ),
@@ -284,11 +284,11 @@ export default function UnCompetencyBasedInterviewGuide() {
                 doesn&apos;t guarantee a job, and rostered candidates are encouraged to apply for suitable openings as early as possible.
               </p>
               <p>
-                UN organizations do not charge a fee at any stage of recruitment, including for interviews or tests: a request for money is a sign of fraud. See{" "}
+                The UN states that it does not charge a fee at any stage of its recruitment process; a request for money is a common sign of a scam. See{" "}
                 <Link href="/guides/how-to-get-a-un-job">how to get a UN job</Link> for the other routes in, and the{" "}
                 <Link href="/guides/un-salaries">UN salary calculator</Link> for what a Professional post pays. If you are early in your career,
                 the <Link href="/guides/un-young-professionals-programme">Young Professionals Programme</Link> and the{" "}
-                <Link href="/guides/jpo-programme">JPO programme</Link> also end in competency-based interviews.
+                <Link href="/guides/jpo-programme">JPO programme</Link> usually include a competency-based interview too.
               </p>
             </>
           ),
