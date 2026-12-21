@@ -123,6 +123,23 @@ export function Table({ head, children, stack = false }: { head: string[]; child
 }
 
 /**
+ * A count in a table, shaded for reading at a glance: zero is faint, and the larger a number is within its
+ * column (`max`), the deeper its tint. "goal" columns (apply clicks, sign-ups, trials, payments, book and
+ * partner clicks) are green and bold whenever they aren't zero; the others are blue.
+ */
+export function NumCell({ n, max, goal = false }: { n: number; max: number; goal?: boolean }) {
+  if (!n) return <td className="px-4 py-2 tabular-nums text-[#8593a5]">0</td>;
+  const share = max > 0 ? Math.min(1, n / max) : 0;
+  const bg = goal ? `rgba(31,138,76,${(0.1 + 0.22 * share).toFixed(3)})` : `rgba(36,89,201,${(0.04 + 0.2 * share).toFixed(3)})`;
+  return <td className={`px-4 py-2 tabular-nums ${goal ? "font-semibold text-[#145c34]" : "text-ink"}`} style={{ backgroundColor: bg }}>{n}</td>;
+}
+
+/** The largest value of each column, for NumCell. */
+export function columnMax<T>(rows: T[], pick: (r: T) => number[]): number[] {
+  return rows.reduce<number[]>((m, r) => pick(r).map((v, i) => Math.max(m[i] ?? 0, v)), []);
+}
+
+/**
  * A section that is folded away on phones (tap its heading to open it) and always open from 640px
  * (the rules are in src/app/admin/layout.tsx). `open`: open on phones too.
  */

@@ -3,7 +3,7 @@
  * (or one that never had a plan) goes straight to the trial checkout; an
  * address that has or had a plan gets the same "check your inbox" reply and
  * its next step by email (the account link, or a single-use link to the
- * continue page, which prepares a Paddle transaction without a trial; Paddle's
+ * continue page, which prepares a Stripe transaction without a trial; Stripe's
  * API is mocked); a subscription that starts active gets its own welcome
  * without trial wording and no trial reminder.
  * Runs only with TEST_DATABASE_URL pointing at a THROWAWAY database (tables
@@ -12,6 +12,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stripeWebhookRequest } from "../fixtures/stripe";
 
 const afterTasks = vi.hoisted(() => [] as Promise<unknown>[]);
 vi.mock("next/server", async (importOriginal) => ({
@@ -27,35 +28,22 @@ vi.mock("next/headers", () => ({
 const settle = async () => { await Promise.all(afterTasks.splice(0)); };
 
 const TEST_DB = process.env.TEST_DATABASE_URL;
-const WEBHOOK_SECRET = "pdl_ntfset_test_secret_0123456789";
-const API_KEY = "pdl_sdbx_apikey_test_0123456789";
-const PRICE_MONTHLY = "pri_01hv0vax6rv18t4tamj848nm01";
-const PRICE_QUARTERLY = "pri_01hv0vax6rv18t4tamj848nq03";
-const PRODUCT = "pro_01hv0vax6rv18t4tamj848ne4e";
-const TXN = "txn_01hv8wptq8987qeep44cyrewp9";
+const WEBHOOK_SECRET = "whsec_test_secret_0123456789";
+const API_KEY = "rk_test_0123456789";
+const PRICE_MONTHLY = "price_1Qhv0vax6rv18tM01";
+const PRICE_QUARTERLY = "price_1Qhv0vax6rv18tQ03";
+/** Stripe's checkout page the API stub hands out (the same for every session). */
+const CHECKOUT_URL = "https://checkout.stripe.com/c/pay/cs_test_a1b2c3";
 
-/** Paddle customers the API stub knows (GET /customers/{id}). */
+/** Stripe customers the API stub knows (GET /customers/{id}). */
 const CUSTOMERS: Record<string, string> = {
-  ctm_01hv6y1jedq4p1n0yqn5ba3k70: "again@example.org",
-  ctm_01hv6y1jedq4p1n0yqn5ba3k72: "back@example.org",
+  cus_01hv6y1jedq4p1n0yqn5ba3k70: "again@example.org",
+  cus_01hv6y1jedq4p1n0yqn5ba3k72: "back@example.org",
 };
 
 type Sent = { to: string; subject: string; text: string; key?: string };
-type PaddleCall = { method: string; url: string; body: Record<string, unknown> | null };
+type StripeCall = { method: string; url: string; body: Record<string, unknown> | null };
 
-const catalogPrice = (id: string) => ({
-  id,
-  product_id: PRODUCT,
-  description: id === PRICE_QUARTERLY ? "Daily alerts, 3 months" : "Daily alerts, monthly",
-  name: id === PRICE_QUARTERLY ? "Every 3 months" : "Monthly",
-  billing_cycle: { interval: "month", frequency: id === PRICE_QUARTERLY ? 3 : 1 },
-  trial_period: { interval: "day", frequency: 14 },
-  tax_mode: "account_setting",
-  unit_price: { amount: id === PRICE_QUARTERLY ? "1999" : "999", currency_code: "USD" },
-  unit_price_overrides: [],
-  quantity: { minimum: 1, maximum: 1 },
-  status: "active",
-});
 
 const tok = (email: string) => `unsub-${email.replace(/[^\w-]/g, "-")}`.padEnd(24, "x");
 
@@ -64,13 +52,13 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
   let sql: any;
   let billing: typeof import("@/lib/billing/subscriptions");
   let links: typeof import("@/lib/billing/checkout-links");
-  let paddle: typeof import("@/lib/billing/paddle");
+  let paddle: typeof import("@/lib/billing/stripe");
   let notices: typeof import("@/lib/billing/notices");
   let actions: typeof import("@/app/billing-actions");
   const sent: Sent[] = [];
-  const paddleCalls: PaddleCall[] = [];
+  const paddleCalls: StripeCall[] = [];
   let paddleDown = false;
-  /** Paddle answers after this long; paddleHangs: it never answers (only the time limit ends the call). */
+  /** Stripe answers after this long; paddleHangs: it never answers (only the time limit ends the call). */
   let paddleDelayMs = 0;
   let paddleHangs = false;
   let eventSeq = 0;
@@ -79,10 +67,10 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     event_id: `evt_onetrial_${++eventSeq}`, event_type: type, occurred_at: occurredAt, notification_id: `ntf_onetrial_${eventSeq}`, data,
   });
   const postEvent = async (event: ReturnType<typeof subEvent>) => {
-    const { POST } = await import("@/app/api/paddle/webhook/route");
+    const { POST } = await import("@/app/api/stripe/webhook/route");
     const body = JSON.stringify(event);
     const ts = Math.floor(Date.now() / 1000);
-    return POST(new Request("http://localhost/api/paddle/webhook", { method: "POST", body, headers: { "paddle-signature": `ts=${ts};h1=${paddle.signPayload(body, ts, WEBHOOK_SECRET)}` } }));
+    return POST(stripeWebhookRequest(body, WEBHOOK_SECRET, ts));
   };
   /** The token of the continue link in the last email to this address. */
   const linkToken = (to: string) => {
@@ -96,16 +84,18 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     return fd;
   };
 
+  let sessionSeq = 0;
+  const sessionStatus = new Map<string, string>();
+  /** Sessions whose GET fails (Stripe not answering). */
+  const sessionDown = new Set<string>();
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB;
-    process.env.PADDLE_WEBHOOK_SECRET = WEBHOOK_SECRET;
-    process.env.PADDLE_API_KEY = API_KEY;
+    process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+    process.env.STRIPE_SECRET_KEY = API_KEY;
     process.env.RESEND_API_KEY = "re_test_stub";
     process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
-    process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN = "test_client_token";
-    process.env.NEXT_PUBLIC_PADDLE_PRICE_MONTHLY = PRICE_MONTHLY;
-    process.env.NEXT_PUBLIC_PADDLE_PRICE_QUARTERLY = PRICE_QUARTERLY;
-    delete process.env.NEXT_PUBLIC_PADDLE_ENV;
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY = PRICE_MONTHLY;
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY = PRICE_QUARTERLY;
     // The secret that keys trial markers (the site and the scheduled jobs must share it).
     process.env.ANALYTICS_SALT = "test-analytics-salt-0123456789";
 
@@ -118,17 +108,20 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
         for (const m of Array.isArray(body) ? body : [body]) sent.push({ to: m.to[0], subject: m.subject, text: m.text, key });
         return Response.json({ id: "stub" });
       }
-      if (u.startsWith("https://sandbox-api.paddle.com/")) {
-        paddleCalls.push({ method, url: u, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (u.startsWith("https://api.stripe.com/v1/")) {
+        paddleCalls.push({ method, url: u, body: init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null });
         expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${API_KEY}`);
         if (paddleHangs) await new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
         if (paddleDelayMs) await new Promise((r) => setTimeout(r, paddleDelayMs));
         if (paddleDown) return Response.json({ error: { code: "internal_error" } }, { status: 500 });
-        const price = u.match(/\/prices\/(pri_\w+)$/)?.[1];
-        if (method === "GET" && (price === PRICE_MONTHLY || price === PRICE_QUARTERLY)) return Response.json({ data: catalogPrice(price) });
-        if (method === "POST" && u.endsWith("/transactions")) return Response.json({ data: { id: TXN, status: "draft" } }, { status: 201 });
-        const ctm = u.match(/\/customers\/(ctm_\w+)$/)?.[1];
-        if (method === "GET" && ctm && CUSTOMERS[ctm]) return Response.json({ data: { id: ctm, email: CUSTOMERS[ctm] } });
+        // Checkout pages: each new one gets its own id; an earlier one is looked up (open) and closed before the next.
+        if (method === "POST" && u.endsWith("/checkout/sessions")) return Response.json({ id: `cs_test_${String(++sessionSeq).padStart(6, "0")}`, object: "checkout.session", url: CHECKOUT_URL });
+        const cs = u.match(/\/checkout\/sessions\/(cs_test_\w+?)(\/expire)?$/);
+        if (cs && method === "GET" && sessionDown.has(cs[1])) return Response.json({ error: { message: "down" } }, { status: 500 });
+        if (cs && method === "GET") return Response.json({ id: cs[1], object: "checkout.session", status: sessionStatus.get(cs[1]) ?? "open" });
+        if (cs && method === "POST" && cs[2]) { sessionStatus.set(cs[1], "expired"); return Response.json({ id: cs[1], status: "expired" }); }
+        const ctm = u.match(/\/customers\/(cus_\w+)$/)?.[1];
+        if (method === "GET" && ctm && CUSTOMERS[ctm]) return Response.json({ id: ctm, object: "customer", email: CUSTOMERS[ctm] });
         return Response.json({ error: { code: "not_found" } }, { status: 404 });
       }
       throw new Error(`unexpected fetch in test: ${u}`);
@@ -143,14 +136,14 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     await sql.unsafe(`truncate subscribers, saved_searches, paddle_checkouts, paddle_events, events, rate_limits, billing_flags, checkout_links, trial_markers, ops_events restart identity cascade`);
     billing = await import("@/lib/billing/subscriptions");
     links = await import("@/lib/billing/checkout-links");
-    paddle = await import("@/lib/billing/paddle");
+    paddle = await import("@/lib/billing/stripe");
     notices = await import("@/lib/billing/notices");
     actions = await import("@/app/billing-actions");
   });
 
   afterAll(async () => {
     vi.unstubAllGlobals();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
     await sql?.end();
   });
 
@@ -163,10 +156,10 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     paddleHangs = false;
   });
 
-  it("a new address keeps the trial checkout and Paddle's API isn't called", async () => {
+  it("a new address keeps the trial checkout and Stripe's API isn't called", async () => {
     const res = await billing.startCheckout({ email: "Fresh@Example.org", plan: "quarterly", search: "q=nurse" });
     expect(res).toMatchObject({ ok: true, email: "fresh@example.org", trial: true });
-    expect(res).not.toHaveProperty("transactionId");
+    expect(res).not.toHaveProperty("url");
     expect(paddleCalls).toHaveLength(0);
     expect((await sql`select trial_allowed from paddle_checkouts where ref = ${(res as { ref: string }).ref}`)[0].trial_allowed).toBe(true);
   });
@@ -186,8 +179,8 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     const first = await billing.startCheckout({ email: "again@example.org", plan: "monthly", search: null });
     const firstRef = (first as { ref: string }).ref;
     const subId = "sub_01hv8x29kz0t586xy6zn1a70aa";
-    const customer = "ctm_01hv6y1jedq4p1n0yqn5ba3k70";
-    const created = await billing.handlePaddleEvent(subEvent("subscription.created", {
+    const customer = "cus_01hv6y1jedq4p1n0yqn5ba3k70";
+    const created = await billing.handleBillingEvent(subEvent("subscription.created", {
       id: subId, status: "trialing", customer_id: customer, custom_data: { ref: firstRef },
       billing_cycle: { interval: "month", frequency: 1 }, current_billing_period: { starts_at: "2026-11-01T10:00:00Z", ends_at: "2026-11-15T10:00:00Z" },
       items: [{ price: { id: PRICE_MONTHLY }, trial_dates: { starts_at: "2026-11-01T10:00:00Z", ends_at: "2026-11-15T10:00:00Z" } }],
@@ -195,7 +188,7 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     // The owner confirms the address (from the email sent after the trial started): the trial now counts.
     expect((await (await import("@/lib/subscribers")).confirmSubscriber(created.confirm!.confirmToken)).ok).toBe(true);
     // Canceled during the trial.
-    await billing.handlePaddleEvent(subEvent("subscription.canceled", {
+    await billing.handleBillingEvent(subEvent("subscription.canceled", {
       id: subId, status: "canceled", customer_id: customer, custom_data: { ref: firstRef }, canceled_at: "2026-11-03T10:00:00Z", current_billing_period: null,
       items: [{ price: { id: PRICE_MONTHLY } }],
     }, "2026-11-03T10:00:00Z"));
@@ -225,14 +218,15 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     expect(await links.findCheckoutLink(token)).not.toBeNull();
 
     const go = await links.continueCheckout(token, "quarterly");
-    expect(go).toMatchObject({ ok: true, email: "again@example.org", trial: false, transactionId: TXN });
+    expect(go).toMatchObject({ ok: true, email: "again@example.org", trial: false, url: CHECKOUT_URL });
     const ref = (go as { ref: string }).ref;
     expect(ref).not.toBe(firstRef);
-    expect(paddleCalls.map((c) => `${c.method} ${c.url.replace("https://sandbox-api.paddle.com", "")}`)).toEqual([`GET /prices/${PRICE_QUARTERLY}`, "POST /transactions"]);
-    const body = paddleCalls[1].body as { items: { quantity: number; price: Record<string, unknown> }[]; custom_data: unknown };
-    expect(body.custom_data).toEqual({ ref });
-    expect(body.items[0].price).toMatchObject({ product_id: PRODUCT, trial_period: null, billing_cycle: { interval: "month", frequency: 3 }, unit_price: { amount: "1999", currency_code: "USD" } });
-    // The email never goes into a Paddle URL.
+    expect(paddleCalls.map((c) => `${c.method} ${c.url.replace("https://api.stripe.com/v1", "")}`)).toEqual(["POST /checkout/sessions"]);
+    const body = paddleCalls[0].body as Record<string, string>;
+    // The chosen plan, paid straight away (no trial parameters), the reference on the subscription, the email locked.
+    expect(body).toMatchObject({ "line_items[0][price]": PRICE_QUARTERLY, "subscription_data[metadata][ref]": ref, customer_email: "again@example.org", "managed_payments[enabled]": "true" });
+    expect(Object.keys(body).some((k) => k.includes("trial"))).toBe(false);
+    // The email never goes into a Stripe URL.
     expect(paddleCalls.some((c) => c.url.includes("again") || c.url.includes("%40"))).toBe(false);
     // The checkout record the webhook matches the subscription with: no trial allowed; opening
     // the emailed link proved the address, so paying confirms it.
@@ -253,19 +247,19 @@ describe.skipIf(!TEST_DB)("one free trial per email address (database)", () => {
     const before = (await sql`select count(*)::int as n from paddle_checkouts`)[0].n;
     paddleDown = true;
     expect(await links.continueCheckout(token, "monthly")).toEqual({ ok: false, error: billing.CHECKOUT_UNAVAILABLE });
-    // No API key at all: the same answer, without calling Paddle.
+    // No API key at all: the same answer, without calling Stripe.
     paddleDown = false;
     paddleCalls.length = 0;
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
     try {
       expect(await links.continueCheckout(token, "monthly")).toEqual({ ok: false, error: billing.CHECKOUT_UNAVAILABLE });
       expect(paddleCalls).toHaveLength(0);
     } finally {
-      process.env.PADDLE_API_KEY = API_KEY;
+      process.env.STRIPE_SECRET_KEY = API_KEY;
     }
     expect((await sql`select count(*)::int as n from paddle_checkouts`)[0].n).toBe(before);
-    // Still usable once Paddle answers.
-    expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: true, trial: false, transactionId: TXN });
+    // Still usable once Stripe answers.
+    expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: true, trial: false, url: CHECKOUT_URL });
   });
 
   it("an expired link doesn't work", async () => {
@@ -291,7 +285,7 @@ describe("pressing the continue button", () => {
     /** Over 5 minutes ago: an earlier checkout no longer counts as open. */
     const closeOpenCheckouts = () => sql`update paddle_checkouts set created_at = now() - interval '6 minutes' where subscriber_id = ${id}`;
 
-    it("twice at once (a double click) prepares one checkout and one Paddle transaction; the link is used only then", async () => {
+    it("twice at once (a double click) prepares one checkout and one Stripe transaction; the link is used only then", async () => {
       const token = await links.createCheckoutLink(id, { plan: "monthly", search: null });
       paddleDelayMs = 150;
       const results = await Promise.all([links.continueCheckout(token, "monthly"), links.continueCheckout(token, "monthly")]);
@@ -313,23 +307,23 @@ describe("pressing the continue button", () => {
       expect(paddleCalls).toHaveLength(0);
       expect(await links.findCheckoutLink(token)).not.toBeNull(); // the page still opens
       await sql`update checkout_links set claimed_at = now() - make_interval(secs => ${links.LINK_CLAIM_SECONDS + 1}) where token_hash = ${await hashOf(token)}`;
-      expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: true, trial: false, transactionId: TXN });
+      expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: true, trial: false, url: CHECKOUT_URL });
       await closeOpenCheckouts();
     });
 
-    it("a Paddle that doesn't answer is given up on within the time limit, and the link stays usable", async () => {
+    it("a Stripe that doesn't answer is given up on within the time limit, and the link stays usable", async () => {
       const token = await links.createCheckoutLink(id, { plan: "monthly", search: null });
       paddleHangs = true;
       const t0 = Date.now();
       expect(await links.continueCheckout(token, "monthly")).toEqual({ ok: false, error: billing.CHECKOUT_UNAVAILABLE });
       const took = Date.now() - t0;
-      expect(took).toBeGreaterThanOrEqual(paddle.USER_PADDLE_CALL_MS - 100);
-      expect(took).toBeLessThan(paddle.USER_PADDLE_CALL_MS + 1500);
+      expect(took).toBeGreaterThanOrEqual(paddle.USER_STRIPE_CALL_MS - 100);
+      expect(took).toBeLessThan(paddle.USER_STRIPE_CALL_MS + 1500);
       expect(paddleCalls).toHaveLength(1); // the price read; no transaction
       const [link] = await sql`select used_at, claim from checkout_links where token_hash = ${await hashOf(token)}`;
       expect(link).toEqual({ used_at: null, claim: null });
       paddleHangs = false;
-      expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: true, transactionId: TXN });
+      expect(await links.continueCheckout(token, "monthly")).toMatchObject({ ok: true, url: CHECKOUT_URL });
       await closeOpenCheckouts();
     }, 10_000);
   });
@@ -356,7 +350,7 @@ describe("pressing the continue button", () => {
     expect(linkToken("down@example.org")).toMatch(/^[\w-]{32}$/);
     // A new address goes straight to the trial checkout.
     const c = await actions.startCheckoutAction({ status: "idle", message: "" }, form({ email: "brand-new@example.org", plan: "quarterly" }));
-    expect(c).toMatchObject({ status: "ready", trial: true, transactionId: null, email: "brand-new@example.org" });
+    expect(c).toMatchObject({ status: "ready", trial: true, url: CHECKOUT_URL, email: "brand-new@example.org" });
   });
 
   it("the renewal box must be ticked on both forms; the checkout records when, and which wording", async () => {
@@ -408,7 +402,7 @@ describe("pressing the continue button", () => {
     const [row] = await sql`select id::int as id from subscribers where email = 'down@example.org'`;
     const token = await links.createCheckoutLink(row.id, { plan: "monthly", search: null });
     // The checkout prepared a moment ago (the test above) may still be open: no second one, no
-    // second Paddle transaction, and the link is given back.
+    // second Stripe transaction, and the link is given back.
     paddleCalls.length = 0;
     expect(await actions.continueCheckoutAction({ status: "idle", message: "" }, form({ token, plan: "quarterly" })))
       .toEqual({ status: "error", message: billing.CHECKOUT_ALREADY_OPEN });
@@ -417,7 +411,7 @@ describe("pressing the continue button", () => {
     // Over 5 minutes later it was closed without paying: the same link works.
     await sql`update paddle_checkouts set created_at = now() - interval '6 minutes' where subscriber_id = ${row.id}`;
     const res = await actions.continueCheckoutAction({ status: "idle", message: "" }, form({ token, plan: "quarterly" }));
-    expect(res).toMatchObject({ status: "ready", trial: false, transactionId: TXN, plan: "quarterly", email: "down@example.org" });
+    expect(res).toMatchObject({ status: "ready", trial: false, url: CHECKOUT_URL, plan: "quarterly", email: "down@example.org" });
     // The agreement recorded is the no-trial wording this address was shown.
     const { renewalTermsVersion } = await import("@/lib/billing/renewal-consent");
     const [c] = await sql`select renewal_consent_at, renewal_terms_version from paddle_checkouts where ref = ${(res as { ref: string }).ref}`;
@@ -432,21 +426,21 @@ describe("pressing the continue button", () => {
     const oldSub = "sub_01hv8x29kz0t586xy6zn1a72aa";
     const [r] = await sql`
       insert into subscribers (email, status, confirmed_at, billing_status, paddle_subscription_id, paddle_customer_id, trial_ends_at, canceled_at, billing_event_at, welcome_sent_at, unsubscribe_token)
-      values ('back@example.org', 'confirmed', now() - interval '70 days', 'canceled', ${oldSub}, 'ctm_01hv6y1jedq4p1n0yqn5ba3k72',
+      values ('back@example.org', 'confirmed', now() - interval '70 days', 'canceled', ${oldSub}, 'cus_01hv6y1jedq4p1n0yqn5ba3k72',
               now() - interval '20 days', now() - interval '25 days', now() - interval '20 days', now() - interval '60 days', ${tok("back")})
       returning id::int as id`;
     const trialsBefore = (await sql`select count(*)::int as n from events where type = 'trial_started'`)[0].n;
     const token = await links.createCheckoutLink(r.id, { plan: "monthly", search: "q=pilot" });
     const start = await links.continueCheckout(token, "monthly");
-    expect(start).toMatchObject({ ok: true, trial: false, transactionId: TXN });
+    expect(start).toMatchObject({ ok: true, trial: false, url: CHECKOUT_URL });
     const ref = (start as { ref: string }).ref;
 
-    // What Paddle sends once the transaction is paid: the subscription is active from the start,
+    // What Stripe sends once the transaction is paid: the subscription is active from the start,
     // its item a non-catalog price (no trial dates), and the transaction's custom_data copied over.
     const subId = "sub_01hv8x29kz0t586xy6zn1a72ab";
     const periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString();
     const res = await postEvent(subEvent("subscription.created", {
-      id: subId, status: "active", customer_id: "ctm_01hv6y1jedq4p1n0yqn5ba3k72", custom_data: { ref },
+      id: subId, status: "active", customer_id: "cus_01hv6y1jedq4p1n0yqn5ba3k72", custom_data: { ref },
       billing_cycle: { interval: "month", frequency: 1 }, current_billing_period: { starts_at: new Date().toISOString(), ends_at: periodEnd }, next_billed_at: periodEnd,
       canceled_at: null, scheduled_change: null,
       items: [{ price: { id: "pri_01hv9noncatalog0000000000aa" }, trial_dates: null }],
@@ -552,7 +546,7 @@ describe("pressing the continue button", () => {
     // A trialing subscription for it (a reference that did allow a trial) is held back and canceled.
     await sql`insert into paddle_checkouts (ref, subscriber_id, plan, trial_allowed) values ('ref-variant-0123456789abcd', ${id}, 'monthly', true)`;
     const sub = "sub_01hv8x29kz0t586xy6zn1a75ab";
-    const out = await billing.handlePaddleEvent(subEvent("subscription.created", {
+    const out = await billing.handleBillingEvent(subEvent("subscription.created", {
       id: sub, status: "trialing", customer_id: null, custom_data: { ref: "ref-variant-0123456789abcd" },
       billing_cycle: { interval: "month", frequency: 1 }, items: [{ price: { id: PRICE_MONTHLY }, trial_dates: { starts_at: new Date(Date.now() - 86_400_000).toISOString(), ends_at: new Date(Date.now() + 13 * 86_400_000).toISOString() } }],
     }));
@@ -713,5 +707,112 @@ describe("pressing the continue button", () => {
     // No email round trip.
     expect(sent).toHaveLength(0);
     await sql`delete from subscribers where id in (${fresh.id}, ${had.id})`;
+  });
+
+  describe("Stripe's checkout pages", () => {
+    const sessionOf = async (ref: string) => (await sql`select stripe_session_id from paddle_checkouts where ref = ${ref}`)[0].stripe_session_id as string | null;
+    const age = (ref: string, mins: number) => sql`update paddle_checkouts set created_at = now() - make_interval(mins => ${mins}) where ref = ${ref}`;
+
+    it("a new page for the same address closes the one still open (no checkout paid twice); one completed meanwhile stops a new one", async () => {
+      const first = await billing.startCheckout({ email: "two-pages@example.org", plan: "monthly", search: null, visitor: "v1" });
+      const ref1 = (first as { ref: string }).ref;
+      expect(await links.checkoutPageForRef(ref1)).toEqual({ ok: true, url: CHECKOUT_URL });
+      const s1 = (await sessionOf(ref1))!;
+      expect(s1).toMatch(/^cs_test_/);
+
+      // Later (past the 5 minutes), someone else starts a checkout for the address: the first page is closed first.
+      await age(ref1, 10);
+      paddleCalls.length = 0;
+      const second = await billing.startCheckout({ email: "two-pages@example.org", plan: "quarterly", search: null, visitor: "v2" });
+      const ref2 = (second as { ref: string }).ref;
+      expect(await links.checkoutPageForRef(ref2)).toEqual({ ok: true, url: CHECKOUT_URL });
+      expect(paddleCalls.map((c) => `${c.method} ${c.url.replace("https://api.stripe.com/v1", "")}`)).toEqual([
+        `GET /checkout/sessions/${s1}`, `POST /checkout/sessions/${s1}/expire`, "POST /checkout/sessions",
+      ]);
+      expect(sessionStatus.get(s1)).toBe("expired");
+      expect(await sessionOf(ref1)).toBeNull();
+
+      // The second page was completed (trial started) before Stripe's events arrived: no third page.
+      const s2 = (await sessionOf(ref2))!;
+      sessionStatus.set(s2, "complete");
+      await age(ref2, 10);
+      const third = await billing.startCheckout({ email: "two-pages@example.org", plan: "monthly", search: null, visitor: "v3" });
+      expect(await links.checkoutPageForRef((third as { ref: string }).ref)).toEqual({ ok: false, error: links.PLAN_STARTED });
+      expect((await sql`select completed_at from paddle_checkouts where ref = ${ref2}`)[0].completed_at).not.toBeNull();
+      // Resuming any of them is refused too.
+      expect(await links.resumeCheckout(ref1)).toMatchObject({ ok: false, started: true });
+    });
+
+    it("the done page counts a checkout only once Stripe says it was completed", async () => {
+      const res = await billing.startCheckout({ email: "done-check@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      await links.checkoutPageForRef(ref);
+      const sid = (await sessionOf(ref))!;
+      // Opened by hand after leaving Stripe's page: not completed.
+      expect(await links.findCheckout(ref)).toMatchObject({ completed: false, started: false, trial: true, confirmFirst: true });
+      sessionStatus.set(sid, "complete");
+      expect(await links.findCheckout(ref)).toMatchObject({ completed: true });
+      expect((await sql`select completed_at from paddle_checkouts where ref = ${ref}`)[0].completed_at).not.toBeNull();
+      // Stripe's checkout.session.completed marks it too (here for a fresh checkout, without asking Stripe).
+      const other = await billing.startCheckout({ email: "done-webhook@example.org", plan: "monthly", search: null });
+      const ref2 = (other as { ref: string }).ref;
+      await billing.handleBillingEvent({ event_id: "evt_done_1", event_type: "checkout.completed", occurred_at: new Date().toISOString(), data: { subscription_id: null, custom_data: { ref: ref2 } } });
+      expect((await sql`select completed_at from paddle_checkouts where ref = ${ref2}`)[0].completed_at).not.toBeNull();
+      // Nothing but a reference from the last 2 hours counts.
+      expect(await links.findCheckout("not-a-ref")).toBeNull();
+      await age(ref, 3 * 60);
+      expect(await links.findCheckout(ref)).toBeNull();
+    });
+
+    it("when Stripe can't be asked, the done page neither thanks nor says nothing was charged", async () => {
+      const res = await billing.startCheckout({ email: "done-down@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      await links.checkoutPageForRef(ref);
+      sessionDown.add((await sessionOf(ref))!);
+      expect(await links.findCheckout(ref)).toMatchObject({ completed: null });
+    });
+
+    it("two presses at once on the same checkout leave one payable page: the page replaced is closed", async () => {
+      const res = await billing.startCheckout({ email: "two-tabs@example.org", plan: "monthly", search: null });
+      const ref = (res as { ref: string }).ref;
+      await links.checkoutPageForRef(ref);
+      const s1 = (await sessionOf(ref))!;
+      // A second page for the same reference (another tab) stored over the first: the first is expired.
+      await links.stripeCheckoutPage({ ref, subscriberId: (await sql`select subscriber_id from paddle_checkouts where ref = ${ref}`)[0].subscriber_id, email: "two-tabs@example.org", plan: "monthly", trial: true });
+      const s2 = (await sessionOf(ref))!;
+      expect(s2).not.toBe(s1);
+      expect(sessionStatus.get(s1)).toBe("expired");
+      expect(sessionStatus.get(s2)).not.toBe("expired");
+    });
+
+    it("a completed checkout whose plan never arrived stops new pages for 15 minutes only", async () => {
+      const first = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h1" });
+      const ref1 = (first as { ref: string }).ref;
+      await links.checkoutPageForRef(ref1);
+      await sql`update paddle_checkouts set completed_at = now(), created_at = now() - interval '10 minutes' where ref = ${ref1}`;
+      const second = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h2" });
+      expect(await links.checkoutPageForRef((second as { ref: string }).ref)).toEqual({ ok: false, error: links.PLAN_STARTED });
+      // Held back (e.g. a second free trial): the subscription never links, and later a new page is fine.
+      await sql`update paddle_checkouts set completed_at = now() - interval '20 minutes', created_at = now() - interval '30 minutes' where ref = ${ref1}`;
+      await age((second as { ref: string }).ref, 10);
+      const third = await billing.startCheckout({ email: "held-back@example.org", plan: "monthly", search: null, visitor: "h3" });
+      expect(await links.checkoutPageForRef((third as { ref: string }).ref)).toEqual({ ok: true, url: CHECKOUT_URL });
+    });
+
+    it("a payment made at checkout, before its subscription is linked, is matched by the checkout reference", async () => {
+      process.env.ANALYTICS_SALT ??= "test-analytics-salt-0123456789";
+      const res = await billing.startCheckout({ email: "paid-now@example.org", plan: "quarterly", search: null });
+      const ref = (res as { ref: string }).ref;
+      const sub = "sub_01hv8x29kz0t586xy6zn1a7900";
+      const r = await billing.handleBillingEvent({ event_id: "evt_paid_now_1", event_type: "payment.succeeded", occurred_at: new Date().toISOString(), data: { subscription_id: sub, custom_data: { ref } } });
+      expect(r.outcome).toBe("applied");
+      // Without a reference, a recent unmatched payment is an error (Stripe sends it again), and isn't recorded.
+      const other = "sub_01hv8x29kz0t586xy6zn1a7901";
+      await expect(billing.handleBillingEvent({ event_id: "evt_paid_now_2", event_type: "payment.succeeded", occurred_at: new Date().toISOString(), data: { subscription_id: other } })).rejects.toThrow(/not matched yet/);
+      expect(await sql`select 1 from paddle_events where event_id = 'evt_paid_now_2'`).toHaveLength(0);
+      // An old one is given up on.
+      const old = new Date(Date.now() - 2 * 3600_000).toISOString();
+      expect((await billing.handleBillingEvent({ event_id: "evt_paid_now_3", event_type: "payment.succeeded", occurred_at: old, data: { subscription_id: other } })).outcome).toBe("unmatched");
+    });
   });
 });

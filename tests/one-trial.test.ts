@@ -1,6 +1,6 @@
 /**
- * One free trial per email address: the returning-customer rule, the no-trial
- * price and transaction sent to Paddle (fetch is mocked), the other Paddle
+ * One free trial per email address: the returning-customer rule, the checkout
+ * page sent to Stripe with or without the trial (fetch is mocked), the other Stripe
  * calls (customer, cancel, billing self-check), and copy and emails that must
  * not promise a trial. No database needed.
  */
@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import siteConfig from "@site-config";
 import { CHECK_INBOX, checkoutReply } from "@/lib/billing/checkout-links";
 import {
-  billingSelfCheck, callTimeoutMs, cancelSubscriptionNow, createNoTrialTransaction, createPortalSession, getCustomer, noTrialPrice, noTrialTransactionBody,
-  USER_PADDLE_CALL_MS, USER_PADDLE_TOTAL_MS, userPaddleBudget, type PaddlePrice,
-} from "@/lib/billing/paddle";
+  billingSelfCheck, callTimeoutMs, cancelSubscriptionNow, checkoutSessionParams, CHECKOUT_SESSION_MINUTES, createCheckoutSession, createPortalSession, formEncode, getCustomer,
+  USER_STRIPE_CALL_MS, USER_STRIPE_TOTAL_MS, userStripeBudget,
+} from "@/lib/billing/stripe";
 import { hadTrialBefore, welcomeTrialEnd } from "@/lib/billing/subscriptions";
 import { canonicalTrialEmail, trialMarker } from "@/lib/billing/trial-markers";
 import { secretFingerprint, sharedSecret } from "@/lib/server-secret";
@@ -21,7 +21,7 @@ import { accountLinkEmail, checkoutLinkEmail, welcomeEmail } from "@/lib/email-t
 const NEVER = { confirmed_at: "2026-09-01T00:00:00Z", paddle_subscription_id: null, billing_status: "none" as const, trial_ends_at: null, canceled_at: null, unconfirmed_trial_sub: null };
 
 describe("returning-customer rule", () => {
-  it("an address that never had a Paddle subscription is new", () => {
+  it("an address that never had a Stripe subscription is new", () => {
     expect(hadTrialBefore(NEVER)).toBe(false);
   });
 
@@ -120,167 +120,157 @@ describe("canonical address for the one-trial rule", () => {
 
 describe("the trial form's reply", () => {
   it("is the same for an address with a running plan and one that had a plan", () => {
-    const live = checkoutReply({ ok: true, inbox: true, email: "a@example.org", subscriberId: 1, live: true }, "monthly");
-    const past = checkoutReply({ ok: true, inbox: true, email: "b@example.org", subscriberId: 2, live: false }, "quarterly");
+    const live = checkoutReply({ ok: true, inbox: true, email: "a@example.org", subscriberId: 1, live: true }, "monthly", null);
+    const past = checkoutReply({ ok: true, inbox: true, email: "b@example.org", subscriberId: 2, live: false }, "quarterly", null);
     expect(live).toEqual({ status: "inbox", message: CHECK_INBOX });
     expect(past).toEqual(live);
     expect(CHECK_INBOX).toBe("Check your inbox: we've emailed this address a link to continue.");
-    // A new address goes straight to the trial checkout.
-    expect(checkoutReply({ ok: true, ref: "r".repeat(32), email: "c@example.org", trial: true }, "quarterly"))
-      .toEqual({ status: "ready", message: "", ref: "r".repeat(32), email: "c@example.org", plan: "quarterly", trial: true, transactionId: null, confirmFirst: true });
+    // A new address goes straight to the trial checkout (Stripe's page)…
+    expect(checkoutReply({ ok: true, ref: "r".repeat(32), email: "c@example.org", trial: true }, "quarterly", "https://checkout.stripe.com/c/pay/cs_test_1"))
+      .toEqual({ status: "ready", message: "", ref: "r".repeat(32), email: "c@example.org", plan: "quarterly", trial: true, url: "https://checkout.stripe.com/c/pay/cs_test_1", confirmFirst: true });
+    // …unless that page couldn't be prepared: then an error, never a page without the terms.
+    expect(checkoutReply({ ok: true, ref: "r".repeat(32), email: "c@example.org", trial: true }, "quarterly", null)).toMatchObject({ status: "error" });
   });
 });
 
-const CATALOG: PaddlePrice = {
-  id: "pri_01hv0vax6rv18t4tamj848ne4d",
-  product_id: "pro_01hv0vax6rv18t4tamj848ne4e",
-  description: "Email alerts, 3 months",
-  name: "Every 3 months",
-  billing_cycle: { interval: "month", frequency: 3 },
-  trial_period: { interval: "day", frequency: 14 },
-  tax_mode: "account_setting",
-  unit_price: { amount: "1999", currency_code: "USD" },
-  unit_price_overrides: [{ country_codes: ["GB"], unit_price: { amount: "1599", currency_code: "GBP" } }],
-  quantity: { minimum: 1, maximum: 1 },
-  status: "active",
-};
+const PRICE = "price_1QhV0vAx6rv18t4tamj848ne";
+const REF = "r".repeat(32);
+const BASE = { ref: REF, email: "c@example.org", priceId: PRICE, successUrl: "https://x.test/checkout/done", cancelUrl: "https://x.test/checkout/closed" };
 
-describe("no-trial price and transaction", () => {
-  it("copies the catalog price without its trial", () => {
-    expect(noTrialPrice(CATALOG)).toEqual({
-      description: "Email alerts, 3 months (no trial: one free trial per email address)",
-      name: "Every 3 months",
-      product_id: CATALOG.product_id,
-      unit_price: { amount: "1999", currency_code: "USD" },
-      unit_price_overrides: [{ country_codes: ["GB"], unit_price: { amount: "1599", currency_code: "GBP" } }],
-      billing_cycle: { interval: "month", frequency: 3 },
-      trial_period: null,
-      tax_mode: "account_setting",
-      quantity: { minimum: 1, maximum: 1 },
+describe("Stripe's checkout page, with or without the trial", () => {
+  it("a trial checkout: Managed Payments, the card asked for, 14 days free, the reference on the subscription", () => {
+    const now = Date.UTC(2026, 11, 20, 10, 0, 0);
+    expect(checkoutSessionParams({ ...BASE, trialDays: 14 }, now)).toEqual({
+      mode: "subscription",
+      managed_payments: { enabled: true },
+      line_items: [{ price: PRICE, quantity: 1 }],
+      customer_email: "c@example.org",
+      client_reference_id: REF,
+      metadata: { ref: REF },
+      subscription_data: { metadata: { ref: REF }, trial_period_days: 14, trial_settings: { end_behavior: { missing_payment_method: "cancel" } } },
+      payment_method_collection: "always",
+      success_url: BASE.successUrl,
+      cancel_url: BASE.cancelUrl,
+      expires_at: now / 1000 + CHECKOUT_SESSION_MINUTES * 60,
     });
   });
 
-  it("carries the checkout reference as custom_data, the same key Paddle.js passes as customData", () => {
-    const body = noTrialTransactionBody(CATALOG, { ref: "r".repeat(32) });
-    expect(body).toEqual({ items: [{ quantity: 1, price: noTrialPrice(CATALOG) }], custom_data: { ref: "r".repeat(32) }, collection_mode: "automatic" });
-    // No customer or address: a draft that Paddle Checkout completes.
-    expect(body).not.toHaveProperty("customer_id");
-    expect(body.items[0]).not.toHaveProperty("price_id");
+  it("someone who has had a trial: the plan is charged straight away (no trial parameters at all)", () => {
+    const p = checkoutSessionParams({ ...BASE, trialDays: null });
+    expect(p.subscription_data).toEqual({ metadata: { ref: REF } });
+    expect(formEncode(p)).not.toContain("trial");
   });
 
-  it("refuses a price that isn't the plan (one-time, archived or without a product)", () => {
-    expect(() => noTrialPrice({ ...CATALOG, billing_cycle: null, trial_period: null })).toThrow(/not recurring/);
-    expect(() => noTrialPrice({ ...CATALOG, status: "archived" })).toThrow(/not active/);
-    expect(() => noTrialPrice({ ...CATALOG, product_id: "" })).toThrow(/no product/);
+  it("never sends what Managed Payments doesn't accept", () => {
+    const body = formEncode(checkoutSessionParams({ ...BASE, trialDays: 14 }));
+    for (const banned of ["automatic_tax", "payment_method_types", "customer_update", "tax_id_collection", "invoice_creation", "adaptive_pricing", "shipping"]) {
+      expect(body).not.toContain(banned);
+    }
+  });
+
+  it("form-encodes nested values as Stripe expects", () => {
+    expect(formEncode({ a: 1, b: { c: "x y", d: [{ e: true }, { e: false }] }, skip: undefined, none: null })).toBe("a=1&b%5Bc%5D=x%20y&b%5Bd%5D%5B0%5D%5Be%5D=true&b%5Bd%5D%5B1%5D%5Be%5D=false");
   });
 });
 
-describe("createNoTrialTransaction (Paddle API mocked)", () => {
-  const calls: { url: string; method: string; auth: string | null; body: unknown }[] = [];
+describe("createCheckoutSession (Stripe API mocked)", () => {
+  const calls: { url: string; method: string; auth: string | null; version: string | null; body: Record<string, string> | null }[] = [];
   let respond: (url: string, method: string) => Response;
 
   beforeEach(() => {
     calls.length = 0;
-    process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
-    respond = (url, method) => {
-      if (method === "GET" && url.endsWith(`/prices/${CATALOG.id}`)) return Response.json({ data: CATALOG });
-      if (method === "POST" && url.endsWith("/transactions")) return Response.json({ data: { id: "txn_01hv8wptq8987qeep44cyrewp9", status: "draft" } }, { status: 201 });
-      return Response.json({ error: { code: "not_found" } }, { status: 404 });
-    };
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
+    respond = (url, method) =>
+      method === "POST" && url.endsWith("/checkout/sessions")
+        ? Response.json({ id: "cs_test_a1", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test_a1" })
+        : Response.json({ error: { code: "resource_missing" } }, { status: 404 });
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       const headers = (init?.headers ?? {}) as Record<string, string>;
-      calls.push({ url: String(url), method, auth: headers.Authorization ?? null, body: init?.body ? JSON.parse(String(init.body)) : null });
+      calls.push({ url: String(url), method, auth: headers.Authorization ?? null, version: headers["Stripe-Version"] ?? null, body: init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null });
       return respond(String(url), method);
     });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
   });
 
-  it("reads the catalog price, then creates the transaction with the no-trial copy of it", async () => {
-    const id = await createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) });
-    expect(id).toBe("txn_01hv8wptq8987qeep44cyrewp9");
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      `GET https://sandbox-api.paddle.com/prices/${CATALOG.id}`,
-      "POST https://sandbox-api.paddle.com/transactions",
-    ]);
-    expect(calls.every((c) => c.auth === "Bearer pdl_sdbx_apikey_test_0123456789")).toBe(true);
-    expect(calls[1].body).toEqual(noTrialTransactionBody(CATALOG, { ref: "r".repeat(32) }));
-    expect(JSON.stringify(calls[1].body)).not.toContain('"trial_period":{');
+  it("creates the session with the pinned API version and returns its page", async () => {
+    expect(await createCheckoutSession({ ...BASE, trialDays: 14 })).toEqual({ id: "cs_test_a1", url: "https://checkout.stripe.com/c/pay/cs_test_a1" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ url: "https://api.stripe.com/v1/checkout/sessions", method: "POST", auth: "Bearer rk_test_0123456789", version: "2026-04-22.dahlia" });
+    expect(calls[0].body).toMatchObject({ "managed_payments[enabled]": "true", "line_items[0][price]": PRICE, customer_email: "c@example.org", "subscription_data[metadata][ref]": REF, "subscription_data[trial_period_days]": "14" });
   });
 
-  it("fails (never falls back) without an API key, when Paddle refuses, or for a bad price id", async () => {
-    delete process.env.PADDLE_API_KEY;
-    await expect(createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) })).rejects.toThrow(/PADDLE_API_KEY/);
+  it("fails (never falls back) without a key, when Stripe refuses, for a bad price id, or without a page", async () => {
+    delete process.env.STRIPE_SECRET_KEY;
+    await expect(createCheckoutSession({ ...BASE, trialDays: null })).rejects.toThrow(/STRIPE_SECRET_KEY/);
     expect(calls).toHaveLength(0);
 
-    process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
-    respond = () => Response.json({ error: { code: "forbidden" } }, { status: 403 });
-    const err = await createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) }).catch((e: Error) => e);
-    expect(String(err)).toContain("HTTP 403 (forbidden)");
-    expect(String(err)).not.toContain("apikey");
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
+    respond = () => Response.json({ error: { code: "parameter_invalid_empty", type: "invalid_request_error" } }, { status: 400 });
+    const err = await createCheckoutSession({ ...BASE, trialDays: null }).catch((e: Error) => e);
+    expect(String(err)).toContain("HTTP 400 (parameter_invalid_empty)");
+    expect(String(err)).not.toContain("rk_test");
 
-    await expect(createNoTrialTransaction("pri_bad", { ref: "r".repeat(32) })).rejects.toThrow(/Invalid Paddle price id/);
-  });
-
-  it("fails when Paddle returns no transaction id", async () => {
-    respond = (url, method) => (method === "GET" ? Response.json({ data: CATALOG }) : Response.json({ data: { id: "oops" } }));
-    await expect(createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) })).rejects.toThrow(/no transaction id/);
+    await expect(createCheckoutSession({ ...BASE, priceId: "pri_01hv0vax6rv18t4tamj848ne4d", trialDays: null })).rejects.toThrow(/Invalid Stripe price id/);
+    respond = () => Response.json({ id: "cs_test_a1", url: null });
+    await expect(createCheckoutSession({ ...BASE, trialDays: null })).rejects.toThrow(/no checkout link/);
   });
 });
 
-describe("time limits for Paddle calls a visitor waits for (fetch mocked)", () => {
+describe("time limits for Stripe calls a visitor waits for (fetch mocked)", () => {
   let signals: AbortSignal[] = [];
   let hang = false;
 
   beforeEach(() => {
     signals = [];
     hang = false;
-    process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       signals.push(init!.signal!);
-      // A Paddle that never answers: only the time limit ends the call, as with the real fetch.
+      // A Stripe that never answers: only the time limit ends the call, as with the real fetch.
       if (hang) return new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
-      if (String(url).includes("/prices/")) return Response.json({ data: CATALOG });
-      if (String(url).endsWith("/portal-sessions")) return Response.json({ data: { urls: { general: { overview: "https://customer-portal.paddle.com/x" }, subscriptions: [] } } });
-      return Response.json({ data: { id: "txn_01hv8wptq8987qeep44cyrewp9" } });
+      if (String(url).endsWith("/billing_portal/sessions")) return Response.json({ url: "https://billing.stripe.com/p/session/x" });
+      return Response.json({ id: "cs_test_a1", url: "https://checkout.stripe.com/c/pay/cs_test_a1" });
     });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
   });
 
   it("each call gets the smaller of its own limit and what is left of the shared budget", () => {
     const now = 1_000_000;
-    expect(USER_PADDLE_CALL_MS).toBeLessThanOrEqual(3000);
-    expect(USER_PADDLE_TOTAL_MS).toBeLessThanOrEqual(7000);
-    expect(userPaddleBudget(now)).toEqual({ timeoutMs: USER_PADDLE_CALL_MS, deadline: now + USER_PADDLE_TOTAL_MS });
+    expect(USER_STRIPE_CALL_MS).toBeLessThanOrEqual(3000);
+    expect(USER_STRIPE_TOTAL_MS).toBeLessThanOrEqual(7000);
+    expect(userStripeBudget(now)).toEqual({ timeoutMs: USER_STRIPE_CALL_MS, deadline: now + USER_STRIPE_TOTAL_MS });
     expect(callTimeoutMs({}, now)).toBe(8000); // the daily job's default
     expect(callTimeoutMs({ timeoutMs: 2500 }, now)).toBe(2500); // the webhook's
-    const budget = userPaddleBudget(now);
-    expect(callTimeoutMs(budget, now)).toBe(USER_PADDLE_CALL_MS);
-    expect(callTimeoutMs(budget, now + USER_PADDLE_TOTAL_MS - 1200)).toBe(1200);
-    expect(callTimeoutMs(budget, now + USER_PADDLE_TOTAL_MS + 1)).toBe(0);
+    const budget = userStripeBudget(now);
+    expect(callTimeoutMs(budget, now)).toBe(USER_STRIPE_CALL_MS);
+    expect(callTimeoutMs(budget, now + USER_STRIPE_TOTAL_MS - 1200)).toBe(1200);
+    expect(callTimeoutMs(budget, now + USER_STRIPE_TOTAL_MS + 1)).toBe(0);
   });
 
-  it("a spent budget fails at once, without calling Paddle", async () => {
-    const spent = { timeoutMs: USER_PADDLE_CALL_MS, deadline: Date.now() - 1 };
-    await expect(createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) }, spent)).rejects.toThrow(/time budget/);
-    await expect(createPortalSession("ctm_01hv6y1jedq4p1n0yqn5ba3kd4", null, spent)).rejects.toThrow(/time budget/);
+  it("a spent budget fails at once, without calling Stripe", async () => {
+    const spent = { timeoutMs: USER_STRIPE_CALL_MS, deadline: Date.now() - 1 };
+    await expect(createCheckoutSession({ ...BASE, trialDays: null }, spent)).rejects.toThrow(/time budget/);
+    await expect(createPortalSession("cus_Q1hv6y1jedq4p1", "https://x.test/account", spent)).rejects.toThrow(/time budget/);
     expect(signals).toHaveLength(0);
   });
 
-  it("both calls of a no-trial checkout share one budget, and a Paddle that doesn't answer is given up on", async () => {
-    expect(await createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) }, userPaddleBudget())).toMatch(/^txn_/);
+  it("calls share one budget, and a Stripe that doesn't answer is given up on", async () => {
+    const budget = userStripeBudget();
+    expect((await createCheckoutSession({ ...BASE, trialDays: 14 }, budget)).url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+    expect(await createPortalSession("cus_Q1hv6y1jedq4p1", "https://x.test/account", budget)).toMatch(/^https:\/\/billing\.stripe\.com\//);
     expect(signals).toHaveLength(2);
     expect(signals.every((sig) => sig instanceof AbortSignal && !sig.aborted)).toBe(true);
 
     hang = true;
     const t0 = Date.now();
-    const err = await createNoTrialTransaction(CATALOG.id, { ref: "r".repeat(32) }, { timeoutMs: 1000, deadline: Date.now() + 120 }).catch((e: Error) => e);
+    const err = await createCheckoutSession({ ...BASE, trialDays: null }, { timeoutMs: 1000, deadline: Date.now() + 120 }).catch((e: Error) => e);
     expect(err).toBeInstanceOf(Error);
     expect(Date.now() - t0).toBeLessThan(800); // the budget (120 ms), not the per-call limit (1 s)
     expect(signals.at(-1)!.aborted).toBe(true);
@@ -311,9 +301,8 @@ describe("copy and emails for someone who has had a trial", () => {
   });
 
   it("the free weekly email doesn't offer a trial to an address that had a plan", async () => {
-    vi.stubEnv("NEXT_PUBLIC_PADDLE_CLIENT_TOKEN", "test_client_token");
-    vi.stubEnv("NEXT_PUBLIC_PADDLE_PRICE_MONTHLY", "pri_monthly");
-    vi.stubEnv("NEXT_PUBLIC_PADDLE_PRICE_QUARTERLY", "pri_quarterly");
+    vi.stubEnv("NEXT_PUBLIC_STRIPE_PRICE_MONTHLY", "price_monthly");
+    vi.stubEnv("NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY", "price_quarterly");
     vi.resetModules();
     try {
       const { weeklyEmail } = await import("@/lib/email-templates");
@@ -331,65 +320,87 @@ describe("copy and emails for someone who has had a trial", () => {
   });
 });
 
-describe("Paddle customer, cancel and self-check calls (Paddle API mocked)", () => {
-  const calls: { url: string; method: string; body: unknown }[] = [];
+describe("Stripe customer, cancel and self-check calls (Stripe API mocked)", () => {
+  const calls: { url: string; method: string; body: Record<string, string> | null }[] = [];
   let respond: (url: string, method: string) => Response;
+  const CUS = "cus_Q1hv6y1jedq4p1";
+  const SUB = "sub_1Q2hv8x29kz0t586xy";
 
   beforeEach(() => {
     calls.length = 0;
-    process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
-    respond = () => Response.json({ error: { code: "not_found" } }, { status: 404 });
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
+    respond = () => Response.json({ error: { code: "resource_missing" } }, { status: 404 });
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
-      calls.push({ url: String(url), method, body: init?.body ? JSON.parse(String(init.body)) : null });
+      calls.push({ url: String(url), method, body: init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null });
       return respond(String(url), method);
     });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
   });
 
-  it("reads a customer by id, and cancels a subscription at once", async () => {
+  it("reads a customer by id, and cancels a subscription at once or at the period's end", async () => {
     respond = (url, method) => {
-      if (method === "GET" && url.endsWith("/customers/ctm_01hv6y1jedq4p1n0yqn5ba3ky4")) return Response.json({ data: { id: "ctm_01hv6y1jedq4p1n0yqn5ba3ky4", email: "a@example.org" } });
-      if (method === "POST" && url.endsWith("/subscriptions/sub_01hv8x29kz0t586xy6zn1a62ny/cancel")) return Response.json({ data: { id: "sub_01hv8x29kz0t586xy6zn1a62ny" } });
-      return Response.json({ error: { code: "not_found" } }, { status: 404 });
+      if (method === "GET" && url.endsWith(`/customers/${CUS}`)) return Response.json({ id: CUS, object: "customer", email: "a@example.org" });
+      if (url.endsWith(`/subscriptions/${SUB}`)) return Response.json({ id: SUB, object: "subscription", status: "canceled" });
+      return Response.json({ error: { code: "resource_missing" } }, { status: 404 });
     };
-    expect(await getCustomer("ctm_01hv6y1jedq4p1n0yqn5ba3ky4")).toMatchObject({ email: "a@example.org" });
-    await cancelSubscriptionNow("sub_01hv8x29kz0t586xy6zn1a62ny");
+    expect(await getCustomer(CUS)).toMatchObject({ email: "a@example.org" });
+    await cancelSubscriptionNow(SUB);
+    const { cancelSubscription } = await import("@/lib/billing/stripe");
+    await cancelSubscription(SUB, "next_billing_period");
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      "GET https://sandbox-api.paddle.com/customers/ctm_01hv6y1jedq4p1n0yqn5ba3ky4",
-      "POST https://sandbox-api.paddle.com/subscriptions/sub_01hv8x29kz0t586xy6zn1a62ny/cancel",
+      `GET https://api.stripe.com/v1/customers/${CUS}`,
+      `DELETE https://api.stripe.com/v1/subscriptions/${SUB}`,
+      `POST https://api.stripe.com/v1/subscriptions/${SUB}`,
     ]);
-    expect(calls[1].body).toEqual({ effective_from: "immediately" });
-    // Anything that isn't a Paddle id never reaches a URL (an email address least of all).
-    await expect(getCustomer("a@example.org")).rejects.toThrow(/Invalid Paddle customer id/);
-    await expect(cancelSubscriptionNow("sub_x/../../customers")).rejects.toThrow(/Invalid Paddle subscription id/);
-    expect(calls).toHaveLength(2);
+    expect(calls[2].body).toEqual({ cancel_at_period_end: "true" });
+    // Anything that isn't a Stripe id never reaches a URL (an email address least of all).
+    await expect(getCustomer("a@example.org")).rejects.toThrow(/Invalid Stripe customer id/);
+    await expect(cancelSubscriptionNow("sub_x/../../customers")).rejects.toThrow(/Invalid Stripe subscription id/);
+    expect(calls).toHaveLength(3);
   });
 
-  it("the billing self-check says OK, or which permission is missing", async () => {
-    const price = "pri_01hv0vax6rv18t4tamj848ne4d";
-    respond = (url) => (url.includes("/prices/") ? Response.json({ data: CATALOG }) : Response.json({ data: [] }));
-    expect(await billingSelfCheck(price)).toEqual([
-      { name: "Price read", ok: true, detail: "OK: the monthly price can be read." },
-      { name: "Customer read", ok: true, detail: "OK: customers can be read." },
+  it("the billing self-check says OK, or what is missing", async () => {
+    const portal = { data: [{ is_default: true, active: true, features: { subscription_cancel: { enabled: true }, payment_method_update: { enabled: true } } }] };
+    const good = (url: string) =>
+      url.includes("/prices/") ? Response.json({ id: PRICE, active: true, recurring: { interval: "month", interval_count: 1 }, product: { id: "prod_1", tax_code: "txcd_10701401" } })
+        : url.includes("/billing_portal/configurations") ? Response.json(portal)
+          : Response.json({ data: [] });
+    respond = good;
+    expect(await billingSelfCheck(PRICE)).toEqual([
+      { name: "Price read", ok: true, detail: "The monthly price can be read and is an active recurring price." },
+      { name: "Customer read", ok: true, detail: "Customers can be read." },
+      { name: "Customer portal", ok: true, detail: "Customers can cancel and update their payment method." },
     ]);
-    expect(calls.map((c) => c.url)).toEqual([`https://sandbox-api.paddle.com/prices/${price}`, "https://sandbox-api.paddle.com/customers?per_page=1"]);
+    expect(calls.map((c) => c.url)).toEqual([
+      `https://api.stripe.com/v1/prices/${PRICE}`,
+      "https://api.stripe.com/v1/customers?limit=1",
+      "https://api.stripe.com/v1/billing_portal/configurations?limit=10&active=true",
+    ]);
     expect(calls.some((c) => c.url.includes("@") || c.url.includes("email"))).toBe(false);
 
-    respond = (url) => (url.includes("/prices/") ? Response.json({ data: CATALOG }) : Response.json({ error: { code: "forbidden" } }, { status: 403 }));
-    const missing = await billingSelfCheck(price);
-    expect(missing[0].ok).toBe(true);
+    // A price that isn't recurring can't be a plan.
+    respond = (url) => (url.includes("/prices/") ? Response.json({ id: PRICE, active: true, recurring: null }) : good(url));
+    expect((await billingSelfCheck(PRICE))[0]).toMatchObject({ ok: false, detail: expect.stringContaining("isn't an active recurring price") });
+
+    // A portal that can't cancel.
+    respond = (url) => (url.includes("/billing_portal/") ? Response.json({ data: [{ ...portal.data[0], features: { subscription_cancel: { enabled: false }, payment_method_update: { enabled: true } } }] }) : good(url));
+    expect((await billingSelfCheck(PRICE))[2]).toMatchObject({ ok: false, detail: expect.stringContaining("doesn't allow cancelling") });
+
+    respond = (url) => (url.includes("/customers") ? Response.json({ error: { code: "secret_key_required" } }, { status: 403 }) : good(url));
+    const missing = await billingSelfCheck(PRICE);
     expect(missing[1]).toMatchObject({ name: "Customer read", ok: false });
-    expect(missing[1].detail).toContain('lacks the "Customer: read" permission');
+    expect(missing[1].detail).toContain('lacks the "Customers: read" permission');
 
-    respond = () => Response.json({ error: { code: "authentication_malformed" } }, { status: 401 });
-    expect((await billingSelfCheck(price)).every((i) => !i.ok && /doesn't accept the API key/.test(i.detail))).toBe(true);
+    respond = () => Response.json({ error: { type: "invalid_request_error", code: "api_key_expired" } }, { status: 401 });
+    expect((await billingSelfCheck(PRICE)).every((i) => !i.ok && /doesn't accept the key/.test(i.detail))).toBe(true);
 
-    delete process.env.PADDLE_API_KEY;
-    expect(await billingSelfCheck(price)).toEqual([{ name: "API key", ok: false, detail: "PADDLE_API_KEY is not set." }]);
+    expect((await billingSelfCheck(""))[0]).toMatchObject({ ok: false, detail: "NEXT_PUBLIC_STRIPE_PRICE_MONTHLY is not set." });
+    delete process.env.STRIPE_SECRET_KEY;
+    expect(await billingSelfCheck(PRICE)).toEqual([{ name: "API key", ok: false, detail: "STRIPE_SECRET_KEY is not set." }]);
   });
 });
 
@@ -414,7 +425,7 @@ describe("emails that lead to a checkout or to billing", () => {
     expect(already.text).toContain(links.accountUrl);
   });
 
-  it("tax wording is true whichever tax mode Paddle uses", () => {
-    expect(TAX_LINE).toBe("Prices in US dollars. Depending on where you live, VAT or sales tax is included or added; Paddle shows the exact total before you pay.");
+  it("tax wording is true whichever tax behaviour Stripe's prices use", () => {
+    expect(TAX_LINE).toBe("Prices are set in US dollars; Stripe may show and charge the equivalent in your local currency. Depending on where you live, VAT or sales tax is included or added; Stripe shows the exact total before you pay.");
   });
 });

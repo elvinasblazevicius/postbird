@@ -10,7 +10,7 @@ import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
-import { planDescription } from "@/lib/early-access-copy";
+import { CARD_STATEMENT_LINE, planDescription } from "@/lib/early-access-copy";
 import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
@@ -40,7 +40,7 @@ const STATUS_TEXT: Record<Account["billing_status"], string> = {
   canceled: "Canceled",
 };
 
-/** A plan date already past (the end not yet confirmed by Paddle): shown in the past tense. */
+/** A plan date already past (the end not yet confirmed by Stripe): shown in the past tense. */
 const isPast = (d: Date | string) => new Date(d).getTime() < Date.now();
 
 function planLines(a: Account): string[] {
@@ -48,7 +48,7 @@ function planLines(a: Account): string[] {
   if (a.plan_gift && a.billing_status === "active") {
     lines.push("Your daily alerts are free: nothing is charged, now or later.");
   } else if (a.billing_status === "trialing" && a.trial_ends_at) {
-    // A date already past (Paddle hasn't confirmed the end yet): said in the past tense.
+    // A date already past (Stripe hasn't confirmed the end yet): said in the past tense.
     const past = new Date(a.trial_ends_at).getTime() < Date.now();
     lines.push(a.cancel_at ? (past ? `Your trial ended on ${formatDate(a.trial_ends_at)} and didn't renew. Nothing is charged.` : `Your trial ends on ${formatDate(a.trial_ends_at)} and won't renew. Nothing more will be charged.`) : past ? `Your free trial ended on ${formatDate(a.trial_ends_at)}, and your first payment is being processed.` : `Your free trial ends on ${formatDate(a.trial_ends_at)}. Your first payment is taken then unless you cancel before.`);
   } else if (a.billing_status === "active" && a.current_period_end) {
@@ -84,7 +84,7 @@ export default async function AccountPage() {
   const alertsOn = acct.billing_status === "trialing" || acct.billing_status === "active";
   const paying = LIVE_STATUSES.includes(acct.billing_status);
   const limit = searchLimit();
-  // Billing (Paddle's portal) once there is a Paddle customer or subscription; the customer is checked against this address before it opens.
+  // Billing (Stripe's portal) once there is a Stripe customer or subscription; the customer is checked against this address before it opens.
   const billing = Boolean(acct.paddle_customer_id || acct.paddle_subscription_id);
   // The free weekly email goes only to confirmed addresses without a plan.
   const weekly = siteConfig.freeWeeklyEmail && !paying && acct.weekly_email && acct.status === "confirmed";
@@ -321,7 +321,7 @@ export default async function AccountPage() {
           {billing ? <PortalButton t={acct.manage_token} /> : null}
         </div>
         {billing ? (
-          <p className="mt-3 text-sm text-slate">Payments are handled by Paddle, our reseller: &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
+          <p className="mt-3 text-sm text-slate">Payments are handled by Stripe: your receipts and payment emails come from Link, Stripe&apos;s merchant of record service. {CARD_STATEMENT_LINE} &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
         ) : null}
         {paying && acct.paddle_subscription_id && !acct.cancel_at ? (
           <details className="mt-4 text-sm">

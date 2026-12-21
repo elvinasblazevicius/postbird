@@ -10,7 +10,7 @@ const isDev = process.env.NODE_ENV === "development";
  * except Microsoft Advertising's UET tag: https://bat.bing.com/bat.js plus the
  * tag-specific script and its conversion beacons (image, fetch or
  * sendBeacon), which use bat.bing.com and, in newer tag versions,
- * bat.bing.net; the Meta Pixel (see below); and Paddle (see below).
+ * bat.bing.net; and the Meta Pixel (see below). Stripe: see below.
  *
  * script-src needs 'unsafe-inline': Next.js emits inline bootstrap scripts
  * (the RSC payload) and the pages emit JSON-LD. Nonces would avoid that, but
@@ -33,44 +33,29 @@ const isDev = process.env.NODE_ENV === "development";
  * request, or by fetch/sendBeacon. Allowed here statically, so setting the ID
  * needs no config change; without the ID nothing loads from these hosts.
  *
- * Paddle Billing (paid alerts; allowed in sandbox and production so the
- * switch needs no config change). Hosts taken from Paddle's docs and from
- * Paddle.js v2 itself (cdn.paddle.com/paddle/v2/paddle.js):
- *  - script: Paddle.js from cdn.paddle.com; on live accounts Paddle.js also
- *    loads Paddle Retain (public.profitwell.com), which reports to
- *    www2.profitwell.com.
- *  - style/img: checkout button CSS and images from cdn.paddle.com or
- *    sandbox-cdn.paddle.com.
- *  - frame: the overlay checkout iframe (buy.paddle.com /
- *    sandbox-buy.paddle.com) and its error page on the CDN. Card-network and
- *    wallet frames are nested inside Paddle's frame, under Paddle's own policy.
- *  - connect: price and transaction previews from api.paddle.com /
- *    sandbox-api.paddle.com.
- *  - form-action: "Manage billing" redirects to the customer portal; without
- *    JavaScript that is a form submission redirect, which form-action covers.
+ * Stripe (paid alerts, Managed Payments): nothing from Stripe loads on these pages. The checkout
+ * opens on checkout.stripe.com (the browser is sent there), and "Manage billing" / "Cancel plan"
+ * on billing.stripe.com. Only form-action lists them: without JavaScript a server action that
+ * sends the browser there is a form submission redirect, which form-action covers.
  */
 const UET = "https://bat.bing.com https://bat.bing.net";
 const META_SCRIPT = "https://connect.facebook.net";
 const META_BEACON = "https://www.facebook.com";
-const PADDLE_CDN = "https://cdn.paddle.com https://sandbox-cdn.paddle.com";
-const PADDLE_SCRIPT = "https://cdn.paddle.com https://public.profitwell.com";
-const PADDLE_FRAME = `https://buy.paddle.com https://sandbox-buy.paddle.com ${PADDLE_CDN}`;
-const PADDLE_CONNECT = "https://api.paddle.com https://sandbox-api.paddle.com https://www2.profitwell.com";
-const PADDLE_PORTAL = "https://customer-portal.paddle.com https://sandbox-customer-portal.paddle.com";
+const STRIPE_PAGES = "https://checkout.stripe.com https://billing.stripe.com";
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${UET} ${META_SCRIPT} ${PADDLE_SCRIPT}${isDev ? " 'unsafe-eval'" : ""}`,
-  `style-src 'self' 'unsafe-inline' ${PADDLE_CDN}`,
-  `img-src 'self' data: blob: ${UET} ${META_BEACON} ${PADDLE_CDN}`,
+  `script-src 'self' 'unsafe-inline' ${UET} ${META_SCRIPT}${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: ${UET} ${META_BEACON}`,
   "font-src 'self' data:",
-  `connect-src 'self' ${UET} ${META_SCRIPT} ${META_BEACON} ${PADDLE_CONNECT}${isDev ? " ws: wss:" : ""}`,
-  `frame-src ${PADDLE_FRAME}`,
+  `connect-src 'self' ${UET} ${META_SCRIPT} ${META_BEACON}${isDev ? " ws: wss:" : ""}`,
+  "frame-src 'none'",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "media-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  `form-action 'self' ${PADDLE_PORTAL}`,
+  `form-action 'self' ${STRIPE_PAGES}`,
   "frame-ancestors 'self'",
 ].join("; ");
 
@@ -81,8 +66,7 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  // Paddle's checkout iframe asks for the Payment Request API (allow="payment") for Apple Pay / Google Pay.
-  { key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://buy.paddle.com" "https://sandbox-buy.paddle.com"), usb=()' },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
 ];
 
 /**
@@ -174,6 +158,8 @@ const nextConfig: NextConfig = {
   // webhooks, one-click unsubscribe in older emails) send POST requests, which a redirect would break.
   async redirects() {
     return [
+      // Paddle's old payment-link page (payments now go through Stripe, which has its own pages).
+      { source: "/account/pay", destination: "/account/login", permanent: false },
       {
         source: "/:path((?!api/).*)",
         has: [{ type: "host", value: "postbird.nuevanova.com" }],

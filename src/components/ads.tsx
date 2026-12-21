@@ -219,7 +219,7 @@ export function metaMatchValue(): string {
 
 /**
  * Conversions, by their UET action name, that also go to Meta as a standard event. The free
- * weekly email sign-up is Meta's "Lead"; a completed Paddle checkout is "StartTrial" or "Purchase".
+ * weekly email sign-up is Meta's "Lead"; a completed Stripe checkout is "StartTrial" or "Purchase".
  * (Early access, "trial_signup", isn't sent to Meta.)
  */
 const META_CONVERSIONS: Record<string, MetaEvent> = { subscribe: "Lead", begin_trial: "StartTrial", purchase: "Purchase" };

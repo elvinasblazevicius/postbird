@@ -1,23 +1,22 @@
 /**
- * "Cancel plan" on the account page: createCancelSession asks Paddle for a portal session for the
- * subscription and returns its cancel deep link (or the overview when Paddle gives none), after
+ * "Cancel plan" on the account page: createCancelSession asks Stripe for a customer portal session
+ * that opens on cancelling the subscription (flow subscription_cancel) and returns its link, after
  * checking both ids; cancelPlanAction checks the account link, the plan, the API key, the rate
- * limit and the Paddle customer before anything is opened. Paddle's API is a stubbed fetch; the
+ * limit and the Stripe customer before anything is opened. Stripe's API is a stubbed fetch; the
  * account lookup, rate limit and customer check are mocked. No database needed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const CUSTOMER = "ctm_01hv6y1jedq4p1n0yqn5ba3kd4";
+const CUSTOMER = "cus_Q1hv6y1jedq4p1";
 const SUB = "sub_01hv8x29kz0t586xy6zn1a62ny";
 const OTHER_SUB = "sub_01hv8x29kz0t586xy6zn1a62nz";
-const OVERVIEW = "https://customer-portal.paddle.com/cpl_01/overview";
-const CANCEL = `https://customer-portal.paddle.com/cpl_01/subscriptions/${SUB}/cancel`;
+const CANCEL = "https://billing.stripe.com/p/session/test_cancel01";
 
 const mocks = vi.hoisted(() => ({
   account: null as null | { paddle_subscription_id: string | null; id?: number; billing_status?: string },
   lookupFails: false,
   limit: "ok" as "ok" | "limited" | "error",
-  customer: "ctm_01hv6y1jedq4p1n0yqn5ba3kd4" as string | null,
+  customer: "cus_Q1hv6y1jedq4p1" as string | null,
   redirectedTo: null as string | null,
   stored: [] as unknown[][],
   storeFails: false,
@@ -45,7 +44,7 @@ describe("cancel deep link", () => {
 
   beforeEach(() => {
     calls.length = 0;
-    process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
     mocks.account = { paddle_subscription_id: SUB };
     mocks.lookupFails = false;
     mocks.limit = "ok";
@@ -53,46 +52,51 @@ describe("cancel deep link", () => {
     mocks.redirectedTo = null;
     mocks.stored = [];
     mocks.storeFails = false;
-    reply = () => Response.json({ data: { urls: { general: { overview: OVERVIEW }, subscriptions: [{ id: SUB, cancel_subscription: CANCEL }] } } });
+    reply = () => Response.json({ id: "bps_01", object: "billing_portal.session", url: CANCEL });
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      calls.push({ url: String(url), method: init?.method ?? "GET", body: init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null });
       return reply();
     });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete process.env.PADDLE_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
   });
 
   describe("createCancelSession", () => {
-    it("asks for a portal session for this one subscription and returns its cancel link", async () => {
-      const { createCancelSession } = await import("@/lib/billing/paddle");
-      expect(await createCancelSession(CUSTOMER, SUB)).toBe(CANCEL);
-      expect(calls).toEqual([{ url: `https://sandbox-api.paddle.com/customers/${CUSTOMER}/portal-sessions`, method: "POST", body: { subscription_ids: [SUB] } }]);
+    const RETURN = "http://localhost:3000/account";
+    it("asks for a portal session that opens on cancelling this one subscription and returns its link", async () => {
+      const { createCancelSession } = await import("@/lib/billing/stripe");
+      expect(await createCancelSession(CUSTOMER, SUB, RETURN)).toBe(CANCEL);
+      expect(calls).toEqual([{
+        url: "https://api.stripe.com/v1/billing_portal/sessions", method: "POST",
+        body: {
+          customer: CUSTOMER, return_url: RETURN,
+          "flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": SUB,
+          "flow_data[after_completion][type]": "redirect", "flow_data[after_completion][redirect][return_url]": RETURN,
+        },
+      }]);
     });
 
-    it("falls back to the portal overview when Paddle gives no cancel link for the subscription", async () => {
-      const { createCancelSession } = await import("@/lib/billing/paddle");
-      reply = () => Response.json({ data: { urls: { general: { overview: OVERVIEW }, subscriptions: [{ id: SUB }] } } });
-      expect(await createCancelSession(CUSTOMER, SUB)).toBe(OVERVIEW);
-      // Another subscription's cancel link is never used.
-      reply = () => Response.json({ data: { urls: { general: { overview: OVERVIEW }, subscriptions: [{ id: OTHER_SUB, cancel_subscription: "https://customer-portal.paddle.com/other/cancel" }] } } });
-      expect(await createCancelSession(CUSTOMER, SUB)).toBe(OVERVIEW);
+    it("throws when Stripe returns no link", async () => {
+      const { createCancelSession } = await import("@/lib/billing/stripe");
+      reply = () => Response.json({ id: "bps_01" });
+      await expect(createCancelSession(CUSTOMER, SUB, RETURN)).rejects.toThrow("Stripe returned no portal link");
     });
 
-    it("checks both ids before calling Paddle", async () => {
-      const { createCancelSession } = await import("@/lib/billing/paddle");
-      await expect(createCancelSession("ctm_short", SUB)).rejects.toThrow("Invalid Paddle customer id");
-      await expect(createCancelSession(`${CUSTOMER}/../x`, SUB)).rejects.toThrow("Invalid Paddle customer id");
-      await expect(createCancelSession(CUSTOMER, "sub_NOTLOWERCASE0000000000000000")).rejects.toThrow("Invalid Paddle subscription id");
-      await expect(createCancelSession(CUSTOMER, "pri_01hv8x29kz0t586xy6zn1a62ny")).rejects.toThrow("Invalid Paddle subscription id");
+    it("checks both ids before calling Stripe", async () => {
+      const { createCancelSession } = await import("@/lib/billing/stripe");
+      await expect(createCancelSession("cus_x", SUB, RETURN)).rejects.toThrow("Invalid Stripe customer id");
+      await expect(createCancelSession(`${CUSTOMER}/../x`, SUB, RETURN)).rejects.toThrow("Invalid Stripe customer id");
+      await expect(createCancelSession(CUSTOMER, "sub_bad/../x", RETURN)).rejects.toThrow("Invalid Stripe subscription id");
+      await expect(createCancelSession(CUSTOMER, "price_01hv8x29kz0t586xy6zn1a62ny", RETURN)).rejects.toThrow("Invalid Stripe subscription id");
       expect(calls).toEqual([]);
     });
 
-    it("an error from Paddle carries the status and code only", async () => {
-      const { createCancelSession } = await import("@/lib/billing/paddle");
-      reply = () => Response.json({ error: { code: "forbidden" } }, { status: 403 });
-      await expect(createCancelSession(CUSTOMER, SUB)).rejects.toThrow("Paddle API returned HTTP 403 (forbidden)");
+    it("an error from Stripe carries the status and code only", async () => {
+      const { createCancelSession } = await import("@/lib/billing/stripe");
+      reply = () => Response.json({ error: { code: "secret_key_required", type: "invalid_request_error", message: "rk_test_0123456789 lacks…" } }, { status: 403 });
+      await expect(createCancelSession(CUSTOMER, SUB, RETURN)).rejects.toThrow(/^Stripe API returned HTTP 403 \(secret_key_required\)$/);
     });
   });
 
@@ -108,7 +112,7 @@ describe("cancel deep link", () => {
       }
     };
 
-    it("opens Paddle's cancel page for the subscription", async () => {
+    it("opens Stripe's cancel page for the subscription", async () => {
       expect(await run()).toBe("redirected");
       expect(mocks.redirectedTo).toBe(CANCEL);
       expect(calls).toHaveLength(1);
@@ -132,7 +136,7 @@ describe("cancel deep link", () => {
       expect(mocks.stored).toEqual([]);
     });
 
-    it("still opens Paddle when the reason can't be stored, and stores nothing when Paddle couldn't be opened", async () => {
+    it("still opens Stripe when the reason can't be stored, and stores nothing when Stripe couldn't be opened", async () => {
       const f = form();
       f.set("reason", "few");
       mocks.storeFails = true;
@@ -143,21 +147,20 @@ describe("cancel deep link", () => {
       expect(mocks.stored).toEqual([]);
     });
 
-    it("opens the overview when Paddle gives no cancel link", async () => {
-      reply = () => Response.json({ data: { urls: { general: { overview: OVERVIEW }, subscriptions: [] } } });
+    it("comes back to the account page after cancelling", async () => {
       expect(await run()).toBe("redirected");
-      expect(mocks.redirectedTo).toBe(OVERVIEW);
+      expect((calls[0].body as Record<string, string>)["flow_data[after_completion][redirect][return_url]"]).toMatch(/\/account$/);
     });
 
-    it("stops before Paddle: invalid link, no plan, no API key, rate limit, unverified customer", async () => {
+    it("stops before Stripe: invalid link, no plan, no API key, rate limit, unverified customer", async () => {
       mocks.account = null;
       expect(await run()).toEqual({ status: "error", message: "This account link isn't valid any more. Ask for a new one below." });
       mocks.account = { paddle_subscription_id: null };
       expect(await run()).toEqual({ status: "error", message: "There's no plan to cancel for this address." });
       mocks.account = { paddle_subscription_id: SUB };
-      delete process.env.PADDLE_API_KEY;
+      delete process.env.STRIPE_SECRET_KEY;
       expect(await run()).toMatchObject({ status: "error", message: expect.stringContaining("Billing management isn't available") });
-      process.env.PADDLE_API_KEY = "pdl_sdbx_apikey_test_0123456789";
+      process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
       mocks.limit = "limited";
       expect(await run()).toEqual({ status: "error", message: "Too many attempts. Please try again later." });
       mocks.limit = "error";
@@ -171,7 +174,7 @@ describe("cancel deep link", () => {
       expect(mocks.redirectedTo).toBeNull();
     });
 
-    it("a failed Paddle call asks to try again and redirects nowhere", async () => {
+    it("a failed Stripe call asks to try again and redirects nowhere", async () => {
       reply = () => Response.json({ error: { code: "internal_error" } }, { status: 500 });
       expect(await run()).toEqual({ status: "error", message: "We couldn't open billing just now. Please try again in a minute." });
       expect(mocks.redirectedTo).toBeNull();

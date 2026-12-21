@@ -53,9 +53,9 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
     process.env.RESEND_API_KEY = "re_test_stub";
     process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
     // Billing live, so the weekly email offers the free trial.
-    process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN = "test_client_token";
-    process.env.NEXT_PUBLIC_PADDLE_PRICE_MONTHLY = "pri_monthly_unused";
-    process.env.NEXT_PUBLIC_PADDLE_PRICE_QUARTERLY = "pri_quarterly_unused";
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY = "price_monthlyUnused1";
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_QUARTERLY = "price_quarterlyUnused1";
+    process.env.STRIPE_SECRET_KEY = "rk_test_0123456789";
 
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const u = String(url);
@@ -65,6 +65,8 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
         for (const m of Array.isArray(body) ? body : [body]) sent.push({ to: m.to[0], subject: m.subject, text: m.text, html: m.html, headers: m.headers, key });
         return new Response(JSON.stringify({ id: "stub" }), { status: 200, headers: { "content-type": "application/json" } });
       }
+      // Stripe: the checkout page a continue link prepares.
+      if (u === "https://api.stripe.com/v1/checkout/sessions") return Response.json({ id: "cs_test_weekly", url: "https://checkout.stripe.com/c/pay/cs_test_weekly" });
       throw new Error(`unexpected fetch in test: ${u}`);
     });
 

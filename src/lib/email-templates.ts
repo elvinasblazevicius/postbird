@@ -421,7 +421,7 @@ export function accountLinkEmail(opts: { accountUrl: string; unsubscribeUrl: str
     : purpose === "cancel"
     ? {
         subject: `Your link to cancel your ${siteConfig.name} plan`,
-        lead: `Here is the link to your ${siteConfig.name} account. To cancel your plan, open it and choose “Cancel plan”: it opens the cancel page of Paddle, our reseller. You keep alerts until the end of the period you've paid for and aren't charged again.`,
+        lead: `Here is the link to your ${siteConfig.name} account. To cancel your plan, open it and choose “Cancel plan”: it opens Stripe’s page to cancel. You keep alerts until the end of the period you've paid for and aren't charged again.`,
         button: "Open my account to cancel",
       }
     : purpose === "already"
@@ -477,8 +477,8 @@ export function checkoutLinkEmail(opts: { continueUrl: string; hours: number }) 
 
 /**
  * A second plan for one address (two checkouts finished at about the same time) was canceled in
- * Paddle at once and never applied: tell the customer, and how to get a charge back. Replies go to
- * the contact address (see replyTo in src/lib/email.ts); the owner refunds it in Paddle.
+ * Stripe at once and never applied: tell the customer, and how to get a charge back. Replies go to
+ * the contact address (see replyTo in src/lib/email.ts); the owner refunds it in Stripe.
  */
 export function duplicatePlanEmail() {
   const plan = siteConfig.premium.name;
@@ -697,7 +697,7 @@ export function trialReminderEmail(opts: { plan: string; price: string; chargeDa
     `<h1 style="font-family:${FONT};font-size:24px;line-height:1.3;margin:0 0 12px">Your free trial ends on ${esc(date)}</h1>
      ${lines.map((l) => `<p style="font-size:16px;line-height:1.6;margin:0 0 12px">${esc(l)}</p>`).join("")}
      <p style="margin:8px 0 20px">${button(opts.accountUrl, "Cancel or manage my plan")}</p>
-     <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">Billing is handled by Paddle, our reseller. ${planLinkNoteHtml("button")}</p>`,
+     <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">Payments are handled by Stripe: receipts come from Link, Stripe’s merchant of record service. ${esc(CARD_STATEMENT_LINE)} ${planLinkNoteHtml("button")}</p>`,
     planFooter(opts.accountUrl),
     `Your first payment of ${opts.price} is taken that day unless you cancel before.`,
   );

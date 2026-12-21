@@ -23,7 +23,7 @@ export default function RefundsPage() {
     <>
       <PageHeader title="Refunds" crumbs={[{ href: "/", label: "Home" }, { href: "/refunds", label: "Refunds" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 9 November 2026</p>
+        <p className="text-sm text-slate">Last updated 21 December 2026</p>
         {BILLING_LIVE ? null : (
           <p className="rounded-xl bg-mist px-4 py-3">
             Paid email alerts aren&apos;t open yet and nothing is charged. This policy will apply once they are.
@@ -35,7 +35,7 @@ export default function RefundsPage() {
           doesn&apos;t refund a charge by itself; to get one back, email us as above.
         </p>
         <p className="text-sm text-slate">
-          {siteConfig.name} is run by {siteConfig.operator.name}. Payments are handled by Paddle.com, our merchant of record. Full terms:{" "}
+          {siteConfig.name} is run by {siteConfig.operator.name}. Payments are handled by Stripe: your purchase is &ldquo;Sold through Link&rdquo;, Stripe&apos;s merchant of record service. Full terms:{" "}
           <Link href="/terms" className="text-accent underline">Terms of use</Link>.
         </p>
       </div>

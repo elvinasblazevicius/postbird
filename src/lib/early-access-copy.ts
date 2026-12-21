@@ -18,18 +18,19 @@ export const trialButton = `Try ${siteConfig.premium.name} free for ${siteConfig
 
 /**
  * Tax wording wherever a price is shown with billing live. True whichever tax
- * mode the Paddle prices use (Paddle → Settings → Sales tax: prices
- * include tax, or tax is added at checkout): README section 6 says to check it.
+ * behaviour the Stripe prices use (Stripe → Settings → Tax: "Include tax in prices", or tax added
+ * at checkout, the default for Managed Payments): the README's billing setup says to check it.
  */
-export const TAX_LINE = "Prices in US dollars. Depending on where you live, VAT or sales tax is included or added; Paddle shows the exact total before you pay.";
+export const TAX_LINE = "Prices are set in US dollars; Stripe may show and charge the equivalent in your local currency. Depending on where you live, VAT or sales tax is included or added; Stripe shows the exact total before you pay.";
 
 /** After a US-dollar amount in an email ("$19.99 every 3 months (VAT or sales tax included or added, depending on where you live)"). */
 /**
- * What a card statement shows for a Paddle charge: "PADDLE.NET*" and the seller name set in
- * Paddle's checkout settings (Paddle help, "What will customers see on their statement?", checked
- * 9 November 2026). Used on /pricing and in the welcome email.
+ * What a card statement shows for a Managed Payments charge: "LINK.COM*" and the statement
+ * descriptor set in Stripe (Settings → Business → Public details; Stripe's "How Managed Payments
+ * works", checked 20 December 2026). The README's billing setup sets it to 193 FLAGS. Used on
+ * /pricing and in the welcome email.
  */
-export const CARD_STATEMENT_LINE = "Your card statement will show PADDLE.NET* NUEVANOVA.";
+export const CARD_STATEMENT_LINE = "Your card statement will show LINK.COM* 193 FLAGS.";
 export const EMAIL_TAX_NOTE = "(VAT or sales tax included or added, depending on where you live)";
 
 /** The words the trial line sets in bold. */
@@ -64,7 +65,7 @@ export const UNCONFIRMED_CANCEL_DAYS = 2;
 export const CONFIRM_WITHIN_DAYS = siteConfig.premium.trialDays - UNCONFIRMED_CANCEL_DAYS;
 
 /** After checkout from the public form: the trial runs, and the address must be confirmed. */
-export const CONFIRM_FIRST_DONE = `Confirm your address within ${CONFIRM_WITHIN_DAYS} days to start your alerts; if you don't, we cancel the trial and you pay nothing.`;
+export const CONFIRM_FIRST_DONE = `If you don't confirm your address within ${CONFIRM_WITHIN_DAYS} days, we cancel the trial and you pay nothing.`;
 
 /** One free trial per email address (terms, pricing FAQ). */
 export const ONE_TRIAL_RULE = "One free trial per email address, counting forms like name+tag@ and dotted Gmail addresses as the same address. If you've had a trial before, your plan starts and is charged straight away.";

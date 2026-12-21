@@ -440,6 +440,10 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 html[data-premium] [data-premium-promo] { display: none; }
 /* …and a list row holding only such a promotion (a partner row in search results), so the list keeps even gaps. */
 html[data-premium] li:has(> [data-premium-promo]:only-child) { display: none; }
+/* …a wrapper holding only one (the EPSO book above a guide), so no empty margin is left; and when a hidden promotion
+   opened a column, the block after it takes its place at the top (the EPSO book on EU vacancy pages). */
+html[data-premium] div:has(> [data-premium-promo]:only-child) { display: none; }
+html[data-premium] [data-premium-promo]:first-child + * { margin-top: 0; }
 html:not([data-premium]) [data-premium-only] { display: none; }
 /* Phones under 500px wide, signed in: the header's "Get job alerts" becomes its envelope (name kept for screen
    readers), so the account button fits beside it (src/components/site-header.tsx). */

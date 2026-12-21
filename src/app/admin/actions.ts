@@ -296,14 +296,14 @@ export async function notifyWaitlistAction(form: FormData): Promise<void> {
 export type SelfCheckState = { checked: boolean; items: { name: string; ok: boolean; detail: string }[] };
 
 /**
- * "Billing self-check": two harmless reads with the Paddle API key (the monthly
+ * "Billing self-check": harmless reads with the Stripe key (the monthly
  * price and one customer) that show which permission is missing, if any.
  */
 export async function billingSelfCheckAction(): Promise<SelfCheckState> {
   await requireAdmin();
-  const { billingSelfCheck } = await import("@/lib/billing/paddle");
-  const { PADDLE_PRICE_MONTHLY } = await import("@/lib/billing/live");
-  return { checked: true, items: await billingSelfCheck(PADDLE_PRICE_MONTHLY) };
+  const { billingSelfCheck } = await import("@/lib/billing/stripe");
+  const { STRIPE_PRICE_MONTHLY } = await import("@/lib/billing/live");
+  return { checked: true, items: await billingSelfCheck(STRIPE_PRICE_MONTHLY) };
 }
 
 export type MetaCheckState = { ok: boolean; detail: string; code?: string } | null;
@@ -322,7 +322,8 @@ export async function resolveBillingFlagAction(form: FormData): Promise<void> {
   await requireAdmin();
   const subscriptionId = String(form.get("subscription_id") ?? "").slice(0, 100);
   const kind = String(form.get("kind") ?? "");
-  if (/^sub_[a-z\d]{26}$/.test(subscriptionId) && isBillingFlagKind(kind)) {
+  const { SUB_ID_RE } = await import("@/lib/billing/stripe");
+  if (SUB_ID_RE.test(subscriptionId) && isBillingFlagKind(kind)) {
     // A cancel the daily job still retries can't be marked dealt with (the admin shows "Cancel still pending").
     const { pendingCancels } = await import("@/lib/billing/subscriptions");
     const pending = await pendingCancels({ only: [subscriptionId] });
@@ -371,10 +372,10 @@ export async function approveTestimonialAction(form: FormData): Promise<void> {
 }
 
 /**
- * Admin → Subscribers: cancels a subscriber's plan in Paddle when they ask by email. "period": at
- * the end of the current period or free trial (no further charge); "now": at once. Paddle's
- * webhook then updates the subscriber. A subscription Paddle doesn't know (404, e.g. one made in
- * Paddle's test mode before payments went live) is marked as ended here instead.
+ * Admin → Subscribers: cancels a subscriber's plan in Stripe when they ask by email. "period": at
+ * the end of the current period or free trial (no further charge); "now": at once. Stripe's
+ * webhook then updates the subscriber. A subscription Stripe doesn't know (404, e.g. one made in
+ * Stripe's test mode before payments went live) is marked as ended here instead.
  */
 export async function adminCancelPlanAction(form: FormData): Promise<void> {
   await requireAdmin();
@@ -383,16 +384,16 @@ export async function adminCancelPlanAction(form: FormData): Promise<void> {
   if (id === null || form.get("confirm") !== "on") redirect(subscribersNote("Tick the box to confirm the cancellation."));
   const [s] = await sql<{ paddle_subscription_id: string | null; billing_status: string | null }[]>`
     select paddle_subscription_id, billing_status from subscribers where id = ${id}`;
-  if (!s?.paddle_subscription_id) redirect(subscribersNote("This subscriber has no Paddle subscription."));
-  const { cancelSubscription, PaddleApiError } = await import("@/lib/billing/paddle");
+  if (!s?.paddle_subscription_id) redirect(subscribersNote("This subscriber has no Stripe subscription."));
+  const { cancelSubscription, StripeApiError } = await import("@/lib/billing/stripe");
   let msg: string;
   try {
     await cancelSubscription(s.paddle_subscription_id, when);
-    msg = when === "immediately" ? "Plan canceled now in Paddle." : "Plan set to end at the end of its period in Paddle: no further charge.";
+    msg = when === "immediately" ? "Plan canceled now in Stripe." : "Plan set to end at the end of its period in Stripe: no further charge.";
   } catch (e) {
-    if (e instanceof PaddleApiError && e.status === 404) {
+    if (e instanceof StripeApiError && e.status === 404) {
       await sql`update subscribers set billing_status = 'canceled', canceled_at = coalesce(canceled_at, now()) where id = ${id}`;
-      msg = "Paddle doesn't know this subscription (made in test mode?): marked as ended here.";
+      msg = "Stripe doesn't know this subscription (made in test mode?): marked as ended here.";
     } else {
       console.error("admin cancel failed", (e as Error).message);
       msg = `Cancel failed: ${(e as Error).message.replace(/\s+/g, " ").slice(0, 80)}`;

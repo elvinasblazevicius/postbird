@@ -5,7 +5,7 @@ import { Flag } from "@/components/flag";
 import { sql } from "@/lib/db";
 import { registerOwnerNetwork } from "@/lib/analytics";
 import { isEmailConfigured } from "@/lib/email";
-import { BILLING_LIVE, PADDLE_ENV } from "@/lib/billing/live";
+import { BILLING_LIVE, STRIPE_MODE } from "@/lib/billing/live";
 import { checkMarkerKey } from "@/lib/billing/trial-markers";
 import { pendingCancels, type PendingCancel } from "@/lib/billing/subscriptions";
 import { readOpenOpsEvents, type OpsEvent } from "@/lib/ops-events";
@@ -27,7 +27,7 @@ import { recentCapiEvents } from "@/lib/meta-capi";
 import { requireAdmin } from "./guard";
 import { ADMIN_TZ, PERIODS, periodOf, type Range } from "./period";
 import { planEmailProblems } from "./subscriber-list";
-import { A, AdminShell, Card, Fold, fmtDateTime, olderThanHours, Stat, StatusPill, SyncNowForm, Table, tap, triggerWords, weekWords } from "./ui";
+import { A, AdminShell, Card, columnMax, Fold, fmtDateTime, NumCell, olderThanHours, Stat, StatusPill, SyncNowForm, Table, tap, triggerWords, weekWords } from "./ui";
 
 export const dynamic = "force-dynamic";
 
@@ -230,7 +230,7 @@ export default async function AdminHome({ searchParams }: Props) {
   // Subscriptions the webhook held back or couldn't fully check (see db/migrations/010_billing_integrity.sql).
   // A cancel the daily job still retries shows "Cancel still pending" instead of "Mark dealt with",
   // and stays listed even if it was marked dealt with before.
-  const pending = await attempt(failures, "cancellations still waiting in Paddle", () => pendingCancels({ limit: 50 }), [] as PendingCancel[]);
+  const pending = await attempt(failures, "cancellations still waiting in Stripe", () => pendingCancels({ limit: 50 }), [] as PendingCancel[]);
   const pendingKeys = new Set(pending.map((p) => `${p.subscription_id}|${p.kind}`));
   const [flags, opsEvents, markerKey, dailyJob, stale, lastDigest] = await Promise.all([
     attempt(failures, "billing flags", () => sql<BillingFlag[]>`
@@ -287,7 +287,7 @@ export default async function AdminHome({ searchParams }: Props) {
   const link = "underline";
   // Money first: a payment that failed, then emails that didn't go out.
   if (now.overdue) {
-    warnings.push(<>{now.overdue} {now.overdue === 1 ? "plan has" : "plans have"} a failed or paused payment. <A href="/admin/subscribers?plan=overdue#list" className={link}>See who</A>; Paddle shows why, and retries a failed card itself.</>);
+    warnings.push(<>{now.overdue} {now.overdue === 1 ? "plan has" : "plans have"} a failed or paused payment. <A href="/admin/subscribers?plan=overdue#list" className={link}>See who</A>; Stripe shows why, and retries a failed card itself.</>);
   }
   if (emailProblems) {
     warnings.push(<>{emailProblems} {emailProblems === 1 ? "person on a plan has" : "people on a plan have"} an address that bounced or reported our email as spam, so their alerts no longer arrive. <A href="/admin/subscribers?status=problem#list" className={link}>See who</A>, and write to them another way or cancel the plan.</>);
@@ -355,6 +355,13 @@ export default async function AdminHome({ searchParams }: Props) {
 
   // Newest first; hours with no activity are left out. Only the last 7 rows unless asked for all.
   const dayRows = [...daily].reverse().filter((d) => !period.hourly || d.pageviews + d.job_views + d.apply + d.book + d.partner + d.signups + d.trials + d.paid > 0);
+  // Each table's numbers in column order, and each column's largest value, for the shading (NumCell).
+  const dayCells = (d: (typeof daily)[number]) => [d.visitors, d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.partner, d.signups, d.trials, d.paid];
+  const dayMax = columnMax(dayRows, dayCells);
+  const countryCells = (c: (typeof countries)[number]) => [c.visitors, c.organic, c.ads, c.returning, c.job_views, c.applies];
+  const countryMax = columnMax(countries, countryCells);
+  const catMax = columnMax(topCats, (c) => [c.views, c.applies]);
+  const orgMax = columnMax(topOrgs, (o) => [o.views, o.applies]);
   const timeLabel = (d: { day: string }) => (period.hourly ? d.day : dayLabel(d.day));
   const showAllDays = sp.rows === "all";
   const rate = share;
@@ -416,13 +423,13 @@ export default async function AdminHome({ searchParams }: Props) {
           {flags.length ? (
             <div className={warnings.length || opsEvents.length ? "mt-4" : ""}>
               <h3 className="mb-2 text-sm font-semibold text-ink">Payments to check ({flags.length})</h3>
-              <Table stack head={["When", "What", "Subscriber", "Paddle subscription", "Details", ""]}>
+              <Table stack head={["When", "What", "Subscriber", "Stripe subscription", "Details", ""]}>
                 {flags.map((f) => (
                   <tr key={`${f.subscription_id}|${f.kind}`}>
                     <td data-label="When" className="px-4 py-2 whitespace-nowrap">{fmtDateTime(f.updated_at)}</td>
                     <td data-label="What" className="px-4 py-2">{FLAG_LABELS[f.kind] ?? f.kind}</td>
                     <td data-label="Subscriber" className="px-4 py-2">{f.email ?? "—"}</td>
-                    <td data-label="Paddle subscription" className="px-4 py-2 font-mono text-xs">{f.subscription_id}{f.customer_id ? <><br />{f.customer_id}</> : null}</td>
+                    <td data-label="Stripe subscription" className="px-4 py-2 font-mono text-xs">{f.subscription_id}{f.customer_id ? <><br />{f.customer_id}</> : null}</td>
                     <td data-label={f.detail ? "Details" : undefined} className="px-4 py-2">{f.detail}</td>
                     <td className="px-4 py-2">
                       {pendingKeys.has(`${f.subscription_id}|${f.kind}`) ? (
@@ -457,7 +464,7 @@ export default async function AdminHome({ searchParams }: Props) {
       ) : null}
 
       <h2 className="text-xl font-semibold text-ink">Now</h2>
-      <p className="mt-1 text-sm text-slate">How things stand at this moment, whatever period is chosen below. Paid plans: {BILLING_LIVE ? `Paddle (${PADDLE_ENV})` : "payments not switched on"}.</p>
+      <p className="mt-1 text-sm text-slate">How things stand at this moment, whatever period is chosen below. Paid plans: {BILLING_LIVE ? `Stripe (${STRIPE_MODE} mode)` : "payments not switched on"}.</p>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Alert subscribers" value={now.subscribers} hint={`confirmed; ${now.pending} more awaiting confirmation; ${now.unsubscribed} unsubscribed (an unsubscribed address is deleted after 30 days)`} />
         <Stat label="In free trial" value={now.trialing} hint="card on file, not charged yet" />
@@ -471,7 +478,7 @@ export default async function AdminHome({ searchParams }: Props) {
           className="max-sm:col-span-2"
           label="Income per month from paid plans"
           value={money(revenue.mrr, revenue.currency)}
-          hint={`in US dollars, from the ${now.paying} paying ${now.paying === 1 ? "plan" : "plans"}: the monthly price, and a third of the 3-month price; before Paddle's fees and tax${revenue.ifTrialsConvert ? `. ${money(revenue.ifTrialsConvert, revenue.currency)} more if today's trials all become paid` : ""}`}
+          hint={`in US dollars, from the ${now.paying} paying ${now.paying === 1 ? "plan" : "plans"}: the monthly price, and a third of the 3-month price; before Stripe's fees and tax${revenue.ifTrialsConvert ? `. ${money(revenue.ifTrialsConvert, revenue.currency)} more if today's trials all become paid` : ""}`}
         />
         <Stat label="Trials that became paid" value={share(funnel.trialOutcome.paid, funnel.trialOutcome.finished)} hint={trialOutcomeWords(funnel)} />
         <Stat label="Paid plans lost, last 30 days" value={share(funnel.churn30.lost, funnel.churn30.base)} hint={churnWords(funnel)} />
@@ -491,7 +498,7 @@ export default async function AdminHome({ searchParams }: Props) {
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label={oneDay ? "Visitors not from ads" : "Visits not from ads"} value={<>{ev.visitors - ev.ads}<Change now={ev.visitors - ev.ads} before={prev.visitors - prev.ads} /></>} hint={`search engines, direct visits, other sites; ${ev.ads} more came from ads. ▲▼ compare with the ${oneDay ? "day" : `${period.days} days`} before`} />
-        <Stat label="Page views" value={ev.pageviews} hint="every page opened, by anyone" />
+        <Stat label="Page views" value={ev.pageviews} hint="every page a person opened" />
         <Stat label="Apply clicks" value={<>{ev.apply}<Change now={ev.apply} before={prev.apply} /></>} hint={`${ev.apply_email} of them from emails; on the site, ${rate(ev.apply - ev.apply_email, ev.job_views_site)} of job views led to one`} />
         <Stat label="Job views" value={ev.job_views} hint={`${ev.searches} searches`} />
       </div>
@@ -535,9 +542,9 @@ export default async function AdminHome({ searchParams }: Props) {
           {(showAllDays ? dayRows : dayRows.slice(0, 7)).map((d) => (
             <tr key={d.day}>
               <td className="px-4 py-2 whitespace-nowrap">{period.hourly ? d.day : dayLabel(d.day)}</td>
-              <td className="px-4 py-2 tabular-nums">{d.visitors}</td>
+              <NumCell n={d.visitors} max={dayMax[0]} />
               <td className="px-4 py-2"><Countries list={d.countries} /></td>
-              {[d.visitors_new, d.visitors_returning, d.organic, d.ads, d.pageviews, d.job_views, d.apply, d.book, d.partner, d.signups, d.trials, d.paid].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {dayCells(d).slice(1).map((n, i) => <NumCell key={i} n={n} max={dayMax[i + 1]} goal={i >= 6} />)}
             </tr>
           ))}
           {daily.every((d) => d.pageviews === 0) ? <tr><td colSpan={15} className="px-4 py-3 text-slate">No visits in this period</td></tr> : null}
@@ -553,6 +560,11 @@ export default async function AdminHome({ searchParams }: Props) {
           direct visits and other sites. {AD_MEANING} Your own visits aren&apos;t counted from any browser where you
           have opened this admin page in the last year; to leave out another device, such as your phone, open the admin page on it once.
           Visits from the internet connection you open this page on are also left out for the rest of that day, including other people on the same Wi-Fi.
+          Page views, job views and searches count once the visitor uses the page (moves the mouse, scrolls, touches the screen, clicks
+          or types), so automated browsers that only load pages aren&apos;t counted; from 21 December 2026 figures are a little lower than
+          before for that reason (also visitors who leave without touching the page, and ad visits compared with Meta&apos;s and Microsoft&apos;s
+          own counts). Visits on 6–8 and 20 December 2026 that looked automated (in the United States, new, with no referring site, ad
+          or email link, and only page and job views) were taken out.
         </p>
       </Fold>
 
@@ -561,7 +573,7 @@ export default async function AdminHome({ searchParams }: Props) {
           {countries.map((c) => (
             <tr key={c.cc ?? "unknown"}>
               <td className="px-4 py-2">{c.cc ? <span className="inline-flex items-center gap-2"><Flag code={c.cc} />{countryByCode(c.cc)?.name ?? c.cc}</span> : <span className="text-slate">Not known</span>}</td>
-              {[c.visitors, c.organic, c.ads, c.returning, c.job_views, c.applies].map((n, i) => <td key={i} className="px-4 py-2 tabular-nums">{n}</td>)}
+              {countryCells(c).map((n, i) => <NumCell key={i} n={n} max={countryMax[i]} goal={i === 5} />)}
             </tr>
           ))}
           {countries.length === 0 ? <tr><td colSpan={7} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
@@ -572,11 +584,11 @@ export default async function AdminHome({ searchParams }: Props) {
       <Fold title="What visitors look at">
         <div className="grid min-w-0 gap-6 lg:grid-cols-2">
           <Table head={["Category", "Job views", "Apply clicks"]}>
-            {topCats.map((c) => <tr key={c.category}><td className="px-4 py-2">{categoryName(c.category)}</td><td className="px-4 py-2 tabular-nums">{c.views}</td><td className="px-4 py-2 tabular-nums">{c.applies}</td></tr>)}
+            {topCats.map((c) => <tr key={c.category}><td className="px-4 py-2">{categoryName(c.category)}</td><NumCell n={c.views} max={catMax[0]} /><NumCell n={c.applies} max={catMax[1]} goal /></tr>)}
             {topCats.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
           </Table>
           <Table head={["Organization", "Job views", "Apply clicks"]}>
-            {topOrgs.map((o) => <tr key={o.name}><td className="px-4 py-2">{o.name}</td><td className="px-4 py-2 tabular-nums">{o.views}</td><td className="px-4 py-2 tabular-nums">{o.applies}</td></tr>)}
+            {topOrgs.map((o) => <tr key={o.name}><td className="px-4 py-2">{o.name}</td><NumCell n={o.views} max={orgMax[0]} /><NumCell n={o.applies} max={orgMax[1]} goal /></tr>)}
             {topOrgs.length === 0 ? <tr><td colSpan={3} className="px-4 py-3 text-slate">No data yet</td></tr> : null}
           </Table>
           <Table head={["Most-applied jobs", "Apply clicks"]}>
@@ -867,7 +879,7 @@ function FunnelRow({ funnel, when, oneDay, signupsBefore, visitsBefore, visits }
 }
 
 const OPS_LABELS: Record<string, string> = {
-  webhook: "Messages from Paddle",
+  webhook: "Messages from Stripe",
   ai: "AI services",
   sync: "Scheduled import",
   emails: "Scheduled emails",
@@ -875,8 +887,8 @@ const OPS_LABELS: Record<string, string> = {
 
 const FLAG_LABELS: Record<string, string> = {
   trial_blocked: "Second free trial blocked",
-  customer_mismatch: "Paddle customer's email doesn't match",
-  customer_unverified: "Paddle customer not checked yet",
+  customer_mismatch: "Stripe customer's email doesn't match",
+  customer_unverified: "Stripe customer not checked yet",
   duplicate_subscription: "Second subscription for one address",
   trial_unconfirmed: "Trial canceled: address never confirmed",
 };
@@ -934,8 +946,8 @@ function VisitsLine({ points }: { points: { label: string; organic: number; ads:
 /**
  * Small counts over time as lines (sign-ups, trials, payments; book and partner clicks), in the same style as the
  * visitors chart: each line's total in the legend, whole-number scale, future hours left out. Every day (or hour) has a
- * hover band that lights up and shows all its numbers; on short ranges (14 points or fewer) the numbers are also written
- * above the points. Plain SVG, drawn on the server.
+ * hover band that lights up and shows all its numbers; the numbers are also written above the points where they fit
+ * (see `numbered` and the placing below). Plain SVG, drawn on the server.
  */
 function TimeChart({ title, labels, future, series }: {
   title: string;
@@ -954,6 +966,32 @@ function TimeChart({ title, labels, future, series }: {
   const path = (v: number[]) => v.slice(0, drawnCount).map((n, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(n).toFixed(1)}`).join("");
   const ticks = [0, Math.round(labels.length / 2) - 1, labels.length - 1].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
   const total = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  // Numbers above the points for up to a month of days (or a day of hours), and on longer ranges while points
+  // above zero are few enough not to crowd each other.
+  const marked = series.reduce((n, s) => n + s.values.slice(0, drawnCount).filter(Boolean).length, 0);
+  const numbered = labels.length <= 31 || marked <= 24;
+  // Where each number goes: above its dot, moved sideways only when other series also have a point that day
+  // (at most a third of a day's width), and left out when it would touch a number already placed (the hover
+  // note still has every value).
+  const step = labels.length > 1 ? (W - L - R) / (labels.length - 1) : W;
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const numberAt = new Map<string, { x: number; anchor: "start" | "middle" | "end" }>();
+  if (numbered) {
+    for (let i = 0; i < drawnCount; i++) {
+      const here = series.map((s) => ({ s, v: s.values[i] })).filter((p) => p.v);
+      here.forEach(({ s, v }, j) => {
+        const shift = here.length > 1 ? (j - (here.length - 1) / 2) * Math.min(9, step / 3 / Math.max(1, (here.length - 1) / 2)) : 0;
+        const anchor = i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle";
+        const cx = x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + shift;
+        const w = String(v).length * 6.5 + 3;
+        const x0 = anchor === "start" ? cx : anchor === "end" ? cx - w : cx - w / 2;
+        const box = { x0, x1: x0 + w, y0: y(v) - 16, y1: y(v) - 6 };
+        if (placed.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) return;
+        placed.push(box);
+        numberAt.set(`${s.name}|${i}`, { x: cx, anchor });
+      });
+    }
+  }
   return (
     <Card className="max-sm:p-4">
       <div className="text-sm text-slate">{title}</div>
@@ -975,14 +1013,14 @@ function TimeChart({ title, labels, future, series }: {
         {series.map((s) => (
           <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2.2" strokeDasharray={s.dashed ? "5 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />
         ))}
-        {/* A dot on every point above zero, and on short ranges its number above it. */}
-        {series.map((s, k) =>
+        {/* A dot on every point above zero, with its number above it (see `numbered`). */}
+        {series.map((s) =>
           s.values.slice(0, drawnCount).map((v, i) =>
             v ? (
               <g key={`${s.name}${i}`} aria-hidden="true">
                 <circle cx={x(i)} cy={y(v)} r="2.8" fill={s.color} />
-                {labels.length <= 14 ? (
-                  <text x={x(i) + (i === 0 ? 4 : i === labels.length - 1 ? -4 : 0) + (k - (series.length - 1) / 2) * 9} y={y(v) - 6} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
+                {numberAt.has(`${s.name}|${i}`) ? (
+                  <text x={numberAt.get(`${s.name}|${i}`)!.x} y={y(v) - 6} textAnchor={numberAt.get(`${s.name}|${i}`)!.anchor} fontSize="10.5" fontWeight="600" fill={s.color} stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v}</text>
                 ) : null}
               </g>
             ) : null,
@@ -1046,7 +1084,7 @@ function dailyJobSummary(d: DailyJobStatus): string {
   const b = d.billing;
   if (!b) return when;
   if ("skipped" in b) return `${when} Billing safety checks skipped: ${b.skipped}`;
-  return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.${b.overdue ? ` Plans past their end without Paddle's cancel event: ${b.overdue.ended} ended here, ${b.overdue.running} still running in Paddle (their cancel date was updated), ${b.overdue.unchecked} not checked.` : ""}`;
+  return `${when} Billing safety: ${b.unconfirmed.canceled} unconfirmed trial(s) canceled (${b.unconfirmed.failed} failed), ${b.cancelRetries.canceled} earlier cancel(s) retried (${b.cancelRetries.failed} failed), ${b.customers.verified} customer(s) checked, ${b.customers.mismatch} mismatch(es), ${b.customers.unverified} still unchecked.${b.overdue ? ` Plans past their end without Stripe's cancel event: ${b.overdue.ended} ended here, ${b.overdue.running} still running in Stripe (their cancel date was updated), ${b.overdue.unchecked} not checked.` : ""}`;
 }
 
 

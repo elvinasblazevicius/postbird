@@ -36,22 +36,22 @@ describe("malformed percent-encoding in the path", () => {
 
 describe("webhook body size", () => {
   beforeAll(() => {
-    process.env.PADDLE_WEBHOOK_SECRET = "pdl_ntfset_test_secret_0123456789";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_secret_0123456789";
   });
   afterAll(() => {
-    delete process.env.PADDLE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
   });
 
   const post = async (body: BodyInit, headers: Record<string, string> = {}) => {
-    const { POST } = await import("@/app/api/paddle/webhook/route");
-    return POST(new Request("http://localhost/api/paddle/webhook", { method: "POST", body, headers, duplex: "half" } as RequestInit));
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    return POST(new Request("http://localhost/api/stripe/webhook", { method: "POST", body, headers, duplex: "half" } as RequestInit));
   };
 
   it("refuses a declared size over 512 KB before reading the body", async () => {
     let pulled = false;
     // highWaterMark 0: the stream produces data only when someone reads it.
     const stream = new ReadableStream<Uint8Array>({ pull(c) { pulled = true; c.enqueue(new Uint8Array(10)); c.close(); } }, { highWaterMark: 0 });
-    const res = await post(stream, { "content-length": String(512 * 1024 + 1), "paddle-signature": "ts=1;h1=00" });
+    const res = await post(stream, { "content-length": String(512 * 1024 + 1), "stripe-signature": "t=1,v1=00" });
     expect(res.status).toBe(413);
     expect(pulled).toBe(false);
   });
@@ -65,7 +65,7 @@ describe("webhook body size", () => {
         if (chunks > 100) c.close();
       },
     });
-    const res = await post(stream, { "paddle-signature": "ts=1;h1=00" });
+    const res = await post(stream, { "stripe-signature": "t=1,v1=00" });
     expect(res.status).toBe(413);
     expect(chunks).toBeLessThan(20);
   });
@@ -73,7 +73,7 @@ describe("webhook body size", () => {
   it("reads a normal body in full (a bad signature is then refused as before)", async () => {
     const body = JSON.stringify({ event_id: "evt_1", event_type: "customer.created", data: { name: "Zoë" } });
     expect(await readCapped(new Request("http://localhost/", { method: "POST", body }), 512 * 1024)).toBe(body);
-    expect((await post(body, { "paddle-signature": "ts=1;h1=00" })).status).toBe(401);
+    expect((await post(body, { "stripe-signature": "t=1,v1=00" })).status).toBe(401);
   });
 });
 

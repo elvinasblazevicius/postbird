@@ -33,8 +33,13 @@ export type Partner = {
   logo?: string;
   /** A code for the partner's checkout, and what it gives (an "audience reward" made in the partner's dashboard). */
   offer?: { code: string; text: string; how: string[] };
+  /** The partner's own logo mark (unchanged, transparent), shown on a circle in place of the icon: white, or markBg. */
+  mark?: string;
+  markBg?: string;
   /** Does this vacancy call for this offer? */
   fits: (job: PartnerJob) => boolean;
+  /** Is it this vacancy's best offer, ahead of the list order (partnerFor)? */
+  first?: (job: PartnerJob) => boolean;
 };
 export type PartnerJob = Pick<JobListItem, "title" | "job_type" | "is_remote" | "local_only"> & { grade?: string | null; country_code?: string | null };
 
@@ -52,6 +57,15 @@ const isConsult = (j: PartnerJob) => j.job_type === "Consultancy" || CONSULT.tes
  * Countries where Wise says it doesn't offer its services (wise.com/help/articles/2978049, read 18 Dec 2026). Wise also
  * excludes the Crimea, Donetsk, Luhansk, Kherson and Zaporizhzhia regions of Ukraine, which a country code can't tell apart.
  */
+/**
+ * Countries where SafetyWing's offer is left out. Nomad Insurance Essential doesn't cover Cuba or Iran ("Nomad Insurance
+ * Essential: Where Am I Covered?"), and SafetyWing says Essential "does not provide adequate coverage" in travel-warning
+ * zones or areas of war, armed conflict or terrorism, which its exclusions list also excludes (SafetyWing help centre,
+ * read 20 Dec 2026). So no insurance offer for posts in countries at war or under do-not-travel warnings, where many UN
+ * vacancies are.
+ */
+const SW_UNSUITED = new Set(["AF", "BF", "BY", "CD", "CF", "CU", "HT", "IQ", "IR", "KP", "LY", "ML", "MM", "NE", "PS", "RU", "SD", "SO", "SS", "SY", "UA", "VE", "YE"]);
+
 const WISE_UNSUPPORTED = new Set(["AF", "BY", "BI", "CF", "TD", "CG", "CD", "CU", "ER", "IR", "IQ", "KP", "LY", "MM", "SO", "SS", "RU", "SD", "SY", "YE", "VE"]);
 
 export const PARTNERS: Partner[] = [
@@ -60,10 +74,22 @@ export const PARTNERS: Partner[] = [
     name: "SafetyWing",
     href: "https://safetywing.com/nomad-insurance?referenceID=24920804&campaign=campaign&utm_campaign=campaign&utm_source=24920804&utm_medium=Ambassador",
     icon: "shield",
-    // Interns and consultants are not staff, so the organization's staff health insurance doesn't cover them.
-    copy: (j) => isIntern(j)
-      ? { title: "Health insurance for your internship", text: "Most internships ask you to bring your own. SafetyWing covers medical care abroad, paid every 4 weeks." }
-      : { title: "Health insurance for your consultancy", text: "Consultants usually arrange their own. SafetyWing covers medical care abroad, paid every 4 weeks." },
+    // SafetyWing's own standalone feather mark, white, as SafetyWing publishes it (webinar.safetywing.com/hubfs/
+    // SafetyWing-feather-light-1.png, 40 x 78, the mark of its favicon), unchanged, on a circle in SafetyWing's navy
+    // (#273C49, from its own logo). The ambassador dashboard offers no logo files (checked 20 Dec 2026).
+    mark: "/partners/safetywing-feather-white.png",
+    markBg: "#273C49",
+    // Interns and consultants are not staff, so the organization's staff health insurance doesn't cover them. For other
+    // posts it's described as what it is, travel medical insurance for the unexpected (staff usually get the employer's
+    // health insurance once they start). Nomad Insurance covers people outside their home country, so the remote wording
+    // says "while you travel".
+    copy: (j, inList) => isIntern(j)
+      ? { title: "Travel medical insurance for your internship", text: "Most internships ask you to bring your own. SafetyWing covers medical care abroad, paid every 4 weeks." }
+      : isConsult(j)
+        ? { title: "Travel medical insurance for your consultancy", text: "Consultants usually arrange their own. SafetyWing covers medical care abroad, paid every 4 weeks." }
+        : j.is_remote
+          ? { title: "Working remotely while you travel?", text: "SafetyWing's travel medical insurance covers unexpected illness and injury outside your home country, paid every 4 weeks." }
+          : { title: inList ? "Traveling abroad for work?" : "Traveling for this job?", text: "SafetyWing's travel medical insurance covers unexpected illness and injury abroad, paid every 4 weeks." },
     cta: "Check prices",
     // SafetyWing's reward rules (ambassador dashboard, 7 Dec 2026): new accounts only, entered before signing up through
     // the pink camera on the Nomad Insurance page, 28-day or annual Essential plans, and the add-on renews as paid after 8 weeks.
@@ -76,9 +102,15 @@ export const PARTNERS: Partner[] = [
         "After the 8 free weeks, the electronics theft cover renews as a paid add-on.",
       ],
     },
-    // Consultancies and internships abroad: not local-only posts (people at home) or remote work.
-    // Local posts (by the vacancy text, grade or title: the site's "local-only" rule, src/lib/grades.ts) are left out.
-    fits: (j) => !isLocalOnly({ ...j, grade: j.grade ?? null }) && !j.is_remote && (isIntern(j) || isConsult(j)),
+    // Every post open to people from abroad, and remote work, except local-only posts (people at home: the site's
+    // "local-only" rule by the vacancy text, grade or title, src/lib/grades.ts) and remote internships and volunteering
+    // (often unpaid, done from home), and posts in countries it doesn't fit (SW_UNSUITED).
+    fits: (j) =>
+      !isLocalOnly({ ...j, grade: j.grade ?? null }) &&
+      !(j.is_remote && (isIntern(j) || isVolunteer(j))) &&
+      (Boolean(j.is_remote) || !SW_UNSUITED.has((j.country_code ?? "").toUpperCase())),
+    // On a vacancy page (one offer), SafetyWing comes first for consultancies and internships abroad, which need their own cover.
+    first: (j) => !j.is_remote && (isIntern(j) || isConsult(j)),
   },
   {
     id: "wise",
@@ -97,7 +129,8 @@ export const PARTNERS: Partner[] = [
     // Wise's own 300 x 300 logo tile from Partnerize (creativeref 1101l162779), unchanged.
     logo: "/partners/wise-icon-300.png",
     // International posts and remote contracts with these employers are usually paid in US dollars, euros or Swiss francs,
-    // often not the currency people live or send money home in. Comes after SafetyWing: one offer per page.
+    // often not the currency people live or send money home in. On a vacancy page (one offer) it comes after SafetyWing's
+    // consultancies and internships and before SafetyWing for everything else.
     copy: (j, inList) => j.is_remote
       ? { title: "Paid in another currency?", text: "Remote contracts with international organizations are often paid in US dollars, euros or Swiss francs." }
       : { title: inList ? "Moving abroad for work?" : "Moving for this job?", text: "International posts are often paid in US dollars, euros or Swiss francs." },
@@ -116,6 +149,16 @@ export const PARTNERS: Partner[] = [
 export const SAFETYWING_COMPLETE =
   "https://explore.safetywing.com/nomad-insurance-complete?selectedPlan=NOMAD_INSURANCE_COMPLETE&referenceID=24920804&campaign=campaign&utm_campaign=campaign&utm_source=24920804&utm_medium=Ambassador";
 
+/**
+ * The one offer for a vacancy page: a partner whose `first` rule picks this vacancy, otherwise the first that fits in the
+ * order Wise, SafetyWing (so SafetyWing for consultancies and internships abroad, Wise for other posts abroad and remote
+ * work, SafetyWing where Wise isn't offered). Search results instead show each partner after a vacancy it fits (fits).
+ */
 export function partnerFor(job: PartnerJob): Partner | null {
-  return PARTNERS.find((p) => p.fits(job)) ?? null;
+  return PARTNERS.find((p) => p.first?.(job) && p.fits(job)) ?? PAGE_ORDER.map(partnerById).find((p) => p?.fits(job)) ?? null;
+}
+const PAGE_ORDER = ["wise", "safetywing"];
+
+export function partnerById(id: string): Partner | undefined {
+  return PARTNERS.find((p) => p.id === id);
 }

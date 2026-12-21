@@ -45,11 +45,11 @@ export default async function PricingPage() {
         ],
         [
           "How do I cancel?",
-          <>Sign in to your account, where &quot;Cancel plan&quot; opens Paddle&apos;s page to cancel: <Link href="/account/login" className="text-accent underline">get a sign-in link</Link>, or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You keep alerts until the end of the period you paid for.</>,
+          <>Sign in to your account, where &quot;Cancel plan&quot; opens Stripe&apos;s page to cancel: <Link href="/account/login" className="text-accent underline">get a sign-in link</Link>, or choose &quot;Manage your alerts&quot; at the bottom of any alert email, then &quot;Email me a link to cancel&quot;. You keep alerts until the end of the period you paid for.</>,
         ],
         [
           "Who handles the payment?",
-          <>Paddle.com, our reseller and merchant of record. It handles payment, invoices and tax; we never see your card details. {CARD_STATEMENT_LINE}</>,
+          <>Stripe. Your plan is &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, handles payment, invoices and, where it applies, tax, and sends your receipts; we never see your card details. {CARD_STATEMENT_LINE}</>,
         ],
         ["Can I get a refund?", <>Yes. Email us within 14 days of any charge and we&apos;ll refund that charge in full, no questions asked. <Link href="/refunds" className="text-accent underline">Refund policy</Link></>],
       ]
@@ -76,7 +76,7 @@ export default async function PricingPage() {
         ],
         [
           `What does ${p.name} add?`,
-          <>Three things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
+          <>Four things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
         ],
       ]
     : [];
@@ -155,23 +155,25 @@ export default async function PricingPage() {
       </header>
 
       {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
-      <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2" id="plans">
+      {/* From md up both cards share five rows (name, price, button, "What you get", list: CSS subgrid), so their buttons
+          and lists start at the same height. */}
+      <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2 md:gap-y-0" id="plans">
         {BILLING_LIVE ? (
           <PremiumCard
             size="lg"
             headingId="plan-premium"
-            className="md:order-2"
+            className="md:order-2 md:row-span-5 md:grid md:grid-rows-subgrid md:gap-y-0"
             memberView
             pricesFirst
             badge={`${p.trialDays} days free`}
             trust={
               <>
                 <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-                Secure checkout by Paddle · Cancel anytime · Refund within 14 days
+                <span className="whitespace-nowrap">Secure checkout by Stripe</span> · <span className="whitespace-nowrap">Cancel any time</span> · <span className="whitespace-nowrap">Refund within 14 days</span>
               </>
             }
             items={[
-              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2] }),
+              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2], noAds: p.features[3] }),
               ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
             ]}
             extra={
@@ -214,12 +216,19 @@ export default async function PricingPage() {
             <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
           </section>
         )}
-        <section className="flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1" aria-labelledby="plan-free">
+        <section className={`flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1 ${BILLING_LIVE ? "md:row-span-5 md:grid md:grid-rows-subgrid md:gap-y-0" : ""}`} aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-ink">Free</h2>
-          <p className="mt-4"><span className="font-display text-4xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
-          <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline mt-5">
-            {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
-          </Link>
+          {/* The price in a tile like Premium's plan tiles, so the two cards' prices sit level. */}
+          <div className="mt-6 rounded-xl bg-mist p-3.5 ring-1 ring-rule">
+            <p className="text-sm font-medium text-slate">Free plan</p>
+            <p className="mt-1.5"><span className="font-display text-3xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
+          </div>
+          <div className="mt-5 md:self-start">
+            <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline w-full">
+              {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
+            </Link>
+            <p className="mt-2.5 text-center text-xs font-medium text-slate">Unsubscribe any time</p>
+          </div>
           <h3 className="mt-7 border-t border-rule pt-5 text-base font-semibold text-ink">What you get</h3>
           <ul className="mt-3 space-y-3 text-ink">
             {[

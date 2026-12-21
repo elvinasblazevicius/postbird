@@ -8,14 +8,16 @@ import { TrackedLink } from "./tracking";
  * with icons and a button in the one gold (--gold, the logo's), next to a plain white free option. What it says stays true:
  * every line is something Premium does (src/lib/digest.ts runAlerts, src/lib/matching).
  */
-export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus"; text: React.ReactNode; note?: string };
+export type PremiumItem = { icon: "bell" | "clock" | "cv" | "plus" | "noads"; text: React.ReactNode; note?: string };
 
-export function premiumItems(opts: { every?: React.ReactNode; reminder?: string; cv?: string } = {}): PremiumItem[] {
+export function premiumItems(opts: { every?: React.ReactNode; reminder?: string; cv?: string; noAds?: string } = {}): PremiumItem[] {
   // What no free email does comes first: which vacancies fit your CV, and what is missing.
   return [
     { icon: "cv", text: opts.cv ?? "See which vacancies fit your CV: AI checks their requirements against your CV and shows what you meet and what's missing" },
     { icon: "bell", text: opts.every ?? "New matches every day, so you can apply early" },
     { icon: "clock", text: opts.reminder ?? "A reminder 3 days before a vacancy you saved closes" },
+    // Members' browsers hide everything marked data-premium-promo: partner offers, the EPSO book, our own promotions.
+    { icon: "noads", text: opts.noAds ?? "No ads while you're signed in: partner offers and book promotions are hidden" },
   ];
 }
 
@@ -25,6 +27,7 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
     clock: <><circle cx="10" cy="10" r="6.2" /><path d="M10 6.6V10l2.3 1.6" /></>,
     cv: <><path d="M6 3.5h5.5L14.5 6.5v10H6z" /><path d="M8.3 10h4M8.3 12.6h4M11.5 3.5v3h3" /></>,
     plus: <><circle cx="10" cy="10" r="6.2" /><path d="M10 7.2v5.6M7.2 10h5.6" /></>,
+    noads: <><circle cx="10" cy="10" r="6.2" /><path d="M5.6 5.6l8.8 8.8" /></>,
   };
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gold" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -36,7 +39,7 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
 export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, footnote, trust, size = "md", className = "", headingId, promo = false, price = false, memberView = false, pricesFirst = false }: {
   /** The price list and the button right under the name, then what you get (the pricing page: price and button on the first screen). */
   pricesFirst?: boolean;
-  /** A short reassurance under the button ("Secure checkout by Paddle · Cancel anytime"). */
+  /** A short reassurance under the button ("Secure checkout by Stripe · Cancel any time"). */
   trust?: React.ReactNode;
   /** The price in large type above the button (the pricing page shows its own price list instead). */
   price?: boolean;

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ContinueCheckoutForm } from "@/components/paddle-checkout";
+import { ContinueCheckoutForm } from "@/components/checkout-form";
 import { findCheckoutLink } from "@/lib/billing/checkout-links";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { ONE_TRIAL_RULE } from "@/lib/early-access-copy";
@@ -10,7 +10,7 @@ import { siteConfig } from "@/lib/site";
 export const dynamic = "force-dynamic";
 
 // Private page (under /account: never indexed, cached or tracked). The token is in the address,
-// so no referrer at all goes to Paddle's script server or anywhere else.
+// so no referrer goes to any other site.
 export const metadata: Metadata = { title: "Continue to daily alerts", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 type Props = { searchParams: Promise<{ token?: string | string[] }> };

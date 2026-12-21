@@ -5,7 +5,7 @@ import { absoluteUrl, siteConfig } from "@/lib/site";
  * A short email to the site's owner when someone signs up, starts a Premium trial, pays for the
  * first time or cancels. The address is a Netlify setting, OWNER_NOTIFY_EMAIL, never in this
  * (public) code; without it nothing is sent. A failed send is only logged: the visitor or the
- * Paddle webhook never waits on it for long, and never fails because of it.
+ * Stripe webhook never waits on it for long, and never fails because of it.
  */
 export type OwnerNotice =
   | { kind: "free_signup"; email: string; weekly: boolean; source?: string | null }
