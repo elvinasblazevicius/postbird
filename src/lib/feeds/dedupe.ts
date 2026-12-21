@@ -18,6 +18,7 @@
  * with its own link) are left alone. A copy with no employer is a duplicate of a listing with one
  * only when both have the same vacancy link and the same title.
  */
+import { OPEN_DAY_ZONE } from "@/lib/open-day";
 import { sql } from "@/lib/db";
 import { isGeneralCareersPage } from "@/lib/apply-link";
 import { isListingSite } from "./url";
@@ -116,7 +117,8 @@ const refsOf = (r: DedupeRow): string[] => {
   try {
     const x = new URL(u);
     add(x.pathname.match(/(?:^|\D)(\d{5,})(?=\D*$)/)?.[1]);
-    for (const k of ["job", "jobid", "jobId", "id", "req", "vacancy"]) add(x.searchParams.get(k)?.match(/^(?=.*\d)[A-Za-z0-9-]{6,40}$/)?.[0]);
+    // IAEA's Taleo numbers its vacancies "2026/0466" (?job=2026/0466&tz=GMT and http://…?lang=en&job=2026/0466: one vacancy).
+    for (const k of ["job", "jobid", "jobId", "id", "req", "vacancy"]) add(x.searchParams.get(k)?.match(/^(?=.*\d)(?:[A-Za-z0-9-]{6,40}|\d{4}\/\d{3,6})$/)?.[0]);
     // An opaque posting id at the end of a recruitment-system link ("jobvite.com/…/job/oP86Afwn").
     add(x.pathname.match(/\/jobs?\/([A-Za-z0-9]{8,12})\/?$/)?.[1]?.match(/^(?=.*\d)(?=.*[A-Za-z])/) ? x.pathname.match(/\/jobs?\/([A-Za-z0-9]{8,12})\/?$/)![1] : null);
   } catch { /* not a link */ }
@@ -231,7 +233,7 @@ export async function removeDuplicateListings(): Promise<number> {
       from jobs
      where not is_demo
        and (status = 'active' or (status = 'removed' and removed_reason like 'Same vacancy as #%'
-            and (deadline is null or deadline >= (now() at time zone 'utc')::date)))`;
+            and (deadline is null or deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)))`;
   const dups = findDuplicates(rows);
   const back = rows.filter((r) => r.status === "removed" && !dups.has(r.id)).map((r) => r.id);
   if (back.length) await sql`update jobs set status = 'active', removed_reason = null, updated_at = now() where id = any(${back})`;

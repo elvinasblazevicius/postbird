@@ -1,8 +1,9 @@
 import { sql } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { adminCancelPlanAction, adminDeleteAccountAction, endGiftPlanAction, giftPlanAction, notifyWaitlistAction, resendConfirmationsAction, sendDigestNowAction } from "../actions";
+import { adminCancelPlanAction, adminDeleteAccountAction, adminDeleteWhenPlanEndsAction, adminKeepAccountAction, endGiftPlanAction, giftPlanAction, notifyWaitlistAction, resendConfirmationsAction, sendDigestNowAction } from "../actions";
 import { isLiveStatus } from "@/lib/billing/statuses";
+import { formatDate } from "@/lib/site";
 import { CONFIRMATION_RESEND_HOURS } from "../confirmations";
 import { requireAdmin } from "../guard";
 import { describeSearchFilters, organizationNames } from "../insights";
@@ -153,7 +154,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
       <p className="mt-2 text-sm text-slate">
         To cancel a plan a subscriber asked to cancel: find them, choose when, tick the box and press Cancel plan. &ldquo;At the end of the
         period&rdquo; stops renewal with no further charge (a free trial just ends); &ldquo;Now&rdquo; ends it at once. Refunds are made in the Stripe dashboard.
-        To delete an account someone asked to have deleted, tick its box and press Delete account. A running paid plan has to be canceled first (Cancel plan, above it), and the account can be deleted once the plan has ended; a free plan you gave ends with the account.
+        To delete an account someone asked to have deleted, tick its box and press Delete account. A running paid plan can&apos;t be deleted at once: &ldquo;Delete when the plan ends&rdquo; sets it to end at the end of its period (no further charge) and the daily job deletes the account once it has ended. A free plan you gave ends with the account.
         &ldquo;Email problem&rdquo;: the address bounced for good or reported our email as spam, so nothing more is sent to it.
       </p>
       <p className="mt-3 text-sm text-ink" role="status">
@@ -204,8 +205,22 @@ export default async function SubscribersPage({ searchParams }: Props) {
                     <button className={`self-start ${smallBtn} hover:border-red-700 hover:text-red-700`}>End free plan</button>
                   </form>
                 ) : null}
-                {/* Not while a paid plan runs (Stripe would go on charging): cancel it first, then delete (src/lib/delete-account.ts). */}
-                {s.has_sub && isLiveStatus(s.billing_status) && !s.plan_gift ? null : (
+                {/* Not while a paid plan runs (Stripe would go on charging): it ends first, then the daily job deletes the account (src/lib/delete-account.ts). */}
+                {s.has_sub && isLiveStatus(s.billing_status) && !s.plan_gift ? (
+                  s.delete_requested_at ? (
+                    <form action={adminKeepAccountAction} className="mt-3 flex w-[13.5rem] max-w-full flex-col gap-1.5 border-t border-rule pt-3 text-xs text-ink max-sm:w-full max-sm:text-sm">
+                      <input type="hidden" name="id" value={s.id} />
+                      <p>Deleted when the plan ends{s.plan_ends_at ? <> on {formatDate(s.plan_ends_at)}</> : null}.</p>
+                      <button className={`self-start ${smallBtn}`}>Keep the account</button>
+                    </form>
+                  ) : (
+                    <form action={adminDeleteWhenPlanEndsAction} className="mt-3 flex w-[13.5rem] max-w-full flex-col gap-1.5 border-t border-rule pt-3 text-xs text-ink max-sm:w-full max-sm:text-sm">
+                      <input type="hidden" name="id" value={s.id} />
+                      <ConfirmTick className="!text-xs max-sm:!text-sm">They asked to delete their account</ConfirmTick>
+                      <button className={`self-start ${smallBtn} hover:border-red-700 hover:text-red-700`}>Delete when the plan ends</button>
+                    </form>
+                  )
+                ) : (
                   <form action={adminDeleteAccountAction} className={`flex flex-col gap-1.5 text-xs text-ink max-sm:text-sm ${(s.has_sub && isLiveStatus(s.billing_status)) || (s.plan_gift && !s.has_sub) ? "mt-3 border-t border-rule pt-3" : ""}`}>
                     <input type="hidden" name="id" value={s.id} />
                     <ConfirmTick className="!text-xs max-sm:!text-sm">Delete everything kept for them</ConfirmTick>

@@ -107,8 +107,7 @@ export default function HowToGetAUnJob() {
         { label: "Internships", href: "/jobs?type=Internship" },
       ]}
       sources={[
-        { label: "UN Careers", href: "https://careers.un.org/" },
-        { label: "UN HR portal: where UN Secretariat vacancies are published", href: "https://hr.un.org/node/3140" },
+        { label: "UN Careers: where UN Secretariat vacancies are published", href: "https://careers.un.org/" },
         { label: "UN internship fact sheet", href: "https://www.un.org/sites/un2.un.org/files/2021/07/internship_quick_guide_fact_sheet.pdf" },
         { label: "UN JPO Programme: how to apply (UN DESA)", href: "https://jpo.desa.un.org/node/3290" },
       ]}

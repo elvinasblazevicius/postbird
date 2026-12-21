@@ -7,7 +7,7 @@ export const APPLICATION_SERVICES = [
   "pageuppeople.com", "smartrecruiters.com", "greenhouse.io", "lever.co", "bamboohr.com", "teamtailor.com", "hr-manager.net",
   "recruitee.com", "breezy.hr", "workable.com", "personio.de", "personio.com", "jobvite.com", "ashbyhq.com", "zohorecruit.com",
   "applytojob.com", "jazzhr.com", "hirehive.com", "ultipro.com", "csod.com", "dayforcehcm.com", "paylocity.com", "adp.com",
-  "forms.gle", "kobotoolbox.org", "typeform.com", "jotform.com", "surveymonkey.com", "office.com", "microsoft.com",
+  "forms.gle", "kobotoolbox.org", "typeform.com", "jotform.com", "surveymonkey.com", "office.com", "microsoft.com", "cloud.microsoft",
   "cognitoforms.com", "formstack.com", "tally.so", "wufoo.com", "humanitarianjobs.org",
 ];
 const onHost = (host: string, list: string[]) => list.some((d) => host === d || host.endsWith(`.${d}`));
@@ -44,7 +44,7 @@ export function isGeneralCareersPage(url: string, title?: string | null): boolea
 
 /** What kind of page an application link opens, so the button can say so honestly. */
 const FORM_HOSTS = [
-  "forms.gle", "kobotoolbox.org", "typeform.com", "jotform.com", "surveymonkey.com", "forms.office.com", "cognitoforms.com",
+  "forms.gle", "kobotoolbox.org", "typeform.com", "jotform.com", "surveymonkey.com", "forms.office.com", "forms.cloud.microsoft", "cognitoforms.com",
   "formstack.com", "tally.so", "wufoo.com",
 ];
 
@@ -69,4 +69,21 @@ export function applyLinkKind(url: string | null | undefined, title?: string | n
 /** Where the Apply button leads, said under the button. */
 export function applyDestination(kind: ApplyLinkKind): string {
   return kind === "form" ? "the employer's application form" : kind === "homepage" ? "the employer's careers page" : "the vacancy on the employer's website";
+}
+
+/**
+ * A website's bare front page ("https://prosperglobal.org", "https://nato.int/", another job board's home):
+ * not a vacancy, nor a job search, so never an Apply link. A careers site's own front page
+ * ("https://careers.icrc.org/", "jobs.unicef.org") is a job search and doesn't count.
+ */
+export function isBareFrontPage(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    if (u.pathname.replace(/\/+$/, "") !== "" || u.search) return false;
+    const host = u.hostname.toLowerCase().replace(/^www\d?\./, "");
+    return !/^(?:careers?|jobs?|recruit\w*|vacanc\w*|emplois?|empleos?|talent|hr|apply|stellen|karriere)\./.test(host) && !onHost(host, APPLICATION_SERVICES);
+  } catch {
+    return false;
+  }
 }

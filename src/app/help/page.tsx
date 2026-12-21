@@ -93,7 +93,7 @@ export default function HelpPage() {
         },
         {
           q: "How do I delete my account?",
-          a: <>At the bottom of your account page, under &quot;Delete your account&quot;: tick the box and choose &quot;Delete my account&quot;. Your address, alerts, saved jobs, CV and settings are deleted at once. A running {p.name} plan must be canceled first; once it has ended you can delete the account. See the <Link href="/privacy#delete" className={link}>privacy policy</Link>.</>,
+          a: <>At the bottom of your account page, under &quot;Delete your account&quot;: tick the box and choose &quot;Delete my account&quot;. Your address, alerts, saved jobs, CV and settings are deleted at once. While a {p.name} plan is running, choose &quot;Delete my account when my plan ends&quot; instead: the plan is canceled so it doesn&apos;t renew, and the account is deleted when it ends. See the <Link href="/privacy#delete" className={link}>privacy policy</Link>.</>,
         },
       ],
     },
@@ -143,7 +143,7 @@ export default function HelpPage() {
         },
         {
           q: "Can I get a refund?",
-          a: <>Yes, within 14 days of any charge: email us and we refund it in full. See the <Link href="/refunds" className={link}>refund policy</Link>.</>,
+          a: <>Yes, within 14 days of any charge: email us and we refund it in full. A refund also cancels your plan, so your alerts stop, unless you ask us to keep it running. See the <Link href="/refunds" className={link}>refund policy</Link>.</>,
         },
       ],
     },

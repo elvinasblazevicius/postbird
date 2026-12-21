@@ -12,6 +12,7 @@ import { FREE_CHECK, freeCheckState, hasNamedSearch } from "@/lib/matching/free-
 import { freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { listSavedSearches } from "@/lib/saved-searches";
 import { GOOD } from "@/lib/matching/score";
+import { aiBudgetUsedUp, MATCH_RUNNING, MATCH_SLOW, matchAskedAt, matchProgress } from "@/lib/matching/progress";
 import { formatDate, siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,11 @@ export default async function MatchesPage() {
   // Only for a confirmed address, as on the account page.
   const free = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
   const cv = premium || free?.usedAt ? await getCv(acct.id) : null;
-  const jobs = !cv ? [] : premium ? await cvMatchedJobs(acct.id, { limit: 100, minScore: GOOD }) : free?.doneAt && acct.billing_status === "none" ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }) : [];
+  // While the CV is matched again (replaced, AI matching turned back on, or where matches come from changed), the
+  // matches made before that aren't shown: they belong to the previous CV or choice. Those of the new run are.
+  const progress = premium && cv?.ai_consent_at ? matchProgress(cv, { budgetUsedUp: !cv.matched_at || cv.matched_at < cv.updated_at ? await aiBudgetUsedUp() : false }) : null;
+  const pending = progress === "running" || progress === "slow";
+  const jobs = !cv ? [] : premium ? await cvMatchedJobs(acct.id, { limit: 100, minScore: GOOD, computedSince: pending ? matchAskedAt(cv) : undefined }) : free?.doneAt && acct.billing_status === "none" ? await cvMatchedJobs(acct.id, { limit: FREE_CHECK.reviews, minScore: 0 }) : [];
 
   let note: string;
   if (free?.doneAt && cv && acct.billing_status === "none") {
@@ -49,7 +54,7 @@ export default async function MatchesPage() {
   else if (!premium) note = `Matching vacancies to your CV is part of ${siteConfig.premium.name}.`;
   else if (!cv) note = "Add your CV on your account page, and the vacancies that fit it are listed here.";
   else if (!cv.ai_consent_at) note = "Turn on AI matching on your account page, and the vacancies that fit your CV are listed here.";
-  else if (!cv.matched_at || cv.matched_at < cv.updated_at) note = "Your CV is being matched against the open vacancies. The list is ready within about two hours.";
+  else if (pending) note = `${progress === "slow" ? MATCH_SLOW : MATCH_RUNNING}${jobs.length ? " The first matches are below; more may come as matching goes on." : ""}`;
   else if (!jobs.length) {
     // Matching keeps to the places of the member's searches unless they chose anywhere; say so, and how to widen it.
     const placed = !acct.cv_match_anywhere && (await listSavedSearches(acct.id)).some((s) => { const f = withSearchIntent(filtersFromQuery(s.search)); return !!(f.country?.length || f.region?.length || f.remote); });

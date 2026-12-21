@@ -79,8 +79,8 @@ export default function TermsPage() {
         {BILLING_LIVE ? (
           <>
             <p>
-              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before vacancies you saved close and vacancies
-              checked by AI against your CV. Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
+              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before vacancies you saved close, vacancies
+              checked by AI against your CV, and no ads while you&apos;re signed in (partner offers and book promotions are hidden). Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
               each vacancy before you apply. Orders are &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, sells the plan to
               you and handles payment, invoices and, where it applies, sales tax and VAT. {siteConfig.operator.name} remains responsible for the {siteConfig.name} service itself.{" "}
               <a className="text-accent underline" href="https://link.com/terms" rel="noopener">Link&apos;s terms</a>, including its Sold Through Link Terms, also apply to your purchase.

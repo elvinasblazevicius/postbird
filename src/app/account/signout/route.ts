@@ -26,7 +26,8 @@ export async function POST(request: NextRequest) {
     forgetAccount(res.cookies);
     return res;
   }
-  const res = NextResponse.redirect(new URL("/", request.url), 303);
+  // To the sign-in page, which says "You're signed out" (SignedOutAllNote), so the click visibly did something.
+  const res = NextResponse.redirect(new URL("/account/login?signedout=1", request.url), 303);
   forgetAccount(res.cookies);
   return res;
 }

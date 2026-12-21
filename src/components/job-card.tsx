@@ -1,3 +1,5 @@
+import { LocalCloses } from "./local-closes";
+import { closesLead } from "@/lib/deadline-words";
 import { Fragment } from "react";
 import { EpsoBook, isEuInstitution } from "./epso-book";
 import { PartnerRow } from "./partner-card";
@@ -10,12 +12,13 @@ import { displayGrade, gradeHint, localOnlyLabel } from "@/lib/grades";
 import { titleLanguage } from "@/lib/title-language";
 import { Flag } from "./flag";
 import { SaveButton } from "./job-tools";
-import { daysUntil, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { daysUntil, formatShortDate, isLastHours, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
 import { ApplyLink } from "./tracking";
 import { applyLinkKind } from "@/lib/apply-link";
 import { orgDisplayName } from "@/lib/org-display";
 import { payEstimate, payEstimateLabel } from "@/lib/pay-estimate";
 import { educationLabel } from "@/lib/education-label";
+import { mayHaveClosedNote } from "@/lib/until-filled";
 
 export function Tag({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "lilac" | "remote" | "signal" | "demo" }) {
   const tones = {
@@ -44,19 +47,22 @@ export function deadlineTone(daysLeft: number): string {
  * when the employer publishes no date. The words carry the same information as the colour. (The
  * job's own page has the link that adds the date to a calendar.)
  */
-function DeadlinePill({ deadline }: { deadline: string | null }) {
+function DeadlinePill({ deadline, untilFilled }: { deadline: string | null; untilFilled?: boolean | null }) {
   const n = daysUntil(deadline);
+  // No date because applications are taken until the post is filled: said so, as quietly.
+  if ((deadline === null || n === null) && untilFilled) return <p className="text-xs text-slate sm:text-sm">Open until filled</p>;
   if (deadline === null || n === null) {
     // Quiet on purpose: the dated vacancies' closing dates are what should stand out.
     return <p className="text-xs text-slate sm:text-sm">No closing date given</p>;
   }
   if (n < 0) return <p className="inline-flex rounded-full bg-due-none-bg px-3 py-1 text-sm font-semibold text-slate">Closed {formatShortDate(deadline)}</p>;
-  const lead = n === 0 ? "Closes today" : n === 1 ? "Closes tomorrow" : n <= 60 ? `Closes in ${n} days` : "Closes";
+  const lead = closesLead(n, "card", isLastHours(deadline));
   // One line: phones leave out the weekday ("Closes in 2 days  16 Nov"), so it fits beside Apply. Only on the narrowest
   // phones beside the longer "Careers site" button does the day move under it, rather than being cut off.
   return (
     <p className={`inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-2xl px-2.5 py-1 text-xs leading-snug sm:gap-x-2 sm:px-3 sm:text-sm ${deadlineTone(n)}`}>
-      <span className="whitespace-nowrap font-semibold">{lead}</span>
+      {/* Said again in the visitor's time zone once the page has loaded (the server counts in UTC). */}
+      <span className="whitespace-nowrap font-semibold"><LocalCloses deadline={deadline} initial={lead} variant="card" /></span>
       <span className="whitespace-nowrap opacity-90"><span className="max-sm:hidden">{WEEKDAY.format(new Date(`${deadline}T00:00:00Z`))} </span>{formatShortDate(deadline)}</span>
     </p>
   );
@@ -186,24 +192,22 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   // "Nationals of Kenya only" for National Officer posts, "Local post · Kenya" for other local posts (localOnlyLabel).
   const localLabel = localOnlyLabel(job, countryName);
   const posted = postedMarker(job);
+  const staleNote = mayHaveClosedNote(job);
   const title = titleWithoutGrade(job.title, grade, Boolean(localLabel));
   // Remote shown one way everywhere: its own green pill first, whether the feed flagged it or the place says so.
   const remote = Boolean(job.is_remote) || REMOTE_PLACE.test(where);
   const place = where !== NOT_SPECIFIED && !ONLY_REMOTE.test(where) && where !== "Remote" ? where : null;
   const isNew = Boolean(posted?.fresh) && showNew;
-  // Pills only for the place and the grade with its contract: white with a firm outline. A fact the listing
-  // doesn't give gets a dashed outline, so each card shows the same row in the same order.
-  const pill = "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs leading-5 sm:gap-1.5 sm:px-2.5 [&>span]:truncate";
-  const primary = `${pill} border-[#9fb4cc] bg-paper font-medium text-ink`;
-  const missing = `${pill} border-dashed border-[#9fb4cc] text-slate`;
+  // The place and the grade with its contract as labels: filled, square-cornered and without an outline, so they read
+  // as facts and not as filter chips to click (outlined round pills are what the filters in use look like; the card
+  // itself is the link). A fact the listing doesn't give is said in grey words, so each card shows the same row in the same order.
+  const pill = "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs leading-5 sm:gap-1.5 sm:px-2 [&>span]:truncate";
+  const primary = `${pill} bg-[#edf1f6] font-medium text-ink`;
+  const missing = `${pill} px-0 text-slate sm:px-0`;
   const facts = cardFacts(job, { posts, isNew, countryName });
   // Consultancies, internships and volunteer posts in a quieter grey pill: the other tints already mean "New" and a later closing date.
   const nonStaff = Boolean(job.job_type && NON_STAFF.has(job.job_type));
   const gradeMissing = !grade && GRADED_TYPES.has(job.org_type ?? "") && !nonStaff;
-  // Phones: a place and one more pill (the usual pair) stay on one line, a long place name giving way with "…";
-  // anything else wraps as on wider screens.
-  const pillCount = (remote ? 1 : 0) + (place || !remote ? 1 : 0) + (grade ? 1 : (gradeMissing ? 1 : 0) + (job.job_type ? 1 : 0));
-  const oneLine = Boolean(place) && !remote && pillCount === 2;
   // Phones leave education out of the line (it is on the vacancy's page), as they did when it was a pill, to keep cards short.
   const phoneHidden = (f: CardFact) => f.key === "education";
   return (
@@ -233,9 +237,10 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
       </div>
       {/* The pills, then the quiet line: beside them when it is short ("Posted today"), under them when it is long. */}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <ul className={`flex min-w-0 max-w-full items-center gap-1.5 ${oneLine ? "sm:flex-wrap" : "flex-wrap"}`}>
+        {/* The pills share a line while both fit in full; when one would be cut ("Maputo, Mo…"), it wraps to the next line instead. */}
+        <ul data-card-pills="" className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
           {/* Always in this order: remote, place, grade with contract. */}
-          {remote ? <li className={`${pill} border-transparent bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
+          {remote ? <li className={`${pill} bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
           {place ? <li className={`${primary} min-w-0 shrink-[1000]`} title={shortCountries(place)}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>
             : remote ? null : <li className={missing}><span>Duty station not stated</span></li>}
           {/* The grade is the first thing most applicants check, with the contract beside it in the same pill ("P-4 · Fixed-term").
@@ -248,7 +253,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
           ) : (
             <>
               {gradeMissing ? <li className={`${missing} min-w-0`}><span>Grade not stated</span></li> : null}
-              {job.job_type ? <li className={`min-w-0 ${nonStaff ? `${pill} border-[#d5dbe3] bg-mist font-medium text-ink` : primary}`}><span>{job.job_type}</span></li> : null}
+              {job.job_type ? <li className={`min-w-0 ${nonStaff ? `${pill} bg-[#f5f7fa] font-medium text-slate` : primary}`}><span>{job.job_type}</span></li> : null}
             </>
           )}
         </ul>
@@ -270,8 +275,9 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">
         {/* The two dates together: when it closes, then (quietly) when it was posted, unless "New" says so. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <DeadlinePill deadline={job.deadline} />
+          <DeadlinePill deadline={job.deadline} untilFilled={job.until_filled} />
           {posted && !isNew ? <span className="text-xs leading-5 text-slate sm:text-sm">Posted {posted.text}</span> : null}
+          {!posted && staleNote ? <span className="text-xs leading-5 text-slate sm:text-sm">{staleNote}</span> : null}
         </div>
         {/* Straight to the employer's vacancy, above the card's link (relative z-10). A careers home page says so. */}
         {/* Outlined, 36px: on touch screens the area that takes the tap is 44px tall (the ::before). */}

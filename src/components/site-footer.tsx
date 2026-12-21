@@ -43,7 +43,7 @@ export async function SiteFooter() {
             ) : null}
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 text-sm sm:grid-cols-4 [&_a]:inline-block [&_a]:py-0.5 [&_h2]:font-sans [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-ink [&_ul]:mt-3 [&_ul]:space-y-1.5 [&_ul]:text-slate">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 text-sm sm:grid-cols-4 [&_a]:inline-block [&_a]:py-0.5 max-sm:[&_a]:py-3 max-sm:[&_ul]:mt-0 max-sm:[&_ul]:space-y-0 [&_h2]:font-sans [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-ink [&_ul]:mt-3 [&_ul]:space-y-1.5 [&_ul]:text-slate">
           <nav aria-label="Jobs">
             <h2>Jobs</h2>
             <ul>
@@ -96,7 +96,7 @@ export async function SiteFooter() {
               <li><Link prefetch={false} href="/privacy" className="hover:text-ink">Privacy</Link></li>
               <li><Link prefetch={false} href="/terms" className="hover:text-ink">Terms</Link></li>
               <li><Link prefetch={false} href="/refunds" className="hover:text-ink">Refunds</Link></li>
-              <li><CookieSettingsLink className="py-0.5 text-left hover:text-ink" /></li>
+              <li><CookieSettingsLink className="py-0.5 text-left hover:text-ink max-sm:py-3" /></li>
             </ul>
           </nav>
         </div>

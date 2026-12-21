@@ -4,17 +4,18 @@
  * link domain). When a value isn't clearly present it stays null and
  * the site shows "Not specified".
  */
+import { isBareFrontPage } from "@/lib/apply-link";
 import { CATEGORIES, OTHER_CATEGORY } from "@/config/categories";
 import { COUNTRIES, countryByCode } from "@/config/countries";
 import { DUTY_STATIONS } from "@/config/cities";
 import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 import { LANGUAGE_ALIASES, LANGUAGES } from "@/config/regions";
 import { IMPORT_SETTINGS } from "@/config/import";
-import { stripBoardText } from "@/lib/board-text";
+import { stripBoardSummary, stripBoardText } from "@/lib/board-text";
 import { escapeRegExp, excerpt, htmlToText, normalizeForCompare, oneLine, sanitizeDescriptionMax, slugify } from "@/lib/text";
-import { extractDeadline, parseFeedDate } from "./dates";
+import { extractDeadline, findDate, parseFeedDate } from "./dates";
 import type { RawItem } from "./parse";
-import { cleanTitle, stripOrgFromTitle, titleForSlug } from "./title";
+import { isJunkTitle, cleanTitle, stripOrgFromTitle, titleForSlug } from "./title";
 import { canonicalizeUrl, hostOf, isListingSite, pickApplyUrl, sha256 } from "./url";
 import { allLinks, endsWithHost, findEmployerLink, findOrgWebsite, PROCUREMENT_HOSTS } from "./employer-link";
 
@@ -280,7 +281,7 @@ const EU_GRADE_SOURCE = "AST ?[/-] ?SC ?-? ?[1-6]|AST ?-? ?(?:1[01]|[1-9])|AD ?-
  * Grades: UN common system (P, D, NO, G/GS, FS, ASG/USG), UN service contracts (SB, LICA, NPSA,
  * IPSA, ICS), EU staff (EU_GRADE_SOURCE) and the World Bank Group and IFC (GA to GK).
  */
-const UN_EU_GRADE_SOURCE = `USG|ASG|${EU_GRADE_SOURCE}|D-?[12]|P-?[1-7]|NO-?[A-E]|G-?[1-7]|GS-?[1-7]|FS-?[1-7]|SB-?[1-5]|LICA-?\\d{1,2}|NPSA-?\\d{1,2}|IPSA-?\\d{1,2}|ICS-?\\d{1,2}`;
+const UN_EU_GRADE_SOURCE = `USG|ASG|${EU_GRADE_SOURCE}|D-?[12]|P-?[1-7]|NO-?[A-E]|NO ?[A-E]|G-?[1-7]|GS ?-?[1-7]|FS-?[1-7]|SB-?[1-5]|SC ?-?(?:1[01]|[1-9])|LICA ?-?\\d{1,2}|NPSA ?-?\\d{1,2}|IPSA ?-?\\d{1,2}|ICS ?-?\\d{1,2}`;
 const GRADE_RE = new RegExp(`\\b(${UN_EU_GRADE_SOURCE}|G[A-K])\\b`);
 /**
  * A title segment that is only a grade. World Bank Group grades are read from a "Grade:" line only:
@@ -301,10 +302,11 @@ export function normalizeGrade(g: string): string {
   const eu = u.match(/^(AD|AST|FG) ?-? ?(\d{1,2}|IV|I{1,3})$/);
   if (eu) return `${eu[1]}-${eu[2]}`;
   if (/^G[A-K]$/.test(u)) return u;
-  const m = u.match(/^(USG|ASG|NO|GS|FS|SB|LICA|NPSA|IPSA|ICS|D|P|G)[- ]?(\w+)$/);
+  const m = u.match(/^(USG|ASG|NO|GS|FS|SB|SC|LICA|NPSA|IPSA|ICS|D|P|G) ?[- ]? ?(\w+)$/);
   if (!m) return u;
   if (m[1] === "USG" || m[1] === "ASG") return m[1];
-  return `${m[1]}-${m[2]}`;
+  // General Service is stored one way: "GS-4" and "G4" are both "G-4".
+  return `${m[1] === "GS" ? "G" : m[1]}-${m[2]}`;
 }
 
 /** The grade from a "Grade:" line, a title segment that is only a grade ("(P-3)", "- AD 6"), or an EU grade anywhere in the title. */
@@ -313,7 +315,10 @@ export function detectGrade(title: string, gradeLabel: string | null): string | 
     .concat(title.split(/\s[-–—|]\s|,|\//))
     .map((x) => x.trim())
     .find((x) => TITLE_SEGMENT_GRADE_RE.test(x));
-  const m = (gradeLabel && gradeLabel.match(GRADE_RE)) || (titleGrade ? titleGrade.match(TITLE_SEGMENT_GRADE_RE) : null) || title.match(EU_TITLE_GRADE_RE);
+  const m = (gradeLabel && gradeLabel.match(GRADE_RE)) || (titleGrade ? titleGrade.match(TITLE_SEGMENT_GRADE_RE) : null) || title.match(EU_TITLE_GRADE_RE)
+    // A grade written as the title's last word ("Administrative Assistant G6", "Programme Analyst NPSA 9", "Officer NOB"):
+    // only the forms that can't be anything else (never "GA", a US state, nor a lone "P").
+    || title.match(/\s((?:G|GS)-?[1-7]|NO-?[A-D]|NPSA ?-?\d{1,2}|LICA ?-?\d{1,2}|SC ?-?(?:1[01]|[1-9])|SB-?[1-5]|[PD]-[1-7])\s*$/);
   return m ? normalizeGrade(m[1]) : null;
 }
 
@@ -472,6 +477,60 @@ export function detectExperienceYears(text: string): number | null {
 }
 
 const REMOTE_RE = /\b(remote|home[- ]?based|work from home|working from home|telework(ing)?|telecommut(e|ing)|t[ée]l[ée]travail|teletrabajo)\b/i;
+/** A place that is itself remote ("Home based", "Fully Remote", "Anywhere", "Remote, worldwide", "Nairobi (home-based)"). */
+const REMOTE_PLACE_RE = /^\s*(?:(?:fully|100%)\s+)?(?:remote|home[- ]?based|anywhere|work from home|telework(?:ing)?|teletrabajo|t[ée]l[ée]travail)\s*(?:$|[,/(–—-]|\b(?:or|and|with)\b)|[,(–—-]\s*(?:fully remote|home[- ]?based|remote(?: possible)?)\s*\)?\s*$/i;
+
+export function isRemotePlace(place: string | null | undefined): boolean {
+  return !!place && REMOTE_PLACE_RE.test(place);
+}
+
+/**
+ * Place text as recruitment systems write it, made readable: letters garbled by a wrong encoding ("SÃ£o
+ * Paulo" → "São Paulo"), country names written backwards ("Sudan Republic of South" → "South Sudan",
+ * "Tanzania United Republic of" → "Tanzania"), and the country written twice ("Juba South Sudan, South
+ * Sudan" → "Juba, South Sudan").
+ */
+export function tidyPlaceText(place: string): string {
+  let t = fixMojibake(place);
+  for (const [re, name] of INVERTED_COUNTRIES) t = t.replace(re, name);
+  t = t.replace(/\s+/g, " ").trim();
+  // "Juba South Sudan, South Sudan": the country before the last comma repeats the last part.
+  const parts = t.split(/\s*,\s*/);
+  if (parts.length >= 2) {
+    const last = parts[parts.length - 1];
+    const before = parts[parts.length - 2];
+    if (last.length >= 4 && before.toLowerCase().endsWith(` ${last.toLowerCase()}`)) parts[parts.length - 2] = before.slice(0, before.length - last.length - 1).trim();
+    t = parts.filter((p, i) => p && (i === 0 || p.toLowerCase() !== parts[i - 1].toLowerCase())).join(", ");
+  }
+  return t;
+}
+
+const INVERTED_COUNTRIES: [RegExp, string][] = [
+  [/\bSudan,? (?:the )?Republic of South\b/gi, "South Sudan"],
+  [/\bTanzania,? (?:the )?United Republic of\b/gi, "Tanzania"],
+  [/\bCongo,? (?:the )?Democratic Republic of(?: the)?\b/gi, "Democratic Republic of the Congo"],
+  [/\bKorea,? (?:the )?Republic of\b/gi, "South Korea"],
+  [/\bIran,? (?:the )?Islamic Republic of\b/gi, "Iran"],
+  [/\bMoldova,? (?:the )?Republic of\b/gi, "Moldova"],
+  [/\bVenezuela,? (?:the )?Bolivarian Republic of\b/gi, "Venezuela"],
+  [/\bBolivia,? (?:the )?Plurinational State of\b/gi, "Bolivia"],
+  [/\bLao People'?s Democratic Republic\b/gi, "Laos"],
+];
+
+/** Text decoded with the wrong character set (UTF-8 read as Latin-1: "CÃ´te d'Ivoire"), decoded again. */
+export function fixMojibake(s: string): string {
+  if (!/[ÃÂ][\u0080-\u00BF]|Ã[\u00A0-\u00FF]/.test(s)) return s;
+  try {
+    // Only text that is all Latin-1 can be decoded again ("’" written as "â€™" holds characters above it: left as is).
+    if ([...s].some((c) => c.charCodeAt(0) > 255)) return s;
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from([...s].map((c) => c.charCodeAt(0))));
+  } catch {
+    return s;
+  }
+}
+
+/** Mission bases in one country that serve a mission in another ("Entebbe, DR Congo" is MONUSCO's base in Uganda). */
+const CROSS_BORDER_BASES: Record<string, string> = { Entebbe: "UG", Brindisi: "IT" };
 
 /** Names that are also common words, US states or personal names: trusted only in labelled fields. */
 const AMBIGUOUS_PLACES = new Set(["georgia", "jordan", "chad", "guinea", "niger", "mali", "turkey", "panama", "lebanon"]);
@@ -676,9 +735,24 @@ export function countryFromStoredPlace(title: string, locationText: string | nul
 
 // ── Main ─────────────────────────────────────────────────────
 
+/**
+ * A posting date the text labels ("Posted Date : 11/10/2026 00:00:00 AM" month first, as UN Careers writes it;
+ * "Date posted: 3 December 2026"): a Date, or null. Only a date in the last year and not in the future.
+ */
+export function labelledPostedDate(text: string, now = Date.now()): Date | null {
+  const m = text.match(/\b(?:posted date|date posted|posting date|posted on|date of posting|publication date|date of publication|date of issue|issue date|date de publication|fecha de publicaci[oó]n)\s*[:：]?\s*([^\n]{0,40})/i);
+  if (!m) return null;
+  const us = m[1].match(/^(\d{1,2})\/(\d{1,2})\/(20\d\d)\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)\b/i);
+  const day = us && +us[1] <= 12 && +us[2] <= 31 ? `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}` : findDate(m[1]);
+  if (!day) return null;
+  const t = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(t.getTime()) || t.getTime() > now + 36 * 3600_000 || t.getTime() < now - 366 * 86_400_000 ? null : t;
+}
+
 export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   const title = cleanTitle(oneLine(raw.title)).slice(0, 300);
   if (!title) throw new ItemSkipped("Item has no title");
+  if (isJunkTitle(title) || isJunkTitle(oneLine(raw.title))) throw new ItemSkipped("Title is a placeholder, not a vacancy's name");
   if (IMPORT_SETTINGS.skipTitlePatterns.some((re) => re.test(title))) throw new ItemSkipped("Looks like a tender or supplier call, not a job");
 
   const sourceUrl = pickApplyUrl(raw.links);
@@ -696,6 +770,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
     applyUrl = employer;
   }
   if (endsWithHost(hostOf(applyUrl), PROCUREMENT_HOSTS)) throw new ItemSkipped("Links to a procurement notice (tender), not a job");
+  if (isBareFrontPage(applyUrl)) throw new ItemSkipped("Links only to a website's front page, not the vacancy");
   const applyHost = hostOf(applyUrl);
   const text = htmlToText(bodyHtml);
   const head = text.slice(0, 4000); // labelled facts sit near the top
@@ -729,7 +804,8 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   }
 
   // Location
-  const locLabel = labelled(head, LOCATION_LABELS, 160, true);
+  const rawLocLabel = labelled(head, LOCATION_LABELS, 160, true);
+  const locLabel = rawLocLabel ? tidyPlaceText(rawLocLabel) : null;
   const countryLabel = labelled(head, COUNTRY_LABELS, 120, true);
   const cityLabel = labelled(head, CITY_LABELS, 60);
   let countryCode: string | null = null;
@@ -784,6 +860,11 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
     const ordered = [...new Set(countryLabel.split(/[,;]/).flatMap((part) => findCountries(part)))];
     locationText = (ordered.length === countries.length ? ordered : countries).map((c) => countryByCode(c)?.name ?? c).join(", ").slice(0, 200);
   }
+  // A mission's base abroad ("Duty Station: Entebbe, Democratic Republic of the Congo"): the base's own country.
+  if (knownCity && CROSS_BORDER_BASES[knownCity] && countries.length === 1 && countries[0] !== CROSS_BORDER_BASES[knownCity] && locLabel && new RegExp(`\\b${knownCity}\\b`, "i").test(locLabel)) {
+    countries = [CROSS_BORDER_BASES[knownCity]];
+    locationText = `${knownCity}, ${countryByCode(countries[0])?.name ?? countries[0]}`;
+  }
   if (countries.length === 1) countryCode = countries[0];
   else if (countries.length === 0 && knownCity) countryCode = DUTY_STATIONS[knownCity] ?? null;
   // WHO's unit field names the country office ("AF_COD Democratic Republic of Congo").
@@ -802,7 +883,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
 
   // Remote
   const remoteSource = [title, locLabel, labelled(head, TYPE_LABELS, 80), ...raw.categories].filter(Boolean).join(" | ");
-  const isRemote = REMOTE_RE.test(remoteSource) ? true : null;
+  const isRemote = REMOTE_RE.test(remoteSource) || isRemotePlace(locLabel) || isRemotePlace(locationText) ? true : null;
 
   // Type, grade, reference
   const typeLabel = labelled(head, TYPE_LABELS, 80);
@@ -819,7 +900,13 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   // Dates
   let publishedAt = parseFeedDate(raw.published) ?? parseFeedDate(raw.updated);
   if (publishedAt && publishedAt.getTime() > Date.now() + 36 * 3600_000) publishedAt = null; // future dates are not trusted
-  let deadline = extractDeadline(head) ?? extractDeadline(title);
+  // The employer's own posting date, when the text gives one ("Posted Date : 11/10/2026 00:00:00 AM"), and it is
+  // earlier: the feed's date is when the feed (or a board) picked the vacancy up.
+  const statedPosted = labelledPostedDate(head);
+  if (statedPosted && (!publishedAt || statedPosted.getTime() < publishedAt.getTime())) publishedAt = statedPosted;
+  // A labelled closing date near the top first, then in the title, then anywhere in the text ("Application
+  // deadline: 22 November 2026" at the end of a long ICRC posting).
+  let deadline = extractDeadline(head) ?? extractDeadline(title) ?? (text.length > head.length ? extractDeadline(text.slice(head.length - 200, 60_000)) : null);
   if (deadline) {
     const ref = publishedAt ?? new Date();
     const d = new Date(`${deadline}T00:00:00Z`).getTime();
@@ -831,7 +918,8 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
   let summary: string | null = null;
   let descriptionHtml: string | null = null;
   if (policy === "excerpt" || policy === "full") {
-    const plain = htmlToText(raw.summaryHtml || raw.contentHtml || "");
+    // Without a job board's own wording ("This position is no longer open.", hidden on its page for open listings too).
+    const plain = stripBoardSummary(htmlToText(stripBoardText(raw.summaryHtml || raw.contentHtml || "")));
     summary = plain ? excerpt(plain, IMPORT_SETTINGS.excerptLength) : null;
   }
   if (policy === "full" && bodyHtml) {
@@ -874,7 +962,7 @@ export function normalizeItem(raw: RawItem, feed: FeedContext): NormalizedJob {
     organization,
     countryCode,
     city,
-    locationText: locationText ? oneLine(locationText).slice(0, 200) : null,
+    locationText: locationText ? tidyPlaceText(oneLine(locationText)).slice(0, 200) : null,
     isRemote,
     category,
     jobType,

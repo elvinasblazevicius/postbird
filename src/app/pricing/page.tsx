@@ -1,4 +1,5 @@
 import { PremiumCard, premiumItems } from "@/components/premium-card";
+import { PlanTiles, PlanTrialLink } from "@/components/plan-pick";
 import { Testimonials } from "@/components/testimonials";
 import type { Metadata } from "next";
 import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
@@ -41,7 +42,7 @@ export default async function PricingPage() {
     ? [
         [
           "How does the free trial work?",
-          <>Your {p.trialDays} days start today. We&apos;ll email you a link to confirm your address; your alerts start once you confirm (a trial still unconfirmed {UNCONFIRMED_CANCEL_DAYS} days before it ends is cancelled, and nothing is charged). You pay $0 during the trial, and a card is needed to start. If you don&apos;t cancel before your trial ends (we show the date before you start and email you about 3 days ahead), the plan you chose starts automatically. {ONE_TRIAL_RULE}</>,
+          <>Your {p.trialDays} days start today. We&apos;ll email you a link to confirm your address; your alerts start once you confirm (a trial still unconfirmed {UNCONFIRMED_CANCEL_DAYS} days before it ends is canceled, and nothing is charged). You pay $0 during the trial, and a card is needed to start. If you don&apos;t cancel before your trial ends (we show the date before you start and email you about 3 days ahead), the plan you chose starts automatically. {ONE_TRIAL_RULE}</>,
         ],
         [
           "How do I cancel?",
@@ -51,7 +52,7 @@ export default async function PricingPage() {
           "Who handles the payment?",
           <>Stripe. Your plan is &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, handles payment, invoices and, where it applies, tax, and sends your receipts; we never see your card details. {CARD_STATEMENT_LINE}</>,
         ],
-        ["Can I get a refund?", <>Yes. Email us within 14 days of any charge and we&apos;ll refund that charge in full, no questions asked. <Link href="/refunds" className="text-accent underline">Refund policy</Link></>],
+        ["Can I get a refund?", <>Yes. Email us within 14 days of any charge and we&apos;ll refund that charge in full, no questions asked. A refund also cancels your plan, so your alerts stop, unless you ask us to keep it running. <Link href="/refunds" className="text-accent underline">Refund policy</Link></>],
       ]
     : [
         ["Is anything charged now?", <>No. {siteConfig.freeWeeklyEmail ? "The weekly email is free, and paid daily alerts aren't open yet." : "Email alerts aren't open yet."} Joining early access is free and needs no card.</>],
@@ -74,6 +75,12 @@ export default async function PricingPage() {
             card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
         ],
+        ...(BILLING_LIVE
+          ? [[
+              "What is the free CV check?",
+              <>One check for each free subscriber. Confirm the weekly email, then add your CV on your account page: AI compares it with the open vacancies for your saved searches and shows the 3 that fit best, with what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details. Free checks are limited each day, so yours may wait a day. We delete your CV 30 days after you add it unless you start {p.name}.</>,
+            ] as [string, React.ReactNode]]
+          : []),
         [
           `What does ${p.name} add?`,
           <>Four things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
@@ -100,7 +107,7 @@ export default async function PricingPage() {
     ? [
         { color: "bg-[#0A9EF7]", ink: "text-ink", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Use any filter: keywords, places, organizations, grades.` },
         BILLING_LIVE
-          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every morning with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
+          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every day with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
           : { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
         { color: "bg-gold", ink: "text-ink", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
       ]
@@ -115,7 +122,8 @@ export default async function PricingPage() {
             "worldwide" without competing with the plans. Phones keep the band plain so the plans start sooner. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/world-dots.svg" alt="" aria-hidden="true" className="world-dots -top-4 right-[-6rem] hidden h-[calc(100%+2rem)] w-auto opacity-80 lg:block" />
-        <div className="wrap relative pb-16 pt-6">
+        {/* pt-7: the trail and the heading at the same height as on every other page (PageHeader). */}
+        <div className="wrap relative pb-16 pt-7">
           <div>
             <Breadcrumbs items={[{ href: "/", label: "Home" }, { href: "/pricing", label: "Pricing" }]} />
             <h1 className="mt-4 max-w-3xl text-ink">
@@ -123,7 +131,9 @@ export default async function PricingPage() {
             </h1>
             <p className="mt-3 max-w-xl leading-relaxed text-tint-ink sm:text-lg">
               {siteConfig.freeWeeklyEmail
-                ? `Search and every filter are free. ${p.name}${BILLING_LIVE ? "" : ", launching soon,"} adds daily matches, AI matching to your CV and deadline reminders.`
+                ? BILLING_LIVE
+                  ? `Search and every filter are free. ${p.name} emails you new matches every day, shows which vacancies fit your CV and what's missing, and reminds you before saved ones close, so you apply early.`
+                  : `Search and every filter are free. ${p.name}, launching soon, adds daily matches, AI matching to your CV and deadline reminders.`
                 : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
             </p>
             {share || cov ? (
@@ -162,40 +172,31 @@ export default async function PricingPage() {
           <PremiumCard
             size="lg"
             headingId="plan-premium"
-            className="md:order-2 md:row-span-5 md:grid md:grid-rows-subgrid md:gap-y-0"
+            // minmax(0,1fr): the card's one column never grows past the card (a long line inside would be cut off).
+            className="md:order-2 md:row-span-5 md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:gap-y-0"
             memberView
             pricesFirst
             badge={`${p.trialDays} days free`}
             trust={
+              // One line on a wide card; on a narrower one two lines, on the narrowest three, so no line ends in a dot.
               <>
-                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-                <span className="whitespace-nowrap">Secure checkout by Stripe</span> · <span className="whitespace-nowrap">Cancel any time</span> · <span className="whitespace-nowrap">Refund within 14 days</span>
+                <span className="whitespace-nowrap @max-[26rem]:block">
+                  <svg viewBox="0 0 16 16" className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.15em] text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                  Secure checkout by Stripe
+                </span>
+                <span className="@max-[26rem]:hidden"> · </span>
+                <span className="whitespace-nowrap @max-[17rem]:block">Cancel any time</span>
+                <span className="@max-[17rem]:hidden"> · </span>
+                <span className="whitespace-nowrap @max-[17rem]:block">Refund within 14 days</span>
               </>
             }
             items={[
               ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2], noAds: p.features[3] }),
               ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
             ]}
-            extra={
-              // Plain price text: the plan is chosen at the trial form, not here.
-              <dl className="mt-4 grid grid-cols-2 gap-3">
-                {[...p.plans].reverse().map((plan) => (
-                  // The "Best value" badge sits on the tile's top edge, so both tiles' names and prices line up.
-                  <div key={plan.label} className={`relative rounded-xl p-3.5 ${plan.note ? "mt-2 bg-white/10 ring-2 ring-gold" : "mt-2 bg-white/5 ring-1 ring-white/20"}`}>
-                    <dt className="text-sm font-medium text-[#c9d7f5]">
-                      {plan.label}
-                      {plan.note ? (
-                        <span className="absolute -top-2.5 right-3 whitespace-nowrap rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink"><span className="max-lg:hidden">Best value: {plan.note.toLowerCase()}</span><span className="lg:hidden">{plan.note.charAt(0).toUpperCase() + plan.note.slice(1).toLowerCase()}</span></span>
-                      ) : null}
-                    </dt>
-                    <dd className="mt-1.5">
-                      <span className="font-display text-3xl font-semibold leading-none">{plan.price}</span>
-                      <span className="mt-1 block text-sm text-[#c9d7f5]">{plan.per === "month" ? "a month" : `for ${plan.per}`}{"perMonth" in plan && plan.perMonth ? `, ${plan.perMonth} a month` : ""}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            }
+            // The plan is picked here and carried to the trial form (?plan=), where it is preselected.
+            extra={<PlanTiles />}
+            ctaLink={<PlanTrialLink source="pricing" label={`Try ${p.name} free for ${p.trialDays} days`} />}
             cta={{ href: "/pricing/trial", source: "pricing", label: `Try ${p.name} free for ${p.trialDays} days` }}
             footnote={trialLine}
           />
@@ -216,7 +217,7 @@ export default async function PricingPage() {
             <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
           </section>
         )}
-        <section className={`flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1 ${BILLING_LIVE ? "md:row-span-5 md:grid md:grid-rows-subgrid md:gap-y-0" : ""}`} aria-labelledby="plan-free">
+        <section className={`flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1 ${BILLING_LIVE ? "md:row-span-5 md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:gap-y-0" : ""}`} aria-labelledby="plan-free">
           <h2 id="plan-free" className="text-ink">Free</h2>
           {/* The price in a tile like Premium's plan tiles, so the two cards' prices sit level. */}
           <div className="mt-6 rounded-xl bg-mist p-3.5 ring-1 ring-rule">
@@ -232,12 +233,18 @@ export default async function PricingPage() {
           <h3 className="mt-7 border-t border-rule pt-5 text-base font-semibold text-ink">What you get</h3>
           <ul className="mt-3 space-y-3 text-ink">
             {[
-              "Every vacancy, search and filter",
-              "Save as many searches as you like",
-              ...(siteConfig.freeWeeklyEmail ? ["A weekly email with their new matches, every Monday"] : []),
-              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? ["One free CV check: your 3 best-fitting open vacancies"] : []),
-            ].map((f) => (
-              <li key={f} className="flex gap-2.5"><Check />{f}</li>
+              <>Every vacancy, search and filter</>,
+              // The free CV check second, where it is seen: what most people come to Premium for, tried once for free.
+              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? [
+                <span key="cv">
+                  <span className="font-semibold">One free CV check:</span> AI finds the 3 open vacancies that fit your CV best, with what you meet and what&apos;s missing
+                  <span className="mt-0.5 block text-sm text-slate">Confirm the weekly email, then add your CV on your account page.</span>
+                </span>,
+              ] : []),
+              <>Save as many searches as you like</>,
+              ...(siteConfig.freeWeeklyEmail ? [<>A weekly email with their new matches, every Monday</>] : []),
+            ].map((f, i) => (
+              <li key={i} className="flex gap-2.5"><Check /><span>{f}</span></li>
             ))}
           </ul>
         </section>

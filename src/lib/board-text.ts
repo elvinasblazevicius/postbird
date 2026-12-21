@@ -35,8 +35,28 @@ const textOf = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&
 /** The email address placeholder a board's CDN leaves when it hides an address. */
 const HIDDEN_EMAIL = /\[email(?:&#160;|&nbsp;|\s|\u00a0)protected\]/i;
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/**
+ * Recruitment systems' machine dates in a vacancy's text ("Posted Date : 11/10/2026 00:00:00 AM", "Deadline :
+ * 12/21/2026 23:59:59 PM (New York time)", month first as UN Careers writes them) written as people write them:
+ * "Posted Date: 10 November 2026", "Deadline: 21 December 2026, 23:59 (New York time)".
+ */
+export function tidySystemDates(html: string): string {
+  return html
+    .replace(/\b(\d{1,2})\/(\d{1,2})\/(20\d\d)\s+(\d{1,2}):(\d{2}):\d{2}\s*(AM|PM)\b/gi, (m, mo: string, d: string, y: string, h: string, mi: string, ap: string) => {
+      if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return m;
+      let hh = +h;
+      if (/pm/i.test(ap) && hh < 12) hh += 12;
+      if (/am/i.test(ap) && hh === 12) hh = 0;
+      const date = `${+d} ${MONTH_NAMES[+mo - 1]} ${y}`;
+      return hh === 0 && mi === "00" ? date : `${date}, ${String(hh).padStart(2, "0")}:${mi}`;
+    })
+    .replace(/\b(Posted Date|Deadline|Closing Date|Date Posted)\s+:/gi, "$1:");
+}
+
 export function stripBoardText(html: string): string {
-  let out = html;
+  let out = tidySystemDates(html);
   // Board paragraphs.
   out = out.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (m, inner: string) => (BOARD_PARAGRAPHS.some((re) => re.test(textOf(inner))) ? "" : m));
   // Links to the board: an email hidden by its CDN becomes a plain note; any other link keeps its words, without the link.
@@ -53,4 +73,18 @@ export function stripBoardText(html: string): string {
   // Empty links and paragraphs left behind.
   out = out.replace(/<a\b[^>]*>\s*<\/a>/gi, "").replace(/<p\b[^>]*>\s*<\/p>/gi, "");
   return out.trim();
+}
+
+/**
+ * The same board wording in a plain-text excerpt (a listing's summary): its "This position is no longer
+ * open." line (hidden on the board's page, but in its feed text for every listing, open or not), its "Before
+ * you apply … report this job." note, and its "At Impactpool we do our best…" notice.
+ */
+export function stripBoardSummary(text: string): string {
+  return text
+    .replace(/\s*This position is no longer open\.?/gi, " ")
+    .replace(/\s*Before you apply\b[\s\S]*?(?:report this job\.?|$)/gi, " ")
+    .replace(/\s*At Impactpool we do our best[^.]*\.?/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }

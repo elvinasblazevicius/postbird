@@ -8,6 +8,16 @@ import { formatShortDate } from "@/lib/site";
 /** Below this many new open listings in the past 7 days the strip isn't shown. */
 export const WEEK_IN_REVIEW_MIN = 10;
 
+/**
+ * Listings whose employer isn't sorted into one of the employer types (a new organization, not yet classified):
+ * how many of `total` the type counts leave out, so a row of type counts can say the rest and add up to the total.
+ */
+export function unsortedCount(total: number, typeCounts: number[]): number {
+  return Math.max(0, total - typeCounts.reduce((n, c) => n + c, 0));
+}
+/** How the rest reads beside the type counts ("+36 not sorted by type"). */
+export const UNSORTED_LABEL = "not sorted by type";
+
 /** How the lead sentence names each employer type (ORG_TYPES type names). */
 const TYPE_NOUNS: Record<string, string> = {
   "UN system": "UN system organizations",
@@ -58,6 +68,7 @@ export function WeekInReviewStrip({ week, headingId = "week-heading", className 
     })
     .filter((t): t is { value: string; label: string; count: number } => t !== null);
   const lead = weekLead(week);
+  const unsorted = unsortedCount(week.total, types.map((t) => t.count));
   const item = "whitespace-nowrap";
   const link = "font-medium text-accent hover:underline";
   return (
@@ -88,6 +99,12 @@ export function WeekInReviewStrip({ week, headingId = "week-heading", className 
                     <span className="tabular-nums text-slate">{t.count.toLocaleString("en-US")}</span>
                   </li>
                 ))}
+                {/* The rest, so the types add up to the week's total. */}
+                {unsorted > 0 ? (
+                  <li className={`${item} text-slate`}>
+                    {UNSORTED_LABEL.charAt(0).toUpperCase() + UNSORTED_LABEL.slice(1)} <span className="tabular-nums">{unsorted.toLocaleString("en-US")}</span>
+                  </li>
+                ) : null}
               </ul>
             </div>
           ) : null}

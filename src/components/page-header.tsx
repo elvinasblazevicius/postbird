@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { absoluteUrl, jsonLd } from "@/lib/site";
+import { BackToListLink } from "./list-return";
 
 export type Crumb = { href: string; label: string };
 
@@ -7,7 +8,7 @@ export type Crumb = { href: string; label: string };
  * The trail of links above a page title. On phones it is one link back (`back`, or the page above
  * this one: "← Jobs"), so a long trail never wraps over several lines; from the sm breakpoint the whole trail.
  */
-export function Breadcrumbs({ items, dark = false, back, light = false }: { items: Crumb[]; dark?: boolean; back?: Crumb; /** On a bright blue field: stronger white (contrast). */ light?: boolean }) {
+export function Breadcrumbs({ items, dark = false, back, light = false, backToList = false }: { items: Crumb[]; dark?: boolean; back?: Crumb; /** On a bright blue field: stronger white (contrast). */ light?: boolean; /** A vacancy page: the phone's back link returns to the list it was opened from (src/lib/list-return.ts), else `back`. */ backToList?: boolean }) {
   const ld = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -20,9 +21,13 @@ export function Breadcrumbs({ items, dark = false, back, light = false }: { item
       <nav aria-label="Breadcrumb" className={`text-sm ${dark ? (light ? "text-white/90" : "text-white/70") : "text-slate"}`}>
         {up ? (
           <p className="sm:hidden">
-            <Link href={up.href} className={`inline-flex items-center gap-1 py-1 ${linkCls}`}>
-              <span aria-hidden="true">←</span> {up.label}
-            </Link>
+            {backToList ? (
+              <BackToListLink className={`inline-flex items-center gap-1 py-1 ${linkCls}`} />
+            ) : (
+              <Link href={up.href} className={`inline-flex items-center gap-1 py-1 ${linkCls}`}>
+                <span aria-hidden="true">←</span> {up.label}
+              </Link>
+            )}
           </p>
         ) : null}
         <ol className={`flex-wrap items-center gap-1.5 ${up ? "hidden sm:flex" : "flex"}`}>

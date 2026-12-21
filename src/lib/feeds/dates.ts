@@ -82,6 +82,32 @@ export function extractDeadline(text: string): string | null {
   return null;
 }
 
+/**
+ * The closing day a system's timestamp stands for ("2026-12-29T04:59:00+00:00", "Wed Nov 18 06:00:00 UTC 2026",
+ * 1766984340). A date alone, a midnight, or a time written with its own offset: the day as written. A time in
+ * UTC between just after midnight and 08:00 is the end of the previous day in the Americas (23:59 New York is
+ * 04:59 UTC, midnight in Guatemala is 06:00 UTC): that previous day, so applicants are never told a day too many.
+ */
+export function closingDayOf(v: unknown): string | null {
+  if (typeof v !== "string" && typeof v !== "number") return null;
+  const s = String(v).trim();
+  const iso = s.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]00:?00|[+-]\d{2}:?\d{2})?)?$/i);
+  if (iso) {
+    const [, day, hh, mm, ss, zone] = iso;
+    if (!hh || !zone || !/^(?:Z|[+-]00:?00)$/i.test(zone)) return day;
+    return earlyUtc(+hh, +mm, +(ss ?? 0)) ? addDays(day, -1) : day;
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const t = new Date(typeof v === "number" && v < 1e11 ? v * 1000 : s);
+  if (Number.isNaN(t.getTime())) return null;
+  const day = t.toISOString().slice(0, 10);
+  // A written date without a zone ("Nov 18, 2026 23:59") is read by Date in the server's zone (UTC here): as written.
+  if (typeof v === "string" && !/\b(?:UTC|GMT|Z)\b|[+-]\d{2}:?\d{2}\b/i.test(s)) return day;
+  return earlyUtc(t.getUTCHours(), t.getUTCMinutes(), t.getUTCSeconds()) ? addDays(day, -1) : day;
+}
+
+const earlyUtc = (h: number, m: number, s: number) => h < 8 && h * 3600 + m * 60 + s > 0;
+
 /** Parse a feed timestamp (RFC 822 / ISO 8601). Returns a Date or null. */
 export function parseFeedDate(value: unknown): Date | null {
   if (!value) return null;

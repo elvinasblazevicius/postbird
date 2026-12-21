@@ -339,9 +339,12 @@ export function consentQuestion(uet: boolean, meta: boolean): string {
 /** Mount once in the root layout. */
 export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null; metaPixelId?: string | null }) {
   const pathname = usePathname();
-  const [panel, setPanel] = useState<null | { consentRequired: boolean }>(null);
+  const [panel, setPanel] = useState<null | { consentRequired: boolean; reopened?: boolean }>(null);
   const geoRef = useRef<Geo | null>(null);
   const firstPath = useRef<string | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  /** The control that reopened the question (the footer's "Cookie settings"): focus goes back to it after the choice. */
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const apply = useCallback(
     (geo: Geo) => {
@@ -371,7 +374,10 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
       const { saved } = apply(geo);
       if ((tagId || metaPixelId) && geo.consentRequired && !saved && !isPrivatePath(window.location.pathname)) setPanel({ consentRequired: true });
     });
-    const open = () => setPanel({ consentRequired: geoRef.current?.consentRequired ?? true });
+    const open = () => {
+      openerRef.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+      setPanel({ consentRequired: geoRef.current?.consentRequired ?? true, reopened: true });
+    };
     window.addEventListener(OPEN_EVENT, open);
     return () => {
       cancelled = true;
@@ -400,6 +406,11 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
 
   if (!panel) return null;
   const choose = (value: "granted" | "denied") => {
+    // Reopened from the footer: focus returns to "Cookie settings". On a first visit the question sits first in the
+    // page's tab order (the root layout puts it right after "Skip to content"), so the next Tab goes on to the header.
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener?.isConnected) requestAnimationFrame(() => opener.focus());
     try {
       local()?.setItem(CONSENT_KEY, value);
     } catch {
@@ -430,8 +441,8 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
     setPanel(null);
   };
   return (
-    <div role="dialog" aria-label="Cookie settings" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-xl border border-rule bg-paper p-4 shadow-lg sm:inset-x-auto sm:right-4">
-      <p className="text-sm leading-relaxed text-ink">
+    <ConsentPanel panelRef={panelRef} focusOnOpen={Boolean(panel.reopened)}>
+      <p id="consent-question" className="text-sm leading-relaxed text-ink">
         {consentQuestion(Boolean(tagId), Boolean(metaPixelId))}{" "}
         <Link href="/privacy#cookies" className="text-accent underline">Details</Link>
       </p>
@@ -440,6 +451,34 @@ export function AdsManager({ tagId, metaPixelId = null }: { tagId: string | null
         <button onClick={() => choose("granted")} className="btn btn-quiet sm:min-h-9">Allow</button>
         <button onClick={() => choose("denied")} className="btn btn-quiet sm:min-h-9">No thanks</button>
       </div>
+    </ConsentPanel>
+  );
+}
+
+/**
+ * The cookie question's box, fixed to the bottom of the screen. While it is open the page keeps its height
+ * free at the bottom (--consent-h, read by scroll-padding-bottom in globals.css), so a link or field reached
+ * with Tab is scrolled into view above the box instead of behind it. Reopened from the footer, it takes the
+ * focus (the visitor asked for it); on a first visit it doesn't, so a screen reader isn't pulled away from the page.
+ */
+function ConsentPanel({ panelRef, focusOnOpen, children }: { panelRef: React.RefObject<HTMLDivElement | null>; focusOnOpen: boolean; children: React.ReactNode }) {
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--consent-h", `${Math.ceil(el.getBoundingClientRect().height) + 12}px`);
+    set();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    if (focusOnOpen) el.querySelector<HTMLElement>("button")?.focus();
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty("--consent-h");
+    };
+  }, [panelRef, focusOnOpen]);
+  return (
+    <div ref={panelRef} role="dialog" aria-label="Cookie settings" aria-describedby="consent-question" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-xl border border-rule bg-paper p-4 shadow-lg sm:inset-x-auto sm:right-4">
+      {children}
     </div>
   );
 }

@@ -272,7 +272,8 @@ describe("readers added for every employer's system (16 Nov 2026)", () => {
   });
 
   it("reads schema.org tags (microdata) when there is no JobPosting script", () => {
-    const d = ahead(4);
+    // Noon UTC: a time between midnight and 08:00 UTC is read as the evening before in the Americas (closingDayOf).
+    const d = new Date(`${iso(4)}T12:00:00Z`);
     const js = d.toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) (.*) GMT$/, "$1 $3 $2 $5 UTC $4");
     const f = factsFromPage("MERL Officer", "https://jobs.plan-international.org/job/x/1/", `<html><body><h1>MERL Officer</h1><meta itemprop="validThrough" content="${js}"><span itemprop="addressCountry">Guatemala</span></body></html>`);
     expect(f?.deadline).toBe(iso(4));

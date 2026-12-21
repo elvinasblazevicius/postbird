@@ -8,10 +8,10 @@
  *     same rules as feed items (normalizeItem).
  * Facts only: no wording from the page is stored. The caller fetches (robots.txt, pacing).
  */
-import { extractDeadline } from "./dates";
+import { closingDayOf, extractDeadline } from "./dates";
 import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
-import { detectExperienceYears, detectGrade, detectJobType, detectLanguageRequirements, findCity, findCountries, normalizeItem } from "./extract";
+import { detectExperienceYears, detectGrade, detectJobType, detectLanguageRequirements, findCity, findCountries, normalizeItem, tidyPlaceText } from "./extract";
 
 export type PageFacts = {
   deadline: string | null;
@@ -22,7 +22,7 @@ export type PageFacts = {
   grade: string | null;
   experienceYears: number | null;
   languages: string[] | null;
-  via: SystemVia | "jsonld" | "taleo" | "microdata" | "pagedata" | "text";
+  via: SystemVia | "jsonld" | "taleo" | "microdata" | "pagedata" | "text" | "board" | "pdf";
 };
 
 export const EMPTY_FACTS: Omit<PageFacts, "via"> = {
@@ -139,7 +139,11 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
       .filter((x) => typeof x === "string" && x).join("\n");
     // The closing date the vacancy states ("Apply by: 13/12/2026", day first, as IOM writes it) wins over
     // the posting's end date when it is earlier: the posting can stay up a week after applications close.
-    const end = dateOnly(it.ExternalPostedEndDate);
+    // UNDP's Oracle site gives the grade as a field of its own ("requisitionFlexFields": Prompt "Grade", Value "NPSA-9").
+    const flex = (Array.isArray(it.requisitionFlexFields) ? it.requisitionFlexFields : []) as { Prompt?: unknown; Value?: unknown }[];
+    const gradeField = flex.find((x) => /^(?:grade|grade level|level|post level|band)$/i.test(String(x?.Prompt ?? "").trim()))?.Value;
+    const oracleGrade = [gradeField, it.JobGrade].map((g) => (typeof g === "string" && g.trim() ? detectGrade("", g.trim()) : null)).find(Boolean) ?? null;
+    const end = closingDayOf(it.ExternalPostedEndDate);
     const said = String(it.ShortDescriptionStr ?? "").match(/\bapply by:?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\b/i);
     const stated = said && +said[2] >= 1 && +said[2] <= 12 && +said[1] >= 1 && +said[1] <= 31 ? `${said[3]}-${said[2].padStart(2, "0")}-${said[1].padStart(2, "0")}` : null;
     return {
@@ -149,6 +153,8 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
       city: place && place.includes(",") ? place.split(",")[0].trim() || null : null,
       locationText: place,
       jobType: detectJobType([it.ContractType, it.JobType, it.WorkerType, it.JobSchedule].filter((x) => typeof x === "string").join(" | ")),
+      // The grade field, else a "Grade:" line in the vacancy's own text.
+      grade: oracleGrade ?? (description ? factsFromText(String(it.Title ?? ""), "https://vacancy.invalid/", `<main>${description}</main>`)?.grade ?? null : null),
       ...textFacts(description),
       via,
     };
@@ -169,7 +175,7 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
   }
   const info = (d.jobPostingInfo ?? null) as Record<string, unknown> | null;
   if (!info) return null;
-  const place = typeof info.location === "string" ? info.location : null;
+  const place = typeof info.location === "string" ? tidyPlaceText(info.location) : null;
   // Workday's endDate is when the posting comes down, often the day after the closing date the vacancy
   // states ("6 December 2026, 23:59 Cairo" with endDate 7 December, at WFP). The stated date wins when it
   // is up to two days before endDate; otherwise endDate, or the stated date when there is no endDate.
@@ -231,7 +237,7 @@ export function factsFromJobPosting(html: string): PageFacts | null {
     const description = typeof o.description === "string" ? o.description : null;
     return {
       ...EMPTY_FACTS,
-      deadline: dateOnly(o.validThrough),
+      deadline: closingDayOf(o.validThrough),
       countryCode,
       city,
       locationText: [city, countryName].filter(Boolean).join(", ") || (remote ? "Remote" : null),
@@ -241,6 +247,56 @@ export function factsFromJobPosting(html: string): PageFacts | null {
     };
   }
   return null;
+}
+
+/** The employer's own text a JobPosting record carries (its "description"), or null. */
+export function jobPostingDescription(html: string): string | null {
+  for (const o of jsonLdObjects(html)) {
+    const type = o["@type"];
+    if (!(type === "JobPosting" || (Array.isArray(type) && type.includes("JobPosting")))) continue;
+    return typeof o.description === "string" && o.description.trim() ? o.description : null;
+  }
+  return null;
+}
+
+/**
+ * Facts from a job board's listing page, for a vacancy whose employer page can't be read (a recruitment
+ * system closed to robots): the JobPosting record's closing date and place, and the labelled facts in the
+ * employer's own text the record carries ("Grade: SC4 Type of Contract: Service Contract Duty Station:
+ * Dhaka"). Never the board's own page around it (its menus, its contract-type guesses). A closing date the
+ * text labels wins over the record's "valid through", as on employers' pages.
+ */
+export function factsFromBoardPage(title: string, html: string): PageFacts | null {
+  const ld = factsFromJobPosting(html);
+  const description = jobPostingDescription(html);
+  const text = description ? factsFromText(title, "https://vacancy.invalid/", `<main>${description}</main>`) : null;
+  if (!ld && !text) return null;
+  const place = ld && (ld.countryCode || ld.locationText) ? ld : text;
+  const f: PageFacts = {
+    deadline: text?.deadline ?? believableValidThrough(ld?.deadline ?? null),
+    countryCode: place?.countryCode ?? null, city: place?.city ?? null, locationText: place?.locationText ?? null,
+    jobType: text?.jobType ?? null,
+    grade: text?.grade ?? null,
+    experienceYears: text?.experienceYears ?? ld?.experienceYears ?? null,
+    languages: text?.languages ?? ld?.languages ?? null,
+    via: "board",
+  };
+  return hasFacts(f) ? f : null;
+}
+
+/**
+ * Facts from a vacancy notice published as a PDF (NATO's): its text, line by line, read as labelled facts
+ * ("CLOSING DATE: 15 January 2027", "Location: Mons, Belgium"). NATO's own grades (A-2, G-15) are not UN
+ * grades and are left out, as for its Taleo pages.
+ */
+export function factsFromPdfText(title: string, text: string): PageFacts | null {
+  const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const html = text.split(/\r?\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 3000).map((l) => `<p>${esc(l)}</p>`).join("");
+  if (!html) return null;
+  const f = factsFromText(title, "https://vacancy.invalid/", `<main>${html}</main>`);
+  if (!f) return null;
+  const out: PageFacts = { ...f, grade: null, via: "pdf" };
+  return hasFacts(out) ? out : null;
 }
 
 // ── Labelled facts in the page text ──────────────────────────
@@ -350,14 +406,8 @@ export function taleoText(html: string): string | null {
   return facts || description ? `${facts}${description}` : null;
 }
 
-/** A date written by a system in almost any machine format ("2026-11-30T20:59:00+00:00", "Wed Nov 18 06:00:00 UTC 2026"). */
-function anyDate(v: unknown): string | null {
-  if (typeof v !== "string" && typeof v !== "number") return null;
-  const iso = typeof v === "string" ? v.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] : null;
-  if (iso) return iso;
-  const t = new Date(typeof v === "number" && v < 1e11 ? v * 1000 : v);
-  return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
-}
+/** A date written by a system in almost any machine format ("2026-11-30T20:59:00+00:00", "Wed Nov 18 06:00:00 UTC 2026"): the closing day it stands for. */
+const anyDate = closingDayOf;
 
 /**
  * schema.org written into the page's tags instead of a script ("microdata"): <meta itemprop="validThrough"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countriesInLocation, locationPatterns, normalizePlace } from "@/lib/country-match";
 import { gradeGroupOf, gradeMatches, isLocalOnlyGrade, LOCAL_ONLY_GRADE_SQL } from "@/lib/grades";
-import { activeFilterCount, derivedFilters, filtersFromQuery, jobsUrl, parseFilters, wantsLooseMatch, withSearchIntent } from "@/lib/jobs";
+import { activeFilterCount, derivedFilters, filtersFromQuery, isGradeValue, jobsUrl, parseFilters, wantsLooseMatch, withSearchIntent } from "@/lib/jobs";
 import { alertStepKeep, describeSearch, normalizeSearch, searchFromAlertStep, searchFromSignupForm } from "@/lib/saved-searches";
 import { categoriesForWord, interpretQuery, languageFromWord, placeVariants, SEARCH_REGION_SLUGS, searchTerms } from "@/lib/search-intent";
 import { regionBySlug } from "@/config/regions";
@@ -57,8 +57,8 @@ describe("interpretQuery", () => {
     expect(interpretQuery("programme officer p-4")).toEqual({ text: "programme officer", grade: "P-4" });
     expect(interpretQuery("D1")).toEqual({ text: null, grade: "D-1" });
     expect(interpretQuery("g5 assistant").grade).toBe("G-5");
-    expect(interpretQuery("GS-6 finance").grade).toBe("GS-6");
-    expect(interpretQuery("gs6").grade).toBe("GS-6");
+    expect(interpretQuery("GS-6 finance").grade).toBe("G-6");
+    expect(interpretQuery("gs6").grade).toBe("G-6");
     expect(interpretQuery("NOA health")).toEqual({ text: "health", grade: "NO-A" });
     expect(interpretQuery("no-b").grade).toBe("NO-B");
     expect(interpretQuery("FS-5 logistics").grade).toBe("FS-5");
@@ -179,7 +179,10 @@ describe("grade filter values", () => {
     expect(gradeGroupOf("GS-5")).toBe("G");
     expect(gradeGroupOf("USG")).toBe("D");
     expect(gradeGroupOf("NPSA-7")).toBe("SC");
-    expect(gradeGroupOf("P-6")).toBeNull();
+    // P-6 and the numbered National Officer levels (UNICEF's NO-1 to NO-5) fold under their groups.
+    expect(gradeGroupOf("P-6")).toBe("P");
+    expect(gradeGroupOf("NO-3")).toBe("NO");
+    expect(gradeGroupOf("CF1–CF6")).toBeNull();
   });
 
   it("matches a group or a single grade, never mixing the two", () => {
@@ -194,13 +197,26 @@ describe("grade filter values", () => {
     expect(parseFilters({ grade: "P" }).grade).toEqual(["P"]);
     expect(parseFilters({ grade: "P-3" }).grade).toEqual(["P-3"]);
     expect(parseFilters({ grade: "SC-5" }).grade).toEqual(["SC-5"]);
-    expect(parseFilters({ grade: "X-9" }).grade).toBeUndefined();
+    // Shaped like a UN or EU grade but not one: dropped.
+    expect(parseFilters({ grade: "AD-4" }).grade).toBeUndefined();
+    expect(parseFilters({ grade: "D-Z" }).grade).toBeUndefined();
+    // No digit, or characters no grade has: dropped.
+    expect(parseFilters({ grade: "nonsense" }).grade).toBeUndefined();
+    expect(parseFilters({ grade: "P3<script>" }).grade).toBeUndefined();
+  });
+
+  it("keeps other organizations' own grades as written (the page drops one no listing has)", () => {
+    const own = ["A2 - A4", "A6", "AD 9 - AD 10", "AD7-AD9", "B3", "CF1–CF6", "EL1", "F1", "I-1", "IICA 1–3", "L3", "NP1", "P-AL6", "S1–S4", "SC5–SC9", "SSA-8", "TC-6"];
+    expect(parseFilters({ grade: own }).grade).toEqual([...own].sort());
+    // Case and repeated spaces don't matter.
+    expect(parseFilters({ grade: ["cf1–cf6", "a2  -  a4"] }).grade).toEqual(["A2 - A4", "CF1–CF6"]);
+    expect(isGradeValue("X-9")).toBe(true);
   });
 });
 
 describe("filters with several values", () => {
   it("reads repeated grade and where parameters, drops invalid ones and keeps a fixed order", () => {
-    const f = parseFilters({ grade: ["P-4", "X-9", "P-3", "P-4"], where: ["uganda", "region-africa", "nowhere", "kenya"] });
+    const f = parseFilters({ grade: ["P-4", "AD-2", "P-3", "P-4"], where: ["uganda", "region-africa", "nowhere", "kenya"] });
     expect(f.grade).toEqual(["P-3", "P-4"]);
     expect(f.country).toEqual(["kenya", "uganda"]);
     expect(f.region).toEqual(["africa"]);

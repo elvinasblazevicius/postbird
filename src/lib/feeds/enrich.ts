@@ -2,7 +2,7 @@
  * The vacancy-page step of the scheduled import: for open jobs whose employer page hasn't been
  * read yet (or is due a retry), read it once and fill in the facts the feed left out
  * (src/lib/feeds/vacancy-page.ts). Polite by design: robots.txt is obeyed for our name or "*",
- * job boards and PDFs are never fetched, one request per website at a time with a pause between
+ * job boards are never fetched (a PDF vacancy notice is read for its text: readPdfFacts), one request per website at a time with a pause between
  * them, a named user agent, a time budget and a per-run cap (IMPORT_SETTINGS.vacancyPages).
  * Only empty fields are filled; the page's own facts are also stored (page_*) so later
  * re-imports keep them (withPageFacts in sync.ts). A closing date found here that has passed is
@@ -14,11 +14,11 @@ import { hostOf, isListingSite } from "./url";
 import { parseRobots, robotsAllows, type RobotsRules } from "./robots";
 import { looksBuiltByScript, openRenderer } from "./rendered-page";
 import { askDeepSeek, checkFacts } from "./ai-extract";
-import { knownOrgByName, toOrgRef } from "./extract";
+import { isRemotePlace, knownOrgByName, toOrgRef } from "./extract";
 import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
 import { saysNationalsOnly } from "@/lib/local-only";
-import { EMPTY_FACTS, factsFromPage, factsFromSystem, hasFacts, mainContentHtml, pageSaysClosed, plausibleDeadline, systemApiUrl, systemSaysClosed, type PageFacts } from "./vacancy-page";
+import { EMPTY_FACTS, factsFromPage, factsFromPdfText, factsFromSystem, hasFacts, mainContentHtml, pageSaysClosed, plausibleDeadline, systemApiUrl, systemSaysClosed, type PageFacts } from "./vacancy-page";
 
 const S = IMPORT_SETTINGS.vacancyPages;
 
@@ -47,9 +47,13 @@ class NotReadable extends Error {}
 class BuiltByScript extends Error {}
 
 async function readCapped(res: Response, maxBytes: number): Promise<string> {
+  return Buffer.from(await readCappedBytes(res, maxBytes)).toString("utf8");
+}
+
+async function readCappedBytes(res: Response, maxBytes: number): Promise<Uint8Array> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) { await res.body?.cancel().catch(() => {}); throw new NotReadable("page too large"); }
-  if (!res.body) return "";
+  if (!res.body) return new Uint8Array();
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -60,7 +64,24 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
     if (total > maxBytes) { await reader.cancel().catch(() => {}); throw new NotReadable("page too large"); }
     chunks.push(value);
   }
-  return Buffer.concat(chunks, total).toString("utf8");
+  return new Uint8Array(Buffer.concat(chunks, total));
+}
+
+/** A vacancy notice published as a PDF (NATO's): its text, robots rules permitting. */
+async function readPdfFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<PageFacts | null> {
+  if (!(await mayRead(job.apply_url, cache))) throw new BlockedByRobots();
+  const res = await get(job.apply_url, "application/pdf");
+  if (res.status === 429) await backOff(new URL(job.apply_url).host.toLowerCase(), "HTTP 429");
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new NotReadable(`HTTP ${res.status}`); }
+  const bytes = await readCappedBytes(res, S.maxBytes);
+  try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    const pdf = await getDocumentProxy(bytes);
+    const text = (await extractText(pdf, { mergePages: false })).text.join("\n");
+    return factsFromPdfText(job.title, text);
+  } catch {
+    throw new NotReadable("PDF unreadable");
+  }
 }
 
 async function get(url: string, accept: string): Promise<Response> {
@@ -76,13 +97,45 @@ async function get(url: string, accept: string): Promise<Response> {
 /** Why a host's robots.txt couldn't be read this run (for the run summary). */
 const robotsWhy = new Map<string, string>();
 
+// ── Websites that asked us to slow down ──────────────────────
+
+/** How long a website that answered "too many requests" (429) is left alone, in hours. */
+export const BACKOFF_HOURS = 6;
+/** Websites backed off now (loaded at the start of each step, kept in host_backoff). */
+let backedOff = new Set<string>();
+
+export async function loadBackoff(): Promise<Set<string>> {
+  if (process.env.VITEST) return backedOff;
+  try {
+    backedOff = new Set((await sql<{ host: string }[]>`select host from host_backoff where until > now()`).map((r) => r.host));
+  } catch { /* table not there yet: no back-off */ }
+  return backedOff;
+}
+
+/** A website answered 429 (or its robots.txt couldn't be read because of it): left alone for BACKOFF_HOURS. */
+export async function backOff(host: string, reason: string): Promise<void> {
+  backedOff.add(host);
+  if (process.env.VITEST) return;
+  await sql`insert into host_backoff (host, until, reason) values (${host}, now() + make_interval(hours => ${BACKOFF_HOURS}), ${reason})
+    on conflict (host) do update set until = excluded.until, reason = excluded.reason`.catch(() => {});
+}
+
+/** Whether the scheduled import is leaving this website alone for now. */
+export function isBackedOff(host: string): boolean {
+  return backedOff.has(host.toLowerCase());
+}
+
 /** robots.txt per host for this run: missing or forbidden → no rules; unreachable → not now, try again on a later run. */
 export async function robotsFor(host: string, cache: Map<string, RobotsRules>): Promise<RobotsRules> {
   const hit = cache.get(host);
   if (hit) return hit;
+  // A website that asked us to slow down isn't asked again (not even for its robots.txt) until its back-off ends.
+  if (isBackedOff(host)) { robotsWhy.set(host, "backed off after HTTP 429"); cache.set(host, "unreachable"); return "unreachable"; }
   // Two tries a few seconds apart: a busy server's first "try later" isn't its answer.
   let rules = await robotsOnce(host);
   if (rules === "unreachable") { await new Promise((res) => setTimeout(res, 3000)); rules = await robotsOnce(host); }
+  // Still "too many requests": not asked again for some hours (every run would only spend its time on it).
+  if (rules === "unreachable" && robotsWhy.get(host) === "HTTP 429") await backOff(host.toLowerCase(), "robots.txt: HTTP 429");
   cache.set(host, rules);
   return rules;
 }
@@ -120,11 +173,13 @@ async function mayRead(url: string, cache: Map<string, RobotsRules>): Promise<bo
 
 /** Reads one job's facts: a recruitment system's job data when its address shows one, else the page. */
 async function readFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<{ facts: PageFacts | null; html: string | null }> {
+  if (/\.pdf(?:$|[?#])/i.test(job.apply_url)) return { facts: await readPdfFacts(job, cache), html: null };
   const system = systemApiUrl(job.apply_url);
   // A system's job data when its robots.txt allows it; otherwise (or when it has nothing) the page itself,
   // which some systems allow while closing their data to robots (SmartRecruiters).
   if (system && (await mayRead(system.api, cache))) {
     const res = await get(system.api, "application/json");
+    if (res.status === 429) { await res.body?.cancel().catch(() => {}); await backOff(new URL(system.api).host.toLowerCase(), "HTTP 429"); throw new NotReadable("HTTP 429"); }
     if (res.ok) {
       const facts = factsFromSystem(system.via, JSON.parse(await readCapped(res, S.maxBytes)));
       if (hasFacts(facts)) return { facts, html: null };
@@ -132,7 +187,8 @@ async function readFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<
   }
   if (!(await mayRead(job.apply_url, cache))) throw new BlockedByRobots();
   const res = await get(job.apply_url, "text/html,application/xhtml+xml");
-  if (!res.ok) throw new NotReadable(`HTTP ${res.status}`);
+  if (res.status === 429) await backOff(new URL(job.apply_url).host.toLowerCase(), "HTTP 429");
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new NotReadable(`HTTP ${res.status}`); }
   const type = res.headers.get("content-type") ?? "";
   if (!/html|xml/i.test(type)) { await res.body?.cancel().catch(() => {}); throw new NotReadable("not an HTML page"); }
   // A redirect to a job board (or an expired-vacancy page on one) is not the employer's page.
@@ -243,6 +299,8 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
     if (!job.languages?.length && f.languages?.length) r.filled.languages++;
   }
   const fromSystem = Boolean(f?.via && ["oracle", "workday", "smartrecruiters", "uncareers"].includes(f.via));
+  // A place from the employer's page replaces one a job board's listing gave (never a feed's own place).
+  const boardPlaceOk = Boolean(f && (f.countryCode || f.locationText));
   await sql`
     update jobs set
       page_checked_at = now(), page_attempts = page_attempts + 1, page_result = ${result},
@@ -256,14 +314,17 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
       -- deadline read in another time zone): applicants must not be told a day too many.
       -- And a recruitment system's own date (oracle, workday, …) wins when it is earlier: the feed may carry
       -- the posting's end date, a week after applications close (IOM's "Apply by").
-      deadline = case when ${deadline}::date is not null and (deadline = ${deadline}::date + 1 or (${fromSystem} and ${deadline}::date < deadline and ${deadline}::date >= current_date)) then ${deadline}::date else coalesce(deadline, ${deadline}::date) end,
-      country_code = case when country_code is null and location_text is null then ${f?.countryCode ?? null} else country_code end,
-      city = case when country_code is null and location_text is null then ${f?.city ?? null} else city end,
-      location_text = case when country_code is null and location_text is null then ${f?.locationText?.slice(0, 200) ?? null} else location_text end,
-      job_type = coalesce(job_type, ${f?.jobType ?? null}),
-      grade = coalesce(grade, ${f?.grade ?? null}),
+      -- The employer's page also wins over what a job board's listing said (board_facts, fillFactsFromBoards).
+      deadline = case when ${deadline}::date is not null and (deadline = ${deadline}::date + 1 or deadline = (board_facts->>'deadline')::date or (${fromSystem} and ${deadline}::date < deadline and ${deadline}::date >= current_date)) then ${deadline}::date else coalesce(deadline, ${deadline}::date) end,
+      country_code = case when (country_code is null and location_text is null) or (${boardPlaceOk} and country_code is not distinct from board_facts->>'countryCode' and location_text is not distinct from board_facts->>'locationText') then ${f?.countryCode ?? null} else country_code end,
+      city = case when (country_code is null and location_text is null) or (${boardPlaceOk} and country_code is not distinct from board_facts->>'countryCode' and location_text is not distinct from board_facts->>'locationText') then ${f?.city ?? null} else city end,
+      location_text = case when (country_code is null and location_text is null) or (${boardPlaceOk} and country_code is not distinct from board_facts->>'countryCode' and location_text is not distinct from board_facts->>'locationText') then ${f?.locationText?.slice(0, 200) ?? null} else location_text end,
+      job_type = case when ${f?.jobType ?? null}::text is not null and job_type = board_facts->>'jobType' then ${f?.jobType ?? null} else coalesce(job_type, ${f?.jobType ?? null}) end,
+      grade = case when ${f?.grade ?? null}::text is not null and grade = board_facts->>'grade' then ${f?.grade ?? null} else coalesce(grade, ${f?.grade ?? null}) end,
       min_experience_years = coalesce(min_experience_years, ${f?.experienceYears ?? null}),
       languages = case when coalesce(cardinality(languages), 0) = 0 then ${f?.languages ?? null} else languages end,
+      -- The page's place is itself remote ("Home based", "Anywhere"): a remote job.
+      is_remote = case when ${isRemotePlace(f?.locationText)} then true else is_remote end,
       updated_at = case when ${f ? hasFacts(f) : false} then now() else updated_at end
     where id = ${job.id}`;
 }
@@ -273,6 +334,7 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
   // Tests never visit real websites (the readers have their own unit tests).
   if (!S.enabled || process.env.VITEST) return r;
   const started = Date.now();
+  const skipHosts = [...(await loadBackoff())];
   const budget = opts.budgetMs ?? S.budgetMs;
   const due = await sql<DueJob[]>`
     select id::int as id, title, apply_url, apply_host, deadline::text as deadline, country_code, location_text, job_type, grade, min_experience_years, languages, page_attempts, description_html, ai_checked_at, organization_id::int as organization_id
@@ -286,6 +348,8 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
             -- Sites change their robots.txt: a page closed to robots is asked again now and then.
             or (page_result = 'blocked' and page_attempts < ${S.maxAttempts}
                 and page_checked_at < now() - make_interval(days => ${S.retryDays})))
+       -- Websites backed off after "too many requests" wait (their jobs stay due, without using a try).
+       and lower(split_part(split_part(apply_url, '://', 2), '/', 1)) <> all(${skipHosts})
      order by page_checked_at nulls first, first_seen_at desc
      limit ${opts.limit ?? S.perRun}`;
 
@@ -304,7 +368,7 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
       for (const job of byHost.get(host)!) {
         if (Date.now() - started > budget) return;
         r.checked++;
-        if (isListingSite(job.apply_host) || /\.pdf(?:$|[?#])/i.test(job.apply_url)) {
+        if (isListingSite(job.apply_host)) {
           r.skipped++;
           await save(job, "skipped", null, r);
           continue;
@@ -460,6 +524,7 @@ export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: numb
   if (!S.enabled || process.env.VITEST) return r;
   const started = Date.now();
   const budget = opts.budgetMs ?? 4 * 60_000;
+  await loadBackoff();
   const due = await sql<UndatedJob[]>`
     select id::int as id, apply_url, apply_host, deadline is not null as dated from jobs
      where status = 'active' and not is_demo
@@ -472,6 +537,7 @@ export async function recheckUndatedJobs(opts: { limit?: number; budgetMs?: numb
   for (const j of due) {
     if (isListingSite(j.apply_host) || /\.pdf(?:$|[?#])/i.test(j.apply_url)) continue;
     const host = (() => { try { return new URL(j.apply_url).host; } catch { return j.apply_host; } })();
+    if (isBackedOff(host)) continue; // asked us to slow down: checked after its back-off
     byHost.set(host, [...(byHost.get(host) ?? []), j]);
   }
   const hosts = [...byHost.keys()];
@@ -518,3 +584,6 @@ export async function markLocalOnly(limit = 3000): Promise<{ checked: number; na
   if (no.length) await sql`update jobs set local_only = false where id = any(${no}) and local_only is null`;
   return { checked: rows.length, national: yes.length };
 }
+
+/** For the tests: the step that stores a page's facts. */
+export const _internal = { save };
