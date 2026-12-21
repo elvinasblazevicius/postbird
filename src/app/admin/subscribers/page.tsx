@@ -153,7 +153,7 @@ export default async function SubscribersPage({ searchParams }: Props) {
       <p className="mt-2 text-sm text-slate">
         To cancel a plan a subscriber asked to cancel: find them, choose when, tick the box and press Cancel plan. &ldquo;At the end of the
         period&rdquo; stops renewal with no further charge (a free trial just ends); &ldquo;Now&rdquo; ends it at once. Refunds are made in the Stripe dashboard.
-        To delete an account someone asked to have deleted, tick its box and press Delete account (a running paid plan is canceled first; a free plan ends with it).
+        To delete an account someone asked to have deleted, tick its box and press Delete account. A running paid plan has to be canceled first (Cancel plan, above it), and the account can be deleted once the plan has ended; a free plan you gave ends with the account.
         &ldquo;Email problem&rdquo;: the address bounced for good or reported our email as spam, so nothing more is sent to it.
       </p>
       <p className="mt-3 text-sm text-ink" role="status">
