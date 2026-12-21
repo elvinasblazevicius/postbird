@@ -26,6 +26,7 @@ import { checkoutLinkEmail } from "@/lib/email-templates";
 import { takeDailyQuota } from "@/lib/rate-limit";
 import { renewalTermsVersion } from "@/lib/billing/renewal-consent";
 import { sharedSecret } from "@/lib/server-secret";
+import { recordOpsEvent } from "@/lib/ops-events";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 
 /** How long an emailed checkout link works. */
@@ -138,7 +139,10 @@ export async function stripeCheckoutPage(
     update paddle_checkouts c set stripe_session_id = ${session.id}
     from (select ref, stripe_session_id as old from paddle_checkouts where ref = ${c.ref} for update) o
     where c.ref = o.ref returning o.old`;
-  if (prev?.old && prev.old !== session.id) await expireCheckoutSession(prev.old, opts).catch(() => {});
+  if (prev?.old && prev.old !== session.id) {
+    // Shown in Admin → Overview if Stripe couldn't close it: the replaced page could still be paid.
+    await expireCheckoutSession(prev.old, opts).catch((e) => recordOpsEvent("webhook", `Billing: couldn't close a replaced Stripe checkout page (${prev.old!.slice(0, 14)}…): ${(e as Error).message}`));
+  }
   return session;
 }
 

@@ -441,12 +441,10 @@ export async function billingSelfCheck(monthlyPriceId: string): Promise<SelfChec
   try {
     if (!monthlyPriceId) throw new Error("NEXT_PUBLIC_STRIPE_PRICE_MONTHLY is not set.");
     if (!PRICE_ID_RE.test(monthlyPriceId)) throw new Error("Invalid Stripe price id");
-    const p = await stripeFetch<{ active?: boolean; recurring?: unknown; product?: { tax_code?: string | { id?: string } | null } | string }>(`/prices/${monthlyPriceId}`, { params: { expand: ["product"] }, ...budget });
-    const product = typeof p.product === "object" ? p.product : null;
-    const taxCode = typeof product?.tax_code === "string" ? product.tax_code : product?.tax_code?.id ?? null;
+    // The price only (the key needs no Products permission); its product's tax code is checked in Stripe's dashboard.
+    const p = await stripeFetch<{ active?: boolean; recurring?: unknown }>(`/prices/${monthlyPriceId}`, budget);
     if (!p.active || !p.recurring) out.push({ name: "Price read", ok: false, detail: "The monthly price can be read, but it isn't an active recurring price." });
-    else if (!taxCode) out.push({ name: "Price read", ok: false, detail: "The monthly price's product has no tax code. Managed Payments needs one marked \"Eligible for Managed Payments\" (Website Information Services - Personal Use)." });
-    else out.push({ name: "Price read", ok: true, detail: `The monthly price can be read (tax code ${taxCode}).` });
+    else out.push({ name: "Price read", ok: true, detail: "The monthly price can be read and is an active recurring price." });
   } catch (e) {
     out.push({ name: "Price read", ok: false, detail: (e as Error).message.startsWith("NEXT_PUBLIC") ? (e as Error).message : failureDetail(e, "Prices: read") });
   }

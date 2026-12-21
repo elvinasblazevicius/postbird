@@ -44,7 +44,7 @@ describe("webhook body size", () => {
 
   const post = async (body: BodyInit, headers: Record<string, string> = {}) => {
     const { POST } = await import("@/app/api/stripe/webhook/route");
-    return POST(new Request("http://localhost/api/paddle/webhook", { method: "POST", body, headers, duplex: "half" } as RequestInit));
+    return POST(new Request("http://localhost/api/stripe/webhook", { method: "POST", body, headers, duplex: "half" } as RequestInit));
   };
 
   it("refuses a declared size over 512 KB before reading the body", async () => {

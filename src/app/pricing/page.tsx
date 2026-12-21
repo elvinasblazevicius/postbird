@@ -169,7 +169,7 @@ export default async function PricingPage() {
             trust={
               <>
                 <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-                Secure checkout by Stripe · Cancel anytime · Refund within 14 days
+                <span className="whitespace-nowrap">Secure checkout by Stripe</span> · <span className="whitespace-nowrap">Cancel any time</span> · <span className="whitespace-nowrap">Refund within 14 days</span>
               </>
             }
             items={[

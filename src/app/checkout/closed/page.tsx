@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ResumeCheckoutButton } from "@/components/checkout-form";
 import { CHECKOUT_COOKIE, findCheckout } from "@/lib/billing/checkout-links";
+import { userStripeBudget } from "@/lib/billing/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "Checkout closed", robots: { index: f
  */
 export default async function CheckoutClosedPage() {
   const ref = (await cookies()).get(CHECKOUT_COOKIE)?.value ?? "";
-  const c = await findCheckout(ref).catch(() => null);
+  const c = await findCheckout(ref, userStripeBudget()).catch(() => null);
   return (
     <div className="wrap-text py-16">
       <h1 className="text-ink">Checkout closed</h1>

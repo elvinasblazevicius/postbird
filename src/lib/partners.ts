@@ -84,12 +84,12 @@ export const PARTNERS: Partner[] = [
     // health insurance once they start). Nomad Insurance covers people outside their home country, so the remote wording
     // says "while you travel".
     copy: (j, inList) => isIntern(j)
-      ? { title: "Health insurance for your internship", text: "Most internships ask you to bring your own. SafetyWing covers medical care abroad, paid every 4 weeks." }
+      ? { title: "Travel medical insurance for your internship", text: "Most internships ask you to bring your own. SafetyWing covers medical care abroad, paid every 4 weeks." }
       : isConsult(j)
-        ? { title: "Health insurance for your consultancy", text: "Consultants usually arrange their own. SafetyWing covers medical care abroad, paid every 4 weeks." }
+        ? { title: "Travel medical insurance for your consultancy", text: "Consultants usually arrange their own. SafetyWing covers medical care abroad, paid every 4 weeks." }
         : j.is_remote
           ? { title: "Working remotely while you travel?", text: "SafetyWing's travel medical insurance covers unexpected illness and injury outside your home country, paid every 4 weeks." }
-          : { title: inList ? "Travelling abroad for work?" : "Travelling for this job?", text: "SafetyWing's travel medical insurance covers unexpected illness and injury abroad, paid every 4 weeks." },
+          : { title: inList ? "Traveling abroad for work?" : "Traveling for this job?", text: "SafetyWing's travel medical insurance covers unexpected illness and injury abroad, paid every 4 weeks." },
     cta: "Check prices",
     // SafetyWing's reward rules (ambassador dashboard, 7 Dec 2026): new accounts only, entered before signing up through
     // the pink camera on the Nomad Insurance page, 28-day or annual Essential plans, and the add-on renews as paid after 8 weeks.

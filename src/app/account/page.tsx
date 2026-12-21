@@ -10,7 +10,7 @@ import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { hadTrialBefore, LIVE_STATUSES } from "@/lib/billing/subscriptions";
 import { trialUsedElsewhere } from "@/lib/billing/trial-markers";
-import { planDescription } from "@/lib/early-access-copy";
+import { CARD_STATEMENT_LINE, planDescription } from "@/lib/early-access-copy";
 import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
@@ -321,7 +321,7 @@ export default async function AccountPage() {
           {billing ? <PortalButton t={acct.manage_token} /> : null}
         </div>
         {billing ? (
-          <p className="mt-3 text-sm text-slate">Payments are handled by Stripe: your receipts and payment emails come from Link, Stripe&apos;s checkout service, and your card statement shows LINK.COM* 193 FLAGS. &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
+          <p className="mt-3 text-sm text-slate">Payments are handled by Stripe: your receipts and payment emails come from Link, Stripe&apos;s merchant of record service. {CARD_STATEMENT_LINE} &ldquo;Manage billing&rdquo; is where you update your card and see invoices.</p>
         ) : null}
         {paying && acct.paddle_subscription_id && !acct.cancel_at ? (
           <details className="mt-4 text-sm">

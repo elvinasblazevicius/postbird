@@ -23,7 +23,7 @@ export default function TermsPage() {
     <>
       <PageHeader title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 13 December 2026</p>
+        <p className="text-sm text-slate">Last updated 21 December 2026</p>
         <p>
           {siteConfig.name} is run by {op.name}, {op.legalForm}, {op.address}
           {mail ? <> (<a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a>)</> : null}. By using the site you agree to these terms.
@@ -100,7 +100,7 @@ export default function TermsPage() {
               <li><strong>Renewal:</strong> plans renew automatically at the end of each period (every month or every 3 months) until you cancel.</li>
               <li>
                 <strong>Failed payments:</strong> if a payment fails, Stripe retries it and alerts pause until it goes through; you can update your card from your
-                account.
+                account. If the last retry fails too, the plan is canceled and you aren&apos;t charged again.
               </li>
             </ul>
             <h3 id="cancel" className="scroll-mt-24 pt-1 text-lg font-semibold">Canceling</h3>

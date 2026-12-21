@@ -371,20 +371,20 @@ describe("Stripe customer, cancel and self-check calls (Stripe API mocked)", () 
           : Response.json({ data: [] });
     respond = good;
     expect(await billingSelfCheck(PRICE)).toEqual([
-      { name: "Price read", ok: true, detail: "The monthly price can be read (tax code txcd_10701401)." },
+      { name: "Price read", ok: true, detail: "The monthly price can be read and is an active recurring price." },
       { name: "Customer read", ok: true, detail: "Customers can be read." },
       { name: "Customer portal", ok: true, detail: "Customers can cancel and update their payment method." },
     ]);
     expect(calls.map((c) => c.url)).toEqual([
-      `https://api.stripe.com/v1/prices/${PRICE}?expand%5B0%5D=product`,
+      `https://api.stripe.com/v1/prices/${PRICE}`,
       "https://api.stripe.com/v1/customers?limit=1",
       "https://api.stripe.com/v1/billing_portal/configurations?limit=10&active=true",
     ]);
     expect(calls.some((c) => c.url.includes("@") || c.url.includes("email"))).toBe(false);
 
-    // A product without a tax code can't be sold with Managed Payments.
-    respond = (url) => (url.includes("/prices/") ? Response.json({ id: PRICE, active: true, recurring: {}, product: { id: "prod_1", tax_code: null } }) : good(url));
-    expect((await billingSelfCheck(PRICE))[0]).toMatchObject({ ok: false, detail: expect.stringContaining("no tax code") });
+    // A price that isn't recurring can't be a plan.
+    respond = (url) => (url.includes("/prices/") ? Response.json({ id: PRICE, active: true, recurring: null }) : good(url));
+    expect((await billingSelfCheck(PRICE))[0]).toMatchObject({ ok: false, detail: expect.stringContaining("isn't an active recurring price") });
 
     // A portal that can't cancel.
     respond = (url) => (url.includes("/billing_portal/") ? Response.json({ data: [{ ...portal.data[0], features: { subscription_cancel: { enabled: false }, payment_method_update: { enabled: true } } }] }) : good(url));

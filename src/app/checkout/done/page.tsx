@@ -46,13 +46,13 @@ export default async function CheckoutDonePage() {
           <CheckoutDone checkoutRef={ref} plan={c.plan} trial={c.trial} confirmFirst={c.confirmFirst} />
         ) : (
           <div role="status" className="rounded-xl bg-remote-bg p-5 text-[1.02rem] leading-relaxed text-ink">
-            <p className="font-semibold">Your checkout is complete.</p>
-            <p className="mt-2">We&apos;ve emailed you the next step. If it doesn&apos;t arrive in a few minutes, check your spam folder or <Link href="/account/login" className="font-semibold text-accent underline">get a sign-in link</Link>.</p>
+            <p className="font-semibold">If you finished checkout, we&apos;ve emailed you the next step.</p>
+            <p className="mt-2"> If it doesn&apos;t arrive in a few minutes, check your spam folder or <Link href="/account/login" className="font-semibold text-accent underline">get a sign-in link</Link>.</p>
           </div>
         )}
       </div>
       <p className="mt-6 text-[0.95rem] text-slate">
-        Payments are handled by Stripe. Your receipts and payment emails come from Link, Stripe&apos;s checkout service. {CARD_STATEMENT_LINE}
+        Payments are handled by Stripe. Your receipts and payment emails come from Link, Stripe&apos;s merchant of record service. {CARD_STATEMENT_LINE}
       </p>
     </div>
   );

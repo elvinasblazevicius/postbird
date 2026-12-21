@@ -59,10 +59,10 @@ describe("partner offers in search results", () => {
     expect(sw.fits(job({ country_code: "IR", is_remote: true }))).toBe(true);
   });
   it("words SafetyWing for staff posts and remote work", () => {
-    expect(sw.copy(job({})).title).toBe("Travelling for this job?");
-    expect(sw.copy(job({}), true).title).toBe("Travelling abroad for work?");
+    expect(sw.copy(job({})).title).toBe("Traveling for this job?");
+    expect(sw.copy(job({}), true).title).toBe("Traveling abroad for work?");
     expect(sw.copy(job({ is_remote: true })).title).toBe("Working remotely while you travel?");
-    expect(sw.copy(job({ job_type: "Consultancy", is_remote: true })).title).toBe("Health insurance for your consultancy");
+    expect(sw.copy(job({ job_type: "Consultancy", is_remote: true })).title).toBe("Travel medical insurance for your consultancy");
   });
 });
 
@@ -70,8 +70,8 @@ describe("partner offer wording", () => {
   it("speaks to interns and consultants separately", () => {
     const intern = job({ job_type: "Internship" });
     const consult = job({ job_type: "Consultancy" });
-    expect(partnerFor(intern)!.copy(intern).title).toBe("Health insurance for your internship");
-    expect(partnerFor(consult)!.copy(consult).title).toBe("Health insurance for your consultancy");
+    expect(partnerFor(intern)!.copy(intern).title).toBe("Travel medical insurance for your internship");
+    expect(partnerFor(consult)!.copy(consult).title).toBe("Travel medical insurance for your consultancy");
   });
   it("speaks to remote workers and people moving separately", () => {
     const remote = job({ is_remote: true });
