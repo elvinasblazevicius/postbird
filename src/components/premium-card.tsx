@@ -36,9 +36,11 @@ export function PremiumIcon({ name }: { name: PremiumItem["icon"] }) {
   );
 }
 
-export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, ctaLink, footnote, trust, size = "md", className = "", headingId, promo = false, price = false, memberView = false, pricesFirst = false }: {
+export function PremiumCard({ title, badge, lead, items = premiumItems(), extra, children, cta, ctaLink, footnote, trust, size = "md", className = "", headingId, headingLevel = 2, promo = false, price = false, memberView = false, pricesFirst = false }: {
   /** In place of the plain trial link: one that carries the plan chosen on the card (the pricing page's PlanTrialLink). */
   ctaLink?: React.ReactNode;
+  /** 3 where the card sits under a section's own h2 (the alert choice on the home and alerts pages, the search alert panel). */
+  headingLevel?: 2 | 3;
   /** The price list and the button right under the name, then what you get (the pricing page: price and button on the first screen). */
   pricesFirst?: boolean;
   /** A short reassurance under the button ("Secure checkout by Stripe · Cancel any time"). */
@@ -88,7 +90,12 @@ export function PremiumCard({ title, badge, lead, items = premiumItems(), extra,
       {/* A soft light in the corner, so the card reads as the richer option. */}
       <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId}>{title ?? siteConfig.premium.name}</h2>
+        {headingLevel === 3 ? (
+          // The size and weight of an h2 (the card's look doesn't change), in its place in the page's outline.
+          <h3 id={headingId} className="text-2xl font-semibold leading-[1.2] sm:text-[1.75rem]">{title ?? siteConfig.premium.name}</h3>
+        ) : (
+          <h2 id={headingId}>{title ?? siteConfig.premium.name}</h2>
+        )}
         {badge ? <span data-premium-promo={memberView ? "" : undefined} className="rounded-full bg-gold px-2.5 py-0.5 text-xs font-bold text-ink">{badge}</span> : null}
         {memberView ? <span data-premium-only="" className="rounded-full bg-[#d8f5e3] px-2.5 py-0.5 text-xs font-bold text-[#0f5132]">Your current plan</span> : null}
       </div>

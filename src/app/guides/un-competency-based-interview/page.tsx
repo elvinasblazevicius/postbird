@@ -18,7 +18,6 @@ export const metadata: Metadata = {
 };
 
 const INSPIRA_GUIDE = "https://careers.un.org/media/how-to-apply/files-1722427783020.pdf";
-const OHRM_GUIDE = "https://hr.un.org/sites/hr.un.org/files/Interview%20Guide%20-%20sample%20questions(English)_0.pdf";
 const WIPO_CBI = "https://www.wipo.int/web/working-at-wipo/competency-based-interviews";
 
 /**
@@ -42,7 +41,7 @@ function ShortAnswer() {
     <div className="rounded-xl border-2 border-brand bg-paper p-5">
       <h2 className="h2-sub">The short answer</h2>
       <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[0.95rem]">
-        <li>A competency-based interview asks you for real examples from your past work, one for each competency or behaviour the job opening lists.</li>
+        <li>A competency-based interview asks you for real examples from your past work, one for each competency or behavior the job opening lists.</li>
         <li>At the UN Secretariat the panel is normally three staff members, including the hiring manager, and the interview typically lasts 30 to 60 minutes.</li>
         <li>Answer each question with one specific example: the situation, what you did, and the result. Say &ldquo;I&rdquo;, not &ldquo;we&rdquo;.</li>
         <li>Expect follow-up questions, and questions about times things went wrong.</li>
@@ -91,7 +90,7 @@ export default function UnCompetencyBasedInterviewGuide() {
               <p>
                 For the UN Secretariat, the applicant guide to its recruitment system (Inspira) calls the competency-based interview the
                 preferred assessment method for job openings, and says its goal is to gather objective evidence of your competencies through
-                your past behaviour and performance. Other UN organizations use the same approach: WIPO, for example, calls it standard practice,
+                your past behavior and performance. Other UN organizations use the same approach: WIPO, for example, calls it standard practice,
                 and UNICEF lists it among several interview types it may use, alongside technical, motivational and scenario questions.
               </p>
             </>
@@ -304,12 +303,10 @@ export default function UnCompetencyBasedInterviewGuide() {
         { label: "inspira Applicant Guide: assessments, competency-based interviews and rosters (UN Careers)", href: INSPIRA_GUIDE },
         { label: "UN Careers: assessment", href: "https://careers.un.org/assessment" },
         { label: "CBI training for applicants (UN HR portal)", href: "https://hr.un.org/en/node/97" },
-        { label: "United Nations Competency-based Interviewing Guide, sample questions (OHRM)", href: OHRM_GUIDE },
-        { label: "UN Values and Behaviours Framework (UN HR portal)", href: "https://hr.un.org/page/un-values-and-behaviours-framework-0" },
+        { label: "UN Values and Behaviours Framework (UN HR portal)", href: "https://hr.un.org/en/un-values-and-behaviours-framework" },
         { label: "Secretary-General's bulletin ST/SGB/2024/4: United Nations Values and Behaviours Framework", href: "https://digitallibrary.un.org/record/4061882/files/ST_SGB_2024_4-EN.pdf" },
         { label: "WIPO: preparing for a competency-based interview", href: WIPO_CBI },
         { label: "UNICEF careers: get prepared, assessment", href: "https://www.unicef.org/careers/get-prepared-assessment" },
-        { label: "How to prepare for UN interviews (UNICEF guide for external candidates, published by Norec)", href: "https://www.norec.no/wp-content/uploads/2026/03/UN_Interview_Preparation_NOREC.pdf" },
         { label: "UNDP JPO Service Centre: competency-based interview guide for interviewees", href: "https://www.undp.org/sites/g/files/zskgke326/files/2022-06/CBI%20Interviewee%20Guide%202022.pdf" },
         { label: "Career Tips Thursday 49: pre-recorded interviews in the UN system (UNOG, UNIDO, WHO, June 2026)", href: "https://learning.unog.ch/sites/default/files/CTT_49_PPT_Pre-Recorded_Interviews.pdf" },
       ]}

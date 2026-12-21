@@ -8,6 +8,7 @@ import { FILTER_GRADE_GROUPS, gradeGroupOf, gradeText } from "@/lib/grades";
 import { derivedFilters, JOB_TYPES, jobsUrl, type JobFilters } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { AutoSubmit } from "./auto-submit";
+import { HeroMoreToggle } from "./hero-more-toggle";
 import { MultiCombobox, type ComboGroup, type ComboVia } from "./multi-combobox";
 import { cityPageFor } from "@/lib/city-pages";
 import { regionParts } from "@/lib/search-intent";
@@ -282,7 +283,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
             {box(g.key, g.any, g.count)}
             {g.exact.length ? (
               <details data-fold={`levels-${g.key}`} className="group/levels ml-6" open={g.exact.some((x) => selected.has(x.grade))}>
-                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
+                <summary className="inline-flex cursor-pointer list-none min-h-7 items-center gap-1 text-xs font-medium text-accent max-lg:min-h-11 [&::-webkit-details-marker]:hidden">
                   {g.name} levels
                   <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open/levels:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
                 </summary>
@@ -297,7 +298,7 @@ function GradeChecks({ facets, filters }: { facets: FacetData; filters: JobFilte
           // Grades of other organizations' own scales: folded, so the UN and EU groups stay readable.
           <li>
             <details data-fold="levels-other" className="group/levels" open={other.some((x) => selected.has(x.grade))}>
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-[0.95rem] text-ink max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex cursor-pointer list-none min-h-7 items-center gap-1 py-1 text-[0.95rem] text-ink max-lg:min-h-11 [&::-webkit-details-marker]:hidden">
                 Other organizations&apos; grades <span className="text-slate">({other.reduce((n, x) => n + x.count, 0)})</span>
                 <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 text-accent transition-transform group-open/levels:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
               </summary>
@@ -339,7 +340,7 @@ function CheckList({ name, label, options, selected, visible = 6, hint }: { name
       <ul>{head.map(box)}</ul>
       {rest.length ? (
         <details data-fold={`list-${name}`} className="group/list" open={rest.some((o) => chosen.has(o.value))}>
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent max-sm:min-h-11 max-sm:text-sm [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none min-h-7 items-center gap-1 text-xs font-medium text-accent max-lg:min-h-11 max-sm:text-sm [&::-webkit-details-marker]:hidden">
             {rest.length} more
             <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 transition-transform group-open/list:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           </summary>
@@ -462,9 +463,9 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       </div>
       {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
           option reads as "show only"; the two that need it say what they are in a few words. */}
-      {/* The "More filters" tick box sits before everything it opens (Hide, Organization, the panel), so keyboard and
-          screen-reader users reach them next. A fixed name: from the label it would read "Fewer filters, checked" once open. */}
-      <input id="hero-more" type="checkbox" className="sr-only" aria-controls="hero-hide hero-more-panel" aria-label="More filters" />
+      {/* "More filters" sits before everything it opens (Hide, Organization, the panel), so keyboard and screen-reader
+          users reach them next: a tick box until the page's script runs, then a disclosure button (hero-more-toggle.tsx). */}
+      <HeroMoreToggle />
       {/* The tinted box hangs out by its own padding (-mx-3 px-3), so "Hide" and its tick boxes line up with
           "In job titles only" and the rest of the form's left edge. "Hide" is a line above the options. */}
       <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 pb-1 pt-2.5">
@@ -482,9 +483,9 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </div>
         </div>
       </fieldset>
-      {/* Organization, with "More filters" beside it. The toggle is a tick box (no name, so nothing is sent) and its
-          label, so the button can sit in this row while the filters it opens span the whole box below; the CSS in
-          globals.css shows them while it is ticked. Works without JavaScript. */}
+      {/* Organization, with "More filters" beside it. The control (HeroMoreToggle above: no name, so nothing is sent) and
+          this label are apart, so the button can sit in this row while the filters it opens span the whole box below; the
+          CSS in globals.css shows them while it is ticked or expanded. Works without JavaScript. */}
       <div data-hero-org="" className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-3">
         <OrgFields facets={facets} filters={{}} idPrefix="hero" chipsBelow placeholder="Any organization (choose several)" />
         <div>

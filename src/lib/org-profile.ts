@@ -32,15 +32,18 @@ const GROUP_NAMES: Record<string, string> = {
 };
 
 /**
- * The usual values: at least USUAL_MIN_SHARE of those stating one, most first, at most three.
- * None when fewer than USUAL_MIN_LISTINGS state one, or (with `all`, the employer's listings in
- * total) when fewer than USUAL_MIN_STATED_SHARE of them do.
+ * The usual values: at least USUAL_MIN_SHARE of the listings, most first, at most three. With `all` (the
+ * listings in total) the share is of ALL of them, not only of those that state the detail: on /un-jobs,
+ * consultancies were 23% of all listings and Professional grades 13%, yet "Usually consultancy contracts at
+ * Professional grades" was said because most listings state neither. Without `all`, of those stating one.
+ * None when fewer than USUAL_MIN_LISTINGS state one, or (with `all`) when fewer than USUAL_MIN_STATED_SHARE do.
  */
 function usual(rows: Count[], all?: number): string[] {
   const total = rows.reduce((n, r) => n + r.n, 0);
   if (total < USUAL_MIN_LISTINGS) return [];
-  if (all !== undefined && total / Math.max(all, total) < USUAL_MIN_STATED_SHARE) return [];
-  return [...rows].sort((a, b) => b.n - a.n || a.k.localeCompare(b.k)).filter((r) => r.n / total >= USUAL_MIN_SHARE).slice(0, 3).map((r) => r.k);
+  const base = all !== undefined ? Math.max(all, total) : total;
+  if (total / base < USUAL_MIN_STATED_SHARE) return [];
+  return [...rows].sort((a, b) => b.n - a.n || a.k.localeCompare(b.k)).filter((r) => r.n / base >= USUAL_MIN_SHARE).slice(0, 3).map((r) => r.k);
 }
 
 /**

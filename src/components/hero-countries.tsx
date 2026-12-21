@@ -19,6 +19,11 @@ const SHORT: Record<string, string> = {
   VN: "Vietnam",
 };
 
+/** A country's name in the home page's compact lists (the hero card, the duty-station strip, the phones' module): one name in all of them. */
+export function compactCountryName(code: string, name: string): string {
+  return SHORT[code.toUpperCase()] ?? name;
+}
+
 /**
  * Wide screens, beside the home search: "Where the jobs are now", the eight countries with the most open
  * vacancies right now, each a link to its page, and a link to every location. Live numbers, so every flag
@@ -35,7 +40,7 @@ export function HeroCountries({ countries, className = "" }: { countries: Countr
           <li key={c.slug}>
             <Link prefetch={false} href={`/locations/${c.slug}`} className="group flex min-h-11 items-center gap-3 py-2 text-ink">
               <Flag code={c.code} className="!h-6 !w-8 object-cover" />
-              <span title={c.name} className="min-w-0 flex-1 truncate font-medium group-hover:text-accent">{SHORT[c.code.toUpperCase()] ?? c.name}</span>
+              <span title={c.name} className="min-w-0 flex-1 truncate font-medium group-hover:text-accent">{compactCountryName(c.code, c.name)}</span>
               <span className="rounded-full bg-tint px-2.5 py-0.5 text-sm font-semibold tabular-nums text-accent">
                 {c.count.toLocaleString("en-US")}
                 <span className="sr-only"> open {c.count === 1 ? "vacancy" : "vacancies"}</span>

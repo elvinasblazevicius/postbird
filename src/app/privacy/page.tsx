@@ -192,7 +192,7 @@ export default function PrivacyPage() {
             </p>
             <p>
               When you open your account page while your {siteConfig.premium.name} plan is on, your browser stores <code>pb_premium</code> in local storage: a date
-              about 5 weeks ahead, nothing else, renewed on each visit and removed when the plan has ended. It only stops the site offering you {siteConfig.premium.name}
+              about 5 weeks ahead, nothing else, renewed on each visit and removed when the plan has ended. It only stops the site offering you {siteConfig.premium.name}{" "}
               again on that device, and is never sent to us.
             </p>
           </>

@@ -28,7 +28,13 @@ export default async function ContactPage({ searchParams }: Props) {
         </p>
         <ContactForm topic={typeof sp.topic === "string" ? sp.topic : undefined} page={from} />
         <p className="mt-6 text-sm text-slate">
-          {siteConfig.contactEmail ? <>You can also email <a href={`mailto:${siteConfig.contactEmail}`} className="underline underline-offset-2 hover:text-accent">{siteConfig.contactEmail}</a>. </> : null}
+          {siteConfig.contactEmail ? (
+            <>
+              You can also email <a href={`mailto:${siteConfig.contactEmail}`} className="underline underline-offset-2 hover:text-accent">{siteConfig.contactEmail}</a>
+              {/* The address is on another domain than the site's: say why, so it doesn't look like a scam. */}
+              {siteConfig.contactEmail.endsWith("@nuevanova.com") ? <> (the address is on nuevanova.com because {siteConfig.operator.name} runs {siteConfig.name})</> : null}.{" "}
+            </>
+          ) : null}
           We use your address only to reply. <Link href="/privacy" className="underline underline-offset-2 hover:text-accent">Privacy policy</Link>
         </p>
       </div>
