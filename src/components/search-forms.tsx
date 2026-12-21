@@ -179,8 +179,10 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
 export function OrgFields({ facets, filters, idPrefix, name = "org", counts = true, exclude = false, chipsBelow = false, placeholder = "Any organization: type a name" }: { facets: FacetData; filters: JobFilters; idPrefix: string; name?: string; counts?: boolean; /** "Leave out organizations": the xorg filter. */ exclude?: boolean; chipsBelow?: boolean; placeholder?: string }) {
   const chosen = (exclude ? filters.xorg : filters.org) ?? [];
   if (exclude) {
-    // Every organization with vacancies (counts would mislead here: choosing one removes its vacancies).
-    const all = facets.orgs.filter((o) => o.count > 0 || chosen.includes(o.slug));
+    // Every organization we know, also those with nothing in this search right now (typing "red cross"
+    // finds them all, and leaving one out keeps it out of later results and alerts). No counts: they
+    // would mislead here, as choosing one removes its vacancies.
+    const all = facets.orgs;
     return (
       <MultiCombobox name="xorg" label="Leave out organizations" idPrefix={`${idPrefix}-x`} groups={[{ label: "", options: all.map((o) => ({ value: o.slug, name: o.name, keys: orgKeys(o.name) })) }]}
         chosen={chosen} max={MAX_ORGS} placeholder="Type a name to leave out" itemNoun="organization" itemsNoun="organizations" anyHint="Their vacancies are not shown">
@@ -430,9 +432,10 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
       {/* The tinted box hangs out by its own padding (-mx-3 px-3), so "Hide" and its tick boxes line up with
           "In job titles only" and the rest of the form's left edge. "Hide" is a line above the options. */}
       <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 pb-1 pt-2.5">
-        <legend className="sr-only">Hide</legend>
+        <legend className="sr-only">Leave these out of the results</legend>
         <div>
-          <span aria-hidden="true" className="block text-sm font-semibold text-ink">Hide</span>
+          {/* "Hide" alone read as a list of what to include: the heading says what a tick does. */}
+          <span aria-hidden="true" className="block text-sm font-semibold text-ink">Leave these out of the results</span>
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
             {HERO_HIDE.map((h) => (
               <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">

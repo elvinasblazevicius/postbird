@@ -11,7 +11,7 @@
 import { extractDeadline } from "./dates";
 import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
-import { detectExperienceYears, detectJobType, detectLanguageRequirements, findCity, findCountries, normalizeItem } from "./extract";
+import { detectExperienceYears, detectGrade, detectJobType, detectLanguageRequirements, findCity, findCountries, normalizeItem } from "./extract";
 
 export type PageFacts = {
   deadline: string | null;
@@ -185,6 +185,8 @@ export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null
     city: place ? findCity(place) : null,
     locationText: place,
     jobType: detectJobType(String(info.timeType ?? "")),
+    // The system's own title often carries the grade the feed's title leaves out ("Data Analyst, P2" at WFP).
+    grade: typeof info.title === "string" ? detectGrade(info.title, null) : null,
     ...textFacts(typeof info.jobDescription === "string" ? info.jobDescription : null),
     via,
   };
