@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return new Response("Not found", { status: 404 });
-  // Never a protected emblem: UN system, EU institutions, Red Cross and Red Crescent (see src/lib/feeds/logos.ts).
+  // Never a protected emblem: Red Cross and Red Crescent, NATO, INTERPOL (see src/lib/feeds/logos.ts).
   const [row] = await sql<{ logo: Buffer | null; logo_type: string | null }[]>`
     select logo, logo_type from organizations
     where slug = ${slug} and logo is not null and not ${logoProtectedSql("organizations")}`;

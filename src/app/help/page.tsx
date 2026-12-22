@@ -1,3 +1,4 @@
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -79,7 +80,7 @@ export default function HelpPage() {
           a: (
             <>
               Search the <Link href="/jobs" className={link}>jobs</Link> with the keywords and filters you want, then choose &quot;Email me new jobs for this search&quot; above the results.
-              You can add as many searches as you like.
+              You can keep up to {MAX_SAVED_SEARCHES} searches.
             </>
           ),
         },

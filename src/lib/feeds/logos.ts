@@ -5,19 +5,21 @@
  * own website; small or missing icons are ignored and the site shows the
  * organization's initials instead. Organizations with logo_blocked = true
  * (for example because the organization objected) are never fetched.
- * Protected emblems are never fetched, stored or served either, so these
- * organizations always show initials:
- *  - UN system organizations and EU institutions (UN and EU rules on the use
- *    of their emblems);
+ *
+ * UN system organizations and EU institutions get their icons too since
+ * December 2026: the owner's decision, knowing that the UN asks for permission
+ * to use its emblem. They only identify the employer of a vacancy, and every
+ * page's footer says the site is independent. To take one down for good, set
+ * logo_blocked (README, "Organization logos").
+ *
+ * Never fetched, stored or served, so these always show initials:
  *  - the Red Cross and Red Crescent Movement: the ICRC, the IFRC and the
- *    national societies (the emblems are protected by the Geneva Conventions),
- *    recognised by name or by website (see EMBLEM_NAME_RE, EMBLEM_DOMAIN_RE);
+ *    national societies. The emblems are protected by the Geneva Conventions
+ *    and their misuse is an offence in many countries (in the US, 18 U.S.C. 706).
+ *    Recognised by name or by website (see EMBLEM_NAME_RE, EMBLEM_DOMAIN_RE);
  *  - NATO (and its agencies) and INTERPOL, whose emblems need their permission.
  */
 import { sql } from "@/lib/db";
-
-/** Organization types whose emblem is never fetched, stored or served. */
-export const NO_LOGO_ORG_TYPES = ["UN system", "EU institution"] as const;
 
 /**
  * Names of Red Cross and Red Crescent organizations (the ICRC, the IFRC and national societies,
@@ -27,14 +29,14 @@ export const NO_LOGO_ORG_TYPES = ["UN system", "EU institution"] as const;
 export const EMBLEM_NAME_RE = [
   "red ?cross", "red ?crescent", "red crystal", "icrc", "ifrc",
   "croix[- ]?rouge", "croissant[- ]?rouge", "cruz roja", "media luna roja", "cruz vermelha", "crescente vermelho",
-  "croce rossa", "rote[sn]? ?kreuz", "rode ?kruis", "r[oøö]de ?kors", "punainen risti", "czerwony krzy",
-  "crveni kri", "[čc]erven[ýy] k[řr]", "kızılay", "kizilay", "magen david adom",
+  "croce rossa", "rote[sn]? ?kreuz", "rode ?kruis", "r[oøö]da? ?kors", "r[oøö]de ?kors", "punainen risti", "czerwony krzy",
+  "crveni kri", "[čc]erven[ýy] k[řr]", "kızılay", "kizilay", "creu roja", "palang merah", "bulan sabit merah", "crucea ro[șşs]ie", "v[öo]r[öo]skereszt", "red star of david", "raudonasis kry", "punane rist", "sarkanais krusts", "чырвон(ы|ага) крыж", "красн(ый|ого) крест|червон(ий|ого) хрест", "赤十字|红十字|紅十字|적십자", "الهلال الأحمر|الصليب الأحمر", "ερυθρός σταυρός", "gurutze gorria", "magen david adom",
 ].join("|");
 
 /** Websites of the same organizations (icrc.org, ifrc.org and national societies' sites). */
 export const EMBLEM_DOMAIN_RE = [
   "icrc\\.org", "ifrc\\.org", "redcross", "redcrescent", "croix-?rouge", "cruzroja", "cruzvermelha", "crocerossa",
-  "rotkreuz", "rodekruis", "r[oø]e?dekors", "drk\\.de", "kizilay",
+  "rotkreuz", "rodekruis", "r[oø]e?dekors", "rodakorset", "cervenykriz", "creuroja", "crucearosie", "voroskereszt", "redcruz", "pmi\\.or\\.id", "punainenristi", "raudonasiskryzius", "mdais\\.", "drk\\.de", "kizilay",
 ].join("|");
 
 /** Organizations whose emblems may be used only with their permission: NATO (and its agencies) and INTERPOL. Same syntax rules. */
@@ -45,8 +47,7 @@ const nameRe = new RegExp(`${EMBLEM_NAME_RE}|${PERMISSION_NAME_RE}`, "i");
 const domainRe = new RegExp(`${EMBLEM_DOMAIN_RE}|${PERMISSION_DOMAIN_RE}`, "i");
 
 /** Whether this organization's emblem must never be fetched, stored or served. Pure, so it is unit-tested. */
-export function isLogoProtected(o: { name?: string | null; short_name?: string | null; org_type?: string | null; website?: string | null; domains?: readonly string[] }): boolean {
-  if (o.org_type && (NO_LOGO_ORG_TYPES as readonly string[]).includes(o.org_type)) return true;
+export function isLogoProtected(o: { name?: string | null; short_name?: string | null; website?: string | null; domains?: readonly string[] }): boolean {
   if ([o.name, o.short_name].some((n) => n && nameRe.test(n))) return true;
   return [o.website, ...(o.domains ?? [])].some((d) => d && domainRe.test(d));
 }
@@ -57,8 +58,7 @@ export function isLogoProtected(o: { name?: string | null; short_name?: string |
  */
 export const logoProtectedSql = (alias: string) => {
   const t = sql(alias);
-  return sql`(coalesce(${t}.org_type, '') = any(${[...NO_LOGO_ORG_TYPES]})
-    or concat_ws(' ', ${t}.name, ${t}.short_name) ~* ${EMBLEM_NAME_RE}
+  return sql`(concat_ws(' ', ${t}.name, ${t}.short_name) ~* ${EMBLEM_NAME_RE}
     or coalesce(${t}.website, '') ~* ${EMBLEM_DOMAIN_RE}
     or concat_ws(' ', ${t}.name, ${t}.short_name) ~* ${PERMISSION_NAME_RE}
     or coalesce(${t}.website, '') ~* ${PERMISSION_DOMAIN_RE})`;
@@ -113,8 +113,8 @@ async function fetchIcon(domain: string, timeoutMs: number): Promise<Uint8Array 
 /** Fetch icons for organizations that have a website but no (recent) icon check. Returns how many were saved. */
 export async function refreshOrgLogos(timeLeftMs: () => number): Promise<number> {
   await clearProtectedLogos();
-  const orgs = await sql<{ id: number; name: string; short_name: string | null; org_type: string | null; website: string }[]>`
-    select id, name, short_name, org_type, website from organizations
+  const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string }[]>`
+    select id, name, short_name, website from organizations
     where website is not null and not logo_blocked
       and not ${logoProtectedSql("organizations")}
       and (

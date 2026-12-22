@@ -17,3 +17,7 @@
 - The scheduled GitHub jobs (alerts, reminders, imports) run the code on main as soon as it is pushed,
   before any Netlify deploy. A change that makes emails link to pages the live site doesn't have yet
   stays on its own branch until the deploy, and is merged into main as part of it.
+- The owner's rules for the pages (December 2026): Enter in a keyword box adds a tag and never searches (Search, or Enter
+  on the empty box, does); no row of filters above the results on wide screens, "Clear filters" sits on the left; every
+  filter is in view there; plan cards hold a few words per line, the same features on the same line in both; vacancy
+  pages stay, with the employer's full text; the independence statement is in the footer, not in page headers.

@@ -265,6 +265,11 @@ function EarlyAccessForm({ source = "pricing", search, remindJobId, watch }: { s
   );
 }
 
+/** The compact form's small print. The card shows it on the line under the button, level with the other plan's (premium-card.tsx). */
+export const WeeklyFormNote = () => (
+  <>We email once to confirm. Unsubscribe in one click. <Link href="/privacy" className="underline underline-offset-2 hover:text-accent">Privacy</Link></>
+);
+
 /**
  * The free weekly email sign-up on /alerts: ONE form with the optional "What should we watch for?"
  * fields (`watch`, rendered on the server). Their answers become the one saved search the weekly
@@ -313,9 +318,6 @@ export function FreeWeeklyForm({ source = "alerts-page", search, searchLabel, wa
         <button disabled={pending} className="btn btn-primary w-full">
           {pending ? "Saving…" : "Get the free weekly email"}
         </button>
-        <p className="text-xs leading-snug text-slate">
-          We email once to confirm. Unsubscribe in one click. <Link href="/privacy" className="underline underline-offset-2 hover:text-accent">Privacy</Link>
-        </p>
       </form>
     );
   }

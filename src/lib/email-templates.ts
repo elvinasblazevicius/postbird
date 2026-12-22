@@ -1,9 +1,10 @@
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import siteConfig from "@site-config";
 import type { JobListItem } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
-import { absoluteUrl, daysUntil, formatDate, formatShortDate, isLastHours, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { absoluteUrl, daysUntil, formatDate, formatShortDate, isLastHours, placeWords } from "@/lib/site";
 import { freeCheckPreview, freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { fitLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
@@ -138,10 +139,9 @@ export function newVacancyCount(groups: AlertGroup[]): number {
 
 /** "UNICEF · Nairobi, Kenya · P-3 · Closes in 5 days (Mon 30 Nov)": what is known, nothing guessed (the plain-text email; the HTML rows say the same in a coloured label). */
 function jobMeta(j: JobListItem): string {
-  const where = locationLabel(j);
   return [
     j.org_name,
-    where === NOT_SPECIFIED ? null : where,
+    placeWords(j),
     displayGrade(j),
     // "Nationals only" or "Local post", as the badge in the site's lists says.
     localOnlyShort(j),
@@ -221,8 +221,7 @@ function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing", 
   if (!jobs.length) return "";
   const rows = jobs
     .map((j) => {
-      const where = locationLabel(j);
-      const facts = [where === NOT_SPECIFIED ? null : where, displayGrade(j), localOnlyShort(j)].filter(Boolean).join(" · ");
+      const facts = [placeWords(j), displayGrade(j), localOnlyShort(j)].filter(Boolean).join(" · ");
       return `<tr><td style="padding:14px 0;border-bottom:1px solid ${C.rule}">
 <div style="font-size:13px;font-weight:600;color:${C.slate};margin:0 0 2px">${esc(j.org_name ?? "")}</div>
 <a href="${esc(emailJobUrl(j, from))}" style="font-size:16px;line-height:1.35;font-weight:700;color:${C.brand};text-decoration:none">${esc(j.title)}</a>
@@ -402,7 +401,7 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
     : `You're charged ${charge} ${EMAIL_TAX_NOTE}, renewing automatically until you cancel. Cancel any time from your account page.`;
   const billing = `${trial} ${CARD_STATEMENT_LINE}`;
   const steps: [string, string][] = [
-    ["Search the jobs and choose \u201cEmail me new jobs for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
+    ["Search the jobs and choose \u201cEmail me new jobs for this search\u201d", `for every kind of vacancy you want. You can save up to ${MAX_SAVED_SEARCHES} searches.`],
     ["Add your CV on your account page", "and new vacancies in the places you search are checked against it, requirement by requirement."],
     ["Save vacancies you like", "and we remind you 3 days before each one closes."],
   ];
@@ -601,7 +600,7 @@ export const CV_MATCHES_LISTED = 10;
  * What a paid alert lists, in two parts and never one vacancy twice: `search`, the new vacancies
  * of the saved searches, merged into one list (each listed once, under the first search that has
  * room for it, see capGroups; `tags` names the searches a vacancy matches when there are several);
- * and `cv`, the new vacancies that fit the CV and aren't already in `search` (a vacancy in both
+ * and `cv`, the vacancies that fit the CV and aren't already in `search` (a vacancy in both
  * shows its CV match under its row in `search`). At most MAX_JOBS_PER_EMAIL in all. The caller
  * records every listed vacancy (src/lib/digest.ts), so no later email lists it again.
  */
@@ -643,12 +642,13 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
   const total = searchTotal + cv.length;
   const many = opts.groups.length > 1;
   const subject = search.length && cv.length
-    ? `${total} new ${total === 1 ? "vacancy" : "vacancies"} for your ${many ? "searches" : "search"} and your CV`
+    ? `${total} vacancies for your ${many ? "searches" : "search"} and your CV`
     : search.length
       ? `${searchTotal} new ${searchTotal === 1 ? "vacancy matches" : "vacancies match"} your ${many ? "searches" : "search"}`
-      : `${cv.length} new ${cv.length === 1 ? "vacancy fits" : "vacancies fit"} your CV`;
+      : `${cv.length} ${cv.length === 1 ? "vacancy fits" : "vacancies fit"} your CV`;
   const when = opts.frequency === "daily" ? "since yesterday's email" : "since last week's email";
-  const lead = `New on ${siteConfig.name} ${when}. Apply on each employer's own website.`;
+  // A CV match can be a vacancy posted earlier (a new CV's first matches mostly are): only the searches' part is "since yesterday".
+  const lead = search.length ? `New on ${siteConfig.name} ${when}${cv.length ? ", and open vacancies that fit your CV" : ""}. Apply on each employer's own website.` : "Open vacancies that fit your CV. Apply on each employer's own website.";
 
   // Section 1: the searches. Which searches when there are several, "See all" for any search with
   // more new matches than listed, and "Stop a search" links.
@@ -667,7 +667,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
 
   // Section 2: the CV.
   const cvHtml = cv.length && opts.cv
-    ? `${sectionHead("Best fits for your CV", `${cv.length} new`, "AI checked each one's requirements against your CV.")}${jobRowsHtml(cv, "alert")}${moreLink(opts.cv.url, "See all your CV matches")}`
+    ? `${sectionHead("Best fits for your CV", `${cv.length} new ${cv.length === 1 ? "match" : "matches"}`, "AI checked each one's requirements against your CV.")}${jobRowsHtml(cv, "alert")}${moreLink(opts.cv.url, "See all your CV matches")}`
     : "";
   // No CV section, and no CV match shown under a search row either: say so in one line.
   const noFit = !!opts.cvMatched && !cv.length && !search.some((j) => (j as JobListItem & Matched).match_score != null);
@@ -679,7 +679,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
     : "";
 
   const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(absoluteUrl("/jobs"))}" style="color:${C.accent};font-weight:600">Search the jobs</a> and choose &ldquo;Email me new jobs for this search&rdquo;, or <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">manage your alerts</a>.</p>`;
-  const h = `${total} new ${total === 1 ? "vacancy" : "vacancies"} for you`;
+  const h = `${total} ${cv.length ? "" : "new "}${total === 1 ? "vacancy" : "vacancies"} for you`;
   const html = layout(
     subject,
     `${h1(h)}
@@ -696,7 +696,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
         jobRowsText(search, "alert", tags) +
         more.map((g) => `\n\nSee all ${g.total} new for ${g.label}: ${g.url}`).join("") +
         stops.map((g) => `\nStop ${g.label}: ${g.stopUrl}`).join("")] : []),
-      ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new)\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
+      ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new ${cv.length === 1 ? "match" : "matches"})\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
       ...(noFit ? [`${noFitLine} See all your CV matches: ${absoluteUrl("/account/matches")}`] : []),
     ].join("\n\n---\n\n") +
     `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;

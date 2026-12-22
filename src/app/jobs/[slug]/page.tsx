@@ -24,13 +24,14 @@ import { indexableCitySlugs } from "@/lib/landing";
 import { cityPageFor } from "@/lib/city-pages";
 import { alertSearchFor, alertSearchLabel, reminderCanCome } from "@/lib/job-page";
 import { jobPostingLd } from "@/lib/job-posting";
+import { shownDescription } from "@/lib/vacancy-text";
 import { jobTypePageFor } from "@/lib/job-type-pages";
 import { usuallyPosts } from "@/lib/org-profile";
 import { orgInText } from "@/lib/org-names";
 import { applyTarget } from "@/lib/recruitment-system";
 import { extraLocation } from "@/lib/place-text";
 import { titleLanguage } from "@/lib/title-language";
-import { absoluteUrl, daysUntil, isLastHours, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
+import { absoluteUrl, daysUntil, isLastHours, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, saysRemote, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
 import { closesLead } from "@/lib/deadline-words";
 import { jobMetaDescription } from "@/lib/job-meta";
 import { LocalCloses } from "@/components/local-closes";
@@ -44,7 +45,7 @@ type Props = { params: Promise<{ slug: string }> };
 const WEEKDAY_LONG = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });
 
 function hasDescription(job: JobDetail) {
-  return Boolean(job.description_html || job.summary);
+  return Boolean(job.description_html || job.page_html || job.summary);
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -152,6 +153,7 @@ export default async function JobPage({ params }: Props) {
   if (!isOpen(job)) return <ClosedJobPage job={job} />;
 
   const description = hasDescription(job);
+  const shown = shownDescription(job);
   const empty = { items: [] as JobListItem[], total: 0 };
   const [more, orgJobs, mix, newer, likeThis, cityPages] = await Promise.all([
     moreInCategory(job).catch(() => []),
@@ -343,9 +345,11 @@ export default async function JobPage({ params }: Props) {
   const place = where !== NOT_SPECIFIED ? (
     <>
       {/* Inline, so the published extra ("with frequent travel to the region") wraps as text on phones. */}
+      {/* A remote post's place says what it is: beside "Remote" a bare "Copenhagen" reads as where the work is done. */}
+      {job.is_remote && !saysRemote(where) ? "Location in the ad: " : null}
       <Flag code={job.country_code} className="mr-1.5 align-[-0.1em] shadow-[0_0_0_1px_rgba(14,31,61,0.15)]" />
       {where}
-      {publishedPlace ? <span className="text-sm"> ({publishedPlace})</span> : null}
+      {publishedPlace && !/^\W*(?:remote|home[- ]?based)\W*$/i.test(publishedPlace) ? <span className="text-sm"> ({publishedPlace})</span> : null}
       {cityLink ? (
         <>
           <span aria-hidden="true">{" · "}</span>
@@ -541,13 +545,16 @@ export default async function JobPage({ params }: Props) {
 
           <section aria-labelledby="desc-heading" className="mt-8">
             <h2 id="desc-heading" className="text-ink">About this vacancy</h2>
-            {job.description_html ? (
-              <div className="prose-job mt-4" dangerouslySetInnerHTML={{ __html: job.description_html }} />
+            {shown.html ? (
+              <div className="prose-job mt-4" dangerouslySetInnerHTML={{ __html: shown.html }} />
             ) : (
-              <>
-                <p className="mt-4 max-w-[68ch] text-[1.0625rem] leading-relaxed text-ink">{job.summary}</p>
-                <p className="mt-3 text-slate">The full description, requirements and application instructions are on the employer&apos;s own page.</p>
-              </>
+              <p className="mt-4 max-w-[68ch] text-[1.0625rem] leading-relaxed text-ink">{job.summary}</p>
+            )}
+            {/* Only a teaser: said, so a short text doesn't read as all there is. */}
+            {shown.full ? null : (
+              <p className="mt-4 max-w-[68ch] rounded-xl bg-mist px-4 py-3 text-ink">
+                This is a summary. The full description and requirements are {homepage ? "on" : "in the posting on"} <ApplyLink href={job.apply_url} jobId={job.id} className="font-medium text-accent underline underline-offset-2">the employer&apos;s website</ApplyLink>.
+              </p>
             )}
           </section>
 

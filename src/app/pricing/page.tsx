@@ -1,4 +1,4 @@
-import { PremiumCard, premiumItems } from "@/components/premium-card";
+import { MemberAction, MemberBadge, MemberNote, PlanCard, PremiumBadge } from "@/components/premium-card";
 import { PlanTiles, PlanTrialLink } from "@/components/plan-pick";
 import { Testimonials } from "@/components/testimonials";
 import type { Metadata } from "next";
@@ -10,6 +10,7 @@ import { Breadcrumbs } from "@/components/page-header";
 import { TrackedLink } from "@/components/tracking";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EARLY_ACCESS_BUTTON, earlyAccessLine, ONE_TRIAL_RULE, TAX_LINE, UNCONFIRMED_CANCEL_DAYS } from "@/lib/early-access-copy";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { siteConfig } from "@/lib/site";
 import { closingWithinWeekShare } from "@/lib/jobs";
 
@@ -70,8 +71,7 @@ export default async function PricingPage() {
         [
           "What's in the free weekly email?",
           <>
-            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save as many searches as
-            you like: on the jobs page, choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
+            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save up to {MAX_SAVED_SEARCHES} searches: on the jobs page, choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
             card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
         ],
@@ -83,7 +83,7 @@ export default async function PricingPage() {
           : []),
         [
           `What does ${p.name} add?`,
-          <>Four things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} you get daily alerts instead of the weekly email, not both.</>,
+          <>Four things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner (you can switch to weekly on your account page). A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} its alerts replace the free weekly email; you don&apos;t get both.</>,
         ],
       ]
     : [];
@@ -96,7 +96,7 @@ export default async function PricingPage() {
     ],
     [
       "Where do the listings come from?",
-      <>From public job feeds. Every listing links to the employer&apos;s own website, where you apply. We never charge anyone to apply for a job.</>,
+      <>From public job feeds and employers&apos; own vacancy pages. Every listing links to the employer&apos;s own website, where you apply. We never charge anyone to apply for a job.</>,
     ],
     ["Do you list every vacancy?", <>No. {COVERAGE_CAVEAT}</>],
     ["Are you part of the UN?", <>No. {siteConfig.name} is independent and not affiliated with the United Nations, the EU or any employer listed.</>],
@@ -132,7 +132,7 @@ export default async function PricingPage() {
             <p className="mt-3 max-w-xl leading-relaxed text-tint-ink sm:text-lg">
               {siteConfig.freeWeeklyEmail
                 ? BILLING_LIVE
-                  ? `Search and every filter are free. ${p.name} emails you new matches every day, shows which vacancies fit your CV and what's missing, and reminds you before saved ones close, so you apply early.`
+                  ? `Search is free. ${p.name} emails you new matches every day.`
                   : `Search and every filter are free. ${p.name}, launching soon, adds daily matches, AI matching to your CV and deadline reminders.`
                 : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
             </p>
@@ -150,7 +150,7 @@ export default async function PricingPage() {
                   </div>
                 ) : null}
                 {cov ? (
-                  <div className="max-w-[15rem]">
+                  <div>
                     <dt className="sr-only">Organizations covered</dt>
                     <dd>
                       <span className="block font-display text-2xl font-semibold text-ink">{cov.count}</span>
@@ -164,90 +164,56 @@ export default async function PricingPage() {
         </div>
       </header>
 
-      {/* The free plan on the left on wide screens, daily alerts on the right; on phones daily alerts come first. */}
-      {/* From md up both cards share five rows (name, price, button, "What you get", list: CSS subgrid), so their buttons
-          and lists start at the same height. */}
+      {/* The free plan on the left on wide screens, Premium on the right; on phones Premium comes first. The two cards share
+          their rows (premium-card.tsx), so prices, buttons and every feature stand level. */}
+      {/* Phones and small tablets: Premium comes first, so the free way in is said at once, as on the home page. */}
+      <p className="wrap relative -mt-10 pb-12 text-sm text-tint-ink md:hidden">
+        Prefer free? <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline underline-offset-2">Get the weekly email, no card needed</Link>
+      </p>
       <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2 md:gap-y-0" id="plans">
-        {BILLING_LIVE ? (
-          <PremiumCard
-            size="lg"
-            headingId="plan-premium"
-            // minmax(0,1fr): the card's one column never grows past the card (a long line inside would be cut off).
-            className="md:order-2 md:row-span-5 md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:gap-y-0"
-            memberView
-            pricesFirst
-            badge={`${p.trialDays} days free`}
-            trust={
-              // One line on a wide card; on a narrower one two lines, on the narrowest three, so no line ends in a dot.
-              <>
-                <span className="whitespace-nowrap @max-[26rem]:block">
-                  <svg viewBox="0 0 16 16" className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.15em] text-gold" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-                  Secure checkout by Stripe
-                </span>
-                <span className="@max-[26rem]:hidden"> · </span>
-                <span className="whitespace-nowrap @max-[17rem]:block">Cancel any time</span>
-                <span className="@max-[17rem]:hidden"> · </span>
-                <span className="whitespace-nowrap @max-[17rem]:block">Refund within 14 days</span>
-              </>
-            }
-            items={[
-              ...premiumItems({ every: p.features[0], reminder: p.features[1], cv: p.features[2], noAds: p.features[3] }),
-              ...(siteConfig.freeWeeklyEmail ? [{ icon: "plus" as const, text: <span className="text-[#c9d7f5]">Everything in Free, with daily alerts in place of the weekly email</span> }] : []),
-            ]}
-            // The plan is picked here and carried to the trial form (?plan=), where it is preselected.
-            extra={<PlanTiles />}
-            ctaLink={<PlanTrialLink source="pricing" label={`Try ${p.name} free for ${p.trialDays} days`} />}
-            cta={{ href: "/pricing/trial", source: "pricing", label: `Try ${p.name} free for ${p.trialDays} days` }}
-            footnote={trialLine}
-          />
-        ) : (
-          <section className="flex flex-col rounded-2xl border-2 border-brand bg-candy-soft p-7 md:order-2" aria-labelledby="plan-premium">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="plan-premium" className="text-ink">{p.name}</h2>
-              <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink">Launching soon</span>
+        <PlanCard
+          plan="premium"
+          large
+          actionFirst
+          headingId="plan-premium"
+          headingLevel={2}
+          className="md:order-2"
+          badge={BILLING_LIVE ? <MemberBadge>{p.trialDays} days free</MemberBadge> : <PremiumBadge>Launching soon</PremiumBadge>}
+          // The plan is picked here and carried to the trial form (?plan=), where it is preselected.
+          price={BILLING_LIVE ? <PlanTiles /> : undefined}
+          action={BILLING_LIVE ? (
+            <MemberAction><PlanTrialLink source="pricing" label={`Try ${p.name} free for ${p.trialDays} days`} /></MemberAction>
+          ) : (
+            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="btn btn-gold w-full">{EARLY_ACCESS_BUTTON}</TrackedLink>
+          )}
+          note={BILLING_LIVE ? (
+            <MemberNote>
+              <p className="font-medium text-white">Secure checkout by Stripe. Refund within 14 days.</p>
+              <p className="mt-1">{trialLine}</p>
+            </MemberNote>
+          ) : earlyAccessLine()}
+        />
+        <PlanCard
+          plan="free"
+          large
+          actionFirst
+          headingId="plan-free"
+          headingLevel={2}
+          className="shadow-sm md:order-1"
+          // In a tile like Premium's plan tiles, so the two cards' prices sit level.
+          price={
+            <div className="mt-6 rounded-xl bg-mist p-3.5 ring-1 ring-rule">
+              <p className="text-sm font-medium text-slate">Always free</p>
+              <p className="mt-1.5"><span className="font-display text-3xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card needed</span></p>
             </div>
-            <ul className="mt-4 space-y-3 text-ink">
-              {p.features.map((f, i) => (
-                <li key={f} className={`flex gap-2.5 ${i === 0 ? "font-semibold" : ""}`}><Check />{f}</li>
-              ))}
-            </ul>
-            <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="btn btn-gold mt-8">
-              {EARLY_ACCESS_BUTTON}
-            </TrackedLink>
-            <p className="mt-3 text-sm text-slate">{earlyAccessLine()}</p>
-          </section>
-        )}
-        <section className={`flex flex-col rounded-2xl border border-rule bg-paper p-6 shadow-sm sm:p-7 md:order-1 ${BILLING_LIVE ? "md:row-span-5 md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:gap-y-0" : ""}`} aria-labelledby="plan-free">
-          <h2 id="plan-free" className="text-ink">Free</h2>
-          {/* The price in a tile like Premium's plan tiles, so the two cards' prices sit level. */}
-          <div className="mt-6 rounded-xl bg-mist p-3.5 ring-1 ring-rule">
-            <p className="text-sm font-medium text-slate">Free plan</p>
-            <p className="mt-1.5"><span className="font-display text-3xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
-          </div>
-          <div className="mt-5 md:self-start">
+          }
+          action={
             <Link href={siteConfig.freeWeeklyEmail ? "/jobs?alert=1#search-alert" : "/jobs"} className="btn btn-outline w-full">
               {siteConfig.freeWeeklyEmail ? "Get the free weekly email" : "Browse jobs"}
             </Link>
-            <p className="mt-2.5 text-center text-xs font-medium text-slate">Unsubscribe any time</p>
-          </div>
-          <h3 className="mt-7 border-t border-rule pt-5 text-base font-semibold text-ink">What you get</h3>
-          <ul className="mt-3 space-y-3 text-ink">
-            {[
-              <>Every vacancy, search and filter</>,
-              // The free CV check second, where it is seen: what most people come to Premium for, tried once for free.
-              ...(siteConfig.freeWeeklyEmail && BILLING_LIVE ? [
-                <span key="cv">
-                  <span className="font-semibold">One free CV check:</span> AI finds the 3 open vacancies that fit your CV best, with what you meet and what&apos;s missing
-                  <span className="mt-0.5 block text-sm text-slate">Confirm the weekly email, then add your CV on your account page.</span>
-                </span>,
-              ] : []),
-              <>Save as many searches as you like</>,
-              ...(siteConfig.freeWeeklyEmail ? [<>A weekly email with their new matches, every Monday</>] : []),
-            ].map((f, i) => (
-              <li key={i} className="flex gap-2.5"><Check /><span>{f}</span></li>
-            ))}
-          </ul>
-        </section>
+          }
+          note="Unsubscribe any time."
+        />
       </div>
 
       {/* The real alert email on a phone, with what each part does. */}

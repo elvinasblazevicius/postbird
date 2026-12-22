@@ -41,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 21 December 2026</p>
+        <p className="text-sm text-slate">Last updated 22 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -198,11 +198,18 @@ export default function PrivacyPage() {
           </>
         ) : null}
 
+        <H2>Vacancy texts</H2>
+        <p>
+          We show the text of open vacancies as their employers publish it, which can include a recruiter&apos;s name or work contact details. We remove the
+          stored text of the employer&apos;s page once the vacancy closes; to have something in it removed sooner, write to us.
+        </p>
+
         <H2>Messages, suggestions and shared experiences</H2>
         <p>
-          When you send a message from the Contact, &ldquo;Suggest a feature&rdquo; or &ldquo;Share your experience&rdquo; page, we keep the message, the email
+          When you send a message from the Contact, &ldquo;Suggest a feature&rdquo; or &ldquo;Share your experience&rdquo; page or the &ldquo;Contact us&rdquo; button, we keep the message, the email
           address you give (required on the Contact page, optional elsewhere) and the page you came from, and forward them to our own inbox, so we can read
-          it and, if you asked, reply. We delete them when you ask us to.
+          it and, if you asked, reply. The site checks each message for signs of spam (links, sales phrases, words sent before, how long the form was open); one that
+          looks like spam is kept apart for us to look at and isn&apos;t forwarded. We delete messages when you ask us to.
         </p>
         <p>
           If you choose a reason when you cancel a plan, we keep that reason and whether it was a free trial or a paid plan, without your email address.
@@ -278,7 +285,7 @@ export default function PrivacyPage() {
           ) : null}
           {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends, or, after a free CV check, 30 days after you added it.</li> : null}
           {BILLING_LIVE ? (
-            <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or until your address is deleted.</li>
+            <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or longer while the vacancy is still open, or until your address is deleted.</li>
           ) : null}
           <li>
             {BILLING_LIVE

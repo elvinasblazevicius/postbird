@@ -12,7 +12,7 @@ import { planFromQuery } from "@/lib/early-access-copy";
 import { employersPhrase, euListingsOpen } from "@/lib/eu-claim";
 import { getJob } from "@/lib/jobs";
 import { describeSearch, searchFromAlertStep } from "@/lib/saved-searches";
-import { INDEPENDENCE_NOTE, siteConfig } from "@/lib/site";
+import { siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -61,8 +61,7 @@ export default async function TrialPage({ searchParams }: Props) {
         intro={
           BILLING_LIVE ? (
             <>
-              New matching vacancies by email every day, a reminder before vacancies you saved close, AI matching to your CV, and no ads while you&apos;re
-              signed in. {p.trialDays} days free, then {p.priceSummary}.
+              New matches by email every day, reminders and AI matching to your CV. $0 today; after {p.trialDays} days, {p.priceSummary}.
             </>
           ) : (
           <>
@@ -72,7 +71,6 @@ export default async function TrialPage({ searchParams }: Props) {
           </>
           )
         }
-        note={BILLING_LIVE ? INDEPENDENCE_NOTE : undefined}
       />
       {/* Wide screens: the form, with the real example email on a phone beside it; phones: the example after the form. */}
       <div className="wrap py-6 sm:py-12 lg:grid lg:grid-cols-[minmax(0,46rem)_340px] lg:justify-between lg:gap-14">
@@ -81,7 +79,7 @@ export default async function TrialPage({ searchParams }: Props) {
         {BILLING_LIVE ? (
           // Phones: the header's intro is hidden (compact), so the offer in one line, with the form right below.
           <p className="mb-5 text-[0.95rem] text-ink sm:hidden">
-            Be among the first to apply: new matches every day, a reminder before vacancies you saved close, AI matching to your CV, and no ads when signed in. {p.trialDays} days free.
+            New matches every day. $0 today.
           </p>
         ) : null}
         {remindJob ? (
@@ -127,7 +125,7 @@ export default async function TrialPage({ searchParams }: Props) {
                 // (well over a hundred a day), so the choice is in view rather than behind a link.
                 <div>
                   <WatchFields part="keywords" search={null} searchLabel={null} keywordsLabel="What jobs do you want?" keywordsPlaceholder="e.g. data analyst, procurement" />
-                  <p id="watch-q-hint" className="mt-1.5 text-sm text-slate">Job titles or skills, separated by commas. You&apos;ll get vacancies that match any of them. Leave empty to get every new vacancy. You can change this later.</p>
+                  <p className="mt-1.5 text-sm text-slate">Leave empty to get every new vacancy. You can change this later.</p>
                   {/* Not shown: it keeps the example email's "your emails will follow…" note in step with the field. */}
                   <span hidden><FollowsLabel initial="all new vacancies" /></span>
                 </div>

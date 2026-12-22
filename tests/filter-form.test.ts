@@ -39,9 +39,13 @@ describe("the filter form", () => {
     const html = render({ submitOnChange: "wide", keyword: false, filters: { q: "officer", remote: true } });
     // The phones' sticky button bar, only below the lg breakpoint.
     expect(html).toContain("max-lg:sticky");
-    // Clear keeps the keywords on phones (their own box) and empties them on wide screens (the box heads the column).
-    expect(html).toMatch(/class="[^"]* lg:hidden" href="\/jobs\?q=officer">Clear</);
-    expect(html).toMatch(/class="[^"]* max-lg:hidden" href="\/jobs">Clear</);
+    // Phones: Clear keeps the keywords (their own box). Wide screens: one "Clear filters" at the column's top empties everything.
+    expect(html).toMatch(/class="[^"]* lg:hidden" href="\/jobs\?q=officer">Clear filters</);
+    expect(html.match(/Clear/g)).toHaveLength(1);
+    const browser = read("src/components/jobs-browser.tsx");
+    expect(browser.indexOf(">Clear filters</Link>")).toBeLessThan(browser.indexOf("<KeywordBox key="));
+    // No row of filters above the results on wide screens.
+    expect(browser).not.toContain(">Filters:</li>");
   });
 
   it("is drawn once on the jobs pages, not once per screen size", () => {
@@ -56,12 +60,16 @@ describe("the filter form", () => {
 
 describe("leave out places", () => {
   const withPlaces = { ...facets, countries: [{ slug: "kenya", name: "Kenya", count: 3 }], regions: [{ slug: "africa", name: "Africa", count: 5 }] };
-  it("sits under More filters beside Leave out organizations, without counts, opened when a place is left out", () => {
+  it("sits beside Leave out organizations, without counts, and every filter is in view (no More filters fold)", () => {
     const html = renderToStaticMarkup(createElement(FilterForm, { filters: { xwhere: ["kenya"] }, facets: withPlaces }));
     expect(html).toContain("Leave out places");
     expect(html).toContain('name="xwhere"');
     expect(html.indexOf("Leave out organizations")).toBeLessThan(html.indexOf("Leave out places"));
-    expect(html).toMatch(/<details[^>]*data-fold="more"[^>]*open/);
+    expect(html).not.toContain('data-fold="more"');
+    expect(html).not.toContain("More filters");
+    // Organization right after the place, before Hide, Category and Grade.
+    expect(html.indexOf(">Organization<")).toBeGreaterThan(-1);
+    expect(html.indexOf(">Organization<")).toBeLessThan(html.indexOf("Hide types of vacancy"));
     expect(html).not.toMatch(/name="xwhere"[^]*?Kenya \(3\)/);
   });
   it("isn't offered on a country's own page", () => {

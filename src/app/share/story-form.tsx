@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { SpamTrap } from "@/components/spam-trap";
 import { feedbackAction, type FeedbackState } from "../feedback/actions";
 
 const field = "field";
@@ -20,9 +21,7 @@ export function StoryForm({ page }: { page: string | null }) {
     <form action={action} className="space-y-5">
       <input type="hidden" name="kind" value="testimonial" />
       {page ? <input type="hidden" name="page" value={page} /> : null}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-        <label>Leave empty<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label>
-      </div>
+      <SpamTrap />
       <div>
         <label htmlFor="st-message" className="mb-1.5 block text-sm font-medium text-ink">Your experience</label>
         <textarea id="st-message" name="message" defaultValue={state.values?.message} required minLength={5} maxLength={1200} rows={6} className={field}

@@ -56,7 +56,7 @@ export default async function AboutPage() {
         <section>
           <h2>What we show</h2>
           <p className="mt-3">
-            For each vacancy we show the details the source publishes: title, organization, location, dates and, where the source allows it, a summary or the full description.
+            For each vacancy we show the details the source publishes: title, organization, location, dates and the employer&apos;s own description where we can read it, else a summary.
             Details a posting doesn&apos;t give are left out, never guessed; the employer&apos;s page may still have them. Categories are assigned from the job title.
           </p>
           <p className="mt-3">

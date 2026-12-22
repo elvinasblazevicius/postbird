@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { ShareButton } from "@/components/job-tools";
-import { absoluteUrl, INDEPENDENCE_NOTE, jsonLd, siteConfig } from "@/lib/site";
+import { absoluteUrl, jsonLd, siteConfig } from "@/lib/site";
 
 export type GuideSection = { id: string; title: string; body: React.ReactNode };
 export type GuideLink = { label: string; href: string };
@@ -63,7 +63,6 @@ export function GuideLayout({
         title={title}
         crumbs={[{ href: "/", label: "Home" }, { href: "/resources", label: "Resources" }, ...(parent ? [parent] : []), { href: path, label: crumb }]}
         intro={intro}
-        note={INDEPENDENCE_NOTE}
       />
       <div className="wrap-text py-10 text-[1.05rem] leading-relaxed text-ink">
         <div className="mb-6">

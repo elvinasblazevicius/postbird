@@ -10,9 +10,6 @@ import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 /** Shown for a detail our source doesn't give (it may still be on the employer's page). */
 export const NOT_SPECIFIED = "Not in our source";
 
-/** The one-line non-affiliation notice under the header intro of the ad landing pages (/alerts, /jobs, /grades). */
-export const INDEPENDENCE_NOTE = `${siteConfig.name} is independent and not affiliated with the UN, the EU or any employer listed. Applications are made on each employer's own website.`;
-
 /**
  * Public base URL: NEXT_PUBLIC_SITE_URL → site.config.ts → Netlify/Vercel
  * address → localhost. The environment variable wins so a test run, preview
@@ -148,6 +145,16 @@ export function locationLabel(j: { city: string | null; country_code: string | n
   if (j.location_text) return sharedPlaceLabel(tidyPlace(j.location_text.length > 40 ? j.location_text.replace(/\s*[(.].*$/, "").trim() || j.location_text : j.location_text));
   if (j.is_remote) return "Remote";
   return NOT_SPECIFIED;
+}
+
+/** Whether a place's own words say remote ("Home Based", "Juba (home-based possible)"). */
+export const saysRemote = (place: string) => /\b(?:remote|home[- ]?based|telecommut\w*|telework\w*)\b/i.test(place);
+
+/** The place as an email row says it: a remote post's place is named as the ad's, not as where the work is done. */
+export function placeWords(j: Parameters<typeof locationLabel>[0]): string | null {
+  const where = locationLabel(j);
+  if (where === NOT_SPECIFIED) return j.is_remote ? "Remote" : null;
+  return j.is_remote && !saysRemote(where) ? `Remote (location in the ad: ${where})` : where;
 }
 
 export function categoryName(slug: string): string {

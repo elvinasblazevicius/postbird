@@ -210,7 +210,7 @@ describe("dates and paid-alert copy", () => {
 
 describe("organization names in sentences", () => {
   it("uses acronyms as they are and adds “the” to names that need it", async () => {
-    const { orgInText, withArticle, nonAffiliationLine } = await import("@/lib/org-names");
+    const { orgInText, withArticle } = await import("@/lib/org-names");
     expect(orgInText("World Food Programme", "WFP")).toBe("WFP");
     expect(orgInText("UN Women", "UN Women")).toBe("UN Women");
     expect(orgInText("World Bank", "World Bank")).toBe("the World Bank");
@@ -218,7 +218,6 @@ describe("organization names in sentences", () => {
     expect(orgInText("African Development Bank", "AfDB")).toBe("the African Development Bank");
     expect(withArticle("Save the Children")).toBe("Save the Children");
     expect(withArticle("Médecins Sans Frontières")).toBe("Médecins Sans Frontières");
-    expect(nonAffiliationLine("Postbird", null)).toBe("Postbird is independent and not affiliated with these organizations.");
   });
 });
 

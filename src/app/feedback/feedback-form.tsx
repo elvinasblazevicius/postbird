@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { SpamTrap } from "@/components/spam-trap";
 import { feedbackAction, type FeedbackState } from "./actions";
 
 const field = "field";
@@ -18,9 +19,7 @@ export function FeedbackForm({ page, kind = "feature" }: { page: string | null; 
   return (
     <form action={action} className="space-y-5">
       {page ? <input type="hidden" name="page" value={page} /> : null}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-        <label>Leave empty<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label>
-      </div>
+      <SpamTrap />
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-ink">What is it about?</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">

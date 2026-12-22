@@ -3,6 +3,7 @@
  * /pricing to the trial form, the way back from a vacancy to its list, the type-ahead list's side,
  * and the layout rules that keep narrow screens from cutting text off.
  */
+import { planFeatures } from "@/components/premium-card";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -42,12 +43,10 @@ describe("the plan chosen on /pricing", () => {
 });
 
 describe("the Premium card on narrow screens", () => {
-  it("never grows past the card: one column at most as wide as the card, and a trust line that wraps", () => {
-    const page = src("app", "pricing", "page.tsx");
-    expect(page.match(/md:grid-cols-\[minmax\(0,1fr\)\] md:grid-rows-subgrid/g)?.length).toBe(2);
+  it("never grows past the card: one column at most as wide as the card, on the same rows as the other plan", () => {
     const card = src("components", "premium-card.tsx");
-    expect(card).not.toMatch(/trust \? <p className="[^"]*flex items-center/);
-    expect(card).toContain("@container relative");
+    expect(card).toMatch(/grid-cols-\[minmax\(0,1fr\)\][^"]*md:row-span-10 md:grid-rows-subgrid/);
+    expect(card).toMatch(/grid-cols-\[minmax\(0,1fr\)\][^"]*md:row-span-6 md:grid-rows-subgrid/);
   });
 
   it("keeps the example email inside a 320px screen", () => {
@@ -74,13 +73,17 @@ describe("pricing wording", () => {
 
   it("lists no ads among what Premium includes, in the terms too", () => {
     expect(src("app", "terms", "page.tsx")).toContain("no ads while you&apos;re signed in");
-    expect(src("app", "pricing", "trial", "page.tsx")).toContain("no ads");
+    expect(planFeatures().at(-1)).toMatchObject({ free: null, premium: "Ad-free" });
   });
 
-  it("puts the free CV check second in the free plan, and shows only real testimonials", () => {
-    const page = src("app", "pricing", "page.tsx");
-    expect(page.indexOf("One free CV check:")).toBeGreaterThan(page.indexOf("Every vacancy, search and filter"));
-    expect(page.indexOf("One free CV check:")).toBeLessThan(page.indexOf("Save as many searches as you like"));
+  it("lists the same features in both plans, a few words each, and shows only real testimonials", () => {
+    const rows = planFeatures();
+    // premium-card.tsx's cards span a row for each: name, price, these, button, small print.
+    expect(rows).toHaveLength(6);
+    for (const r of rows) for (const text of [r.free, r.premium]) if (text) expect(text.split(" ").length).toBeLessThanOrEqual(7);
+    expect(rows[0]).toMatchObject({ free: "Weekly job alerts", premium: "Daily or weekly job alerts" });
+    // The one place both cards come from.
+    for (const f of [["components", "alerts-choice.tsx"], ["components", "jobs-browser.tsx"], ["app", "pricing", "page.tsx"]]) expect(src(...f).match(/<PlanCard\b/g)?.length).toBeGreaterThanOrEqual(2);
     expect(src("components", "testimonials.tsx")).toContain("approved_at is not null");
   });
 });

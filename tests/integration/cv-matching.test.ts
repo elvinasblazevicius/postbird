@@ -216,6 +216,81 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     await sql`delete from jobs where slug in ('water-tester', 'water-pump')`;
   });
 
+  it("a vacancy with a lot of HTML but too little text to judge never keeps the CV 'being matched'", async () => {
+    const { runMatching } = await import("@/lib/matching/run");
+    // Over 300 characters of HTML, under 300 of text: not screened, so it must not count as still to screen either.
+    // (And a "<" in a page's plain text hides nothing after it.)
+    await sql`update jobs set page_text = 'Contract < 12 months. ' || page_text where slug = 'driver'`;
+    const html = `<div class="${"x".repeat(200)}"><p>${"&nbsp;".repeat(40)}Apply on our site.</p></div>`;
+    await sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, description_html)
+      values ('thin-html', 'Thin Page', (select id from organizations where slug = 'cv-agency'), 'https://example.org/thin', 'example.org', 'hash-thin', 'active', now() - interval '1 hour', now() - interval '1 hour', ${html})`;
+    await sql`update subscriber_cvs set matched_at = null where subscriber_id = ${subId}`;
+    const { ai, seen } = fakeAi();
+    await runMatching({ ai });
+    expect(seen.screened).toHaveLength(0);
+    expect((await sql`select matched_at from subscriber_cvs where subscriber_id = ${subId}`)[0].matched_at).toBeTruthy();
+    await sql`delete from jobs where slug = 'thin-html'`;
+  });
+
+  it("emails a good fit found in a vacancy listed before the last alert (a new CV, or matching that finished late), once", async () => {
+    const { runAlerts } = await import("@/lib/digest");
+    const day = new Date(Date.now() + 3 * 86_400_000);
+    // Listed ten days ago, well before the last alert; matched only now, and a good match rather than a strong one.
+    await sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, listed_at, published_at, page_text)
+      values ('older-fit', 'Compliance Officer', (select id from organizations where slug = 'cv-agency'), 'https://example.org/older', 'example.org', 'hash-older', 'active',
+              now() - interval '10 days', now() - interval '10 days', now() - interval '10 days', ${"Compliance. ".repeat(40)})`;
+    const [{ id }] = await sql`select id::int as id from jobs where slug = 'older-fit'`;
+    await sql`insert into cv_matches (subscriber_id, job_id, score, reasons) values (${subId}, ${id}, 70, '[]')`;
+    await sql`update subscriber_cvs set matched_at = now() where subscriber_id = ${subId}`;
+    const before = sent.length;
+    expect(await runAlerts({ now: day })).toMatchObject({ sent: 1, failed: 0 });
+    expect(sent.at(-1)!.text).toContain("Best fits for your CV (1 new match)");
+    expect(sent.at(-1)!.text).toContain("Compliance Officer");
+    // Never a second time.
+    await runAlerts({ now: new Date(day.getTime() + 86_400_000) });
+    expect(sent).toHaveLength(before + 1);
+    await sql`delete from jobs where slug = 'older-fit'`;
+  });
+
+  it("never emails a fit the member has applied to, or was already reminded of", async () => {
+    const { cvMatchedJobs } = await import("@/lib/jobs");
+    const [{ id }] = await sql`select id::int as id from jobs where slug = 'fraud-investigator'`;
+    await sql`delete from alert_jobs_sent where subscriber_id = ${subId}`;
+    const list = async () => (await cvMatchedJobs(subId, { limit: 10, minScore: 65, toEmail: true })).map((j: { id: number }) => Number(j.id));
+    expect(await list()).toContain(id);
+    await sql`insert into saved_jobs (subscriber_id, job_id, path, title, stage) values (${subId}, ${id}, '/jobs/x', 'X', 'applied')`;
+    expect(await list()).not.toContain(id);
+    await sql`update saved_jobs set stage = 'saved' where subscriber_id = ${subId}`;
+    expect(await list()).toContain(id);
+    // A closing reminder lists it: written down with the rest, so no later alert calls it new.
+    const { runAlerts } = await import("@/lib/digest");
+    await sql`update jobs set deadline = current_date + 2 where id = ${id}`;
+    await sql`insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, page_text)
+      values ('water-new', 'Water Planner', (select id from organizations where slug = 'cv-agency'), 'https://example.org/wn', 'example.org', 'hash-wn', 'active', now() + interval '5 days', now(), 'Water')`;
+    await sql`update subscriber_cvs set matched_at = now() where subscriber_id = ${subId}`;
+    await runAlerts({ now: new Date(Date.now() + 6 * 86_400_000) });
+    expect(sent.at(-1)!.text).toContain("Water Planner");
+    expect(await list()).not.toContain(id);
+    await sql`delete from jobs where slug = 'water-new'`;
+    await sql`delete from saved_jobs where subscriber_id = ${subId}`;
+    await sql`update jobs set deadline = null where id = ${id}`;
+  });
+
+  it("one CV's failure doesn't stop the others", async () => {
+    const { runMatching } = await import("@/lib/matching/run");
+    const [other] = await sql`
+      insert into subscribers (email, status, confirmed_at, wants_alerts, frequency, billing_status, unsubscribe_token)
+      values ('cv2@example.org', 'confirmed', now(), true, 'daily', 'active', ${"unsub-cv2".padEnd(24, "x")}) returning id::int as id`;
+    await sql`insert into subscriber_cvs (subscriber_id, file_name, cv_text, facts, ai_consent_at) values (${other.id}, 'b.pdf', ${"Second CV. ".repeat(60)}, '{}', now())`;
+    const { ai } = fakeAi();
+    const screen = ai.screen.bind(ai);
+    ai.screen = async (cv, jobs) => { if (cv.includes("Second CV")) throw new Error("query timed out"); return screen(cv, jobs); };
+    expect(await runMatching({ ai })).toMatchObject({ cvsMatched: 1 });
+    await sql`delete from subscribers where id = ${other.id}`;
+  });
+
   it("turning AI matching off stops matching and forgets what the AI said", async () => {
     const { setAiConsent } = await import("@/lib/matching/cv");
     await setAiConsent(subId, false);

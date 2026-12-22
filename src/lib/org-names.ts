@@ -25,7 +25,3 @@ export function orgInText(name: string | null | undefined, short: string | null 
   return name ? withArticle(name) : null;
 }
 
-/** "193 Flags is independent and not affiliated with WFP." One sentence, for the organization and employer-type landing pages. */
-export function nonAffiliationLine(siteName: string, org: string | null): string {
-  return `${siteName} is independent and not affiliated with ${org ?? "these organizations"}.`;
-}

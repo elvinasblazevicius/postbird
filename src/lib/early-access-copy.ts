@@ -126,6 +126,9 @@ export function trialHref(plan: PlanChoiceValue): string {
   return `/pricing/trial?plan=${plan}`;
 }
 
+/** Under the trial button wherever the plans stand side by side (/pricing has the full terms there). */
+export const TRIAL_NOTE = `Card needed. $0 today. Renews after ${siteConfig.premium.trialDays} days unless you cancel; we email you 3 days before.`;
+
 /**
  * Under a plan's price in the plan choice: what is charged, and when ("$19.99 charged when your trial ends"),
  * so the 3-month total is in view next to its per-month price.

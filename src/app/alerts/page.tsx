@@ -4,15 +4,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertExample } from "@/components/alert-example";
 import { AlertsChoice } from "@/components/alerts-choice";
+import { trialHref } from "@/lib/early-access-copy";
 import { WatchFields } from "@/components/alert-watch-step";
 import { PendingSaveNote } from "@/components/job-tools";
 import { PageHeader } from "@/components/page-header";
-import { FreeWeeklyForm, PremiumInterestForm } from "@/components/token-forms";
+import { WeeklyFormNote, FreeWeeklyForm, PremiumInterestForm } from "@/components/token-forms";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { isMetaVisit } from "@/lib/ad-visit";
 import { describeSearch, searchFromAlertStep } from "@/lib/saved-searches";
 import { countJobs, filtersFromQuery } from "@/lib/jobs";
-import { INDEPENDENCE_NOTE, siteConfig } from "@/lib/site";
+import { siteConfig } from "@/lib/site";
 
 const free = siteConfig.freeWeeklyEmail;
 
@@ -47,7 +48,8 @@ export default async function AlertsPage({ searchParams }: Props) {
   const fromMeta = isMetaVisit(sp);
   const searchLabel = search ? await describeSearch(search) : null;
   if (free) {
-    const trialHref = `/pricing/trial${search ? `?search=${encodeURIComponent(search)}` : ""}`;
+    // The card's headline price is the monthly one, so that plan is the one preselected.
+    const trialLink = `${trialHref("monthly")}${search ? `&search=${encodeURIComponent(search)}` : ""}`;
     // The parts of a carried-over search the weekly card's fields don't show (kept by the sign-up), for its live "Follows:" line.
     const keptSearch = search ? new URLSearchParams(search) : null;
     for (const k of ["q", "org", "where", "country", "region"]) keptSearch?.delete(k);
@@ -82,9 +84,7 @@ export default async function AlertsPage({ searchParams }: Props) {
           crumbs={[{ href: "/", label: "Home" }, { href: "/alerts", label: fromMeta ? "Weekly email" : "Job alerts" }]}
           intro={fromMeta
             ? "Every Monday, the week's new UN and NGO vacancies: all of them, or only those with your keywords. Free, no card, no account."
-            : "New vacancies at UN agencies, NGOs and other international organizations that match your search, by email: daily with deadline reminders and AI matching to your CV, or every Monday for free."}
-          // Ad visitors on phones: the form on the first screen; the same notice is in every page's footer.
-          note={fromMeta ? <span className="max-sm:hidden">{INDEPENDENCE_NOTE}</span> : INDEPENDENCE_NOTE}
+            : "New UN, NGO and other international jobs by email. The weekly email is free."}
         />
         {/* Sent here by "Sign up" in the save prompt: a free account lets them save that vacancy (nothing for anyone else). */}
         <div className="mx-auto max-w-[78rem] px-4 sm:px-6"><PendingSaveNote className="mt-6" /></div>
@@ -93,7 +93,7 @@ export default async function AlertsPage({ searchParams }: Props) {
           <div className="mx-auto grid max-w-[78rem] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1fr] lg:gap-12">
             <section className="max-w-xl" aria-labelledby="free-h">
               <h2 id="free-h" className="sr-only">Sign up for the free weekly email</h2>
-              <div id="alert-signup" className="scroll-mt-24 rounded-[14px] border-[3px] border-sky-wash bg-sky-wash p-4 sm:p-5">{weeklyForm}</div>
+              <div id="alert-signup" className="scroll-mt-24 rounded-[14px] border-[3px] border-sky-wash bg-sky-wash p-4 sm:p-5">{weeklyForm}<p className="mt-2.5 text-xs leading-snug text-slate"><WeeklyFormNote /></p></div>
               <p className="mt-3 text-sm text-slate">No email in a week with nothing new.<span className="sm:hidden"> {siteConfig.name} is independent and not affiliated with the UN or any employer listed.</span></p>
             </section>
             <div className="max-w-xl">
@@ -113,9 +113,8 @@ export default async function AlertsPage({ searchParams }: Props) {
               ) : null}
               <AlertsChoice
                 weeklyHref="#alert-signup"
-                trialHref={trialHref}
+                trialHref={trialLink}
                 source={search ? "alerts-daily-search" : "alerts-daily"}
-                searchLabel={searchLabel}
                 weeklyForm={weeklyForm}
               />
             </section>

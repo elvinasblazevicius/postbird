@@ -10,13 +10,14 @@ import { gradeLabel } from "@/lib/grades";
 import { activeFilterCount, canRankByMatch, countJobs, derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filteredFacets, filtersFromQuery, getOrganizations, jobsUrl, latestJobs, rareWordSuggestion, searchJobs, searchSuggestion, validFilters, withSearchIntent, type FilteredFacets, type FilterKey, type JobFilters, type JobListItem } from "@/lib/jobs";
 import { interpretQuery } from "@/lib/search-intent";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { PremiumCard, PremiumResultsCard, premiumItems } from "./premium-card";
+import { PLAN_GRID, PlanCard, PremiumBadge, PremiumResultsCard } from "./premium-card";
 import siteConfig from "@site-config";
 import { JobList } from "./job-card";
 import { FilterForm, type HideOption } from "./search-forms";
 import { TrackedLink } from "./tracking";
-import { FreeWeeklyForm } from "./token-forms";
+import { FreeWeeklyForm, WeeklyFormNote } from "./token-forms";
 import { EditAlertBar, SaveSearchButton } from "./account-forms";
+import { TRIAL_NOTE, trialHref } from "@/lib/early-access-copy";
 import { describeSearch } from "@/lib/saved-searches";
 import { alertButtonTitle } from "@/lib/alert-title";
 import { TrackOnMount } from "./tracking";
@@ -183,12 +184,12 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
  * The keyword box of the jobs pages' filter form (its field and button belong to that form through
  * the `form` attribute, so the keyword and the filters are sent together whichever button is used,
  * and there is only one keyword field). Phones: a box of its own above the folded Filters panel,
- * with a Search button, searching as keywords are added or removed. From the `lg` breakpoint up:
- * the "What" field at the top of the filter column, as one of its fields.
+ * with a Search button beside it. From the `lg` breakpoint up: the "What" field at the top of the
+ * filter column, with Search under it. Adding a keyword waits for that button (or Enter on the empty box).
  */
 function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }) {
   return (
-    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:mb-4 lg:block lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border-2 border-rule bg-paper px-4 py-3 lg:mb-4 lg:flex-col lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
       <div className="min-w-0 flex-1">
         <KeywordField
           id={`${formId}-q`}
@@ -204,7 +205,7 @@ function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }
           chipsBelow
         />
       </div>
-      <button type="submit" form={formId} className="btn btn-primary self-start lg:hidden">Search</button>
+      <button type="submit" form={formId} className="btn btn-primary self-start lg:self-stretch">Search</button>
     </div>
   );
 }
@@ -216,7 +217,7 @@ function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }
 /**
  * "Email me new jobs for this search": opens in place (no other page). The free weekly email for exactly
  * this search, email address only; then one line offering Premium (every day, CV matching) for
- * the same search. Opened by the header's "Get job alerts" too.
+ * the same search. Opened by the header's "Job alerts" too.
  */
 function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: string; label: string | null; hasFilters: boolean; title: string; open: boolean }) {
   const p = siteConfig.premium;
@@ -236,52 +237,40 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
           <span data-premium-only="">Add it to your alerts</span>
         </span>
       </summary>
-      {/* Two choices side by side: the free weekly email, and Premium as the richer option (no pop-up, no pressure). */}
-      <div className={`grid max-w-3xl gap-3 ${BILLING_LIVE ? "sm:grid-cols-2" : ""}`}>
-        {/* Signed in on this browser: one button adds this search to the account's alerts (searches are added only here). */}
-        <div data-signed-in-only="" data-save-search="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
-          <p className="font-display text-xl font-bold text-ink">Your alerts</p>
-          <p className="mt-1 text-[0.95rem] text-ink">
-            {/* "for this search (…)": reads right whatever the description starts with ("in Kenya", "posted in the last 24 hours"). */}
-            {hasFilters && label ? <>Get the new vacancies for this search (<strong>{label}</strong>)</> : hasFilters ? <>Get the new vacancies for this search</> : <>Get all new vacancies</>}
-            <span data-premium-only=""> in your alert emails.</span>
-            <span data-premium-promo=""> in your free Monday email.</span>
-          </p>
+      {/* What the email will hold, once above both plans. */}
+      <p className="mb-3 text-[0.95rem] text-ink">
+        {hasFilters && label ? <>New vacancies for this search: <strong>{label}</strong></>
+          : hasFilters ? "New vacancies for this search."
+            : "All new vacancies. To get only the ones that fit you, set keywords or filters on this page first."}
+      </p>
+      {/* The two plans side by side (premium-card.tsx), each card for who sees it: no pop-up, no pressure. */}
+      <div className={BILLING_LIVE ? PLAN_GRID : "grid gap-3"}>
+        {/* A member signed in on this browser: one button adds this search to their alerts. */}
+        <div data-signed-in-only="" data-premium-only="" data-save-search="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
+          <p className="font-display text-xl font-bold text-ink">Add to your alerts</p>
           {/* Keyed by the search: a changed search offers "Add" again (the last one stays added). */}
           <SaveSearchButton key={search} search={search} />
         </div>
         {/* A Premium member not signed in on this browser: sign in to add the search (no offers). */}
-        <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:col-span-2 sm:p-5">
+        <div data-premium-only="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 md:col-span-2 sm:p-5">
           <p className="font-display text-xl font-bold text-ink">You have {p.name}</p>
-          <p className="mt-1 text-[0.95rem] text-ink">Sign in on this browser to add this search to your daily alerts with one tap.</p>
+          <p className="mt-1 text-[0.95rem] text-ink">Sign in on this browser to add this search to your alerts with one tap.</p>
           <Link href={`/account/login?next=${encodeURIComponent(`/jobs${search ? `?${search}&alert=1` : "?alert=1"}#search-alert`)}`} className="btn btn-primary mt-3">Sign in</Link>
         </div>
-        <div data-premium-promo="" data-signed-out-only="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
-          <p className="flex items-baseline justify-between gap-2">
-            <span className="font-display text-[1.75rem] font-bold leading-tight text-ink">Free</span>
-            <span className="text-sm font-semibold text-slate">Weekly email</span>
-          </p>
-          {/* Says plainly that the email follows the search on this page (or, with none, sends everything). */}
-          {hasFilters && label ? (
-            <p className="mt-1 text-[0.95rem] text-ink">Every Monday, only the new vacancies that match your search: <strong>{label}</strong>. No card.</p>
-          ) : (
-            <>
-              <p className="mt-1 text-[0.95rem] text-ink">Every Monday, all new vacancies. No card.</p>
-              <p className="mt-1 text-sm text-slate">To get only the ones that fit you, set keywords or filters on this page first: the email follows your search.</p>
-            </>
-          )}
-          <div className="mt-3"><FreeWeeklyForm compact source="search-inline" search={search} /></div>
-        </div>
+        {/* Signed in without a plan: the same Free card, with "Add this search" in place of the sign-up. */}
+        <PlanCard plan="free" data-premium-promo="" data-signed-in-only="" action={<div className="[&_button]:w-full"><SaveSearchButton key={search} search={search} /></div>} />
+        <PlanCard plan="free" data-premium-promo="" data-signed-out-only="" action={<FreeWeeklyForm compact source="search-inline" search={search} />} note={<WeeklyFormNote />} />
         {BILLING_LIVE ? (
-          <PremiumCard
-            headingLevel={3}
-            promo
-            badge={`${p.trialDays} days free`}
-            lead="Daily email: the same search, working harder for you."
-            items={premiumItems()}
-            cta={{ href: `/pricing/trial?search=${encodeURIComponent(search)}`, source: "search-alert-panel", label: `Try ${p.name} free for ${p.trialDays} days` }}
-            price
-            footnote="Cancel any time in the trial and pay nothing."
+          <PlanCard
+            plan="premium"
+            data-premium-promo=""
+            badge={<PremiumBadge>{p.trialDays} days free</PremiumBadge>}
+            action={
+              <TrackedLink href={`${trialHref("monthly")}&search=${encodeURIComponent(search)}`} event="premium_cta_click" source="search-alert-panel" className="btn btn-gold w-full">
+                Try {p.name} free for {p.trialDays} days
+              </TrackedLink>
+            }
+            note={TRIAL_NOTE}
           />
         ) : null}
       </div>
@@ -344,7 +333,7 @@ export async function JobsBrowser({
   emptyTitle?: string;
   /** The empty-results email offer is the general one (no search, no noun): e.g. a landing page with no listings at all. */
   generalAlert?: boolean;
-  /** Open the "Email me new jobs for this search" panel (the header's "Get job alerts" link: /jobs?alert=1). */
+  /** Open the "Email me new jobs for this search" panel (the header's "Job alerts" link: /jobs?alert=1). */
   openAlert?: boolean;
   /** "Hide …" options the filter form leaves out (one that would empty a kind-of-post page). */
   omit?: readonly HideOption[];
@@ -449,8 +438,24 @@ export async function JobsBrowser({
         {/* One filter form for every screen; CSS alone decides where it shows, so nothing jumps while the page loads.
             From lg up: a sticky column that scrolls on its own. Below: the keyword box, then a card with the folded
             Filters panel (globals.css shows it while the disclosure before it is open) and the filters in use as chips. */}
-        <div className="filter-scroll lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-1 lg:pr-2">
+        <div className="filter-scroll lg:scroll-pt-12 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-1 lg:pr-2">
+          {/* Wide screens: the column's title, with the one link that clears the search and every filter. It stays at the
+              column's top while the filters scroll. (Phones have the folded Filters panel, with its own Clear link.) */}
+          <div className="sticky top-0 z-10 mb-2 flex min-h-8 items-baseline justify-between gap-3 bg-[var(--page)] pb-1 max-lg:hidden">
+            <h2 className="font-sans text-[1.05rem] font-semibold text-ink">Filters</h2>
+            {chips.length ? (
+              <Link prefetch={false} href={jobsUrl({}, base)} className="text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link>
+            ) : null}
+          </div>
           <KeywordBox key={`k:${formKey}`} filters={filters} formId={FORM_ID} />
+          {/* Filters read out of the typed words ("internship belgium"): no box below is ticked for them, so they are
+              named here, each removable on its own. (Phones list every filter in use under the Filters panel.) */}
+          {chips.some((c) => c.fromSearch) ? (
+            <div className="mb-4 max-lg:hidden">
+              <p className="text-sm text-slate">Understood from your words:</p>
+              <ul className="mt-1.5 flex flex-wrap gap-2">{chips.filter((c) => c.fromSearch).map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}</ul>
+            </div>
+          ) : null}
           {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list; plain while open. */}
           <div className="max-lg:rounded-xl max-lg:border-2 max-lg:border-accent/50 max-lg:bg-tint max-lg:has-[>details[open]]:border-rule max-lg:has-[>details[open]]:bg-paper">
             <details data-mobile-filters="" data-panel-for={FORM_ID} className="group/panel lg:hidden" open={false}>
@@ -485,26 +490,11 @@ export async function JobsBrowser({
         </div>
       </aside>
 
-      {/* The search on this page, for the header's "Get job alerts" button (src/components/site-nav.tsx). */}
+      {/* The search on this page, for the header's "Job alerts" link (src/components/site-nav.tsx). */}
       <div hidden data-alert-search={generalAlert ? "" : alertSearch} />
       <section id="results" tabIndex={-1} aria-labelledby="results-heading" className="outline-none max-lg:border-t max-lg:border-rule max-lg:pt-5">
         {/* "Edit" from the account page: saves this search over that alert (also when nothing matches yet). */}
         <EditAlertBar search={alertSearch} description={alertLabel} />
-        {chips.length ? (
-          // On phones the keyword is already in the search box above: its chip is left out there (and the row, when it is the only one).
-          <div className="mb-4 max-lg:hidden">
-            <ul className="flex flex-wrap items-center gap-2" aria-label="Filters in use">
-              <li className="text-sm font-semibold text-slate">Filters:</li>
-              {chips.map((c) => (
-                <li key={c.label} className={c.key === "q" ? "max-lg:hidden" : undefined}><ChipLink chip={c} /></li>
-              ))}
-              {chips.length > 1 ? (
-                <li><Link prefetch={false} href={jobsUrl({}, base)} className="text-sm font-medium text-accent underline underline-offset-2">Clear filters</Link></li>
-              ) : null}
-            </ul>
-          </div>
-        ) : null}
-
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="results-heading" aria-live="polite" aria-atomic="true" className="font-sans text-[1.05rem] font-semibold text-ink">
             {/* A fallback (some of the words, or similar words) never reads as a match. */}
@@ -512,7 +502,7 @@ export async function JobsBrowser({
               ? `No exact matches · ${result.total.toLocaleString("en-US")} similar ${result.total === 1 ? "vacancy" : "vacancies"}`
               : resultsHeading({ total: result.total, from, to, pages: result.pages, sort: result.sort, showTotal })}
           </h2>
-          {/* Phones: the header's "Get job alerts" (which carries this search) is the way to alerts here; the full alert box comes after the first cards. */}
+          {/* Phones: the menu's "Job alerts" (which carries this search) is a way to alerts here; the full alert box comes after the first cards. */}
           {result.total > 0 ? (
             <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm" aria-label="Sort">
               <span className="mr-1 text-slate max-sm:sr-only">Sort:</span>

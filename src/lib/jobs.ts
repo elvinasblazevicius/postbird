@@ -59,6 +59,8 @@ export type JobDetail = JobListItem & {
   summary: string | null;
   description_html: string | null;
   content_policy: string;
+  /** The employer's own text, formatted (src/lib/vacancy-text.ts); null when its page couldn't be read. */
+  page_html?: string | null;
   apply_url: string;
   apply_host: string;
   reference: string | null;
@@ -1189,9 +1191,9 @@ export type CvMatchedJob = JobListItem & { match_score: number; match_reasons: R
 
 /**
  * Open vacancies matched to a subscriber's CV by AI (cv_matches, written by src/lib/matching/run.ts),
- * best first. `listedAfter`: only those first listed since then (the daily alert's new ones).
+ * best first.
  */
-export async function cvMatchedJobs(subscriberId: number, opts: { limit: number; minScore: number; listedAfter?: Date; excludeDemo?: boolean; /** Only matches made since then (not those of a CV replaced since). */ computedSince?: Date }): Promise<CvMatchedJob[]> {
+export async function cvMatchedJobs(subscriberId: number, opts: { limit: number; minScore: number; excludeDemo?: boolean; /** For an alert: not what an email has listed already, nor what the member has applied to. */ toEmail?: boolean; /** Only matches made since then (not those of a CV replaced since). */ computedSince?: Date }): Promise<CvMatchedJob[]> {
   return await sql<CvMatchedJob[]>`
     select ${listColumns()}, m.score::int as match_score, m.reasons as match_reasons
     from cv_matches m
@@ -1201,7 +1203,9 @@ export async function cvMatchedJobs(subscriberId: number, opts: { limit: number;
       -- Matching is by AI only, with consent: older matches of a CV without it aren't shown or emailed.
       and exists (select 1 from subscriber_cvs c where c.subscriber_id = m.subscriber_id and c.ai_consent_at is not null)
       ${opts.excludeDemo ? sql`and not j.is_demo` : sql``}
-      ${opts.listedAfter ? sql`and coalesce(j.listed_at, j.first_seen_at) > ${opts.listedAfter}` : sql``}
+      ${opts.toEmail ? sql`
+        and not exists (select 1 from alert_jobs_sent a where a.subscriber_id = m.subscriber_id and a.job_id = m.job_id)
+        and not exists (select 1 from saved_jobs s where s.subscriber_id = m.subscriber_id and s.job_id = m.job_id and coalesce(s.stage, 'saved') <> 'saved')` : sql``}
       ${opts.computedSince ? sql`and m.computed_at >= ${opts.computedSince}` : sql``}
     order by m.score desc, coalesce(j.published_at, j.first_seen_at) desc, j.id desc
     limit ${opts.limit}`;
@@ -1495,6 +1499,7 @@ export async function closingSoonJobs(limit = 6) {
 export async function getJob(id: number): Promise<JobDetail | null> {
   const rows = await sql<JobDetail[]>`
     select ${listColumns()}, j.desirable_languages, j.summary, j.description_html, j.content_policy, j.apply_host, j.reference,
+           to_jsonb(j)->>'page_html' as page_html, -- null in the minutes before migration 071 is applied
            j.updated_at, j.last_seen_at, j.held
     from jobs j left join organizations o on o.id = j.organization_id
     where j.id = ${id}`;

@@ -7,10 +7,13 @@ import { siteConfig } from "@/lib/site";
 import { BrandMark } from "./brand-mark";
 import { SavedCount } from "./job-tools";
 import { NavLink } from "./nav-link";
-import { AlertsButton, FindJobsMenu, MobileMenu, type NavItem } from "./site-nav";
+import { AlertsLink, FindJobsMenu, MobileMenu, type NavItem } from "./site-nav";
 
-/** The header's one solid button (brand blue: the main free action; gold is kept for Premium). It opens the alert choice: the free weekly email or daily alerts. */
-const ALERTS_LABEL = "Get job alerts";
+/**
+ * A plain link, not a button: the jobs pages have their own gold "Email me…" button, and two buttons for the same thing
+ * read as two offers (the owner's choice, December 2026). It stays as a link because every other page has no way to alerts at the top.
+ */
+const ALERTS_LABEL = "Job alerts";
 
 /** Header links after "Find jobs" (which has its own menu of employer types). */
 const NAV = [
@@ -47,7 +50,7 @@ export async function SiteHeader() {
       <div className="mx-auto flex h-[72px] max-w-[78rem] items-center justify-between gap-3 px-4 sm:px-6 md:gap-6">
         <HomeLink className="group flex items-center gap-2 text-ink no-underline min-[390px]:gap-3" ariaLabel={`${siteConfig.name} home`}>
           <BrandMark className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
-          {/* One line always; a little smaller on phones under 390px wide, so the alerts button and Menu still fit beside it. */}
+          {/* One line always; a little smaller on phones under 390px wide, so the account button and Menu still fit beside it. */}
           <span className="whitespace-nowrap font-display text-[1.12rem] font-semibold leading-none tracking-[-0.015em] min-[390px]:text-[1.3rem]">{siteConfig.name}</span>
         </HomeLink>
 
@@ -60,32 +63,19 @@ export async function SiteHeader() {
               <NavLink href={n.href}>{n.label}</NavLink>
             </span>
           ))}
+          {/* Hidden from Premium members, who have them. */}
+          <span data-premium-promo=""><AlertsLink>{ALERTS_LABEL}</AlertsLink></span>
           <SavedCount className="-mx-2 px-2" label />
           <span className="h-6 w-px bg-rule max-lg:hidden" aria-hidden="true" />
           {/* Existing subscribers: no password; the sign-in page emails their private account link. */}
           {/* Signed out: "Sign in". Signed in: the account button (with a crown for Premium members), which replaces it. */}
-          <span data-signed-out-only="" className="max-lg:hidden"><NavLink href="/account/login">Sign in</NavLink></span>
-          {/* The one solid button in the header: alerts are what a first-time visitor is asked for. */}
-          <span data-premium-promo="">
-            <AlertsButton className="btn btn-sm btn-primary whitespace-nowrap">
-              {ALERTS_LABEL}
-            </AlertsButton>
-          </span>
+          <span data-signed-out-only=""><NavLink href="/account/login">Sign in</NavLink></span>
           <AccountButton labelled />
         </nav>
 
         <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:hidden">
           {/* Narrow phones: the saved-jobs link is in the menu, so the header never grows wider than the screen. */}
           <span className="max-[419.98px]:hidden"><SavedCount className="px-1.5" /></span>
-          {/* Below 375px wide (e.g. 360px Android phones), and below 500px once signed in (the account button needs the room), an envelope with the same name for screen readers, so the header never scrolls sideways. */}
-          <span data-premium-promo="">
-            <AlertsButton className="btn btn-primary whitespace-nowrap px-2.5 min-[375px]:px-3">
-              <svg data-alerts-icon="" viewBox="0 0 20 20" className="h-5 w-5 min-[375px]:hidden" aria-hidden="true">
-                <path d="M3 5.5h14v9H3z M3.5 6l6.5 5 6.5-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-              </svg>
-              <span data-alerts-label="" className="max-[374.98px]:sr-only">{ALERTS_LABEL}</span>
-            </AlertsButton>
-          </span>
           <AccountButton />
           <MobileMenu
             main={[{ href: "/jobs", label: "Find jobs" }, { href: "/alerts", label: ALERTS_LABEL, alerts: true }, ...NAV, { href: "/account/login", label: "Sign in", only: "out" }, { href: "/account", label: "Your account", only: "in" }]}

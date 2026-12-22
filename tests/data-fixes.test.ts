@@ -267,7 +267,7 @@ describe("NATO's PDF vacancy notices", () => {
 
 describe("emblems that need permission", () => {
   it("never serves NATO's or INTERPOL's emblem", () => {
-    expect(isLogoProtected({ name: "NATO", org_type: "International organization" })).toBe(true);
+    expect(isLogoProtected({ name: "NATO" })).toBe(true);
     expect(isLogoProtected({ name: "NATO Support and Procurement Agency", short_name: "NSPA" })).toBe(true);
     expect(isLogoProtected({ name: "INTERPOL" })).toBe(true);
     expect(isLogoProtected({ name: "Donato Foundation", website: "https://donato.org" })).toBe(false);
