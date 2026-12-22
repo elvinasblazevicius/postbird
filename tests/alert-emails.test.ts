@@ -4,7 +4,7 @@
  * HTML and hides everything after the cut, including the unsubscribe link.
  */
 import { describe, expect, it } from "vitest";
-import { alertEmail, alertListing, capGroups, CV_MATCHES_LISTED, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
+import { alertEmail, alertListing, welcomeEmail, capGroups, CV_MATCHES_LISTED, MAX_JOBS_PER_EMAIL, weeklyEmail, withStopLinks, type AlertGroup } from "@/lib/email-templates";
 import type { JobListItem } from "@/lib/jobs";
 import { absoluteUrl } from "@/lib/site";
 
@@ -220,5 +220,13 @@ describe("stop one search from an email", () => {
     // The fit is also one of the search's vacancies: its match shows under that row, so no line either.
     const inSearch = { ...job(1), match_score: 85, match_reasons: [] } as typeof fit;
     expect(alertEmail({ groups: [group(3, 0)], cv: { label: "Best fits for your CV", url: "https://x.test/account/matches", jobs: [inSearch], total: 1 }, cvMatched: true, frequency: "daily", ...links }).html).not.toContain("fits it closely");
+  });
+  it("the first emails ask to add the sender to contacts (inbox, not spam); later ones don't", () => {
+    const first = weeklyEmail({ groups: [group(2, 0, 2)], search: "", trialUrl: "https://x.test/pricing/trial", first: true, ...links });
+    expect(first.text).toMatch(/add \S+@\S+ to your contacts/);
+    expect(first.html).toContain("to your contacts");
+    expect(weeklyEmail({ groups: [group(2, 0, 2)], search: "", trialUrl: "https://x.test/pricing/trial", ...links }).text).not.toContain("to your contacts");
+    const welcome = welcomeEmail({ accountUrl: "https://x.test/account", unsubscribeUrl: "https://x.test/u", trialEndsAt: null, plan: "monthly" });
+    expect(welcome.text).toMatch(/add \S+@\S+ to your contacts/);
   });
 });

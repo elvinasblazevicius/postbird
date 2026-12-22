@@ -127,10 +127,11 @@ describe.skipIf(!TEST_DB)("database integration", () => {
       const [future] = await sql`select status from jobs where apply_url like '%/it-1001'`;
       expect(future.status).toBe("active");
 
-      // An open listing whose deadline passes between syncs.
+      // An open listing whose deadline passes between syncs (two days ago: yesterday's stays open until the day
+      // ends in US Pacific time, src/lib/open-day.ts).
       const [{ id }] = await sql`
         insert into jobs (slug, title, apply_url, apply_host, url_hash, deadline, status)
-        values ('old-job', 'Old job', 'https://example.org/old', 'example.org', 'it-old-hash', ${iso(daysFromNow(-1))}, 'active')
+        values ('old-job', 'Old job', 'https://example.org/old', 'example.org', 'it-old-hash', ${iso(daysFromNow(-2))}, 'active')
         returning id`;
       const r = await sync.runSync("cli");
       expect(r.expired).toBeGreaterThanOrEqual(1);
