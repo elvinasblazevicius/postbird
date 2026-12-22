@@ -601,7 +601,7 @@ export const CV_MATCHES_LISTED = 10;
  * What a paid alert lists, in two parts and never one vacancy twice: `search`, the new vacancies
  * of the saved searches, merged into one list (each listed once, under the first search that has
  * room for it, see capGroups; `tags` names the searches a vacancy matches when there are several);
- * and `cv`, the new vacancies that fit the CV and aren't already in `search` (a vacancy in both
+ * and `cv`, the vacancies that fit the CV and aren't already in `search` (a vacancy in both
  * shows its CV match under its row in `search`). At most MAX_JOBS_PER_EMAIL in all. The caller
  * records every listed vacancy (src/lib/digest.ts), so no later email lists it again.
  */
@@ -643,12 +643,13 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
   const total = searchTotal + cv.length;
   const many = opts.groups.length > 1;
   const subject = search.length && cv.length
-    ? `${total} new ${total === 1 ? "vacancy" : "vacancies"} for your ${many ? "searches" : "search"} and your CV`
+    ? `${total} vacancies for your ${many ? "searches" : "search"} and your CV`
     : search.length
       ? `${searchTotal} new ${searchTotal === 1 ? "vacancy matches" : "vacancies match"} your ${many ? "searches" : "search"}`
-      : `${cv.length} new ${cv.length === 1 ? "vacancy fits" : "vacancies fit"} your CV`;
+      : `${cv.length} ${cv.length === 1 ? "vacancy fits" : "vacancies fit"} your CV`;
   const when = opts.frequency === "daily" ? "since yesterday's email" : "since last week's email";
-  const lead = `New on ${siteConfig.name} ${when}. Apply on each employer's own website.`;
+  // A CV match can be a vacancy posted earlier (a new CV's first matches mostly are): only the searches' part is "since yesterday".
+  const lead = search.length ? `New on ${siteConfig.name} ${when}${cv.length ? ", and open vacancies that fit your CV" : ""}. Apply on each employer's own website.` : "Open vacancies that fit your CV. Apply on each employer's own website.";
 
   // Section 1: the searches. Which searches when there are several, "See all" for any search with
   // more new matches than listed, and "Stop a search" links.
@@ -667,7 +668,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
 
   // Section 2: the CV.
   const cvHtml = cv.length && opts.cv
-    ? `${sectionHead("Best fits for your CV", `${cv.length} new`, "AI checked each one's requirements against your CV.")}${jobRowsHtml(cv, "alert")}${moreLink(opts.cv.url, "See all your CV matches")}`
+    ? `${sectionHead("Best fits for your CV", `${cv.length} new ${cv.length === 1 ? "match" : "matches"}`, "AI checked each one's requirements against your CV.")}${jobRowsHtml(cv, "alert")}${moreLink(opts.cv.url, "See all your CV matches")}`
     : "";
   // No CV section, and no CV match shown under a search row either: say so in one line.
   const noFit = !!opts.cvMatched && !cv.length && !search.some((j) => (j as JobListItem & Matched).match_score != null);
@@ -679,7 +680,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
     : "";
 
   const manage = `<p style="font-size:14px;line-height:1.6;color:${C.slate};margin:28px 0 0">Want different vacancies? <a href="${esc(absoluteUrl("/jobs"))}" style="color:${C.accent};font-weight:600">Search the jobs</a> and choose &ldquo;Email me new jobs for this search&rdquo;, or <a href="${esc(opts.accountUrl)}" style="color:${C.accent};font-weight:600">manage your alerts</a>.</p>`;
-  const h = `${total} new ${total === 1 ? "vacancy" : "vacancies"} for you`;
+  const h = `${total} ${cv.length ? "" : "new "}${total === 1 ? "vacancy" : "vacancies"} for you`;
   const html = layout(
     subject,
     `${h1(h)}
@@ -696,7 +697,7 @@ export function alertEmail(opts: { groups: AlertGroup[]; cv?: AlertGroup | null;
         jobRowsText(search, "alert", tags) +
         more.map((g) => `\n\nSee all ${g.total} new for ${g.label}: ${g.url}`).join("") +
         stops.map((g) => `\nStop ${g.label}: ${g.stopUrl}`).join("")] : []),
-      ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new)\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
+      ...(cv.length && opts.cv ? [`Best fits for your CV (${cv.length} new ${cv.length === 1 ? "match" : "matches"})\n\n${jobRowsText(cv, "alert")}\n\nSee all your CV matches: ${opts.cv.url}`] : []),
       ...(noFit ? [`${noFitLine} See all your CV matches: ${absoluteUrl("/account/matches")}`] : []),
     ].join("\n\n---\n\n") +
     `\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl, "alerts")}`;

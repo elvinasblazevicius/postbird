@@ -216,6 +216,42 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     await sql`delete from jobs where slug in ('water-tester', 'water-pump')`;
   });
 
+  it("a vacancy with a lot of HTML but too little text to judge never keeps the CV 'being matched'", async () => {
+    const { runMatching } = await import("@/lib/matching/run");
+    // Over 300 characters of HTML, under 300 of text: not screened, so it must not count as still to screen either.
+    const html = `<div class="${"x".repeat(200)}"><p>${"&nbsp;".repeat(40)}Apply on our site.</p></div>`;
+    await sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, description_html)
+      values ('thin-html', 'Thin Page', (select id from organizations where slug = 'cv-agency'), 'https://example.org/thin', 'example.org', 'hash-thin', 'active', now() - interval '1 hour', now() - interval '1 hour', ${html})`;
+    await sql`update subscriber_cvs set matched_at = null where subscriber_id = ${subId}`;
+    const { ai, seen } = fakeAi();
+    await runMatching({ ai });
+    expect(seen.screened).toHaveLength(0);
+    expect((await sql`select matched_at from subscriber_cvs where subscriber_id = ${subId}`)[0].matched_at).toBeTruthy();
+    await sql`delete from jobs where slug = 'thin-html'`;
+  });
+
+  it("emails a good fit found in a vacancy listed before the last alert (a new CV, or matching that finished late), once", async () => {
+    const { runAlerts } = await import("@/lib/digest");
+    const day = new Date(Date.now() + 3 * 86_400_000);
+    // Listed ten days ago, well before the last alert; matched only now, and a good match rather than a strong one.
+    await sql`
+      insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, listed_at, published_at, page_text)
+      values ('older-fit', 'Compliance Officer', (select id from organizations where slug = 'cv-agency'), 'https://example.org/older', 'example.org', 'hash-older', 'active',
+              now() - interval '10 days', now() - interval '10 days', now() - interval '10 days', ${"Compliance. ".repeat(40)})`;
+    const [{ id }] = await sql`select id::int as id from jobs where slug = 'older-fit'`;
+    await sql`insert into cv_matches (subscriber_id, job_id, score, reasons) values (${subId}, ${id}, 70, '[]')`;
+    await sql`update subscriber_cvs set matched_at = now() where subscriber_id = ${subId}`;
+    const before = sent.length;
+    expect(await runAlerts({ now: day })).toMatchObject({ sent: 1, failed: 0 });
+    expect(sent.at(-1)!.text).toContain("Best fits for your CV (1 new match)");
+    expect(sent.at(-1)!.text).toContain("Compliance Officer");
+    // Never a second time.
+    await runAlerts({ now: new Date(day.getTime() + 86_400_000) });
+    expect(sent).toHaveLength(before + 1);
+    await sql`delete from jobs where slug = 'older-fit'`;
+  });
+
   it("turning AI matching off stops matching and forgets what the AI said", async () => {
     const { setAiConsent } = await import("@/lib/matching/cv");
     await setAiConsent(subId, false);

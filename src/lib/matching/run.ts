@@ -23,11 +23,8 @@ import { redactCv } from "./redact";
 import { addAiSpend, addFreeCheckSpend, aiMonthlyBudget, aiStatus, freeCheckMonthUsd } from "@/lib/ai-credit";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { FREE_CHECK, freeCheckJobIds } from "./free-check";
-import { KEEP } from "./score";
+import { KEEP, MAX_CV_MATCHES } from "./score";
 import { cvMatchScope, filtersFromQuery } from "@/lib/jobs";
-
-/** Matches stored per CV, best first. */
-const MAX_MATCHES = 300;
 
 /** The owner's warning on Admin → Overview once the month's AI budget stops CV matching. */
 export const BUDGET_REACHED = "This month's AI budget is used up, so CV matching has stopped until next month. To continue now, raise AI_MONTHLY_BUDGET_USD (a repository variable on GitHub, and the same value on Netlify) above this month's spend.";
@@ -75,6 +72,16 @@ const freeCheckWaiting = () => sql`
 
 /** An open vacancy (as `j`). */
 const open = () => sql`j.status = 'active' and not j.held and not j.is_demo and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)`;
+
+/**
+ * The text the AI reads of a vacancy (as `j`): the employer's page, or the feed's description without its HTML.
+ * Everything that asks how much text there is asks this one expression: counting the HTML itself once kept
+ * vacancies with much markup and little text "still to screen" for ever, so no CV was ever marked as matched.
+ */
+const aiText = () => sql`regexp_replace(coalesce(j.page_text, regexp_replace(coalesce(j.description_html, j.summary, ''), '<[^>]+>', ' ', 'g')), '&[a-z#0-9]+;', ' ', 'gi')`;
+
+/** The vacancies (rows `id`, `first_seen_at` and `text` of the materialized `j`s) with enough text to be judged: runs of spaces count as one. */
+const enoughText = () => sql`length(btrim(regexp_replace(text, '[[:space:]]+', ' ', 'g'))) >= ${AI.minText}`;
 
 /**
  * `onFreeCheckDone`: called for each free check that finished (the "your check is ready" email, set by
@@ -269,12 +276,12 @@ async function aiJobs(ids: number[]): Promise<AiJob[]> {
   if (!ids.length) return [];
   const rows = await sql<{ id: number; title: string; org: string | null; city: string | null; location_text: string | null; country_code: string | null; grade: string | null; local_only: boolean | null; deadline: string | null; text: string }[]>`
     select j.id::int as id, j.title, o.name as org, j.city, j.location_text, j.country_code, j.grade, j.local_only, j.deadline::text as deadline,
-           coalesce(j.page_text, regexp_replace(coalesce(j.description_html, j.summary, ''), '<[^>]+>', ' ', 'g'), '') as text
+           ${aiText()} as text
     from jobs j left join organizations o on o.id = j.organization_id where j.id = any(${ids})`;
   return rows.map((r) => {
     const country = countryByCode(r.country_code)?.name ?? null;
     const place = [r.city, country].filter(Boolean).join(", ") || r.location_text;
-    return { id: r.id, title: r.title, org: r.org, place, grade: r.grade, nationalsOnly: Boolean(r.local_only), deadline: r.deadline, text: r.text.replace(/&[a-z#0-9]+;/gi, " ") };
+    return { id: r.id, title: r.title, org: r.org, place, grade: r.grade, nationalsOnly: Boolean(r.local_only), deadline: r.deadline, text: r.text };
   });
 }
 
@@ -311,14 +318,15 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
   const halt = () => stop() || broken;
   // 1. Screen every open vacancy not screened yet for this CV, newest first.
   const todo = await sql<{ id: number }[]>`
-    select j.id::int as id from jobs j
-    where ${open()} ${inScope()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
-      and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
-                      and (r.screen is not null or r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours})))
-    order by j.first_seen_at desc`;
+    with unscreened as materialized (
+      select j.id::int as id, j.first_seen_at, ${aiText()} as text from jobs j
+      where ${open()} ${inScope()}
+        and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
+                        and (r.screen is not null or r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours}))))
+    select id from unscreened where ${enoughText()} order by first_seen_at desc`;
   const chunk = AI.screenBatch * AI.parallel;
   for (let i = 0; i < todo.length && !halt(); i += chunk) {
-    const jobs = (await aiJobs(todo.slice(i, i + chunk).map((r) => r.id))).filter((j) => j.text.trim().length >= AI.minText);
+    const jobs = await aiJobs(todo.slice(i, i + chunk).map((r) => r.id));
     const batches: AiJob[][] = [];
     for (let k = 0; k < jobs.length; k += AI.screenBatch) batches.push(jobs.slice(k, k + AI.screenBatch));
     await eachLimited(batches, AI.parallel, halt, async (batch) => {
@@ -342,10 +350,12 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
   // Still to screen. For a member, one that failed waits a day and doesn't count meanwhile; a free check
   // waits for every one of its vacancies to be rated (or gives up, `scope.stale`), so its best few are the best.
   const [left] = await sql<{ n: number }[]>`
-    select count(*)::int as n from jobs j
-    where ${open()} ${inScope()} and length(coalesce(j.page_text, j.description_html, j.summary, '')) >= ${AI.minText}
-      and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
-                      and (r.screen is not null or (${!scope} and r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours}))))`;
+    with unscreened as materialized (
+      select ${aiText()} as text from jobs j
+      where ${open()} ${inScope()}
+        and not exists (select 1 from cv_job_reviews r where r.subscriber_id = ${subscriberId} and r.job_id = j.id
+                        and (r.screen is not null or (${!scope} and r.screened_at > now() - make_interval(hours => ${AI.retryFailedHours})))))
+    select count(*)::int as n from unscreened where ${enoughText()}`;
 
   // 2. Review the best screened vacancies still open: many for a new CV, then a few a day.
   const [done] = await sql<{ total: number; today: number; good: number; had_free: boolean }[]>`
@@ -392,7 +402,7 @@ async function matchCv(subscriberId: number, cv: string, ai: Ai, stats: { screen
   const rows = await sql<{ job_id: number; score: number; reasons: unknown }[]>`
     select r.job_id::int as job_id, r.score::int as score, r.reasons from cv_job_reviews r join jobs j on j.id = r.job_id
     where r.subscriber_id = ${subscriberId} and r.score >= ${scope ? 0 : KEEP} and ${open()} ${inScope()}
-    order by r.score desc limit ${scope ? scope.reviews : MAX_MATCHES}`;
+    order by r.score desc limit ${scope ? scope.reviews : MAX_CV_MATCHES}`;
   if (!scope) return { rows: [...rows], done: !broken && left.n === 0, broken };
   // A free check is done once every vacancy is rated and its best few reviewed (as many as were rated), or, after
   // days of trying (`stale`), with what it has.

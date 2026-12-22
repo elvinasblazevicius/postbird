@@ -32,7 +32,7 @@ import { alertEmail, alertListing, CV_MATCHES_LISTED, SAVED_REMINDER_DAYS, saved
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import { closedMatches, cvMatchedJobs, filtersFromQuery, jobsUrl, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
 import { sameVacancyKey } from "@/lib/vacancy-key";
-import { STRONG } from "@/lib/matching/score";
+import { GOOD, MAX_CV_MATCHES } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
 
@@ -450,8 +450,8 @@ type SearchRow = { id: number; subscriber_id: number; search: string; label: str
  * trialing/active) who are due by their frequency. For each saved search it
  * looks for open vacancies first seen after the search's last_sent_at (or the
  * last 24 hours / 7 days for a new search) and up to the start of this run.
- * Premium subscribers with a matched CV also get the new vacancies that fit it
- * best. A vacancy an earlier alert listed to the subscriber is never listed
+ * Premium subscribers with a matched CV also get the open vacancies that fit it
+ * best and that no email has listed yet. A vacancy an earlier alert listed to the subscriber is never listed
  * again (alert_jobs_sent, recorded once Resend accepted the email), and the
  * email lists each vacancy once (alertListing). Subscribers with nothing new
  * get nothing and stay due. After a successful send every search of that
@@ -660,9 +660,10 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
           let cv: AlertGroup | null = null;
           const token = cvTokens.get(sub.id);
           if (token && items.length) {
-            // New since the earliest window of the subscriber's searches, and never listed before.
-            const since = new Date(Math.min(...items.map((x) => x.l.since.getTime())));
-            const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: STRONG, listedAfter: since, excludeDemo: true }));
+            // Every open vacancy that fits and no email has listed yet, best first, whenever it was posted: a new CV's
+            // matches are mostly in vacancies already open, and matching can finish after the vacancy's own email.
+            // The same score as the account page's list, so the email never says "none fits" about one shown there.
+            const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: MAX_CV_MATCHES, minScore: GOOD, excludeDemo: true }));
             if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl("/account/matches"), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
           }
           // A saved vacancy in today's reminder isn't listed again below it (and doesn't count as new there).

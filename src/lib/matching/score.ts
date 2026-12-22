@@ -11,6 +11,8 @@ export const STRONG = 80;
 export const GOOD = 65;
 /** Below this the vacancy isn't stored as a match at all. */
 export const KEEP = 55;
+/** Matches stored per CV, best first. */
+export const MAX_CV_MATCHES = 300;
 
 export function matchLabel(score: number): "Strong match" | "Good match" | null {
   return score >= STRONG ? "Strong match" : score >= GOOD ? "Good match" : null;

@@ -112,7 +112,7 @@ describe("alert emails", () => {
     const l = alertListing([0, 1, 2, 3, 4].map((k) => group(20, k * 100)), cv);
     expect(l.cv).toHaveLength(CV_MATCHES_LISTED);
     expect(l.search).toHaveLength(MAX_JOBS_PER_EMAIL - CV_MATCHES_LISTED);
-    expect(email.subject).toBe("2510 new vacancies for your searches and your CV");
+    expect(email.subject).toBe("2510 vacancies for your searches and your CV");
   });
 
   it("shows compact rows: title link, then organization · location · grade · closing date (only what is known)", () => {
@@ -187,7 +187,7 @@ describe("CV matches in alert emails", () => {
   it("lists a vacancy in both once: under the search, with its CV match", () => {
     expect((mail.text.match(/\/api\/go\/1000902/g) ?? []).length).toBe(1);
     expect(mail.text.indexOf("Meets: Asks for WASH experience")).toBeLessThan(mail.text.indexOf("Best fits for your CV"));
-    expect(mail.text).toContain("Best fits for your CV (1 new)");
+    expect(mail.text).toContain("Best fits for your CV (1 new match)");
   });
 });
 
