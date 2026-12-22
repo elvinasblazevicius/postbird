@@ -28,7 +28,7 @@ const siteConfig = {
   url: "https://193flags.com", // NEXT_PUBLIC_SITE_URL overrides this if set. The old address (postbird.nuevanova.com) redirects here: next.config.ts
 
   /** Address shown as the sender of alert emails (needs a verified domain in Resend). */
-  emailFrom: "193 Flags <alerts@nuevanova.com>",
+  emailFrom: "193 Flags <alerts@193flags.com>",
   /** Public contact address shown in the footer and legal pages. Leave empty to hide. */
   contactEmail: "info@nuevanova.com",
 

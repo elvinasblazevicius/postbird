@@ -303,7 +303,8 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
      <p style="font-size:15px;color:#566476;margin:0 0 10px">${esc(intro)} Apply on each employer's own website.${esc(next)}</p>
      ${sections}
      ${cvCheck ? `<p style="font-size:14px;line-height:1.6;color:${C.ink};margin:24px 0 0;padding:12px 14px;background:${C.page};border-radius:8px">${esc(cvCheck.lead)} <a href="${esc(cvCheck.url)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(cvCheck.link)}</a></p>` : ""}
-     ${cvCheck ? "" : `<p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`}`,
+     ${cvCheck ? "" : `<p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`}
+     ${opts.first ? `<p style="font-size:14px;line-height:1.6;color:#566476;margin:16px 0 0">${esc(inboxTip())}</p>` : ""}`,
     `${footerLink(opts.accountUrl, "Manage your alerts", multi ? "your searches" : "your search")}${footerLink(opts.unsubscribeUrl, "Unsubscribe")}${shareLine()}<br><br>You get this free ${opts.first ? "" : "weekly "}email because you signed up on ${esc(siteConfig.name)}.<br><br>${esc(siteConfig.disclaimer)}`,
     weeklyPreheader(groups),
   );
@@ -312,9 +313,21 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     `${heading} on ${siteConfig.name}\n${intro}${next}\n\n` +
     textSections +
     (cvCheck ? `\n\n${cvCheck.lead} ${cvCheck.link}: ${cvCheck.url}` : `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}`) +
+    (opts.first ? `\n\n${inboxTip()}` : "") +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
     `\n\nManage your alerts: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\n\n${postal()}`;
   return { subject, html, text };
+}
+
+/** The address the emails come from ("alerts@…"), as EMAIL_FROM or the site config gives it. */
+function senderEmail(): string {
+  const from = process.env.EMAIL_FROM || siteConfig.emailFrom;
+  return (from.match(/<([^>]+)>/)?.[1] ?? from).trim();
+}
+
+/** In the first emails (the first weekly email, the Premium welcome): adding the sender to contacts keeps the next ones out of spam. */
+function inboxTip(): string {
+  return `So the next emails reach your inbox, add ${senderEmail()} to your contacts.`;
 }
 
 /** The weekly email's inbox preview: its first two vacancies ("Finance Officer, UNICEF; Data Analyst, WFP"). */
@@ -401,12 +414,13 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
      <p style="font-size:16px;line-height:1.6;font-weight:700;margin:0 0 6px">To get the most from it</p>
      <ol style="font-size:16px;line-height:1.6;margin:0 0 20px;padding-left:22px">${steps.map(([a, b]) => `<li style="margin:0 0 6px"><strong>${esc(a)}</strong> ${esc(b)}</li>`).join("")}</ol>
      <p style="margin:0 0 20px">${button(opts.accountUrl, "Open my account")}</p>
+     <p style="font-size:14px;line-height:1.6;color:#566476;margin:0 0 12px">${esc(inboxTip())}</p>
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:0 0 12px">${planLinkNoteHtml("button")}</p>
      <p style="font-size:14px;line-height:1.6;color:#566476;margin:0">${esc(billing)} <a href="${esc(refundsUrl)}" style="color:#566476">Refund policy</a>.</p>`,
     accountFooter(opts.accountUrl, opts.unsubscribeUrl),
     "Three steps to get the most from your daily alerts.",
   );
-  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\n${lead}\n\nTo get the most from it:\n${steps.map(([a, b], i) => `${i + 1}. ${a} ${b}`).join("\n")}\n\nOpen my account: ${opts.accountUrl}\n${planLinkNote("link")}\n\n${billing} Refund policy: ${refundsUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
+  const text = `Welcome to ${siteConfig.premium.name} on ${siteConfig.name}.\n\n${lead}\n\nTo get the most from it:\n${steps.map(([a, b], i) => `${i + 1}. ${a} ${b}`).join("\n")}\n\nOpen my account: ${opts.accountUrl}\n${inboxTip()}\n${planLinkNote("link")}\n\n${billing} Refund policy: ${refundsUrl}\n\n${accountFooterText(opts.accountUrl, opts.unsubscribeUrl)}`;
   return { subject, html, text };
 }
 

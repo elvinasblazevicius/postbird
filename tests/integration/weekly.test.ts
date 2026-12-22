@@ -217,13 +217,14 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
   });
 
   describe("matches that closed before the weekly email", () => {
-    /** A vacancy that was listed on the site `listedHoursAgo` hours ago and whose closing date passed yesterday. */
+    /** A vacancy that was listed on the site `listedHoursAgo` hours ago and whose closing date passed two days ago
+     *  (yesterday's can still be open in US Pacific time, src/lib/open-day.ts, before 08:00 UTC). */
     async function addClosed(title: string, listedHoursAgo: number, extra: { listed?: boolean; status?: string } = {}) {
       const slug = `${title.toLowerCase().replace(/\W+/g, "-")}-${++seq}`;
       await sql`
         insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, deadline, first_seen_at, published_at, listed_at)
         values (${slug}, ${title}, (select id from organizations where slug = 'weekly-agency'), ${`https://example.org/${slug}`}, 'example.org',
-                ${`hash-${slug}`}, ${extra.status ?? "expired"}, ((now() at time zone 'utc')::date - 1),
+                ${`hash-${slug}`}, ${extra.status ?? "expired"}, ((now() at time zone 'utc')::date - 2),
                 now() - make_interval(hours => ${listedHoursAgo}), now() - make_interval(hours => ${listedHoursAgo}),
                 ${extra.listed === false ? null : sql`now() - make_interval(hours => ${listedHoursAgo})`})`;
     }
