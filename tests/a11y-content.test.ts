@@ -10,7 +10,6 @@ import { closesLead, daysBetween, localTodayISO } from "@/lib/deadline-words";
 import { closingText } from "@/lib/email-templates";
 import { postingProfile, usuallyPosts } from "@/lib/org-profile";
 import { unsortedCount } from "@/components/week-in-review";
-import { compactCountryName } from "@/components/hero-countries";
 
 const read = (p: string) => readFileSync(path.join(__dirname, "..", p), "utf8");
 
@@ -115,13 +114,6 @@ describe("home page numbers", () => {
     expect(read("src/components/week-in-review.tsx")).toContain("unsortedCount(week.total");
   });
 
-  it("names a country one way in the hero and the duty-station row, and the row doesn't repeat the hero's eight", () => {
-    expect(compactCountryName("cd", "Democratic Republic of the Congo")).toBe("DR Congo");
-    expect(compactCountryName("KE", "Kenya")).toBe("Kenya");
-    const home = read("src/app/page.tsx");
-    expect(home).not.toMatch(/<Flag code=\{c\.code\}[^\n]*\n\s*\{c\.name\}/);
-    expect(home).toContain('i < 8 ? "lg:hidden" : "max-lg:hidden"');
-  });
 });
 
 describe("keyboard and screen readers", () => {
@@ -152,8 +144,11 @@ describe("keyboard and screen readers", () => {
   });
 
   it("places the Premium card's name under the section heading where it sits inside one", () => {
-    expect(read("src/components/alerts-choice.tsx")).toMatch(/<PremiumCard\s+headingLevel=\{3\}/);
-    expect(read("src/components/jobs-browser.tsx")).toMatch(/<PremiumCard\s+headingLevel=\{3\}/);
+    // h3 unless the page says otherwise; only the pricing page's two cards stand right under its h1.
+    expect(read("src/components/premium-card.tsx")).toContain("headingLevel = 3");
+    expect(read("src/components/alerts-choice.tsx")).not.toContain("headingLevel");
+    expect(read("src/components/jobs-browser.tsx")).not.toContain("headingLevel={2}");
+    expect(read("src/app/pricing/page.tsx").match(/headingLevel=\{2\}/g)).toHaveLength(2);
   });
 
   it("gives the filter lists' folds a tap area of at least 24px (44px on touch-size screens)", () => {

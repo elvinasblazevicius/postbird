@@ -8,7 +8,7 @@ import { isMetaVisit, META_VISIT_QUERY } from "@/lib/ad-visit";
 
 /**
  * `only`: shown only to a browser that is signed in ("in") or isn't ("out"), see src/lib/account-session.ts.
- * `alerts`: the phone menu's "Get job alerts" (it does what the header's button does, and like it is left out for Premium members).
+ * `alerts`: the phone menu's "Job alerts" (it does what the header's link does, and like it is left out for Premium members).
  */
 export type NavItem = { href: string; label: string; only?: "in" | "out"; alerts?: boolean };
 
@@ -124,13 +124,7 @@ export function FindJobsMenu({ employers }: { employers: NavItem[] }) {
 }
 
 /**
- * The alerts button in the header, marked when you are on /alerts. It opens the "Email me new jobs
- * for this search" panel: in place on a page of results, otherwise on the jobs page (/jobs?alert=1).
- * On a page reached from a Meta ad (the tag is in the address) it opens /alerts with the same tag,
- * so that visitor keeps seeing the free weekly email only.
- */
-/**
- * What a click on an alerts link does (the header's button and the phone menu's item): on a page of
+ * What a click on an alerts link does (the header's and the phone menu's): on a page of
  * search results the alerts follow that search (the page puts it in [data-alert-search], see
  * src/components/jobs-browser.tsx) and its panel opens in place; elsewhere the jobs page opens with
  * the panel open; a Meta ad visit keeps its tag and the plain weekly page its ad promised.
@@ -162,26 +156,28 @@ function useAlertsClick() {
   };
 }
 
-export function AlertsButton({ className, children }: { className: string; children: React.ReactNode }) {
-  const pathname = usePathname() ?? "";
-  const here = isActive(pathname, "/alerts");
-  const keepAdTag = useAlertsClick();
+/** "Job alerts" in the wide header: looks like the other links (NavLink). */
+export function AlertsLink({ children }: { children: React.ReactNode }) {
+  const active = isActive(usePathname() ?? "", "/alerts");
+  const onClick = useAlertsClick();
   return (
-    // Marked like the other header links: the brand underline at the header's bottom edge (inside it), not a ring.
-    // The wrapper is as tall as the header, so the underline never hangs below the sticky header.
-    <span className={`relative flex h-[72px] items-center ${here ? "after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-brand" : ""}`}>
-      {/* On the trial page the trial's own (gold) button is the one action: the header's steps back to an outline. */}
-      <Link prefetch={false} href="/alerts" onClick={keepAdTag} aria-current={here ? "page" : undefined}
-        className={pathname.startsWith("/pricing/trial") ? className.replace("btn-primary", "btn-outline") : className}>
-        {children}
-      </Link>
-    </span>
+    <Link
+      prefetch={false}
+      href="/alerts"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`relative flex h-[72px] items-center px-1 text-[0.95rem] font-medium transition-colors ${
+        active ? "text-ink after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-brand" : "text-ink/65 hover:text-ink"
+      }`}
+    >
+      {children}
+    </Link>
   );
 }
 
 /**
- * Phone menu: the main links, the employer-type pages and a few more. "Get job alerts" is in it too: on the
- * narrowest phones the header's button is only an envelope, so the words are here.
+ * Phone menu: the main links, the employer-type pages and a few more. "Job alerts" is one of
+ * them: phones have no other link to alerts at the top.
  */
 export function MobileMenu({ main, employers, more }: { main: NavItem[]; employers: NavItem[]; more: NavItem[] }) {
   const { pathname, open, toggle, close, root, trigger } = useMenu();

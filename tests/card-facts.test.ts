@@ -99,10 +99,10 @@ describe("one gold, one wording (from the source)", () => {
     expect(stray).toEqual([]);
   });
 
-  it("keeps the header's alerts button blue and a card's Apply outlined (gold is for Premium)", () => {
+  it("offers alerts in the header as a plain link, never a second button beside the jobs page's gold one, and keeps a card's Apply outlined (gold is for Premium)", () => {
     const header = sources.find(({ p }) => p === path.join("components", "site-header.tsx"))!.text;
-    expect(header).toMatch(/<AlertsButton className="btn btn-sm btn-primary/);
-    expect(header).not.toMatch(/btn-gold/);
+    expect(header).toContain("<AlertsLink>{ALERTS_LABEL}</AlertsLink>");
+    expect(header).not.toMatch(/btn-gold|btn-primary/);
     const card = sources.find(({ p }) => p === path.join("components", "job-card.tsx"))!.text;
     expect(card).toMatch(/source="card"\s+className="btn btn-sm btn-outline/);
   });
@@ -111,7 +111,8 @@ describe("one gold, one wording (from the source)", () => {
     expect(KEYWORD_HINT).toBe("Separate keywords with commas.");
     const forms = sources.find(({ p }) => p === path.join("components", "search-forms.tsx"))!.text;
     expect(forms).not.toMatch(/Remote \/ home-based only|Use commas/);
-    expect(forms.match(/Remote only/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(forms).not.toContain("Remote only");
+    expect(forms.match(/^\s*Remote$/gm)?.length).toBe(2);
     const browser = sources.find(({ p }) => p === path.join("components", "jobs-browser.tsx"))!.text;
     expect(browser).not.toMatch(/Keywords \(use commas\)/);
     // The keyword box (a box of its own on phones) has a real label.

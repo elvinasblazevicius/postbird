@@ -366,6 +366,7 @@ describe("the saved list when the account has signed this browser out", () => {
     // The sign-up page says what the free account is for, and its link goes to the free sign-up form (not the paid card above it on phones).
     expect(read("src/app/alerts/page.tsx")).toContain("<PendingSaveNote");
     expect(tools).toContain('<a href="#alert-signup"');
-    expect(read("src/components/alerts-choice.tsx")).toMatch(/id=\{weeklyForm \? "alert-signup" : undefined\} className=\{`[^`]*scroll-mt-24/);
+    expect(read("src/components/alerts-choice.tsx")).toContain('id={weeklyForm ? "alert-signup" : undefined}');
+    expect(read("src/components/premium-card.tsx")).toContain("scroll-mt-24");
   });
 });

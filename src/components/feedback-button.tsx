@@ -3,11 +3,12 @@
 import { usePathname } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { feedbackAction, type FeedbackState } from "@/app/feedback/actions";
+import { SpamTrap } from "./spam-trap";
 
 const initial: FeedbackState = { status: "idle", message: "" };
 
 /**
- * Feedback on every page except admin: a 40px round button with a speech-bubble icon at the bottom-right,
+ * "Contact us" on every page except admin: a 40px round button with an envelope icon at the bottom-right,
  * clear of the filter column (left) and a vacancy's Apply panel (top right); it opens a short form.
  * Messages go where the /feedback page's go: stored, listed in Admin → Feedback and emailed to the
  * contact address, with the page they were sent from.
@@ -72,29 +73,29 @@ export function FeedbackButton() {
       className={`group/fb fixed bottom-4 z-40 flex flex-col items-end transition-[transform,opacity] duration-200 print:hidden max-lg:right-2 lg:max-[1375.98px]:right-0 min-[1376px]:right-4 ${/^\/jobs\/[^/]+$/.test(path) ? "max-lg:bottom-20" : ""} ${shown || open ? "" : "max-lg:pointer-events-none max-lg:translate-y-16 max-lg:opacity-0 max-lg:focus-within:pointer-events-auto max-lg:focus-within:translate-y-0 max-lg:focus-within:opacity-100"}`}
     >
       {open ? (
-        <div ref={box} role="dialog" aria-label="Send feedback" className="mb-2 w-[min(22rem,calc(100vw-1.5rem))] lg:max-[1375.98px]:mr-2 rounded-xl border border-rule bg-paper p-4 shadow-xl">
+        <div ref={box} role="dialog" aria-label="Contact us" className="mb-2 w-[min(22rem,calc(100vw-1.5rem))] lg:max-[1375.98px]:mr-2 rounded-xl border border-rule bg-paper p-4 shadow-xl">
           <div className="flex items-start justify-between gap-3">
-            <strong className="text-ink">Feedback</strong>
+            <strong className="text-ink">Contact us</strong>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="-mr-1 -mt-1 grid h-8 w-8 place-items-center rounded-full text-slate hover:bg-mist hover:text-ink">×</button>
           </div>
           {state.status === "success" ? (
-            <p className="mt-2 text-[0.95rem] text-ink" role="status">Thank you. Every message is read.</p>
+            <p className="mt-2 text-[0.95rem] text-ink" role="status">Thank you, your message is on its way.</p>
           ) : (
             <form action={action} className="mt-2 space-y-3">
               <input type="hidden" name="kind" value="other" />
               <input type="hidden" name="page" value={path} />
-              <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+              <SpamTrap />
               <label className="block text-sm text-ink">
-                What could be better, or what&apos;s missing?
+                A question, a problem or an idea
                 <textarea name="message" required minLength={5} maxLength={2000} rows={4} defaultValue={state.values?.message} className="field mt-1" />
               </label>
               <label className="block text-sm text-ink">
-                Your email <span className="text-slate">(optional, if you&apos;d like a reply)</span>
+                Your email <span className="text-slate">(so we can reply; optional)</span>
                 <input name="email" type="email" defaultValue={state.values?.email} className="field mt-1" />
               </label>
               {state.status === "error" ? <p className="text-sm text-red-700" role="alert">{state.message}</p> : null}
               <button disabled={pending} className="btn btn-primary w-full">
-                {pending ? "Sending…" : "Send feedback"}
+                {pending ? "Sending…" : "Send message"}
               </button>
             </form>
           )}
@@ -105,12 +106,12 @@ export function FeedbackButton() {
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        aria-label="Send feedback"
-        title="Send feedback"
+        aria-label="Contact us"
+        title="Contact us"
         // Laptops: docked at the edge, 24px showing (the page's gutter); fully in view when pointed at, focused or open.
         className={`grid h-10 w-10 place-items-center rounded-full border border-field bg-paper text-ink shadow-[0_2px_8px_rgba(11,31,58,0.16)] transition-transform duration-150 hover:border-accent hover:text-accent lg:max-[1375.98px]:translate-x-4 lg:max-[1375.98px]:hover:-translate-x-2 lg:max-[1375.98px]:focus-visible:-translate-x-2 ${open ? "lg:max-[1375.98px]:!-translate-x-2" : ""}`}
       >
-        <svg viewBox="0 0 20 20" className={`h-[18px] w-[18px] transition-transform duration-150 lg:max-[1375.98px]:-translate-x-2 lg:max-[1375.98px]:group-hover/fb:translate-x-0 lg:max-[1375.98px]:group-focus-within/fb:translate-x-0 ${open ? "lg:max-[1375.98px]:!translate-x-0" : ""}`} aria-hidden="true"><path d="M3.5 4.5h13v8.5h-7l-3.5 3v-3H3.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+        <svg viewBox="0 0 20 20" className={`h-[18px] w-[18px] transition-transform duration-150 lg:max-[1375.98px]:-translate-x-2 lg:max-[1375.98px]:group-hover/fb:translate-x-0 lg:max-[1375.98px]:group-focus-within/fb:translate-x-0 ${open ? "lg:max-[1375.98px]:!translate-x-0" : ""}`} aria-hidden="true"><path d="M3 5h14v10H3z M3.4 5.6 10 10.8l6.6-5.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
       </button>
     </div>
   );

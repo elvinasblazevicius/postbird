@@ -3,7 +3,6 @@ import Link from "next/link";
 import { sharedTitle, shareMetadata } from "@/lib/share-metadata";
 import { PageHeader } from "@/components/page-header";
 import { EpsoBook } from "@/components/epso-book";
-import { INDEPENDENCE_NOTE } from "@/lib/site";
 
 const PATH = "/resources";
 const TITLE = "Resources for international job seekers";
@@ -92,7 +91,6 @@ export default function ResourcesPage() {
         title="Resources"
         crumbs={[{ href: "/", label: "Home" }, { href: PATH, label: "Resources" }]}
         intro="Guides to understanding international vacancies, and help preparing for selection tests."
-        note={INDEPENDENCE_NOTE}
       />
       <div className="wrap-text py-10">
         <section aria-labelledby="tests-heading">

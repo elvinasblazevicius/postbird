@@ -196,7 +196,7 @@ export function WhereFields({ facets, filters, idPrefix, label = "Where", name =
   return (
     <MultiCombobox name={name} label={label} idPrefix={idPrefix} groups={groups} chosen={chosen} max={MAX_PLACES} chipsBelow={chipsBelow} extra={counts ? { list: "countries", label: "No open vacancies now" } : undefined}
       placeholder={placeholder} itemNoun="place" itemsNoun="places" anyHint="Jobs in any of the places you choose"
-      noMatchHint="Looking for remote work? Tick “Remote only”.">
+      noMatchHint="Looking for remote work? Tick “Remote”.">
       <RepeatSelect name={name} label={label} idPrefix={idPrefix} chosen={chosen} groups={placeGroups(facets)} max={MAX_PLACES}
         anyLabel="Anywhere" chooseLabel="Choose a place" addLabel="Add another place" addHint="Jobs in any of the places you choose" removeLabel="Remove this place" itemNoun="place" />
     </MultiCombobox>
@@ -394,26 +394,6 @@ function MoreFilterFields({ idPrefix, filters, facets, hideOrgType = false, part
   );
 }
 
-function MoreToggle() {
-  // A button, not a small link: the fields' height, radius and thin border, in a pale blue tint with a filters icon, so
-  // the folded filters are easy to find while staying second to the solid blue Search button (gold is for the paid plan).
-  return (
-    <summary className="more-toggle inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#a9c6ec] bg-[#eef5fe] px-3.5 py-2 text-[0.95rem] font-semibold text-accent hover:border-brand hover:bg-[#e1edfc] [&::-webkit-details-marker]:hidden">
-      <svg viewBox="0 0 20 20" className="h-4 w-4" aria-hidden="true">
-        <path d="M3 5.5h8M15 5.5h2M3 10h2M9 10h8M3 14.5h10M17 14.5h0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-        <circle cx="13" cy="5.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-        <circle cx="7" cy="10" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-        <circle cx="15" cy="14.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      </svg>
-      <span className="group-open/more:hidden">More filters</span>
-      <span className="hidden group-open/more:inline">Fewer filters</span>
-      <svg viewBox="0 0 12 12" className="h-3 w-3 transition-transform group-open/more:rotate-180" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-    </summary>
-  );
-}
-
-const moreIsOpen = (f: JobFilters) => Boolean(f.type?.length || f.posted || f.closing || f.lang?.length || f.exp?.length || f.edu?.length || f.orgtype?.length || f.xorg?.length || f.xwhere?.length);
-
 /**
  * "Also show vacancies that don't state a grade": with a filter read from the posting's text in
  * use, listings that don't state that detail are left out unless this is ticked (`unstated`).
@@ -429,13 +409,13 @@ function UnstatedToggle({ filters, idPrefix }: { filters: JobFilters; idPrefix: 
   );
 }
 
-/** The home search's "Hide" options, all on one line under the fields (the jobs page's Hide group, in short). */
+/** The home search's "Hide" options, worded as on the jobs page; the two that need it say what they are in a few words. */
 const HERO_HIDE: { name: string; label: string; hint?: string }[] = [
-  { name: "hidelocal", label: "Local-only posts", hint: "usually open only to nationals or residents" },
-  { name: "hideintern", label: "Internships and traineeships" },
-  { name: "hideconsult", label: "Consultancies" },
-  { name: "hidevol", label: "Volunteer posts" },
-  { name: "hidesecond", label: "Secondments", hint: "nominated by a government or employer" },
+  { name: "hidelocal", label: "Hide local-only posts", hint: "usually open only to nationals or residents" },
+  { name: "hideintern", label: "Hide internships and traineeships" },
+  { name: "hideconsult", label: "Hide consultancies" },
+  { name: "hidevol", label: "Hide volunteer posts" },
+  { name: "hidesecond", label: "Hide secondments", hint: "nominated by a government or employer" },
 ];
 
 /** Homepage search: What / Where / Search; every other filter under "More filters" so jobs stay close to the top. */
@@ -446,43 +426,24 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           Search button comes after the filters below them, where a phone's thumb ends up. */}
       <div className="hero-main grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-start sm:gap-3">
         <div>
-          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow submitOnEnter titleOnly={false} />
+          <KeywordField id="hero-q" label="What" labelClassName="mb-1.5 block text-sm font-medium text-ink" inputClassName={fieldCls} chipsBelow titleOnly={false} />
         </div>
-        {/* Where, with "Remote only" under it, level with the hint and "In job titles only" under What. */}
+        {/* Where, with "Remote" under it, level with the hint and "In job titles only" under What. */}
         <div>
           <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
             <label htmlFor="hero-remote" className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-              Remote only
+              Remote
             </label>
           </div>
         </div>
         {/* Level with the fields: below the height of their labels (which phones hide). */}
         <button type="submit" className="btn btn-primary self-start max-sm:hidden sm:mt-[1.75rem]">Search jobs</button>
       </div>
-      {/* Every "Hide" option together across the form (in the jobs page's order): "Hide" heads its own block, so no
-          option reads as "show only"; the two that need it say what they are in a few words. */}
-      {/* "More filters" sits before everything it opens (Hide, Organization, the panel), so keyboard and screen-reader
+      {/* "More filters" sits before everything it opens (Organization, Hide, the panel), so keyboard and screen-reader
           users reach them next: a tick box until the page's script runs, then a disclosure button (hero-more-toggle.tsx). */}
       <HeroMoreToggle />
-      {/* The tinted box hangs out by its own padding (-mx-3 px-3), so "Hide" and its tick boxes line up with
-          "In job titles only" and the rest of the form's left edge. "Hide" is a line above the options. */}
-      <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 pb-1 pt-2.5">
-        <legend className="sr-only">Leave these out of the results</legend>
-        <div>
-          {/* "Hide" alone read as a list of what to include: the heading says what a tick does. */}
-          <span aria-hidden="true" className="block text-sm font-semibold text-ink">Leave these out of the results</span>
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
-            {HERO_HIDE.map((h) => (
-              <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">
-                <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
-                <span>{h.label}{h.hint ? <span className="text-slate"> ({h.hint})</span> : null}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      </fieldset>
       {/* Organization, with "More filters" beside it. The control (HeroMoreToggle above: no name, so nothing is sent) and
           this label are apart, so the button can sit in this row while the filters it opens span the whole box below; the
           CSS in globals.css shows them while it is ticked or expanded. Works without JavaScript. */}
@@ -503,6 +464,19 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
           </label>
         </div>
       </div>
+      {/* The tinted box hangs out by its own padding (-mx-3 px-3), so its tick boxes line up with "In job titles only" and
+          the rest of the form's left edge. Every option starts with "Hide", so the box needs no visible title. */}
+      <fieldset id="hero-hide" data-hero-hide="" className="-mx-3 mt-3 rounded-lg bg-mist px-3 py-1">
+        <legend className="sr-only">Hide types of vacancy</legend>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
+          {HERO_HIDE.map((h) => (
+            <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">
+              <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              <span>{h.label}{h.hint ? <span className="text-slate"> ({h.hint})</span> : null}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {/* Phones: the Search button after the filters in view (wider screens have it beside the fields). */}
       <button type="submit" className="btn btn-primary mt-3 w-full sm:hidden">Search jobs</button>
       <div id="hero-more-panel" className="mt-3">
@@ -574,7 +548,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {!("remote" in hidden) ? (
         <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
           <input type="checkbox" name="remote" value="1" defaultChecked={!!filters.remote} className="h-4 w-4 accent-[var(--accent)]" />
-          Remote only
+          Remote
         </label>
       ) : (
         // On Remote jobs the filter is the page itself: shown ticked, in the same place, and "Show all jobs"
@@ -582,18 +556,24 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         <a
           href={jobsUrl({ ...filters, remote: undefined, page: undefined })}
           className="flex items-start gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink hover:bg-mist"
-          aria-label="Remote only is on for this page. Show all jobs"
+          aria-label="Remote is on for this page. Show all jobs"
         >
           <span aria-hidden="true" className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-accent text-white">
             <svg viewBox="0 0 12 12" className="h-3 w-3"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </span>
           {/* The way back on its own line under the label, so neither wraps in the narrow filter column. */}
           <span>
-            <span className="block">Remote only</span>
+            <span className="block">Remote</span>
             <span className="block text-sm font-medium text-accent underline-offset-2 hover:underline">Show all jobs</span>
           </span>
         </a>
       )}
+      {/* The employer comes right after the place: what people filter by most. */}
+      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} /> : null}
+      {!("orgtype" in hidden) && facets.orgTypes ? (
+        <CheckList name="orgtype" label="Type of organization" selected={filters.orgtype} visible={5}
+          options={facets.orgTypes.map((o) => ({ value: o.value, label: o.name, count: o.count }))} />
+      ) : null}
       {hideOptions.length ? (
         <fieldset className="rounded-lg border border-rule px-3 py-2">
           {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
@@ -611,22 +591,15 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           ))}
         </fieldset>
       ) : null}
-      {/* By importance: field of work and grade, then the employer; rarer filters sit under "More filters". */}
+      {/* By importance: field of work and grade, then the rest. Every filter is in view (no "More filters" fold: the owner's choice). */}
       {!("category" in hidden) ? (
         <CheckList name="category" label="Category" selected={filters.category} visible={5}
           options={facets.categories.map((c) => ({ value: c.slug, label: c.name, count: c.count }))} />
       ) : null}
       <GradeChecks facets={facets} filters={filters} />
-      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} /> : null}
-      <details data-fold="more" className="group/more" open={moreIsOpen(filters)}>
-        <MoreToggle />
-        <div className="mt-3 space-y-4">
-          <MoreFilterFields idPrefix={P} filters={filters} facets={facets} hideOrgType={"orgtype" in hidden} />
-          {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
-          {!("country" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
-        </div>
-      </details>
-      {/* Outside "More filters": it also applies to the grade boxes above. */}
+      <MoreFilterFields idPrefix={P} filters={filters} facets={facets} hideOrgType />
+      {!("org" in hidden) ? <OrgFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
+      {!("country" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} exclude /> : null}
       <UnstatedToggle filters={filters} idPrefix={P} />
       {/* Phones (the panel waits for this button): it stays in view at the bottom while the filters scroll. */}
       <div className={`flex items-center gap-3 pt-1 ${barCls}`}>
@@ -635,11 +608,9 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         {keyword ? (
           <Link prefetch={false} href={jobsUrl({}, action)} className={clearCls}>Clear</Link>
         ) : submitOnChange === "wide" ? (
-          <>
-            {/* Phones: the keywords sit in their own box above the panel, so clearing the filters keeps them. Wider screens: the keyword box heads the filter column, and Clear empties it too. */}
-            <Link prefetch={false} href={jobsUrl({ q: filters.q, intitle: filters.intitle }, action)} className={`${clearCls} lg:hidden`}>Clear</Link>
-            <Link prefetch={false} href={jobsUrl({}, action)} className={`${clearCls} max-lg:hidden`}>Clear</Link>
-          </>
+          // Phones: the keywords sit in their own box above the panel, so clearing the filters keeps them.
+          // Wider screens have "Clear filters" at the top of the filter column (jobs-browser.tsx).
+          <Link prefetch={false} href={jobsUrl({ q: filters.q, intitle: filters.intitle }, action)} className={`${clearCls} lg:hidden`}>Clear filters</Link>
         ) : (
           // The keywords sit in their own box: clearing the filters keeps them.
           <Link prefetch={false} href={jobsUrl({ q: filters.q, intitle: filters.intitle }, action)} className={clearCls}>Clear</Link>

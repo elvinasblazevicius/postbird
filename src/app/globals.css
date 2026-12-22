@@ -415,13 +415,6 @@ html:is([data-navigating], [data-filtering]) [data-busy]::after {
 }
 .filter-scroll::-webkit-scrollbar-track { background: transparent; }
 
-/* Home search: with "More filters" open, the white search box takes the hero's whole width
-   (the flags step aside), so the extra filters have room. */
-@media (min-width: 1024px) {
-  .hero-row:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) > .hero-card { grid-column: 1 / -1; }
-  .hero-row:has(:is(#hero-more:checked, #hero-more[aria-expanded="true"])) > .hero-flags { display: none; }
-}
-
 /* Home search, "More filters": a tick box (a disclosure button once the script runs, aria-expanded) and its label
    (src/components/search-forms.tsx HeroSearch, hero-more-toggle.tsx). */
 [data-more-open] { display: none; }
@@ -467,12 +460,6 @@ html[data-premium] li:has(> [data-premium-promo]:only-child) { display: none; }
 html[data-premium] div:has(> [data-premium-promo]:only-child) { display: none; }
 html[data-premium] [data-premium-promo]:first-child + * { margin-top: 0; }
 html:not([data-premium]) [data-premium-only] { display: none; }
-/* Phones under 500px wide, signed in: the header's "Get job alerts" becomes its envelope (name kept for screen
-   readers), so the account button fits beside it (src/components/site-header.tsx). */
-@media (max-width: 499.98px) {
-  html[data-signed-in] [data-alerts-icon] { display: block; }
-  html[data-signed-in] [data-alerts-label] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
-}
 /* A member's "Your alerts" card on the jobs page is alone in its row (no Premium offer beside it). */
 html[data-premium] [data-save-search] { grid-column: 1 / -1; }
 

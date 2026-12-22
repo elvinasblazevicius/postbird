@@ -5,9 +5,8 @@ import { PageHeader } from "@/components/page-header";
 import { employerTypePage, type EmployerTypePage } from "@/lib/employer-types";
 import { filteredFacets, parseFilters } from "@/lib/jobs";
 import { countFor, landingMetadata } from "@/lib/landing";
-import { nonAffiliationLine } from "@/lib/org-names";
 import { postingProfile } from "@/lib/org-profile";
-import { siteConfig } from "@/lib/site";
+
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
@@ -45,7 +44,6 @@ export async function EmployerTypeListing({ orgtype, searchParams }: { orgtype: 
         title={page.title}
         crumbs={[{ href: "/", label: "Home" }, { href: page.path, label: page.title }]}
         intro={profile ? `${page.intro} ${profile}` : page.intro}
-        note={nonAffiliationLine(siteConfig.name, null)}
         compact
       />
       <div className="mx-auto max-w-[78rem] px-4 py-8 sm:px-6">

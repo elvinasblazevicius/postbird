@@ -8,10 +8,9 @@ import { ORG_TYPES } from "@/config/regions";
 import { EMPLOYER_TYPE_PAGES } from "@/lib/employer-types";
 import { getOrganization, organizationPostingMix, parseFilters, POSTING_MIX_DAYS } from "@/lib/jobs";
 import { countFor, jobTypesFor, landingMetadata } from "@/lib/landing";
-import { isAcronym, nonAffiliationLine, orgInText, withArticle } from "@/lib/org-names";
+import { isAcronym, orgInText, withArticle } from "@/lib/org-names";
 import { usuallyPosts } from "@/lib/org-profile";
 import { officialSite } from "@/lib/recruitment-system";
-import { siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +56,6 @@ export default async function OrganizationPage({ params, searchParams }: Props) 
             {typePage ? ` at this ${typePage.singular.replace(/^[A-Z][a-z]/, (c) => c.toLowerCase())}` : ""}.
           </>
         }
-        note={nonAffiliationLine(siteConfig.name, orgInText(org.name, org.short_name))}
       >
         {typePage || site || usually ? (
           <dl className="mt-5 flex max-w-4xl flex-col gap-3 text-[0.95rem] sm:flex-row sm:flex-wrap sm:gap-x-10">

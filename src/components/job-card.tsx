@@ -11,8 +11,9 @@ import { countryByCode } from "@/config/countries";
 import { displayGrade, gradeHint, localOnlyLabel } from "@/lib/grades";
 import { titleLanguage } from "@/lib/title-language";
 import { Flag } from "./flag";
+import { OrgLogo } from "./org-logo";
 import { SaveButton } from "./job-tools";
-import { daysUntil, formatShortDate, isLastHours, jobPath, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { daysUntil, formatShortDate, isLastHours, jobPath, locationLabel, NOT_SPECIFIED, saysRemote } from "@/lib/site";
 import { ApplyLink } from "./tracking";
 import { applyLinkKind } from "@/lib/apply-link";
 import { orgDisplayName } from "@/lib/org-display";
@@ -103,8 +104,6 @@ export function foldSameVacancies<T extends Parameters<typeof sameVacancyKey>[0]
 const GRADED_TYPES = new Set(["UN system", "EU institution"]);
 /** Contracts that are not staff posts: no grade to state, and a quieter pill of their own. */
 const NON_STAFF = new Set(["Consultancy", "Internship", "Traineeship", "Fellowship", "Volunteer"]);
-/** A place that is itself remote ("Home Based", "Remote"). */
-const REMOTE_PLACE = /\b(?:remote|home[- ]?based|telecommut\w*)\b/i;
 /** A place that is nothing but remote ("Home Based", "Remote / home-based"): no place pill then. A place with a
  *  remote note ("Juba (home-based possible)") keeps its place pill beside the remote one. */
 const ONLY_REMOTE = /^\s*(?:remote|home[- ]?based|telecommut\w*|teleworking)(?:\s*[/,-]\s*(?:remote|home[- ]?based))?\s*$/i;
@@ -148,9 +147,11 @@ export type CardFact = { key: string; text: string; title?: string };
  */
 export function cardFacts(
   job: Pick<JobListItem, "title" | "grade" | "languages" | "min_experience_years" | "min_education" | "published_at" | "first_seen_at" | "deadline"> & Parameters<typeof payEstimate>[0] & Parameters<typeof localOnlyLabel>[0],
-  opts: { posts?: number; isNew?: boolean; countryName?: string; now?: number } = {},
+  opts: { posts?: number; isNew?: boolean; countryName?: string; now?: number; /** A remote post's place, when the ad names one. */ adPlace?: string | null } = {},
 ): CardFact[] {
   const facts: CardFact[] = [];
+  // A remote post's place reads as "you must be there" when it stands beside "Remote" as a label of its own, so it is said here for what it is.
+  if (opts.adPlace) facts.push({ key: "ad-place", text: `Location in the ad: ${shortCountries(opts.adPlace)}`, title: "Remote work can still be tied to a country: check the posting" });
   // What the grade pays here, worked out from the UN scales (src/lib/pay-estimate.ts); the tooltip says how.
   const pay = payEstimate(job);
   if (pay) facts.push({ key: "pay", text: payEstimateLabel(pay), title: pay.basis });
@@ -173,7 +174,7 @@ export function cardFacts(
 }
 
 /**
- * One vacancy as a card, in one column: the employer (in full, with its abbreviation) and "New"; the title;
+ * One vacancy as a card: the employer's logo on the left; the employer (in full, with its abbreviation) and "New"; the title;
  * then the two facts applicants check first as pills (the place, and the grade with its contract), with a
  * green pill for remote work; everything else (pay estimate, who may apply, languages, experience, education,
  * posting date) as one quiet line of small grey text; then a footer with the closing date in its colour and an
@@ -195,7 +196,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   const staleNote = mayHaveClosedNote(job);
   const title = titleWithoutGrade(job.title, grade, Boolean(localLabel));
   // Remote shown one way everywhere: its own green pill first, whether the feed flagged it or the place says so.
-  const remote = Boolean(job.is_remote) || REMOTE_PLACE.test(where);
+  const remote = Boolean(job.is_remote) || saysRemote(where);
   const place = where !== NOT_SPECIFIED && !ONLY_REMOTE.test(where) && where !== "Remote" ? where : null;
   const isNew = Boolean(posted?.fresh) && showNew;
   // The place and the grade with its contract as labels: filled, square-cornered and without an outline, so they read
@@ -204,7 +205,10 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
   const pill = "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs leading-5 sm:gap-1.5 sm:px-2 [&>span]:truncate";
   const primary = `${pill} bg-[#edf1f6] font-medium text-ink`;
   const missing = `${pill} px-0 text-slate sm:px-0`;
-  const facts = cardFacts(job, { posts, isNew, countryName });
+  // Remote, and the ad names a place: in the quiet line, not as a second place label (cardFacts). A place whose own words
+  // say remote ("Juba (home-based possible)") explains itself and keeps its label.
+  const adPlace = remote && place && !saysRemote(place) ? place : null;
+  const facts = cardFacts(job, { posts, isNew, countryName, adPlace });
   // Consultancies, internships and volunteer posts in a quieter grey pill: the other tints already mean "New" and a later closing date.
   const nonStaff = Boolean(job.job_type && NON_STAFF.has(job.job_type));
   const gradeMissing = !grade && GRADED_TYPES.has(job.org_type ?? "") && !nonStaff;
@@ -215,7 +219,10 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
       <span className="absolute right-2.5 top-2.5">
         <SaveButton compact job={{ id: job.id, path: href, title: job.title, org: job.org_name }} />
       </span>
-      <div className="flex min-w-0 flex-col gap-1 pr-12">
+      {/* The employer's logo (or its initials) on the left; the employer, the title and, from small tablets up, the labels beside it. */}
+      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[3rem_minmax(0,1fr)] sm:gap-x-3.5">
+      <OrgLogo logo={job.org_logo} name={job.org_name} short={job.org_short} />
+      <div className="flex min-w-0 flex-col gap-1 pr-10">
         <p className="flex min-h-[1.5rem] items-center gap-x-2 text-sm leading-snug [&>*:not(:first-child)]:shrink-0">
           {/* No employer name when the source gives none (the listing on the employer's site has it): nothing guessed here. */}
           {/* In full with the abbreviation ("United Nations Environment Programme (UNEP)"), on two lines at most. */}
@@ -236,12 +243,12 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
         </H>
       </div>
       {/* The pills, then the quiet line: beside them when it is short ("Posted today"), under them when it is long. */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 max-sm:col-span-2 sm:col-start-2">
         {/* The pills share a line while both fit in full; when one would be cut ("Maputo, Mo…"), it wraps to the next line instead. */}
         <ul data-card-pills="" className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
           {/* Always in this order: remote, place, grade with contract. */}
           {remote ? <li className={`${pill} bg-remote-bg font-semibold text-remote`}><HomeIcon /><span>Remote / home-based</span></li> : null}
-          {place ? <li className={`${primary} min-w-0 shrink-[1000]`} title={shortCountries(place)}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>
+          {place && !adPlace ? <li className={`${primary} min-w-0 shrink-[1000]`} title={shortCountries(place)}><Flag code={job.country_code} /><span>{shortCountries(place)}</span></li>
             : remote ? null : <li className={missing}><span>Duty station not stated</span></li>}
           {/* The grade is the first thing most applicants check, with the contract beside it in the same pill ("P-4 · Fixed-term").
               Employers without a grade system (NGOs, development banks) and consultancies have no grade to state, so no placeholder for them. */}
@@ -270,6 +277,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
             ))}
           </ul>
         ) : null}
+      </div>
       </div>
       {/* Date and Apply share one row on every width. */}
       <div className="mt-2 flex items-center justify-between gap-3 border-t border-rule pt-2 [&>p]:min-w-0">

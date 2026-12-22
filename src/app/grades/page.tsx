@@ -4,7 +4,6 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { PAY_SOURCES } from "@/lib/grades";
 import { NET_BASE, NET_BASE_EFFECTIVE, NET_BASE_SOURCE, usd } from "@/lib/un-pay";
-import { INDEPENDENCE_NOTE } from "@/lib/site";
 
 const TITLE = "UN and international job grades explained";
 const DESCRIPTION = "A plain-English guide to P, D, G and NO grades, service contracts, consultancies, internships, UN Volunteers and EU staff categories.";
@@ -219,7 +218,6 @@ export default function GradesPage() {
         title="Grades and contract types explained"
         crumbs={[{ href: "/", label: "Home" }, { href: "/grades", label: "Grades explained" }]}
         intro="What the letters and numbers in international vacancies usually mean. These are general descriptions; each posting sets its own requirements."
-        note={INDEPENDENCE_NOTE}
       />
       <div className="wrap-text py-10 text-[1.05rem] leading-relaxed text-ink">
         <nav aria-label="On this page" className="rounded-xl border border-rule p-5 text-[0.95rem]">

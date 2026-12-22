@@ -1301,8 +1301,8 @@ describe("webhook → subscriber", () => {
     });
   });
 
-  describe("UN and EU emblems", () => {
-    it("never serves or keeps an icon for a UN system organization or EU institution", async () => {
+  describe("employers' logos", () => {
+    it("serves and keeps the icon of a UN system organization or EU institution, like any other employer's", async () => {
       const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000040000000400806000000", "hex");
       await sql`insert into organizations (slug, name, org_type, logo, logo_type) values
         ('un-agency', 'UN Agency', 'UN system', ${png}, 'image/png'),
@@ -1310,13 +1310,13 @@ describe("webhook → subscriber", () => {
         ('ngo-x', 'NGO X', 'NGO', ${png}, 'image/png')`;
       const { GET } = await import("@/app/api/org-logo/[slug]/route");
       const get = (slug: string) => GET(new Request(`http://localhost/api/org-logo/${slug}`), { params: Promise.resolve({ slug }) });
-      expect((await get("un-agency")).status).toBe(404);
-      expect((await get("eu-body")).status).toBe(404);
+      expect((await get("un-agency")).status).toBe(200);
+      expect((await get("eu-body")).status).toBe(200);
       expect((await get("ngo-x")).status).toBe(200);
       const { clearProtectedLogos } = await import("@/lib/feeds/logos");
-      expect(await clearProtectedLogos()).toBe(2);
+      expect(await clearProtectedLogos()).toBe(0);
       const rows = await sql`select slug from organizations where logo is not null and slug in ('un-agency', 'eu-body', 'ngo-x')`;
-      expect(rows.map((r: { slug: string }) => r.slug)).toEqual(["ngo-x"]);
+      expect(rows).toHaveLength(3);
     });
 
     it("never serves, keeps or fetches a Red Cross or Red Crescent emblem (by name or website)", async () => {

@@ -358,6 +358,14 @@ export async function resolveAllOpsEventsAction(form: FormData): Promise<void> {
   redirect("/admin");
 }
 
+/** Admin → Feedback: a message held back as suspected spam is a real one (it isn't emailed any more, only listed with the others). */
+export async function notSpamAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = Number(form.get("id"));
+  if (Number.isInteger(id) && id > 0) await sql`update feedback set spam = false where id = ${id}`;
+  revalidatePath("/admin/feedback");
+}
+
 /** Admin → Feedback: shows a shared experience on the site (only one its author agreed to have quoted), or hides it again. */
 export async function approveTestimonialAction(form: FormData): Promise<void> {
   await requireAdmin();

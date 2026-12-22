@@ -39,10 +39,8 @@ describe("protected emblems", () => {
     }
   });
 
-  it("covers UN and EU bodies by type, and leaves other organizations alone", () => {
-    expect(isLogoProtected({ name: "UNICEF", org_type: "UN system" })).toBe(true);
-    expect(isLogoProtected({ name: "European Commission", org_type: "EU institution" })).toBe(true);
-    for (const name of ["Médecins Sans Frontières", "International Rescue Committee", "Save the Children", "World Bank Group", "Crossroads International"]) {
+  it("leaves every other organization alone, UN agencies and EU institutions included (the owner's decision, December 2026)", () => {
+    for (const name of ["UNICEF", "European Commission", "Médecins Sans Frontières", "International Rescue Committee", "Save the Children", "World Bank Group", "Crossroads International"]) {
       expect([name, isLogoProtected({ name, website: "example.org" })]).toEqual([name, false]);
     }
   });
@@ -50,7 +48,7 @@ describe("protected emblems", () => {
   it("the configured Red Cross organizations are protected", () => {
     const rc = KNOWN_ORGS.filter((o) => ["ICRC", "IFRC"].includes(o.short ?? ""));
     expect(rc).toHaveLength(2);
-    for (const o of rc) expect(isLogoProtected({ name: o.name, short_name: o.short, org_type: o.type, domains: o.domains })).toBe(true);
+    for (const o of rc) expect(isLogoProtected({ name: o.name, short_name: o.short, domains: o.domains })).toBe(true);
   });
 
   it("migration 016 clears stored icons with the same patterns", () => {

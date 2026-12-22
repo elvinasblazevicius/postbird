@@ -13,8 +13,8 @@ let refocus: { id: string; text: string; until: number } | null = null;
 /**
  * The "What" field with several keywords: type one and press comma or Add, and it becomes a chip
  * under the field (removable with its ×); a vacancy matching any chip is shown (textCondition in
- * src/lib/jobs.ts). Enter adds what is typed as a chip (and, in a form that searches as it changes or with
- * `submitOnEnter`, searches); Enter on the empty field sends the form. What is still typed is searched too. The form gets one
+ * src/lib/jobs.ts). Enter adds what is typed as a chip and never searches (the owner's rule, December 2026); Enter on
+ * the empty field sends the form. What is still typed when Search is pressed is searched too. The form gets one
  * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
  * searches as filters change (FilterForm) searches again.
  */
@@ -23,7 +23,7 @@ export const KEYWORD_HINT = "Separate keywords with commas.";
 /** Under the box once a keyword is chosen: a second keyword widens the search (any of them), which people don't expect. */
 export const KEYWORDS_ANY_HINT = "Matches any of these keywords.";
 
-export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, submitOnEnter = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate" }: {
+export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job title or keyword", inputClassName, form, label, labelClassName, searchOnChange = false, titleOnly, chipsBelow = false, hintClassName = "mt-1 text-xs text-slate" }: {
   id: string;
   name?: string;
   defaultValue?: string;
@@ -31,10 +31,12 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   inputClassName: string;
   /** For a field outside its form (the phone keyword box). */
   form?: string;
-  /** With `form`: search as soon as a keyword is added or removed (the jobs page). */
+  /**
+   * With `form` (the jobs page): on wide screens, where the results sit beside the filters and there is no Search
+   * button, a keyword added or removed updates them like any other filter. On phones the box has its own Search
+   * button, so adding a keyword only adds it.
+   */
   searchOnChange?: boolean;
-  /** Enter with a keyword typed adds it and sends the form in one step (the home search), as on the jobs pages. */
-  submitOnEnter?: boolean;
   /** Shows "In job titles only" under the field (checked or not); undefined hides it. */
   titleOnly?: boolean;
   /** Chips under the field (the home search, where fields sit side by side). */
@@ -70,38 +72,29 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
     if (Date.now() <= until) (document.getElementById(id) as HTMLInputElement | null)?.focus();
   }, [id]);
 
-  function notify() {
+  function notify(added: boolean) {
+    // Adding on a phone or tablet: no search until Search is pressed (or Enter on the empty box).
+    if (added && form && !window.matchMedia("(min-width: 1024px)").matches) return;
     const typing = document.activeElement?.id === id;
     // After React has written the new value, let the form know it changed. A field outside its form
-    // (the phone keyword box) sends that form itself: the change event can't reach it.
+    // (the jobs page's keyword box) sends that form itself: the change event can't reach it.
     requestAnimationFrame(() => {
       if (typing) refocus = { id, text: (document.getElementById(id) as HTMLInputElement | null)?.value ?? "", until: Date.now() + 15_000 };
       document.getElementById(`${id}-value`)?.dispatchEvent(new Event("change", { bubbles: true }));
       if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit();
     });
   }
-  function add(submit = false) {
+  function add() {
     const more = splitKeywords(text).filter((k) => !chips.some((c) => c.toLowerCase() === k.toLowerCase()));
     setText("");
-    if (!more.length) {
-      if (submit) sendForm();
-      return;
-    }
+    if (!more.length) return;
     setChips([...chips, ...more].slice(0, 8));
     // A form that searches as its fields change (the jobs page's filters) searches again.
-    notify();
-    if (submit) sendForm();
-  }
-  /** Sends the field's form once React has written the new keywords into the hidden field. */
-  function sendForm() {
-    requestAnimationFrame(() => {
-      const f = form ? (document.getElementById(form) as HTMLFormElement | null) : inputRef.current?.form;
-      f?.requestSubmit();
-    });
+    notify(true);
   }
   function remove(k: string) {
     setChips(chips.filter((c) => c !== k));
-    notify();
+    notify(false);
   }
 
   const chipList = chips.length ? (
@@ -137,7 +130,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
               if (more.length) {
                 setChips([...chips, ...more].slice(0, 8));
                 // A form that searches as its fields change searches again, as when Enter adds a keyword.
-                notify();
+                notify(true);
               }
               setText(last.trimStart());
             } else setText(text ? v : v.trimStart());
@@ -145,11 +138,13 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
             if (refocus?.id === id) refocus.text = (e.target as HTMLInputElement).value;
           }}
           onKeyDown={(e) => {
-            if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(); }
-            // Enter adds what is typed as a keyword (and, with submitOnEnter, searches); on an empty field it sends the form.
-            if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); add(submitOnEnter && !searchOnChange); }
+            if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(false); }
+            // Enter adds what is typed as a keyword; on an empty field it sends the form.
+            if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}
-          placeholder={chips.length ? "Or another keyword" : placeholder}
+          // A phone keyboard's Enter key says what it does: adds the word, or (empty box) searches.
+          enterKeyHint={text.trim() ? "done" : "search"}
+          placeholder={chips.length ? "Add another keyword" : placeholder}
           aria-describedby={hintId}
           autoComplete="off"
           className={`${inputClassName} ${text.trim() ? "pr-[5.5rem]" : ""}`}

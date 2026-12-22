@@ -30,7 +30,7 @@ import { orgInText } from "@/lib/org-names";
 import { applyTarget } from "@/lib/recruitment-system";
 import { extraLocation } from "@/lib/place-text";
 import { titleLanguage } from "@/lib/title-language";
-import { absoluteUrl, daysUntil, isLastHours, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
+import { absoluteUrl, daysUntil, isLastHours, jsonLd, deadlineLabel, formatDate, formatShortDate, jobPath, saysRemote, locationLabel, NOT_SPECIFIED, siteConfig } from "@/lib/site";
 import { closesLead } from "@/lib/deadline-words";
 import { jobMetaDescription } from "@/lib/job-meta";
 import { LocalCloses } from "@/components/local-closes";
@@ -343,6 +343,8 @@ export default async function JobPage({ params }: Props) {
   const place = where !== NOT_SPECIFIED ? (
     <>
       {/* Inline, so the published extra ("with frequent travel to the region") wraps as text on phones. */}
+      {/* A remote post's place says what it is: beside "Remote" a bare "Copenhagen" reads as where the work is done. */}
+      {job.is_remote && !saysRemote(where) ? "Location in the ad: " : null}
       <Flag code={job.country_code} className="mr-1.5 align-[-0.1em] shadow-[0_0_0_1px_rgba(14,31,61,0.15)]" />
       {where}
       {publishedPlace ? <span className="text-sm"> ({publishedPlace})</span> : null}

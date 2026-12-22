@@ -3,7 +3,7 @@ import type { JobListItem } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
-import { absoluteUrl, daysUntil, formatDate, formatShortDate, isLastHours, locationLabel, NOT_SPECIFIED } from "@/lib/site";
+import { absoluteUrl, daysUntil, formatDate, formatShortDate, isLastHours, placeWords, NOT_SPECIFIED } from "@/lib/site";
 import { freeCheckPreview, freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { fitLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
@@ -138,10 +138,9 @@ export function newVacancyCount(groups: AlertGroup[]): number {
 
 /** "UNICEF · Nairobi, Kenya · P-3 · Closes in 5 days (Mon 30 Nov)": what is known, nothing guessed (the plain-text email; the HTML rows say the same in a coloured label). */
 function jobMeta(j: JobListItem): string {
-  const where = locationLabel(j);
   return [
     j.org_name,
-    where === NOT_SPECIFIED ? null : where,
+    placeWords(j),
     displayGrade(j),
     // "Nationals only" or "Local post", as the badge in the site's lists says.
     localOnlyShort(j),
@@ -221,8 +220,7 @@ function jobRowsHtml(jobs: JobListItem[], from: "alert" | "digest" | "closing", 
   if (!jobs.length) return "";
   const rows = jobs
     .map((j) => {
-      const where = locationLabel(j);
-      const facts = [where === NOT_SPECIFIED ? null : where, displayGrade(j), localOnlyShort(j)].filter(Boolean).join(" · ");
+      const facts = [placeWords(j), displayGrade(j), localOnlyShort(j)].filter(Boolean).join(" · ");
       return `<tr><td style="padding:14px 0;border-bottom:1px solid ${C.rule}">
 <div style="font-size:13px;font-weight:600;color:${C.slate};margin:0 0 2px">${esc(j.org_name ?? "")}</div>
 <a href="${esc(emailJobUrl(j, from))}" style="font-size:16px;line-height:1.35;font-weight:700;color:${C.brand};text-decoration:none">${esc(j.title)}</a>

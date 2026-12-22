@@ -12,7 +12,7 @@ import { planFromQuery } from "@/lib/early-access-copy";
 import { employersPhrase, euListingsOpen } from "@/lib/eu-claim";
 import { getJob } from "@/lib/jobs";
 import { describeSearch, searchFromAlertStep } from "@/lib/saved-searches";
-import { INDEPENDENCE_NOTE, siteConfig } from "@/lib/site";
+import { siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +72,6 @@ export default async function TrialPage({ searchParams }: Props) {
           </>
           )
         }
-        note={BILLING_LIVE ? INDEPENDENCE_NOTE : undefined}
       />
       {/* Wide screens: the form, with the real example email on a phone beside it; phones: the example after the form. */}
       <div className="wrap py-6 sm:py-12 lg:grid lg:grid-cols-[minmax(0,46rem)_340px] lg:justify-between lg:gap-14">

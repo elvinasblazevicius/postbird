@@ -68,7 +68,7 @@ describe("prefetching", () => {
     expect(footer.match(/<Link /g)?.length).toBeGreaterThan(20);
     expect(footer.match(/<Link (?!prefetch=\{false\})/g)).toBeNull();
     expect(read("src/components/job-card.tsx")).toContain("<Link prefetch={false} href={href}");
-    expect(read("src/components/site-nav.tsx")).toContain('<Link prefetch={false} href="/alerts"');
+    expect(read("src/components/site-nav.tsx")).toMatch(/<Link\s+prefetch=\{false\}\s+href="\/alerts"/);
     // The main header links (pages served from the CDN) keep it.
     expect(read("src/components/nav-link.tsx")).not.toContain("prefetch");
   });

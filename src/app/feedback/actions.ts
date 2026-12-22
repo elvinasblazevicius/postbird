@@ -4,14 +4,17 @@ import { headers } from "next/headers";
 import { sql } from "@/lib/db";
 import { clientIp, safeRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
+import { SPAM_FROM, spamScore } from "@/lib/spam";
 import siteConfig from "@site-config";
 
 /** `values`: what was sent, so a form shown again after an error keeps what the visitor typed. */
 export type FeedbackState = { status: "idle" | "success" | "error"; message: string; values?: Record<string, string> };
 
-const KINDS = { feature: "Feature request", problem: "Something isn't working", other: "Other", contact: "Contact form", testimonial: "Experience shared" } as const;
+const KINDS = { feature: "Feature request", problem: "Something isn't working", other: "Message from the site", contact: "Contact form", testimonial: "Experience shared" } as const;
 /** What a contact-form message is about (its first line in the email and the admin list). */
 const TOPICS = { question: "Question about the site", billing: "Billing or my subscription", problem: "Something isn't working", partnership: "Partnership or press", other: "Something else" } as const;
+/** Messages emailed to the contact address in a day, at most (all of them are in Admin → Feedback). */
+const MAX_EMAILED_A_DAY = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
@@ -43,12 +46,27 @@ export async function feedbackAction(_prev: FeedbackState, form: FormData): Prom
   if (limit === "limited") return fail("Thanks, we've had several messages from this connection. Please try again in an hour.");
   if (limit === "error") return fail("Something went wrong on our side. Please try again in a minute.");
 
+  // Looks like spam: kept apart in Admin → Feedback and not emailed. The sender is told the same either way.
+  const openMs = Number.parseInt(String(form.get("open_ms") ?? ""), 10);
+  let spam = false;
+  let emailIt = true;
   try {
-    await sql`insert into feedback (kind, message, email, page, display_name, quote_ok) values (${kind}, ${message}, ${email || null}, ${page}, ${displayName}, ${quoteOk})`;
+    const [seen] = await sql<{ same: boolean; today: number }[]>`
+      select exists (select 1 from feedback where message = ${message} and created_at > now() - interval '30 days') as same,
+             (select count(*)::int from feedback where created_at > now() - interval '1 day') as today`;
+    spam = spamScore({ message: body, openMs: Number.isFinite(openMs) ? openMs : null, repeated: seen.same }) >= SPAM_FROM;
+    // A flood from many connections: the messages are all in Admin, the inbox gets the day's first ones.
+    emailIt = !spam && seen.today < MAX_EMAILED_A_DAY;
+    await sql`insert into feedback (kind, message, email, page, display_name, quote_ok, spam) values (${kind}, ${message}, ${email || null}, ${page}, ${displayName}, ${quoteOk}, ${spam})`
+      .catch(async (e: Error) => {
+        // Before migration 070 is applied (the scheduled job applies it, minutes around the deploy).
+        if (!/"spam"/.test(e.message)) throw e;
+        await sql`insert into feedback (kind, message, email, page, display_name, quote_ok) values (${kind}, ${message}, ${email || null}, ${page}, ${displayName}, ${quoteOk})`;
+      });
   } catch {
     return fail("Something went wrong on our side. Please try again in a minute.");
   }
-  if (siteConfig.contactEmail) {
+  if (siteConfig.contactEmail && emailIt) {
     const quote = kind === "testimonial" ? `\nName to show: ${displayName ?? "-"}\nMay be quoted: ${quoteOk ? "yes (approve it in Admin → Feedback)" : "no"}` : "";
     const text = `${KINDS[kind]}\n\n${message}\n\nFrom: ${email || "(no address given)"}\nPage: ${page ?? "-"}${quote}`;
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

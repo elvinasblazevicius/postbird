@@ -12,7 +12,9 @@ export const FEEDBACK_SEEN_KEY = "admin_feedback_seen_id";
 export async function feedbackUnread(): Promise<number> {
   const [row] = await sql<{ n: number }[]>`
     select count(*)::int as n from feedback
-    where id > coalesce((select value::bigint from settings where key = ${FEEDBACK_SEEN_KEY}), 0)`;
+    where id > coalesce((select value::bigint from settings where key = ${FEEDBACK_SEEN_KEY}), 0)
+      -- Suspected spam doesn't count. (Read this way it also works in the minutes before migration 070 is applied.)
+      and not coalesce((to_jsonb(feedback)->>'spam')::boolean, false)`;
   return row?.n ?? 0;
 }
 

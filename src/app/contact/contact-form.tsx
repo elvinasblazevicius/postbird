@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { SpamTrap } from "@/components/spam-trap";
 import { feedbackAction, type FeedbackState } from "../feedback/actions";
 
 const field = "field";
@@ -27,9 +28,7 @@ export function ContactForm({ topic = "question", page }: { topic?: string; page
     <form action={action} className="space-y-5">
       <input type="hidden" name="kind" value="contact" />
       {page ? <input type="hidden" name="page" value={page} /> : null}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-        <label>Leave empty<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label>
-      </div>
+      <SpamTrap />
       <div>
         <label htmlFor="ct-topic" className="mb-1.5 block text-sm font-medium text-ink">What is it about?</label>
         <select id="ct-topic" name="topic" defaultValue={state.values?.topic || (TOPICS.some(([v]) => v === topic) ? topic : "question")} className={field}>
