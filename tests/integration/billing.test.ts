@@ -1343,8 +1343,10 @@ describe("webhook → subscriber", () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = (async (u: string | URL) => { fetched.push(String(u)); return new Response(null, { status: 404 }); }) as typeof fetch;
       try {
+        process.env.LOGO_TEST = "1";
         await logos.refreshOrgLogos(() => 60_000);
       } finally {
+        delete process.env.LOGO_TEST;
         globalThis.fetch = realFetch;
       }
       expect(fetched.filter((u) => /icrc|redcross/.test(u))).toEqual([]);
