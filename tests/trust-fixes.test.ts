@@ -45,6 +45,11 @@ describe("protected emblems", () => {
     }
   });
 
+  it("knows national societies in more languages, by name or website", () => {
+    for (const name of ["Svenska Röda Korset", "Creu Roja", "Palang Merah Indonesia", "Crucea Roșie Română", "Magyar Vöröskereszt"]) expect([name, isLogoProtected({ name })]).toEqual([name, true]);
+    for (const website of ["rodakorset.se", "cervenykriz.eu", "https://www.pmi.or.id"]) expect([website, isLogoProtected({ name: "Office", website })]).toEqual([website, true]);
+  });
+
   it("the configured Red Cross organizations are protected", () => {
     const rc = KNOWN_ORGS.filter((o) => ["ICRC", "IFRC"].includes(o.short ?? ""));
     expect(rc).toHaveLength(2);
@@ -53,8 +58,11 @@ describe("protected emblems", () => {
 
   it("migration 016 clears stored icons with the same patterns", () => {
     const sqlText = readFileSync(path.join(__dirname, "..", "db", "migrations", "016_trust_fixes.sql"), "utf8");
-    expect(sqlText).toContain(`~* '${EMBLEM_NAME_RE}'`);
-    expect(sqlText).toContain(`~* '${EMBLEM_DOMAIN_RE}'`);
+    // Every pattern it used is still one of ours (more were added since; the scheduled import applies those).
+    const used = [...sqlText.matchAll(/~\* '([^']+)'/g)].flatMap((m) => m[1].split("|"));
+    expect(used.length).toBeGreaterThan(20);
+    const now = new Set([...EMBLEM_NAME_RE.split("|"), ...EMBLEM_DOMAIN_RE.split("|")]);
+    expect(used.filter((x) => !now.has(x))).toEqual([]);
   });
 });
 

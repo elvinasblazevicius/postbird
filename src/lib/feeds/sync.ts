@@ -755,7 +755,7 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
       returning id`;
     result.expired = expired.length + archived.length;
     // The employer's page text is kept only while the vacancy is open (migration 028).
-    await sql`update jobs set page_text = null where status <> 'active' and page_text is not null`;
+    await sql`update jobs set page_text = null, page_html = null where status <> 'active' and (page_text is not null or page_html is not null)`;
     // Posts whose own text says nationals of the duty-station country only (for "Hide local-only posts").
     try {
       const lo = await markLocalOnly();
@@ -861,10 +861,9 @@ async function retentionCleanup(): Promise<string[]> {
   // The visits' connection codes, needed only to leave out the owner's visits that day (src/lib/analytics.ts).
   await step("connection codes", () => forgetOldNetworks());
   await step("old sign-in links", () => forgetExpiredSignInLinks());
-  // Which vacancies paid alerts already listed: alerts only list vacancies first seen since the last
-  // email, so after 120 days a record can't stop anything any more.
+  // Which vacancies paid alerts already listed: kept as long as the vacancy is open (a CV match can be one posted long ago).
   await step("closing reminders sent", () => sql`delete from alert_closing_sent where sent_at < now() - interval '60 days'`);
-  await step("alert vacancies sent", () => sql`delete from alert_jobs_sent where sent_at < now() - interval '120 days'`);
+  await step("alert vacancies sent", () => sql`delete from alert_jobs_sent a where a.sent_at < now() - interval '120 days' and not exists (select 1 from jobs j where j.id = a.job_id and j.status = 'active')`);
   return failed;
 }
 

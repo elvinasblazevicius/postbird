@@ -1,9 +1,10 @@
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import siteConfig from "@site-config";
 import type { JobListItem } from "@/lib/jobs";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EMAIL_TAX_NOTE, planDescription } from "@/lib/early-access-copy";
 import { displayGrade, localOnlyShort } from "@/lib/grades";
-import { absoluteUrl, daysUntil, formatDate, formatShortDate, isLastHours, placeWords, NOT_SPECIFIED } from "@/lib/site";
+import { absoluteUrl, daysUntil, formatDate, formatShortDate, isLastHours, placeWords } from "@/lib/site";
 import { freeCheckPreview, freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { fitLabel, matchSteps, type Reason } from "@/lib/matching/score";
 
@@ -400,7 +401,7 @@ export function welcomeEmail(opts: { accountUrl: string; unsubscribeUrl: string;
     : `You're charged ${charge} ${EMAIL_TAX_NOTE}, renewing automatically until you cancel. Cancel any time from your account page.`;
   const billing = `${trial} ${CARD_STATEMENT_LINE}`;
   const steps: [string, string][] = [
-    ["Search the jobs and choose \u201cEmail me new jobs for this search\u201d", "for every kind of vacancy you want. You can save as many searches as you like."],
+    ["Search the jobs and choose \u201cEmail me new jobs for this search\u201d", `for every kind of vacancy you want. You can save up to ${MAX_SAVED_SEARCHES} searches.`],
     ["Add your CV on your account page", "and new vacancies in the places you search are checked against it, requirement by requirement."],
     ["Save vacancies you like", "and we remind you 3 days before each one closes."],
   ];

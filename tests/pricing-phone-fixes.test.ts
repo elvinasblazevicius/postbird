@@ -73,7 +73,7 @@ describe("pricing wording", () => {
 
   it("lists no ads among what Premium includes, in the terms too", () => {
     expect(src("app", "terms", "page.tsx")).toContain("no ads while you&apos;re signed in");
-    expect(src("app", "pricing", "trial", "page.tsx")).toContain("no ads");
+    expect(planFeatures().at(-1)).toMatchObject({ free: null, premium: "Ad-free" });
   });
 
   it("lists the same features in both plans, a few words each, and shows only real testimonials", () => {

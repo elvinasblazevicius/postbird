@@ -4,6 +4,7 @@
  * Free (weekly) and paid (daily) alerts use all of a subscriber's searches; there is no limit
  * to explain, only a hidden safety cap (MAX_SAVED_SEARCHES).
  */
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { categoryBySlug } from "@/config/categories";
 import { ORG_TYPES } from "@/config/regions";
 import { sql, type Db } from "@/lib/db";
@@ -18,7 +19,7 @@ export { ALERT_NAME_MAX, cleanAlertName } from "@/lib/alert-name";
  * A safety cap against abuse, the same for everyone and never advertised: saved searches are
  * otherwise unlimited, free or paid (database trigger, migration 041).
  */
-export const MAX_SAVED_SEARCHES = 50;
+export { MAX_SAVED_SEARCHES };
 
 /** How many saved searches anyone may keep (the same for every plan). */
 export function searchLimit(): number {

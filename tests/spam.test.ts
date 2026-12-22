@@ -12,6 +12,8 @@ describe("suspected spam in the contact forms", () => {
       "Не приходит письмо со ссылкой для входа",
       "We are UNOPS and would like our vacancies listed. Our page: https://jobs.unops.org",
       "The loans officer vacancy shows the wrong country",
+      "These three are closed: https://193flags.com/jobs/a-1 https://193flags.com/jobs/b-2 www.193flags.com/jobs/c-3",
+      "Please take me off your email list: https://193flags.com/alerts/unsubscribe",
     ]) {
       expect([m, held(m)]).toEqual([m, false]);
       expect([m, held(m, { openMs: null })]).toEqual([m, false]);
@@ -25,6 +27,14 @@ describe("suspected spam in the contact forms", () => {
     expect(held("[url=http://x.example]win[/url]")).toBe(true);
     expect(held("see www.a.example www.b.example www.c.example")).toBe(true);
     expect(held("Hello there, nice website", { openMs: 300 })).toBe(true);
-    expect(held("Hello there, nice website", { repeated: true })).toBe(true);
+    expect(held("Best SEO for you", { repeated: true })).toBe(true);
+  });
+
+  it("never holds back a customer's own business, however often or fast it comes", () => {
+    for (const m of ["Please cancel my subscription", "Please delete my account", "I was charged twice, please refund"]) {
+      expect([m, held(m, { repeated: true, openMs: 500 })]).toEqual([m, false]);
+    }
+    expect(held("Why was the price different?", { billing: true, repeated: true, openMs: null })).toBe(false);
+    expect(held("Payment proof [url=http://x.example]here[/url]", { billing: true })).toBe(true);
   });
 });

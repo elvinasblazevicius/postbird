@@ -82,7 +82,7 @@ export default async function AlertsPage({ searchParams }: Props) {
           crumbs={[{ href: "/", label: "Home" }, { href: "/alerts", label: fromMeta ? "Weekly email" : "Job alerts" }]}
           intro={fromMeta
             ? "Every Monday, the week's new UN and NGO vacancies: all of them, or only those with your keywords. Free, no card, no account."
-            : "New vacancies at UN agencies, NGOs and other international organizations that match your search, by email: daily with deadline reminders and AI matching to your CV, or every Monday for free."}
+            : "New UN, NGO and other international jobs by email. The weekly email is free."}
         />
         {/* Sent here by "Sign up" in the save prompt: a free account lets them save that vacancy (nothing for anyone else). */}
         <div className="mx-auto max-w-[78rem] px-4 sm:px-6"><PendingSaveNote className="mt-6" /></div>

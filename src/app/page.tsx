@@ -16,6 +16,7 @@ import { euListingsOpen, homeCopy } from "@/lib/eu-claim";
 import { shareMetadata } from "@/lib/share-metadata";
 import { absoluteUrl, formatShortDate, jsonLd, siteConfig } from "@/lib/site";
 import { BILLING_LIVE } from "@/lib/billing/live";
+import { trialHref } from "@/lib/early-access-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -99,7 +100,7 @@ export default async function HomePage() {
       {/* Hero: a deep brand-blue field (.hero-blue), with the search in a white card. */}
       <section className="hero-blue border-b border-[#0a4fa8] text-white">
         {/* Wide screens: the headline with a flag ribbon beside it; the search box and the notes under them, full width. */}
-        <div className="hero-row wrap grid grid-cols-1 pb-7 pt-6 sm:pb-10 sm:pt-11 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:gap-x-14">
+        <div className="wrap grid grid-cols-1 pb-7 pt-6 sm:pb-10 sm:pt-11 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:gap-x-14">
           {/* The headline gets the width to fit on two lines on a laptop screen, so the first jobs show sooner. */}
           <div className="min-w-0 lg:col-start-1">
             <HeroFlags className="mb-3 lg:hidden" />
@@ -114,7 +115,7 @@ export default async function HomePage() {
               ) : copy.subheadline}
             </p>
           </div>
-          <div className="hero-card mt-5 min-w-0 rounded-2xl bg-paper p-3 text-ink shadow-[0_14px_34px_rgba(4,32,84,0.28)] sm:mt-7 sm:p-4 lg:col-span-2 lg:row-start-2">
+          <div className="mt-5 min-w-0 rounded-2xl bg-paper p-3 text-ink shadow-[0_14px_34px_rgba(4,32,84,0.28)] sm:mt-7 sm:p-4 lg:col-span-2 lg:row-start-2">
             <HeroSearch facets={{ orgs, countries, regions, categories, types, grades, langs, exps, orgTypes }} />
           </div>
           {/* Wide screens: a waving flag ribbon beside the headline (phones have the flag strip above it). */}
@@ -270,7 +271,7 @@ export default async function HomePage() {
             </p>
           </div>
           {siteConfig.freeWeeklyEmail ? (
-            <AlertsChoice weeklyHref="/jobs?alert=1#search-alert" trialHref="/pricing/trial" source="home-daily" onBand />
+            <AlertsChoice weeklyHref="/jobs?alert=1#search-alert" trialHref={trialHref("monthly")} source="home-daily" onBand />
           ) : (
             <AlertSignup source="home" tone="dark" />
           )}

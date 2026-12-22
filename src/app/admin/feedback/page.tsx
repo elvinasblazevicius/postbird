@@ -14,13 +14,14 @@ export default async function AdminFeedbackPage() {
   // When this page was opened before: what arrived since is marked "New" this once. A failure here only loses the marks.
   const seenBefore = await markFeedbackSeen().catch(() => null);
   const isNew = (id: number) => seenBefore === null || id > seenBefore;
-  const all = await sql<{ id: number; kind: string; message: string; email: string | null; page: string | null; created_at: Date; display_name: string | null; quote_ok: boolean; approved_at: Date | null; spam: boolean }[]>`
-    select id::int as id, kind, message, email, page, created_at, display_name, quote_ok, approved_at,
-           coalesce((to_jsonb(feedback)->>'spam')::boolean, false) as spam -- also before migration 070 is applied
-    from feedback order by created_at desc limit 300`;
-  const wanted = all.filter((r) => !r.spam);
-  const spam = all.filter((r) => r.spam);
-  const table = (rows: (typeof all)[number][]) => (
+  // Two lists, so a flood of spam can't push real messages off this page. (to_jsonb: also before migration 070 is applied.)
+  type Row = { id: number; kind: string; message: string; email: string | null; page: string | null; created_at: Date; display_name: string | null; quote_ok: boolean; approved_at: Date | null; spam: boolean };
+  const list = (spam: boolean, limit: number) => sql<Row[]>`
+    select id::int as id, kind, message, email, page, created_at, display_name, quote_ok, approved_at, ${spam}::boolean as spam
+    from feedback where coalesce((to_jsonb(feedback)->>'spam')::boolean, false) = ${spam} order by created_at desc limit ${limit}`;
+  const [wanted, spam] = await Promise.all([list(false, 300), list(true, 100)]);
+  const newSpam = spam.filter((r) => isNew(r.id)).length;
+  const table = (rows: Row[]) => (
     <Table stack head={["When", "About", "Message", "Reply to", "Page"]}>
       {rows.map((r) => (
         <tr key={r.id} className="align-top">
@@ -72,8 +73,8 @@ export default async function AdminFeedbackPage() {
         {table(wanted)}
         {wanted.length === 0 ? <p className="mt-3 text-sm text-slate">No messages yet.</p> : null}
         {spam.length ? (
-          <details className="mt-8">
-            <summary className="cursor-pointer py-2 text-sm font-semibold text-ink">Suspected spam ({spam.length})</summary>
+          <details className="mt-8" open={newSpam > 0}>
+            <summary className="cursor-pointer py-2 text-sm font-semibold text-ink">Suspected spam ({spam.length}{newSpam ? `, ${newSpam} new` : ""})</summary>
             <p className="mb-3 text-sm text-slate">Not emailed and not counted as new. If one is a real message, press &ldquo;Not spam&rdquo;: it moves up to the list.</p>
             {table(spam)}
           </details>

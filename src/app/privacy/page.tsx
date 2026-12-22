@@ -41,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 21 December 2026</p>
+        <p className="text-sm text-slate">Last updated 22 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -200,9 +200,10 @@ export default function PrivacyPage() {
 
         <H2>Messages, suggestions and shared experiences</H2>
         <p>
-          When you send a message from the Contact, &ldquo;Suggest a feature&rdquo; or &ldquo;Share your experience&rdquo; page, we keep the message, the email
+          When you send a message from the Contact, &ldquo;Suggest a feature&rdquo; or &ldquo;Share your experience&rdquo; page or the &ldquo;Contact us&rdquo; button, we keep the message, the email
           address you give (required on the Contact page, optional elsewhere) and the page you came from, and forward them to our own inbox, so we can read
-          it and, if you asked, reply. We delete them when you ask us to.
+          it and, if you asked, reply. The site checks each message for signs of spam (links, sales phrases, words sent before, how long the form was open); one that
+          looks like spam is kept apart for us to look at and isn&apos;t forwarded. We delete messages when you ask us to.
         </p>
         <p>
           If you choose a reason when you cancel a plan, we keep that reason and whether it was a free trial or a paid plan, without your email address.

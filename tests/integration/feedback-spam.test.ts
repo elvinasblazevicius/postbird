@@ -42,18 +42,23 @@ describe.skipIf(!TEST_DB)("messages from the contact forms (database)", () => {
     expect(await feedbackUnread()).toBe(0);
   });
 
-  it("holds back the same words sent again, and drops a filled honeypot", async () => {
-    await send();
-    await send();
-    expect(sent).toHaveLength(1);
+  it("two people may write the same words; a filled honeypot is dropped", async () => {
+    await send({ message: "Please cancel my subscription", email: "a@example.org" });
+    await send({ message: "Please cancel my subscription", email: "b@example.org" });
+    expect(sent).toHaveLength(2);
     await send({ message: "Another message altogether", website: "http://x.example" });
+    expect((await sql`select count(*)::int as n from feedback where spam`)[0].n).toBe(0);
     expect((await sql`select count(*)::int as n from feedback`)[0].n).toBe(2);
   });
 
-  it("emails at most 30 a day, whatever arrives", async () => {
-    await sql`insert into feedback (kind, message) select 'other', 'm' || g from generate_series(1, 30) g`;
+  it("emails at most 30 a day, except about billing, and spam never uses that up", async () => {
+    await sql`insert into feedback (kind, message, spam) select 'other', 's' || g, true from generate_series(1, 40) g`;
     await send();
-    expect(sent).toHaveLength(0);
-    expect((await sql`select count(*)::int as n from feedback where not spam`)[0].n).toBe(31);
+    expect(sent).toHaveLength(1);
+    await sql`insert into feedback (kind, message) select 'other', 'm' || g from generate_series(1, 30) g`;
+    await send({ message: "One more idea for you" });
+    expect(sent).toHaveLength(1);
+    await send({ kind: "contact", topic: "billing", email: "c@example.org", message: "I was charged twice" });
+    expect(sent).toHaveLength(2);
   });
 });

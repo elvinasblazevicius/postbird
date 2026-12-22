@@ -325,8 +325,8 @@ function CheckList({ name, label, options, selected, visible = 6, hint }: { name
   if (!shown.length) return null;
   const box = (o: (typeof shown)[number]) => (
     <li key={o.value}>
-      <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11">
-        <input type="checkbox" name={name} value={o.value} defaultChecked={chosen.has(o.value)} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+      <label className="flex cursor-pointer items-start gap-2 py-1 text-[0.95rem] leading-6 text-ink max-sm:min-h-11 max-sm:py-2.5">
+        <input type="checkbox" name={name} value={o.value} defaultChecked={chosen.has(o.value)} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
         <span className={o.count === 0 && !chosen.has(o.value) ? "text-slate" : undefined}>{o.label}{o.count !== undefined ? <> <span className="text-slate">({o.count})</span></> : null}</span>
       </label>
     </li>
@@ -431,7 +431,7 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         {/* Where, with "Remote" under it, level with the hint and "In job titles only" under What. */}
         <div>
           <WhereFields facets={facets} filters={{}} idPrefix="hero" placeholder="Anywhere" chipsBelow />
-          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+          <div className="mt-[3px] flex flex-wrap gap-x-4 gap-y-1 max-sm:mt-1.5">
             <label htmlFor="hero-remote" className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input id="hero-remote" type="checkbox" name="remote" value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
               Remote
@@ -470,8 +470,8 @@ export function HeroSearch({ facets }: { facets: FacetData }) {
         <legend className="sr-only">Hide types of vacancy</legend>
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5">
           {HERO_HIDE.map((h) => (
-            <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">
-              <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+            <label key={h.name} htmlFor={`hero-${h.name}`} className="flex min-h-11 cursor-pointer items-start gap-2 py-3 text-sm text-ink">
+              <input id={`hero-${h.name}`} type="checkbox" name={h.name} value="1" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               <span>{h.label}{h.hint ? <span className="text-slate"> ({h.hint})</span> : null}</span>
             </label>
           ))}
@@ -546,8 +546,8 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
       {!("country" in hidden) && !("region" in hidden) ? <WhereFields facets={facets} filters={filters} idPrefix={P} /> : null}
       {/* Used most after What and Where, so right below them (above the long Category and Grade lists). */}
       {!("remote" in hidden) ? (
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink">
-          <input type="checkbox" name="remote" value="1" defaultChecked={!!filters.remote} className="h-4 w-4 accent-[var(--accent)]" />
+        <label className="flex cursor-pointer items-center gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11">
+          <input type="checkbox" name="remote" value="1" defaultChecked={!!filters.remote} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
           Remote
         </label>
       ) : (
@@ -555,7 +555,7 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
         // goes to all jobs with the other filters kept (a link, so it works without JavaScript too).
         <a
           href={jobsUrl({ ...filters, remote: undefined, page: undefined })}
-          className="flex items-start gap-2.5 rounded-lg border border-rule px-3 py-2.5 text-[0.95rem] text-ink hover:bg-mist"
+          className="flex items-start gap-2 py-1 text-[0.95rem] text-ink"
           aria-label="Remote is on for this page. Show all jobs"
         >
           <span aria-hidden="true" className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-accent text-white">
@@ -575,11 +575,10 @@ export function FilterForm({ filters, facets, action = "/jobs", hidden = {}, for
           options={facets.orgTypes.map((o) => ({ value: o.value, label: o.name, count: o.count }))} />
       ) : null}
       {hideOptions.length ? (
-        <fieldset className="rounded-lg border border-rule px-3 py-2">
-          {/* Each option starts with "Hide", so the box needs no visible title; screen readers still get one. */}
-          <legend className="sr-only">Hide types of vacancy</legend>
+        <fieldset>
+          <legend className="mb-1 block text-sm font-medium text-ink">Hide types of vacancy</legend>
           {hideOptions.map((o) => (
-            <label key={o.name} className="flex cursor-pointer items-start gap-2.5 py-1.5 text-[0.95rem] text-ink max-sm:min-h-11 max-sm:py-2.5">
+            <label key={o.name} className="flex cursor-pointer items-start gap-2 py-1 text-[0.95rem] text-ink max-sm:min-h-11 max-sm:py-2.5">
               <input type="checkbox" name={o.name} value="1" defaultChecked={!!filters[o.name]} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               {"hint" in o ? (
                 <span>

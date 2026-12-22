@@ -109,6 +109,29 @@ function newYorkDay(v: unknown): string | null {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
 }
 
+/** The vacancy's own text in a recruitment system's job data, as HTML: what the job is, then the duties, then what is asked. */
+export function systemDescription(via: SystemVia, data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  const text = (...parts: unknown[]) => {
+    const seen = new Set<string>();
+    // The same text can sit in two fields (IOM fills the external and the internal ones alike): once is enough.
+    return parts.filter((x): x is string => typeof x === "string" && Boolean(x.trim()) && !seen.has(x) && Boolean(seen.add(x))).map((x) => `<div>${x}</div>`).join("\n") || null;
+  };
+  if (via === "uncareers") return text((d.data as Record<string, unknown> | null)?.jobDescription);
+  if (via === "oracle") {
+    const it = (Array.isArray(d.items) ? d.items[0] : null) as Record<string, unknown> | null;
+    if (!it) return null;
+    return text(it.ExternalDescriptionStr, it.ExternalResponsibilitiesStr, it.ExternalQualificationsStr)
+      ?? text(it.InternalDescriptionStr, it.InternalResponsibilitiesStr, it.InternalQualificationsStr) ?? text(it.ShortDescriptionStr);
+  }
+  if (via === "smartrecruiters") {
+    const sections = ((d.jobAd ?? {}) as { sections?: Record<string, { title?: string; text?: string }> }).sections ?? {};
+    return text(...Object.values(sections).map((s) => (s?.text ? `${s.title ? `<h3>${s.title}</h3>` : ""}${s.text}` : null)));
+  }
+  return text((d.jobPostingInfo as Record<string, unknown> | null)?.jobDescription);
+}
+
 export function factsFromSystem(via: SystemVia, data: unknown): PageFacts | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;

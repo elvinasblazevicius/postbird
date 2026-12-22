@@ -17,8 +17,9 @@ import { askDeepSeek, checkFacts } from "./ai-extract";
 import { isRemotePlace, knownOrgByName, toOrgRef } from "./extract";
 import { countryByCode } from "@/config/countries";
 import { htmlToText } from "@/lib/text";
+import { markedDescription, vacancyHtml } from "@/lib/vacancy-text";
 import { saysNationalsOnly } from "@/lib/local-only";
-import { EMPTY_FACTS, factsFromPage, factsFromPdfText, factsFromSystem, hasFacts, mainContentHtml, pageSaysClosed, plausibleDeadline, systemApiUrl, systemSaysClosed, type PageFacts } from "./vacancy-page";
+import { EMPTY_FACTS, factsFromPage, factsFromPdfText, factsFromSystem, hasFacts, jobPostingDescription, mainContentHtml, pageSaysClosed, plausibleDeadline, systemApiUrl, systemDescription, systemSaysClosed, type PageFacts } from "./vacancy-page";
 
 const S = IMPORT_SETTINGS.vacancyPages;
 
@@ -172,8 +173,8 @@ async function mayRead(url: string, cache: Map<string, RobotsRules>): Promise<bo
 }
 
 /** Reads one job's facts: a recruitment system's job data when its address shows one, else the page. */
-async function readFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<{ facts: PageFacts | null; html: string | null }> {
-  if (/\.pdf(?:$|[?#])/i.test(job.apply_url)) return { facts: await readPdfFacts(job, cache), html: null };
+async function readFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<{ facts: PageFacts | null } & PageText> {
+  if (/\.pdf(?:$|[?#])/i.test(job.apply_url)) return { facts: await readPdfFacts(job, cache), text: null, html: null };
   const system = systemApiUrl(job.apply_url);
   // A system's job data when its robots.txt allows it; otherwise (or when it has nothing) the page itself,
   // which some systems allow while closing their data to robots (SmartRecruiters).
@@ -181,8 +182,10 @@ async function readFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<
     const res = await get(system.api, "application/json");
     if (res.status === 429) { await res.body?.cancel().catch(() => {}); await backOff(new URL(system.api).host.toLowerCase(), "HTTP 429"); throw new NotReadable("HTTP 429"); }
     if (res.ok) {
-      const facts = factsFromSystem(system.via, JSON.parse(await readCapped(res, S.maxBytes)));
-      if (hasFacts(facts)) return { facts, html: null };
+      const data: unknown = JSON.parse(await readCapped(res, S.maxBytes));
+      const facts = factsFromSystem(system.via, data);
+      const own = systemDescription(system.via, data);
+      if (hasFacts(facts)) return { facts, text: own ? pageTextOf(`<main>${own}</main>`) : null, html: vacancyHtml(own, job.title, true) };
     } else await res.body?.cancel().catch(() => {});
   }
   if (!(await mayRead(job.apply_url, cache))) throw new BlockedByRobots();
@@ -196,7 +199,7 @@ async function readFacts(job: DueJob, cache: Map<string, RobotsRules>): Promise<
   const html = await readCapped(res, S.maxBytes);
   const facts = factsFromPage(job.title, job.apply_url, html);
   if (!hasFacts(facts) && looksBuiltByScript(html)) throw new BuiltByScript();
-  return { facts, html };
+  return { facts, ...pageTexts(job, html) };
 }
 
 /**
@@ -287,7 +290,19 @@ function pageTextOf(html: string | null): string | null {
   return t.length >= 200 ? t : null;
 }
 
-async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichResult, text: string | null = null): Promise<void> {
+/** What is kept of a page's text: plain for search and the AI (page_text), formatted for the vacancy's page (page_html). */
+type PageText = { text: string | null; html: string | null };
+const NO_TEXT: PageText = { text: null, html: null };
+
+/** Of a web page: the description its own markup or its JobPosting record names, else its main content. */
+function pageTexts(job: DueJob, html: string | null): PageText {
+  if (!html) return NO_TEXT;
+  const own = markedDescription(html) ?? jobPostingDescription(html);
+  return { text: pageTextOf(html), html: vacancyHtml(own, job.title, true) ?? vacancyHtml(mainContentHtml(html), job.title) };
+}
+
+async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichResult, page: PageText = NO_TEXT): Promise<void> {
+  const { text } = page;
   const deadline = plausibleDeadline(f?.deadline ?? null);
   const placeEmpty = !job.country_code && !job.location_text;
   if (f) {
@@ -304,12 +319,18 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
   await sql`
     update jobs set
       page_checked_at = now(), page_attempts = page_attempts + 1, page_result = ${result},
-      page_text = coalesce(${text}, page_text),
+      page_text = coalesce(${text}, page_text), page_html = coalesce(${page.html}, page_html),
       -- New page text: read again for "nationals only" (markLocalOnly).
       local_only = case when ${text}::text is not null and local_only = false then null else local_only end,
-      page_deadline = ${deadline}, page_country_code = ${f?.countryCode ?? null}, page_city = ${f?.city ?? null},
-      page_location_text = ${f?.locationText?.slice(0, 200) ?? null}, page_job_type = ${f?.jobType ?? null},
-      page_grade = ${f?.grade ?? null}, page_experience_years = ${f?.experienceYears ?? null}, page_languages = ${f?.languages ?? null},
+      -- A page read again without an answer (a busy server) keeps what an earlier reading found.
+      page_deadline = case when ${!f} then page_deadline else ${deadline}::date end,
+      page_country_code = case when ${!f} then page_country_code else ${f?.countryCode ?? null} end,
+      page_city = case when ${!f} then page_city else ${f?.city ?? null} end,
+      page_location_text = case when ${!f} then page_location_text else ${f?.locationText?.slice(0, 200) ?? null} end,
+      page_job_type = case when ${!f} then page_job_type else ${f?.jobType ?? null} end,
+      page_grade = case when ${!f} then page_grade else ${f?.grade ?? null} end,
+      page_experience_years = case when ${!f} then page_experience_years else ${f?.experienceYears ?? null}::int end,
+      page_languages = case when ${!f} then page_languages else ${f?.languages ?? null}::text[] end,
       -- The employer's page wins over a date one day later from the feed (its takedown date, or the same
       -- deadline read in another time zone): applicants must not be told a day too many.
       -- And a recruitment system's own date (oracle, workday, …) wins when it is earlier: the feed may carry
@@ -375,14 +396,14 @@ export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: 
         }
         try {
           const read = await readFacts(job, robots);
-          const facts = await withAi(job, read.facts, pageTextOf(read.html) ?? feedTextOf(job), r);
+          const facts = await withAi(job, read.facts, read.text ?? feedTextOf(job), r);
           if (facts && hasFacts(facts)) {
             r.withFacts++;
             r.via[facts.via] = (r.via[facts.via] ?? 0) + 1;
-            await save(job, "ok", facts, r, pageTextOf(read.html));
+            await save(job, "ok", facts, r, read);
           } else {
             r.nothing++;
-            await save(job, "none", null, r, pageTextOf(read.html));
+            await save(job, "none", null, r, read);
           }
         } catch (e) {
           if (e instanceof BuiltByScript) builtByScript.push(job); // read with a browser below
@@ -413,16 +434,17 @@ async function readBuiltByScript(jobs: DueJob[], started: number, budget: number
   try {
     for (const job of jobs) {
       const html = renderer && Date.now() - started < budget ? await renderer.render(job.apply_url) : null;
-      const facts = await withAi(job, html ? factsFromPage(job.title, job.apply_url, html) : null, pageTextOf(html) ?? feedTextOf(job), r);
+      const page = pageTexts(job, html);
+      const facts = await withAi(job, html ? factsFromPage(job.title, job.apply_url, html) : null, page.text ?? feedTextOf(job), r);
       if (html) r.rendered++;
       if (facts && hasFacts(facts)) {
         r.withFacts++;
         if (html) r.renderedWithFacts++;
         r.via[facts.via] = (r.via[facts.via] ?? 0) + 1;
-        await save(job, "ok", facts, r, pageTextOf(html));
+        await save(job, "ok", facts, r, page);
       } else {
         r.nothing++;
-        await save(job, "none", null, r, pageTextOf(html));
+        await save(job, "none", null, r, page);
       }
       if (renderer) await new Promise((res) => setTimeout(res, S.perHostDelayMs));
     }

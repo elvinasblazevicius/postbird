@@ -69,8 +69,8 @@ export default function TermsPage() {
               The weekly email is free and needs no card or account. The first one comes when you confirm your address, if vacancies from the past week match your search. After that it comes on Mondays (or, if a Monday send fails, later that week) and lists the past
               week&apos;s new vacancies for each search you saved,
               or the week&apos;s newest vacancies if you saved none. If nothing new matches, we don&apos;t send it that week. It starts once you confirm your address,
-              and every email has a one-click unsubscribe link. It may include one short line about the paid plan or the free CV check. While you have a paid plan you get your daily alerts
-              instead of the weekly email. We may change or stop the free email; if we stop it, we&apos;ll tell subscribers first.
+              and every email has a one-click unsubscribe link. It may include one short line about the paid plan or the free CV check. While you have a paid plan your plan&apos;s alerts come
+              instead of the free weekly email. We may change or stop the free email; if we stop it, we&apos;ll tell subscribers first.
             </p>
           </>
         ) : null}
@@ -79,7 +79,7 @@ export default function TermsPage() {
         {BILLING_LIVE ? (
           <>
             <p>
-              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts, reminders before vacancies you saved close, vacancies
+              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts (or weekly, if you choose), reminders before vacancies you saved close, vacancies
               checked by AI against your CV, and no ads while you&apos;re signed in (partner offers and book promotions are hidden). Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
               each vacancy before you apply. Orders are &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, sells the plan to
               you and handles payment, invoices and, where it applies, sales tax and VAT. {siteConfig.operator.name} remains responsible for the {siteConfig.name} service itself.{" "}

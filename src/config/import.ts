@@ -89,7 +89,7 @@ export const IMPORT_SETTINGS = {
     retryErrorHours: 6,
     maxAttempts: 3,
     /** How the import introduces itself (and the name robots.txt rules may address). */
-    userAgent: "193FlagsBot/1.0 (+https://193flags.com/about; vacancy facts only)",
+    userAgent: "193FlagsBot/1.0 (+https://193flags.com/about; job board; vacancies linked to the employer)",
     robotsName: "193FlagsBot",
     /**
      * Open jobs: their employer page is checked again every `recheckDays` (at most `recheckPerRun`

@@ -69,7 +69,7 @@ export async function SiteHeader() {
           <span className="h-6 w-px bg-rule max-lg:hidden" aria-hidden="true" />
           {/* Existing subscribers: no password; the sign-in page emails their private account link. */}
           {/* Signed out: "Sign in". Signed in: the account button (with a crown for Premium members), which replaces it. */}
-          <span data-signed-out-only="" className="max-lg:hidden"><NavLink href="/account/login">Sign in</NavLink></span>
+          <span data-signed-out-only=""><NavLink href="/account/login">Sign in</NavLink></span>
           <AccountButton labelled />
         </nav>
 

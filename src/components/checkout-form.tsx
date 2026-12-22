@@ -111,7 +111,7 @@ function PlanChoice({ dark, compact, plan, setPlan, locked = false, trial }: { d
               {p.perMonth ? <span className={`font-semibold ${dark ? "text-white" : "text-ink group-has-[:checked]:text-gold"}`}>{p.perMonth}</span>
                 : <span className={dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}>{p.detail}, cancel any time</span>}
             </span>
-            <span data-charge-line="" className={`mt-auto pt-1 text-sm ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{chargeLine(p.price, trial)}</span>
+            <span data-charge-line="" className={`mt-auto pt-1 text-sm ${dark ? "text-white/90" : "text-slate group-has-[:checked]:text-[#c9d7f5]"}`}>{chargeLine(p.price, trial)}, cancel any time</span>
           </label>
         ))}
       </div>

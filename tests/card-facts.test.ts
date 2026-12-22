@@ -108,7 +108,7 @@ describe("one gold, one wording (from the source)", () => {
   });
 
   it("says the same thing about commas and remote work on the home page and the jobs page", () => {
-    expect(KEYWORD_HINT).toBe("Separate keywords with commas.");
+    expect(KEYWORD_HINT).toBe("Press Enter to add a keyword.");
     const forms = sources.find(({ p }) => p === path.join("components", "search-forms.tsx"))!.text;
     expect(forms).not.toMatch(/Remote \/ home-based only|Use commas/);
     expect(forms).not.toContain("Remote only");

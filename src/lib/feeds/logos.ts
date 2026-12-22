@@ -29,14 +29,14 @@ import { sql } from "@/lib/db";
 export const EMBLEM_NAME_RE = [
   "red ?cross", "red ?crescent", "red crystal", "icrc", "ifrc",
   "croix[- ]?rouge", "croissant[- ]?rouge", "cruz roja", "media luna roja", "cruz vermelha", "crescente vermelho",
-  "croce rossa", "rote[sn]? ?kreuz", "rode ?kruis", "r[oøö]de ?kors", "punainen risti", "czerwony krzy",
-  "crveni kri", "[čc]erven[ýy] k[řr]", "kızılay", "kizilay", "magen david adom",
+  "croce rossa", "rote[sn]? ?kreuz", "rode ?kruis", "r[oøö]da? ?kors", "r[oøö]de ?kors", "punainen risti", "czerwony krzy",
+  "crveni kri", "[čc]erven[ýy] k[řr]", "kızılay", "kizilay", "creu roja", "palang merah", "bulan sabit merah", "crucea ro[șşs]ie", "v[öo]r[öo]skereszt", "red star of david", "raudonasis kry", "punane rist", "sarkanais krusts", "чырвон|красн(ый|ого) крест|червон(ий|ого) хрест", "赤十字|红十字|紅十字|적십자", "الهلال الأحمر|الصليب الأحمر", "ερυθρός σταυρός", "gurutze gorria", "magen david adom",
 ].join("|");
 
 /** Websites of the same organizations (icrc.org, ifrc.org and national societies' sites). */
 export const EMBLEM_DOMAIN_RE = [
   "icrc\\.org", "ifrc\\.org", "redcross", "redcrescent", "croix-?rouge", "cruzroja", "cruzvermelha", "crocerossa",
-  "rotkreuz", "rodekruis", "r[oø]e?dekors", "drk\\.de", "kizilay",
+  "rotkreuz", "rodekruis", "r[oø]e?dekors", "rodakorset", "cervenykriz", "creuroja", "crucearosie", "voroskereszt", "redcruz", "pmi\\.or\\.id", "punainenristi", "raudonasiskryzius", "mdais\\.", "drk\\.de", "kizilay",
 ].join("|");
 
 /** Organizations whose emblems may be used only with their permission: NATO (and its agencies) and INTERPOL. Same syntax rules. */

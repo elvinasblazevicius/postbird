@@ -252,6 +252,43 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
     await sql`delete from jobs where slug = 'older-fit'`;
   });
 
+  it("never emails a fit the member has applied to, or was already reminded of", async () => {
+    const { cvMatchedJobs } = await import("@/lib/jobs");
+    const [{ id }] = await sql`select id::int as id from jobs where slug = 'fraud-investigator'`;
+    await sql`delete from alert_jobs_sent where subscriber_id = ${subId}`;
+    const list = async () => (await cvMatchedJobs(subId, { limit: 10, minScore: 65, toEmail: true })).map((j: { id: number }) => Number(j.id));
+    expect(await list()).toContain(id);
+    await sql`insert into saved_jobs (subscriber_id, job_id, path, title, stage) values (${subId}, ${id}, '/jobs/x', 'X', 'applied')`;
+    expect(await list()).not.toContain(id);
+    await sql`update saved_jobs set stage = 'saved' where subscriber_id = ${subId}`;
+    expect(await list()).toContain(id);
+    // A closing reminder lists it: written down with the rest, so no later alert calls it new.
+    const { runAlerts } = await import("@/lib/digest");
+    await sql`update jobs set deadline = current_date + 2 where id = ${id}`;
+    await sql`insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, page_text)
+      values ('water-new', 'Water Planner', (select id from organizations where slug = 'cv-agency'), 'https://example.org/wn', 'example.org', 'hash-wn', 'active', now() + interval '5 days', now(), 'Water')`;
+    await sql`update subscriber_cvs set matched_at = now() where subscriber_id = ${subId}`;
+    await runAlerts({ now: new Date(Date.now() + 6 * 86_400_000) });
+    expect(sent.at(-1)!.text).toContain("Water Planner");
+    expect(await list()).not.toContain(id);
+    await sql`delete from jobs where slug = 'water-new'`;
+    await sql`delete from saved_jobs where subscriber_id = ${subId}`;
+    await sql`update jobs set deadline = null where id = ${id}`;
+  });
+
+  it("one CV's failure doesn't stop the others", async () => {
+    const { runMatching } = await import("@/lib/matching/run");
+    const [other] = await sql`
+      insert into subscribers (email, status, confirmed_at, wants_alerts, frequency, billing_status, unsubscribe_token)
+      values ('cv2@example.org', 'confirmed', now(), true, 'daily', 'active', ${"unsub-cv2".padEnd(24, "x")}) returning id::int as id`;
+    await sql`insert into subscriber_cvs (subscriber_id, file_name, cv_text, facts, ai_consent_at) values (${other.id}, 'b.pdf', ${"Second CV. ".repeat(60)}, '{}', now())`;
+    const { ai } = fakeAi();
+    const screen = ai.screen.bind(ai);
+    ai.screen = async (cv, jobs) => { if (cv.includes("Second CV")) throw new Error("query timed out"); return screen(cv, jobs); };
+    expect(await runMatching({ ai })).toMatchObject({ cvsMatched: 1 });
+    await sql`delete from subscribers where id = ${other.id}`;
+  });
+
   it("turning AI matching off stops matching and forgets what the AI said", async () => {
     const { setAiConsent } = await import("@/lib/matching/cv");
     await setAiConsent(subId, false);

@@ -53,13 +53,12 @@ export function Breadcrumbs({ items, dark = false, back, light = false, backToLi
  * `compact`: on phones a smaller title and no intro, so results start near the top (search pages).
  * The heading always starts at the wide page's left edge (the logo's), whatever the page below it: a
  * text page's body (.wrap-text) starts there too. `width` is no longer used (kept so callers still compile).
- * `note`: a small line under the intro (e.g. non-affiliation).
  * `subline`: a short line right under the title (an organization page's "Open vacancies").
  * `tone="blue"`: the home page's deep brand-blue field (.hero-blue) with white text, for the pages that
  * sell the plan (the free trial page), so they look like the home page rather than an inner page.
  * `art`: decoration beside the text on wide screens only (the home page's flag ribbon), never on phones.
  */
-export function PageHeader({ title, subline, intro, crumbs, badge, compact = false, note, tone = "light", art, children }: { title: string; subline?: string; intro?: React.ReactNode; crumbs?: Crumb[]; badge?: React.ReactNode; compact?: boolean; width?: string; note?: React.ReactNode; tone?: "light" | "blue"; art?: React.ReactNode; children?: React.ReactNode }) {
+export function PageHeader({ title, subline, intro, crumbs, badge, compact = false, tone = "light", art, children }: { title: string; subline?: string; intro?: React.ReactNode; crumbs?: Crumb[]; badge?: React.ReactNode; compact?: boolean; width?: string; tone?: "light" | "blue"; art?: React.ReactNode; children?: React.ReactNode }) {
   const blue = tone === "blue";
   const soft = blue ? "text-white/90" : "text-slate";
   return (
@@ -75,8 +74,6 @@ export function PageHeader({ title, subline, intro, crumbs, badge, compact = fal
           </div>
         </div>
         {intro ? <div className={`measure mt-3 text-[1.05rem] leading-relaxed ${blue ? "text-white" : "text-slate"} ${compact ? "hidden sm:block" : ""}`}>{intro}</div> : null}
-        {/* Compact (results pages): on phones the results come first; the note is in the footer of every page too. */}
-        {note ? <p className={`measure text-sm ${soft} ${compact ? "hidden sm:mt-3 sm:block" : "mt-3"}`}>{note}</p> : null}
         {children}
       </div>
     </header>

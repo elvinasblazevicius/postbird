@@ -15,11 +15,11 @@ let refocus: { id: string; text: string; until: number } | null = null;
  * under the field (removable with its ×); a vacancy matching any chip is shown (textCondition in
  * src/lib/jobs.ts). Enter adds what is typed as a chip and never searches (the owner's rule, December 2026); Enter on
  * the empty field sends the form. What is still typed when Search is pressed is searched too. The form gets one
- * value, `q`, the keywords joined by commas. Removing a chip sends a change event, so a form that
- * searches as filters change (FilterForm) searches again.
+ * value, `q`, the keywords joined by commas. Removing a chip that was part of the
+ * search on the page searches again.
  */
 /** The hint under every keyword box (the home search, the jobs page and its phone box): one wording everywhere. */
-export const KEYWORD_HINT = "Separate keywords with commas.";
+export const KEYWORD_HINT = "Press Enter to add a keyword.";
 /** Under the box once a keyword is chosen: a second keyword widens the search (any of them), which people don't expect. */
 export const KEYWORDS_ANY_HINT = "Matches any of these keywords.";
 
@@ -32,9 +32,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   /** For a field outside its form (the phone keyword box). */
   form?: string;
   /**
-   * With `form` (the jobs page): on wide screens, where the results sit beside the filters and there is no Search
-   * button, a keyword added or removed updates them like any other filter. On phones the box has its own Search
-   * button, so adding a keyword only adds it.
+   * With `form` (the jobs page): removing a keyword of the search on the page, or ticking "In job titles only",
+   * searches again. Adding one never does: that waits for the Search button (or Enter on the empty box).
    */
   searchOnChange?: boolean;
   /** Shows "In job titles only" under the field (checked or not); undefined hides it. */
@@ -52,6 +51,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   // What was typed while the search this field started was loading (see `refocus`).
   const [text, setText] = useState(() => (refocus && refocus.id === id && Date.now() <= refocus.until ? refocus.text : ""));
   const hintId = useId();
+  // Said to screen readers when a keyword is added or removed.
+  const [said, setSaid] = useState("");
   // False in the server's HTML and until the page's scripts have taken over the field: until then the
   // box itself is sent as a keyword, so a search typed early (a slow phone, or no JavaScript) still counts.
   // Whatever was typed before then is taken over, so the box isn't emptied when the scripts take over.
@@ -72,9 +73,8 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
     if (Date.now() <= until) (document.getElementById(id) as HTMLInputElement | null)?.focus();
   }, [id]);
 
-  function notify(added: boolean) {
-    // Adding on a phone or tablet: no search until Search is pressed (or Enter on the empty box).
-    if (added && form && !window.matchMedia("(min-width: 1024px)").matches) return;
+  /** After a keyword that is part of the search on the page is removed: the results follow. */
+  function notify() {
     const typing = document.activeElement?.id === id;
     // After React has written the new value, let the form know it changed. A field outside its form
     // (the jobs page's keyword box) sends that form itself: the change event can't reach it.
@@ -89,12 +89,13 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
     setText("");
     if (!more.length) return;
     setChips([...chips, ...more].slice(0, 8));
-    // A form that searches as its fields change (the jobs page's filters) searches again.
-    notify(true);
+    setSaid(`${more.join(", ")} added`);
   }
   function remove(k: string) {
     setChips(chips.filter((c) => c !== k));
-    notify(false);
+    setSaid(`${k} removed`);
+    // One added since the last search was never searched: the results don't change.
+    if (start.includes(k)) notify();
   }
 
   const chipList = chips.length ? (
@@ -129,8 +130,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
               const more = parts.map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => s && !chips.some((c) => c.toLowerCase() === s.toLowerCase()));
               if (more.length) {
                 setChips([...chips, ...more].slice(0, 8));
-                // A form that searches as its fields change searches again, as when Enter adds a keyword.
-                notify(true);
+                setSaid(`${more.join(", ")} added`);
               }
               setText(last.trimStart());
             } else setText(text ? v : v.trimStart());
@@ -138,7 +138,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
             if (refocus?.id === id) refocus.text = (e.target as HTMLInputElement).value;
           }}
           onKeyDown={(e) => {
-            if (e.key === "Backspace" && !text && chips.length) { setChips(chips.slice(0, -1)); notify(false); }
+            if (e.key === "Backspace" && !text && chips.length) remove(chips[chips.length - 1]);
             // Enter adds what is typed as a keyword; on an empty field it sends the form.
             if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}
@@ -161,10 +161,10 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       <input type="hidden" id={`${id}-value`} name={name} value={value} form={form} data-autosubmit="true" />
       {chipsBelow ? chipList : null}
       {/* Directly under the box: how to give several keywords; then "In job titles only". */}
-      {/* The short hint stays on one line (the home search's column is exactly its width on small laptops). */}
-      <p id={hintId} className={`${hintClassName} whitespace-nowrap`}>
-        {chips.length ? KEYWORDS_ANY_HINT : KEYWORD_HINT}
+      <p id={hintId} className={hintClassName}>
+        {chips.length > 1 ? KEYWORDS_ANY_HINT : KEYWORD_HINT}
       </p>
+      <p role="status" className="sr-only">{said}</p>
       {titleOnly !== undefined ? (
         <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-sm text-ink">
           <input

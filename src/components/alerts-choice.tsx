@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { EARLY_ACCESS_BUTTON } from "@/lib/early-access-copy";
+import { EARLY_ACCESS_BUTTON, TRIAL_NOTE } from "@/lib/early-access-copy";
 import { siteConfig } from "@/lib/site";
-import { PLAN_GRID, PlanCard, PremiumBadge } from "./premium-card";
+import { PLAN_GRID, MemberAction, MemberBadge, MemberNote, PlanCard, PremiumBadge } from "./premium-card";
 import { WeeklyFormNote } from "./token-forms";
 import { TrackedLink } from "./tracking";
 
@@ -26,19 +26,19 @@ export function AlertsChoice({ weeklyHref, trialHref, source, onBand = false, we
           plan="free"
           id={weeklyForm ? "alert-signup" : undefined}
           className="max-md:order-2"
-          action={weeklyForm ?? <Link href={weeklyHref} className="btn btn-outline w-full">Get the weekly email</Link>}
+          action={weeklyForm ?? <Link href={weeklyHref} className="btn btn-outline w-full">Get the free weekly email</Link>}
           note={weeklyForm ? <WeeklyFormNote /> : "Unsubscribe any time."}
         />
         <PlanCard
           plan="premium"
           className="max-md:order-1"
-          badge={<PremiumBadge>{BILLING_LIVE ? `${p.trialDays} days free` : "Coming soon"}</PremiumBadge>}
+          badge={BILLING_LIVE ? <MemberBadge>{p.trialDays} days free</MemberBadge> : <PremiumBadge>Coming soon</PremiumBadge>}
           action={
-            <TrackedLink href={trialHref} event="premium_cta_click" source={source} className="btn btn-gold w-full">
+            <MemberAction><TrackedLink href={trialHref} event="premium_cta_click" source={source} className="btn btn-gold w-full">
               {BILLING_LIVE ? `Try ${p.name} free for ${p.trialDays} days` : EARLY_ACCESS_BUTTON}
-            </TrackedLink>
+            </TrackedLink></MemberAction>
           }
-          note={BILLING_LIVE ? "Card needed. Cancel in the trial and pay nothing." : `${p.trialDays}-day free trial at launch.`}
+          note={BILLING_LIVE ? <MemberNote>{TRIAL_NOTE}</MemberNote> : `${p.trialDays}-day free trial at launch.`}
         />
       </div>
     </div>

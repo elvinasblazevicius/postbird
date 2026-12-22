@@ -52,11 +52,12 @@ export async function feedbackAction(_prev: FeedbackState, form: FormData): Prom
   let emailIt = true;
   try {
     const [seen] = await sql<{ same: boolean; today: number }[]>`
-      select exists (select 1 from feedback where message = ${message} and created_at > now() - interval '30 days') as same,
-             (select count(*)::int from feedback where created_at > now() - interval '1 day') as today`;
-    spam = spamScore({ message: body, openMs: Number.isFinite(openMs) ? openMs : null, repeated: seen.same }) >= SPAM_FROM;
+      select exists (select 1 from feedback where message = ${message} and email is distinct from ${email || null} and created_at > now() - interval '30 days') as same,
+             (select count(*)::int from feedback where created_at > now() - interval '1 day'
+                and not coalesce((to_jsonb(feedback)->>'spam')::boolean, false)) as today`;
+    spam = spamScore({ message: body, openMs: Number.isFinite(openMs) ? openMs : null, repeated: seen.same, billing: topicKey === "billing" }) >= SPAM_FROM;
     // A flood from many connections: the messages are all in Admin, the inbox gets the day's first ones.
-    emailIt = !spam && seen.today < MAX_EMAILED_A_DAY;
+    emailIt = !spam && (seen.today < MAX_EMAILED_A_DAY || topicKey === "billing");
     await sql`insert into feedback (kind, message, email, page, display_name, quote_ok, spam) values (${kind}, ${message}, ${email || null}, ${page}, ${displayName}, ${quoteOk}, ${spam})`
       .catch(async (e: Error) => {
         // Before migration 070 is applied (the scheduled job applies it, minutes around the deploy).

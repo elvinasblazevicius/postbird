@@ -32,7 +32,7 @@ import { alertEmail, alertListing, CV_MATCHES_LISTED, SAVED_REMINDER_DAYS, saved
 import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import { closedMatches, cvMatchedJobs, filtersFromQuery, jobsUrl, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
 import { sameVacancyKey } from "@/lib/vacancy-key";
-import { GOOD, MAX_CV_MATCHES } from "@/lib/matching/score";
+import { GOOD } from "@/lib/matching/score";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
 
@@ -524,8 +524,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
     for (const r of await sql<(Parameters<typeof sameVacancyKey>[0] & { s: number })[]>`
       select a.subscriber_id::int as s, j.title, o.name as org_name, j.country_code, j.city, j.location_text, j.deadline::text as deadline
       from alert_jobs_sent a join jobs j on j.id = a.job_id left join organizations o on o.id = j.organization_id
-      where a.subscriber_id = any(${due.map((d) => d.id)}) and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)
-        and a.sent_at > now() - interval '120 days'`) {
+      where a.subscriber_id = any(${due.map((d) => d.id)}) and (j.deadline is null or j.deadline >= (now() at time zone ${OPEN_DAY_ZONE})::date)`) {
       if (!sentCopies.has(r.s)) sentCopies.set(r.s, new Set());
       sentCopies.get(r.s)!.add(sameVacancyKey(r));
     }
@@ -574,7 +573,8 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
         // builds the same keys again, see alertKey).
         const listed = done.flatMap((o) => {
           const l = alertListing(o.groups, o.cv);
-          return [...l.search, ...l.cv].map((j) => [o.sub.id, Number(j.id)] as const);
+          // The reminded ones too: they were left out of the lists above for it, and must not come as "new" tomorrow.
+          return [...l.search, ...l.cv, ...o.reminders].map((j) => [o.sub.id, Number(j.id)] as const);
         });
         const reminded = done.flatMap((o) => o.reminders.map((j) => [o.sub.id, Number(j.id)] as const));
         await transaction(async (tx) => {
@@ -663,7 +663,7 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
             // Every open vacancy that fits and no email has listed yet, best first, whenever it was posted: a new CV's
             // matches are mostly in vacancies already open, and matching can finish after the vacancy's own email.
             // The same score as the account page's list, so the email never says "none fits" about one shown there.
-            const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: MAX_CV_MATCHES, minScore: GOOD, excludeDemo: true }));
+            const fits = unsent(sub.id, await cvMatchedJobs(sub.id, { limit: CV_MATCHES_LISTED * 5, minScore: GOOD, excludeDemo: true, toEmail: true }));
             if (fits.length) cv = { label: "Best fits for your CV", url: absoluteUrl("/account/matches"), jobs: fits.slice(0, CV_MATCHES_LISTED), total: fits.length };
           }
           // A saved vacancy in today's reminder isn't listed again below it (and doesn't count as new there).
@@ -742,6 +742,11 @@ export async function runSavedReminders(): Promise<{ sent: number; failed: numbe
           update saved_jobs sj set reminded_at = now()
           from unnest(${done.map((x) => x[0])}::bigint[], ${done.map((x) => x[1])}::bigint[]) as t(s, j)
           where sj.subscriber_id = t.s and sj.job_id = t.j`;
+        // Told about once: no later alert lists them as new.
+        await sql`
+          insert into alert_jobs_sent (subscriber_id, job_id)
+          select t.s, t.j from unnest(${done.map((x) => x[0])}::bigint[], ${done.map((x) => x[1])}::bigint[]) as t(s, j)
+          where exists (select 1 from jobs where id = t.j) on conflict do nothing`;
       }
     }
     return { sent, failed };

@@ -231,7 +231,7 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
             <span className="min-w-0 line-clamp-2 font-semibold text-slate">
               {job.org_short && job.org_short !== job.org_name ? <><span className="sm:hidden" title={job.org_name}>{job.org_short}</span><span className="max-sm:hidden">{orgDisplayName(job.org_name, job.org_short)}</span></> : orgDisplayName(job.org_name, job.org_short)}
             </span>
-          ) : null}
+          ) : <span className="text-slate">Employer not named</span>}
           {isNew ? <span className="rounded-full bg-tint px-2.5 py-0.5 text-xs font-bold leading-5 text-accent">New</span> : null}
           {job.is_demo ? <Tag tone="demo">Demo data</Tag> : null}
         </p>

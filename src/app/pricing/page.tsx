@@ -1,4 +1,4 @@
-import { PlanCard, PremiumBadge } from "@/components/premium-card";
+import { MemberAction, MemberBadge, MemberNote, PlanCard, PremiumBadge } from "@/components/premium-card";
 import { PlanTiles, PlanTrialLink } from "@/components/plan-pick";
 import { Testimonials } from "@/components/testimonials";
 import type { Metadata } from "next";
@@ -10,6 +10,7 @@ import { Breadcrumbs } from "@/components/page-header";
 import { TrackedLink } from "@/components/tracking";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { CARD_STATEMENT_LINE, EARLY_ACCESS_BUTTON, earlyAccessLine, ONE_TRIAL_RULE, TAX_LINE, UNCONFIRMED_CANCEL_DAYS } from "@/lib/early-access-copy";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { siteConfig } from "@/lib/site";
 import { closingWithinWeekShare } from "@/lib/jobs";
 
@@ -70,8 +71,7 @@ export default async function PricingPage() {
         [
           "What's in the free weekly email?",
           <>
-            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save as many searches as
-            you like: on the jobs page, choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
+            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save up to {MAX_SAVED_SEARCHES} searches: on the jobs page, choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
             card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
         ],
@@ -132,7 +132,7 @@ export default async function PricingPage() {
             <p className="mt-3 max-w-xl leading-relaxed text-tint-ink sm:text-lg">
               {siteConfig.freeWeeklyEmail
                 ? BILLING_LIVE
-                  ? `Search and every filter are free. ${p.name} emails you new matches every day, shows which vacancies fit your CV and what's missing, and reminds you before saved ones close, so you apply early.`
+                  ? `Search is free. ${p.name} emails you new matches every day.`
                   : `Search and every filter are free. ${p.name}, launching soon, adds daily matches, AI matching to your CV and deadline reminders.`
                 : `Every vacancy, search and filter is free. Paid email alerts${BILLING_LIVE ? "" : ", launching soon,"} bring new matches to your inbox so you don't have to keep checking.`}
             </p>
@@ -150,7 +150,7 @@ export default async function PricingPage() {
                   </div>
                 ) : null}
                 {cov ? (
-                  <div className="max-w-[15rem]">
+                  <div>
                     <dt className="sr-only">Organizations covered</dt>
                     <dd>
                       <span className="block font-display text-2xl font-semibold text-ink">{cov.count}</span>
@@ -166,6 +166,10 @@ export default async function PricingPage() {
 
       {/* The free plan on the left on wide screens, Premium on the right; on phones Premium comes first. The two cards share
           their rows (premium-card.tsx), so prices, buttons and every feature stand level. */}
+      {/* Phones and small tablets: Premium comes first, so the free way in is said at once, as on the home page. */}
+      <p className="wrap relative -mt-10 pb-12 text-sm text-tint-ink md:hidden">
+        Prefer free? <Link href="/jobs?alert=1#search-alert" className="font-semibold text-accent underline underline-offset-2">Get the weekly email, no card needed</Link>
+      </p>
       <div className="wrap relative -mt-10 grid gap-6 pb-12 md:grid-cols-2 md:gap-y-0" id="plans">
         <PlanCard
           plan="premium"
@@ -174,27 +178,19 @@ export default async function PricingPage() {
           headingId="plan-premium"
           headingLevel={2}
           className="md:order-2"
-          badge={BILLING_LIVE ? (
-            <>
-              <PremiumBadge data-premium-promo="">{p.trialDays} days free</PremiumBadge>
-              <span data-premium-only="" className="rounded-full bg-[#d8f5e3] px-2.5 py-0.5 text-xs font-bold text-[#0f5132]">Your current plan</span>
-            </>
-          ) : <PremiumBadge>Launching soon</PremiumBadge>}
+          badge={BILLING_LIVE ? <MemberBadge>{p.trialDays} days free</MemberBadge> : <PremiumBadge>Launching soon</PremiumBadge>}
           // The plan is picked here and carried to the trial form (?plan=), where it is preselected.
           price={BILLING_LIVE ? <PlanTiles /> : undefined}
           action={BILLING_LIVE ? (
-            <>
-              <div data-premium-promo=""><PlanTrialLink source="pricing" label={`Try ${p.name} free for ${p.trialDays} days`} /></div>
-              <Link data-premium-only="" href="/account" className="btn w-full bg-white text-ink hover:bg-[#e8eefc]">Manage your alerts and plan</Link>
-            </>
+            <MemberAction><PlanTrialLink source="pricing" label={`Try ${p.name} free for ${p.trialDays} days`} /></MemberAction>
           ) : (
             <TrackedLink href="/pricing/trial" event="premium_cta_click" source="pricing" className="btn btn-gold w-full">{EARLY_ACCESS_BUTTON}</TrackedLink>
           )}
           note={BILLING_LIVE ? (
-            <div data-premium-promo="">
+            <MemberNote>
               <p className="font-medium text-white">Secure checkout by Stripe. Refund within 14 days.</p>
               <p className="mt-1">{trialLine}</p>
-            </div>
+            </MemberNote>
           ) : earlyAccessLine()}
         />
         <PlanCard
@@ -207,8 +203,8 @@ export default async function PricingPage() {
           // In a tile like Premium's plan tiles, so the two cards' prices sit level.
           price={
             <div className="mt-6 rounded-xl bg-mist p-3.5 ring-1 ring-rule">
-              <p className="text-sm font-medium text-slate">Free plan</p>
-              <p className="mt-1.5"><span className="font-display text-3xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card, no time limit</span></p>
+              <p className="text-sm font-medium text-slate">Always free</p>
+              <p className="mt-1.5"><span className="font-display text-3xl font-semibold leading-none text-ink">$0</span><span className="mt-1 block text-sm text-slate">No card needed</span></p>
             </div>
           }
           action={

@@ -15,8 +15,7 @@ const initial: FeedbackState = { status: "idle", message: "" };
  *
  * It never sits on the page's content:
  *  - wide screens (1376px and up) have a margin beside the content, and it stands in it;
- *  - laptops (1024px to 1375px) have only a 24px gutter, so it is docked at the screen's edge with that
- *    much showing, and slides fully into view when pointed at or focused;
+ *  - laptops (1024px to 1375px) have only a 24px gutter, so it is a flat tab of that width on the screen's edge;
  *  - phones and tablets have no room at all, so it stays out of the way until the visitor scrolls up or
  *    reaches the end of the page (the footer leaves room for it there).
  * Out of the way, it is still in the tab order and shows itself when it takes the keyboard's focus.
@@ -108,10 +107,10 @@ export function FeedbackButton() {
         aria-expanded={open}
         aria-label="Contact us"
         title="Contact us"
-        // Laptops: docked at the edge, 24px showing (the page's gutter); fully in view when pointed at, focused or open.
-        className={`grid h-10 w-10 place-items-center rounded-full border border-field bg-paper text-ink shadow-[0_2px_8px_rgba(11,31,58,0.16)] transition-transform duration-150 hover:border-accent hover:text-accent lg:max-[1375.98px]:translate-x-4 lg:max-[1375.98px]:hover:-translate-x-2 lg:max-[1375.98px]:focus-visible:-translate-x-2 ${open ? "lg:max-[1375.98px]:!-translate-x-2" : ""}`}
+        // Laptops: a flat tab on the screen's edge, as wide as the page's gutter, so it never covers the page.
+        className={`grid h-10 w-10 place-items-center rounded-full border border-field bg-paper text-ink shadow-[0_2px_8px_rgba(11,31,58,0.16)] hover:border-accent hover:text-accent lg:max-[1375.98px]:h-11 lg:max-[1375.98px]:w-6 lg:max-[1375.98px]:rounded-l-lg lg:max-[1375.98px]:rounded-r-none lg:max-[1375.98px]:border-r-0`}
       >
-        <svg viewBox="0 0 20 20" className={`h-[18px] w-[18px] transition-transform duration-150 lg:max-[1375.98px]:-translate-x-2 lg:max-[1375.98px]:group-hover/fb:translate-x-0 lg:max-[1375.98px]:group-focus-within/fb:translate-x-0 ${open ? "lg:max-[1375.98px]:!translate-x-0" : ""}`} aria-hidden="true"><path d="M3 5h14v10H3z M3.4 5.6 10 10.8l6.6-5.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+        <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] lg:max-[1375.98px]:h-4 lg:max-[1375.98px]:w-4" aria-hidden="true"><path d="M3 5h14v10H3z M3.4 5.6 10 10.8l6.6-5.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
       </button>
     </div>
   );

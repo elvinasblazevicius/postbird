@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { BILLING_LIVE } from "@/lib/billing/live";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { siteConfig } from "@/lib/site";
 import { TrackedLink } from "./tracking";
 
@@ -11,16 +13,18 @@ import { TrackedLink } from "./tracking";
  */
 export type PlanFeature = { key: string; free: string | null; premium: string };
 
+const MANY_SEARCHES = `Up to ${MAX_SAVED_SEARCHES} saved searches`;
+
 export function planFeatures(): PlanFeature[] {
   return [
     // Premium members choose daily or weekly on their account page (FrequencyForm).
     { key: "alerts", free: "Weekly job alerts", premium: "Daily or weekly job alerts" },
     { key: "search", free: "All vacancies and filters", premium: "All vacancies and filters" },
-    { key: "searches", free: "Unlimited saved searches", premium: "Unlimited saved searches" },
+    { key: "searches", free: MANY_SEARCHES, premium: MANY_SEARCHES },
     // The free check exists once Premium can be bought (FREE_CHECK.enabled).
-    { key: "cv", free: BILLING_LIVE ? "One AI check of your CV" : null, premium: "AI matches new jobs to your CV" },
+    { key: "cv", free: BILLING_LIVE ? "One-time AI match to your CV" : null, premium: "AI matches new jobs to your CV" },
     { key: "reminders", free: null, premium: "Reminders before saved jobs close" },
-    { key: "noads", free: null, premium: "No ads" },
+    { key: "noads", free: null, premium: "Ad-free" },
   ];
 }
 
@@ -90,10 +94,10 @@ export function PlanCard({ plan, title, badge, price, action, note, actionFirst 
       {/* Premium: a soft light in the corner, so the card reads as the richer option. */}
       {dark ? <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[#1D5BFF] opacity-40 blur-3xl" /> : null}
       <div className="relative flex flex-wrap items-center justify-between gap-2">
-        <H id={headingId} className="font-display text-2xl font-semibold leading-[1.2] sm:text-[1.75rem]">{title ?? (dark ? p.name : "Free")}</H>
+        <H id={headingId} className="font-display text-2xl font-semibold leading-[1.2] sm:text-[1.75rem]">{title ?? (dark ? p.name : "Free plan")}</H>
         {badge}
       </div>
-      <div className="relative">{priceBlock}</div>
+      <div className="relative grid">{priceBlock}</div>
       {actionFirst ? actionBlock : null}
       <ul className={`relative mt-4 grid grid-cols-[minmax(0,1fr)] border-t pt-3 md:row-span-6 md:grid-rows-subgrid ${dark ? "border-white/15" : "border-rule"} ${large ? "text-base" : "text-[0.95rem]"}`}>
         {planFeatures().map((f) => {
@@ -111,6 +115,26 @@ export function PlanCard({ plan, title, badge, price, action, note, actionFirst 
     </section>
   );
 }
+
+/** For a card members see too: the trial offer for everyone else, "Manage…" for them, and what the badge says to each. */
+export function MemberBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <PremiumBadge data-premium-promo="">{children}</PremiumBadge>
+      <span data-premium-only="" className="rounded-full bg-[#d8f5e3] px-2.5 py-0.5 text-xs font-bold text-[#0f5132]">Your current plan</span>
+    </>
+  );
+}
+export function MemberAction({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <div data-premium-promo="">{children}</div>
+      <Link data-premium-only="" href="/account" className="btn w-full bg-white text-ink hover:bg-[#e8eefc]">Manage your alerts and plan</Link>
+    </>
+  );
+}
+/** Small print members don't need. (The empty span keeps its row in the card: a wrapper holding only a promotion is dropped, globals.css.) */
+export const MemberNote = ({ children }: { children: React.ReactNode }) => <><div data-premium-promo="">{children}</div><span aria-hidden="true" /></>;
 
 /** The gold tag on the Premium card. */
 export const PremiumBadge = ({ children, ...data }: { children: React.ReactNode; [data: `data-${string}`]: string | undefined }) => (

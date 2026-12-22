@@ -17,6 +17,7 @@ import { FilterForm, type HideOption } from "./search-forms";
 import { TrackedLink } from "./tracking";
 import { FreeWeeklyForm, WeeklyFormNote } from "./token-forms";
 import { EditAlertBar, SaveSearchButton } from "./account-forms";
+import { TRIAL_NOTE, trialHref } from "@/lib/early-access-copy";
 import { describeSearch } from "@/lib/saved-searches";
 import { alertButtonTitle } from "@/lib/alert-title";
 import { TrackOnMount } from "./tracking";
@@ -183,12 +184,12 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
  * The keyword box of the jobs pages' filter form (its field and button belong to that form through
  * the `form` attribute, so the keyword and the filters are sent together whichever button is used,
  * and there is only one keyword field). Phones: a box of its own above the folded Filters panel,
- * with a Search button, searching as keywords are added or removed. From the `lg` breakpoint up:
- * the "What" field at the top of the filter column, as one of its fields.
+ * with a Search button beside it. From the `lg` breakpoint up: the "What" field at the top of the
+ * filter column, with Search under it. Adding a keyword waits for that button (or Enter on the empty box).
  */
 function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }) {
   return (
-    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:mb-4 lg:block lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:mb-4 lg:flex-col lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
       <div className="min-w-0 flex-1">
         <KeywordField
           id={`${formId}-q`}
@@ -204,7 +205,7 @@ function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }
           chipsBelow
         />
       </div>
-      <button type="submit" form={formId} className="btn btn-primary self-start lg:hidden">Search</button>
+      <button type="submit" form={formId} className="btn btn-primary self-start lg:self-stretch">Search</button>
     </div>
   );
 }
@@ -237,13 +238,13 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
         </span>
       </summary>
       {/* What the email will hold, once above both plans. */}
-      <p className="mb-3 max-w-3xl text-[0.95rem] text-ink">
+      <p className="mb-3 text-[0.95rem] text-ink">
         {hasFilters && label ? <>New vacancies for this search: <strong>{label}</strong></>
           : hasFilters ? "New vacancies for this search."
             : "All new vacancies. To get only the ones that fit you, set keywords or filters on this page first."}
       </p>
       {/* The two plans side by side (premium-card.tsx), each card for who sees it: no pop-up, no pressure. */}
-      <div className={`max-w-3xl ${BILLING_LIVE ? PLAN_GRID : "grid gap-3"}`}>
+      <div className={BILLING_LIVE ? PLAN_GRID : "grid gap-3"}>
         {/* A member signed in on this browser: one button adds this search to their alerts. */}
         <div data-signed-in-only="" data-premium-only="" data-save-search="" className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
           <p className="font-display text-xl font-bold text-ink">Add to your alerts</p>
@@ -257,19 +258,19 @@ function SearchAlertPanel({ search, label, hasFilters, title, open }: { search: 
           <Link href={`/account/login?next=${encodeURIComponent(`/jobs${search ? `?${search}&alert=1` : "?alert=1"}#search-alert`)}`} className="btn btn-primary mt-3">Sign in</Link>
         </div>
         {/* Signed in without a plan: the same Free card, with "Add this search" in place of the sign-up. */}
-        <PlanCard plan="free" title="Free plan" data-premium-promo="" data-signed-in-only="" action={<div className="[&_button]:w-full"><SaveSearchButton key={search} search={search} /></div>} />
-        <PlanCard plan="free" title="Free plan" data-premium-promo="" data-signed-out-only="" action={<FreeWeeklyForm compact source="search-inline" search={search} />} note={<WeeklyFormNote />} />
+        <PlanCard plan="free" data-premium-promo="" data-signed-in-only="" action={<div className="[&_button]:w-full"><SaveSearchButton key={search} search={search} /></div>} />
+        <PlanCard plan="free" data-premium-promo="" data-signed-out-only="" action={<FreeWeeklyForm compact source="search-inline" search={search} />} note={<WeeklyFormNote />} />
         {BILLING_LIVE ? (
           <PlanCard
             plan="premium"
             data-premium-promo=""
             badge={<PremiumBadge>{p.trialDays} days free</PremiumBadge>}
             action={
-              <TrackedLink href={`/pricing/trial?search=${encodeURIComponent(search)}`} event="premium_cta_click" source="search-alert-panel" className="btn btn-gold w-full">
+              <TrackedLink href={`${trialHref("monthly")}&search=${encodeURIComponent(search)}`} event="premium_cta_click" source="search-alert-panel" className="btn btn-gold w-full">
                 Try {p.name} free for {p.trialDays} days
               </TrackedLink>
             }
-            note="Card needed. Cancel in the trial and pay nothing."
+            note={TRIAL_NOTE}
           />
         ) : null}
       </div>
@@ -437,7 +438,7 @@ export async function JobsBrowser({
         {/* One filter form for every screen; CSS alone decides where it shows, so nothing jumps while the page loads.
             From lg up: a sticky column that scrolls on its own. Below: the keyword box, then a card with the folded
             Filters panel (globals.css shows it while the disclosure before it is open) and the filters in use as chips. */}
-        <div className="filter-scroll lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-1 lg:pr-2">
+        <div className="filter-scroll lg:scroll-pt-12 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-1 lg:pr-2">
           {/* Wide screens: the column's title, with the one link that clears the search and every filter. It stays at the
               column's top while the filters scroll. (Phones have the folded Filters panel, with its own Clear link.) */}
           <div className="sticky top-0 z-10 mb-2 flex min-h-8 items-baseline justify-between gap-3 bg-[var(--page)] pb-1 max-lg:hidden">
@@ -447,6 +448,14 @@ export async function JobsBrowser({
             ) : null}
           </div>
           <KeywordBox key={`k:${formKey}`} filters={filters} formId={FORM_ID} />
+          {/* Filters read out of the typed words ("internship belgium"): no box below is ticked for them, so they are
+              named here, each removable on its own. (Phones list every filter in use under the Filters panel.) */}
+          {chips.some((c) => c.fromSearch) ? (
+            <div className="mb-4 max-lg:hidden">
+              <p className="text-sm text-slate">Understood from your words:</p>
+              <ul className="mt-1.5 flex flex-wrap gap-2">{chips.filter((c) => c.fromSearch).map((c) => <li key={c.label}><ChipLink chip={c} /></li>)}</ul>
+            </div>
+          ) : null}
           {/* Tinted and outlined in the accent colour, so on a phone it reads as the way to narrow the list; plain while open. */}
           <div className="max-lg:rounded-xl max-lg:border-2 max-lg:border-accent/50 max-lg:bg-tint max-lg:has-[>details[open]]:border-rule max-lg:has-[>details[open]]:bg-paper">
             <details data-mobile-filters="" data-panel-for={FORM_ID} className="group/panel lg:hidden" open={false}>
