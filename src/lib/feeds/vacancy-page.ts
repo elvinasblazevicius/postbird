@@ -326,11 +326,35 @@ export function factsFromPdfText(title: string, text: string): PageFacts | null 
 
 /** The page's main content: without scripts, styles, navigation, header, footer, side bars and forms. */
 export function mainContentHtml(html: string): string {
-  let h = html.replace(/<(script|style|noscript|template|svg|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, " ");
-  const main = h.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ?? h.match(/<article\b[\s\S]*?<\/article>/i)?.[0];
-  if (main) h = main;
-  else h = h.match(/<body\b[\s\S]*<\/body>/i)?.[0] ?? h;
-  return h.slice(0, 200_000);
+  const h = withoutElements(html, ["script", "style", "noscript", "template", "svg", "nav", "header", "footer", "aside", "form"]);
+  const main = firstElement(h, "main") ?? firstElement(h, "article") ?? firstElement(h, "body") ?? h;
+  return main.slice(0, 200_000);
+}
+
+/** The page without these elements and what is in them. One pass, so a page with thousands of unclosed tags can't hold up the import. */
+function withoutElements(html: string, names: string[]): string {
+  const lower = html.toLowerCase();
+  const open = new RegExp(`<(${names.join("|")})\\b`, "g");
+  const unclosed = new Set<string>();
+  let out = "", from = 0;
+  for (let m = open.exec(lower); m; m = open.exec(lower)) {
+    if (unclosed.has(m[1])) continue;
+    const end = lower.indexOf(`</${m[1]}>`, m.index);
+    if (end < 0) { unclosed.add(m[1]); continue; }
+    out += `${html.slice(from, m.index)} `;
+    from = open.lastIndex = end + m[1].length + 3;
+  }
+  return out + html.slice(from);
+}
+
+/** The first element of this name, from its opening tag to its closing one (the page's last one for <body>). */
+function firstElement(html: string, name: string): string | null {
+  const lower = html.toLowerCase();
+  const start = lower.search(new RegExp(`<${name}\\b`));
+  if (start < 0) return null;
+  const close = `</${name}>`;
+  const end = name === "body" ? lower.lastIndexOf(close) : lower.indexOf(close, start);
+  return end > start ? html.slice(start, end + close.length) : null;
 }
 
 export function factsFromText(title: string, url: string, html: string): PageFacts | null {

@@ -30,7 +30,7 @@ export const EMBLEM_NAME_RE = [
   "red ?cross", "red ?crescent", "red crystal", "icrc", "ifrc",
   "croix[- ]?rouge", "croissant[- ]?rouge", "cruz roja", "media luna roja", "cruz vermelha", "crescente vermelho",
   "croce rossa", "rote[sn]? ?kreuz", "rode ?kruis", "r[oøö]da? ?kors", "r[oøö]de ?kors", "punainen risti", "czerwony krzy",
-  "crveni kri", "[čc]erven[ýy] k[řr]", "kızılay", "kizilay", "creu roja", "palang merah", "bulan sabit merah", "crucea ro[șşs]ie", "v[öo]r[öo]skereszt", "red star of david", "raudonasis kry", "punane rist", "sarkanais krusts", "чырвон|красн(ый|ого) крест|червон(ий|ого) хрест", "赤十字|红十字|紅十字|적십자", "الهلال الأحمر|الصليب الأحمر", "ερυθρός σταυρός", "gurutze gorria", "magen david adom",
+  "crveni kri", "[čc]erven[ýy] k[řr]", "kızılay", "kizilay", "creu roja", "palang merah", "bulan sabit merah", "crucea ro[șşs]ie", "v[öo]r[öo]skereszt", "red star of david", "raudonasis kry", "punane rist", "sarkanais krusts", "чырвон(ы|ага) крыж", "красн(ый|ого) крест|червон(ий|ого) хрест", "赤十字|红十字|紅十字|적십자", "الهلال الأحمر|الصليب الأحمر", "ερυθρός σταυρός", "gurutze gorria", "magen david adom",
 ].join("|");
 
 /** Websites of the same organizations (icrc.org, ifrc.org and national societies' sites). */

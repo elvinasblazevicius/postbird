@@ -1,8 +1,8 @@
 /**
  * Saved searches for email alerts. A saved search is the query string of a
  * /jobs URL (e.g. "q=data&region=africa"); "" means every new vacancy.
- * Free (weekly) and paid (daily) alerts use all of a subscriber's searches; there is no limit
- * to explain, only a hidden safety cap (MAX_SAVED_SEARCHES).
+ * Free (weekly) and paid (daily) alerts use all of a subscriber's searches; both keep up
+ * to MAX_SAVED_SEARCHES.
  */
 import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { categoryBySlug } from "@/config/categories";
@@ -17,7 +17,7 @@ export { ALERT_NAME_MAX, cleanAlertName } from "@/lib/alert-name";
 
 /**
  * A safety cap against abuse, the same for everyone and never advertised: saved searches are
- * otherwise unlimited, free or paid (database trigger, migration 041).
+ * the same free or paid (database trigger, migration 041).
  */
 export { MAX_SAVED_SEARCHES };
 
@@ -106,7 +106,10 @@ export function searchFromSignupForm(form: FormLike): string {
     for (const [key, field] of Object.entries(WATCH_FIELDS)) {
       // The location and the organization may each be several (one field each).
       for (const raw of key === "where" || key === "org" ? form.getAll(field).slice(0, 10) : [form.get(field)]) {
-        const v = String(raw ?? "").trim().slice(0, 120);
+        let v = String(raw ?? "").trim();
+        // Too long: whole keywords are dropped from the end, never half of one.
+        while (v.length > 120 && v.includes(",")) v = v.slice(0, v.lastIndexOf(",")).trim();
+        v = v.slice(0, 120);
         if (v) p.append(key, v);
       }
     }

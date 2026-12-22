@@ -5,10 +5,13 @@ import { splitKeywords } from "@/lib/keywords";
 
 
 /**
- * A field that searched while the cursor was in it: the jobs page then rebuilds its filter form from the new
- * address, which replaces this field, so the new one takes the cursor back, with whatever was typed meanwhile.
+ * A field that searched (a searched keyword was removed): the jobs page then rebuilds its filter form from the new
+ * address, which replaces this field. The new one takes over what was typed and added meanwhile, and the cursor.
  */
-let refocus: { id: string; text: string; until: number } | null = null;
+let carry: { id: string; text: string; added: string[]; focus: boolean; until: number } | null = null;
+const carried = (id: string) => (carry && carry.id === id && Date.now() <= carry.until ? carry : null);
+/** Most keywords one search can hold (splitKeywords). */
+const MAX_KEYWORDS = 8;
 
 /**
  * The "What" field with several keywords: type one and press comma or Add, and it becomes a chip
@@ -42,14 +45,22 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   chipsBelow?: boolean;
   label?: string;
   labelClassName?: string;
-  /** The classes of the "separate with commas" hint, shown directly under the box. */
+  /** The classes of the hint, shown directly under the box. */
   hintClassName?: string;
 }) {
   const start = splitKeywords(defaultValue);
   // Every keyword is a chip, also a single one, so the field is always free for the next.
-  const [chips, setChips] = useState<string[]>(start);
-  // What was typed while the search this field started was loading (see `refocus`).
-  const [text, setText] = useState(() => (refocus && refocus.id === id && Date.now() <= refocus.until ? refocus.text : ""));
+  const [chips, setChipsNow] = useState<string[]>(() => [...new Set([...start, ...(carried(id)?.added ?? [])])].slice(0, MAX_KEYWORDS));
+  const [text, setTextNow] = useState(() => carried(id)?.text ?? "");
+  // While a search this field started is loading, the next field needs to know both (see `carry`).
+  function setChips(next: string[]) {
+    setChipsNow(next);
+    if (carry?.id === id) carry.added = next.filter((k) => !start.includes(k));
+  }
+  function setText(next: string) {
+    setTextNow(next);
+    if (carry?.id === id) carry.text = next;
+  }
   const hintId = useId();
   // Said to screen readers when a keyword is added or removed.
   const [said, setSaid] = useState("");
@@ -60,26 +71,29 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
   const inputRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     const typed = inputRef.current?.value ?? "";
-    if (typed) setText((t) => t || typed);
+    if (typed) setTextNow((t) => t || typed);
     setHydrated(true);
   }, []);
   const value = [...chips, text.trim()].filter(Boolean).join(", ");
 
-  // Takes the cursor back after the search it started rebuilt the form (see `refocus`).
+  // Takes the cursor back after the search it started rebuilt the form (see `carry`).
   useEffect(() => {
-    if (!refocus || refocus.id !== id) return;
-    const { until } = refocus;
-    refocus = null;
-    if (Date.now() <= until) (document.getElementById(id) as HTMLInputElement | null)?.focus();
+    const c = carried(id);
+    if (carry?.id === id) carry = null;
+    if (c?.focus) (document.getElementById(id) as HTMLInputElement | null)?.focus();
   }, [id]);
 
+  /** Tells the form its value changed without asking it to search (what an alert will follow is said beside the box: FollowsLabel). */
+  useEffect(() => {
+    if (said) document.getElementById(`${id}-value`)?.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [said, chips, id]);
+
   /** After a keyword that is part of the search on the page is removed: the results follow. */
-  function notify() {
-    const typing = document.activeElement?.id === id;
+  function notify(left: string[]) {
+    carry = { id, text, added: left.filter((k) => !start.includes(k)), focus: document.activeElement?.id === id, until: Date.now() + 15_000 };
     // After React has written the new value, let the form know it changed. A field outside its form
     // (the jobs page's keyword box) sends that form itself: the change event can't reach it.
     requestAnimationFrame(() => {
-      if (typing) refocus = { id, text: (document.getElementById(id) as HTMLInputElement | null)?.value ?? "", until: Date.now() + 15_000 };
       document.getElementById(`${id}-value`)?.dispatchEvent(new Event("change", { bubbles: true }));
       if (form && searchOnChange) (document.getElementById(form) as HTMLFormElement | null)?.requestSubmit();
     });
@@ -88,14 +102,19 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
     const more = splitKeywords(text).filter((k) => !chips.some((c) => c.toLowerCase() === k.toLowerCase()));
     setText("");
     if (!more.length) return;
-    setChips([...chips, ...more].slice(0, 8));
-    setSaid(`${more.join(", ")} added`);
+    addChips(more);
+  }
+  function addChips(more: string[]) {
+    const fits = more.slice(0, Math.max(0, MAX_KEYWORDS - chips.length));
+    if (fits.length) setChips([...chips, ...fits]);
+    setSaid(`${fits.length ? `${fits.join(", ")} added. ` : ""}${fits.length < more.length ? `Up to ${MAX_KEYWORDS} keywords.` : ""}`.trim());
   }
   function remove(k: string) {
-    setChips(chips.filter((c) => c !== k));
+    const left = chips.filter((c) => c !== k);
+    setChips(left);
     setSaid(`${k} removed`);
     // One added since the last search was never searched: the results don't change.
-    if (start.includes(k)) notify();
+    if (start.includes(k)) notify(left);
   }
 
   const chipList = chips.length ? (
@@ -128,14 +147,9 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
               const parts = v.split(/[,;]/);
               const last = parts.pop() ?? "";
               const more = parts.map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => s && !chips.some((c) => c.toLowerCase() === s.toLowerCase()));
-              if (more.length) {
-                setChips([...chips, ...more].slice(0, 8));
-                setSaid(`${more.join(", ")} added`);
-              }
+              if (more.length) addChips(more);
               setText(last.trimStart());
             } else setText(text ? v : v.trimStart());
-            // Typing on while the results load: the new field gets it too.
-            if (refocus?.id === id) refocus.text = (e.target as HTMLInputElement).value;
           }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !text && chips.length) remove(chips[chips.length - 1]);
@@ -162,7 +176,7 @@ export function KeywordField({ id, name = "q", defaultValue, placeholder = "Job 
       {chipsBelow ? chipList : null}
       {/* Directly under the box: how to give several keywords; then "In job titles only". */}
       <p id={hintId} className={hintClassName}>
-        {chips.length > 1 ? KEYWORDS_ANY_HINT : KEYWORD_HINT}
+        {chips.length >= MAX_KEYWORDS ? `Up to ${MAX_KEYWORDS} keywords.` : chips.length > 1 ? KEYWORDS_ANY_HINT : KEYWORD_HINT}
       </p>
       <p role="status" className="sr-only">{said}</p>
       {titleOnly !== undefined ? (

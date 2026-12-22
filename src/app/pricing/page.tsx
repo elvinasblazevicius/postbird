@@ -96,7 +96,7 @@ export default async function PricingPage() {
     ],
     [
       "Where do the listings come from?",
-      <>From public job feeds. Every listing links to the employer&apos;s own website, where you apply. We never charge anyone to apply for a job.</>,
+      <>From public job feeds and employers&apos; own vacancy pages. Every listing links to the employer&apos;s own website, where you apply. We never charge anyone to apply for a job.</>,
     ],
     ["Do you list every vacancy?", <>No. {COVERAGE_CAVEAT}</>],
     ["Are you part of the UN?", <>No. {siteConfig.name} is independent and not affiliated with the United Nations, the EU or any employer listed.</>],

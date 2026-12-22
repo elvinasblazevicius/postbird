@@ -78,7 +78,7 @@ const siteConfig = {
    */
   /**
    * Email alerts. true = a free weekly email (Mondays) with the new matches for
-   * all of a subscriber's saved searches (no limit to explain), with Premium (daily
+   * all of a subscriber's saved searches (up to 50), with Premium (daily
    * alerts, closing-date reminders, CV matching) as the upgrade.
    * false = alerts are only part of the paid plan (every sign-up box offers the
    * free trial).
@@ -110,7 +110,7 @@ const siteConfig = {
     /** Short version used in sign-up boxes. */
     priceSummary: "$9.99/month or $19.99 for 3 months",
     /**
-     * What the paid plan adds, and only that: search, every filter, unlimited saved searches and
+     * What the paid plan adds, and only that: search, every filter, up to 50 saved searches and
      * the free weekly email are free. The second line is the deadline reminder for saved vacancies
      * (runSavedReminders in src/lib/digest.ts); the third is AI matching to the CV (src/lib/matching).
      */

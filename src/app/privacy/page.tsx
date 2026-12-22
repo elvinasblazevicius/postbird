@@ -198,6 +198,12 @@ export default function PrivacyPage() {
           </>
         ) : null}
 
+        <H2>Vacancy texts</H2>
+        <p>
+          We show the text of open vacancies as their employers publish it, which can include a recruiter&apos;s name or work contact details. We remove the
+          stored text of the employer&apos;s page once the vacancy closes; to have something in it removed sooner, write to us.
+        </p>
+
         <H2>Messages, suggestions and shared experiences</H2>
         <p>
           When you send a message from the Contact, &ldquo;Suggest a feature&rdquo; or &ldquo;Share your experience&rdquo; page or the &ldquo;Contact us&rdquo; button, we keep the message, the email
@@ -279,7 +285,7 @@ export default function PrivacyPage() {
           ) : null}
           {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends, or, after a free CV check, 30 days after you added it.</li> : null}
           {BILLING_LIVE ? (
-            <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or until your address is deleted.</li>
+            <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or longer while the vacancy is still open, or until your address is deleted.</li>
           ) : null}
           <li>
             {BILLING_LIVE

@@ -518,6 +518,13 @@ export async function runAlerts(opts: { limit?: number; /** The run's clock, for
       if (!sentBefore.has(r.s)) sentBefore.set(r.s, new Set());
       sentBefore.get(r.s)!.add(r.j);
     }
+    // Nor one they have already applied to (or marked further along).
+    for (const r of await sql<{ s: number; j: number }[]>`
+      select subscriber_id::int as s, job_id::int as j from saved_jobs
+      where subscriber_id = any(${due.map((d) => d.id)}) and coalesce(stage, 'saved') <> 'saved'`) {
+      if (!sentBefore.has(r.s)) sentBefore.set(r.s, new Set());
+      sentBefore.get(r.s)!.add(r.j);
+    }
     // Nor a later copy of one: employers post the same vacancy again (same title, organization, place
     // and closing date), and the newest copy is the one listed. Only vacancies still open can have one.
     const sentCopies = new Map<number, Set<string>>();

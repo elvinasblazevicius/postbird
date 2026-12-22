@@ -294,14 +294,21 @@ function pageTextOf(html: string | null): string | null {
 type PageText = { text: string | null; html: string | null };
 const NO_TEXT: PageText = { text: null, html: null };
 
+/** Whether migration 071 is applied: a scheduled run can start minutes before it. Asked until it is, then remembered. */
+let pageHtmlColumn = false;
+export async function hasPageHtml(): Promise<boolean> {
+  if (!pageHtmlColumn) pageHtmlColumn = (await sql`select 1 from information_schema.columns where table_name = 'jobs' and column_name = 'page_html'`).length > 0;
+  return pageHtmlColumn;
+}
+
 /** Of a web page: the description its own markup or its JobPosting record names, else its main content. */
 function pageTexts(job: DueJob, html: string | null): PageText {
   if (!html) return NO_TEXT;
   const own = markedDescription(html) ?? jobPostingDescription(html);
-  return { text: pageTextOf(html), html: vacancyHtml(own, job.title, true) ?? vacancyHtml(mainContentHtml(html), job.title) };
+  return { text: pageTextOf(html), html: vacancyHtml(own, job.title, true) ?? vacancyHtml(mainContentHtml(html), job.title, false, /<title[^>]{0,200}>([^<]{0,400})/i.exec(html)?.[1]) };
 }
 
-async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichResult, page: PageText = NO_TEXT): Promise<void> {
+export async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichResult, page: PageText = NO_TEXT): Promise<void> {
   const { text } = page;
   const deadline = plausibleDeadline(f?.deadline ?? null);
   const placeEmpty = !job.country_code && !job.location_text;
@@ -319,18 +326,16 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
   await sql`
     update jobs set
       page_checked_at = now(), page_attempts = page_attempts + 1, page_result = ${result},
-      page_text = coalesce(${text}, page_text), page_html = coalesce(${page.html}, page_html),
+      page_text = coalesce(${text}, page_text), ${(await hasPageHtml()) ? sql`page_html = coalesce(${page.html}, page_html),` : sql``}
       -- New page text: read again for "nationals only" (markLocalOnly).
       local_only = case when ${text}::text is not null and local_only = false then null else local_only end,
-      -- A page read again without an answer (a busy server) keeps what an earlier reading found.
-      page_deadline = case when ${!f} then page_deadline else ${deadline}::date end,
-      page_country_code = case when ${!f} then page_country_code else ${f?.countryCode ?? null} end,
-      page_city = case when ${!f} then page_city else ${f?.city ?? null} end,
-      page_location_text = case when ${!f} then page_location_text else ${f?.locationText?.slice(0, 200) ?? null} end,
-      page_job_type = case when ${!f} then page_job_type else ${f?.jobType ?? null} end,
-      page_grade = case when ${!f} then page_grade else ${f?.grade ?? null} end,
-      page_experience_years = case when ${!f} then page_experience_years else ${f?.experienceYears ?? null}::int end,
-      page_languages = case when ${!f} then page_languages else ${f?.languages ?? null}::text[] end,
+      -- What an earlier reading found (or the AI, asked once per vacancy) stays when this one doesn't say it.
+      page_deadline = coalesce(${deadline}::date, page_deadline), page_country_code = coalesce(${f?.countryCode ?? null}, page_country_code),
+      page_city = case when ${Boolean(f?.countryCode || f?.locationText)} then ${f?.city ?? null} else page_city end,
+      page_location_text = coalesce(${f?.locationText?.slice(0, 200) ?? null}, page_location_text),
+      page_job_type = coalesce(${f?.jobType ?? null}, page_job_type), page_grade = coalesce(${f?.grade ?? null}, page_grade),
+      page_experience_years = coalesce(${f?.experienceYears ?? null}::int, page_experience_years),
+      page_languages = coalesce(${f?.languages ?? null}::text[], page_languages),
       -- The employer's page wins over a date one day later from the feed (its takedown date, or the same
       -- deadline read in another time zone): applicants must not be told a day too many.
       -- And a recruitment system's own date (oracle, workday, …) wins when it is earlier: the feed may carry
@@ -350,8 +355,10 @@ async function save(job: DueJob, result: string, f: PageFacts | null, r: EnrichR
     where id = ${job.id}`;
 }
 
+export const emptyEnrichResult = (): EnrichResult => ({ checked: 0, withFacts: 0, nothing: 0, blocked: 0, errors: 0, skipped: 0, rendered: 0, renderedWithFacts: 0, ai: { asked: 0, filled: 0, rejected: 0, tokensIn: 0, tokensOut: 0, why: {} }, filled: { deadline: 0, place: 0, jobType: 0, grade: 0, experience: 0, languages: 0 }, via: {} });
+
 export async function enrichFromVacancyPages(opts: { limit?: number; budgetMs?: number } = {}): Promise<EnrichResult> {
-  const r: EnrichResult = { checked: 0, withFacts: 0, nothing: 0, blocked: 0, errors: 0, skipped: 0, rendered: 0, renderedWithFacts: 0, ai: { asked: 0, filled: 0, rejected: 0, tokensIn: 0, tokensOut: 0, why: {} }, filled: { deadline: 0, place: 0, jobType: 0, grade: 0, experience: 0, languages: 0 }, via: {} };
+  const r = emptyEnrichResult();
   // Tests never visit real websites (the readers have their own unit tests).
   if (!S.enabled || process.env.VITEST) return r;
   const started = Date.now();

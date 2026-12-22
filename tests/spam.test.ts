@@ -35,6 +35,9 @@ describe("suspected spam in the contact forms", () => {
       expect([m, held(m, { repeated: true, openMs: 500 })]).toEqual([m, false]);
     }
     expect(held("Why was the price different?", { billing: true, repeated: true, openMs: null })).toBe(false);
+    // The words alone don't let a sales pitch through.
+    expect(held("SEO packages and backlinks, easy payment, unsubscribe any time https://x.example")).toBe(true);
+    expect(held("Best casino bonus https://x.example", { billing: true })).toBe(true);
     expect(held("Payment proof [url=http://x.example]here[/url]", { billing: true })).toBe(true);
   });
 });

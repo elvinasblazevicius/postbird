@@ -17,7 +17,7 @@ const TOO_FAST_MS = 2_500;
 /** Points from which a message is held back. */
 export const SPAM_FROM = 2;
 
-/** A customer's own business: a refund, a cancellation, their data. Held back only when it plainly isn't one (link markup, many foreign links). */
+/** A customer's own business: a refund, a cancellation, their data. Held back only when it plainly isn't one (a sales pitch, link markup, many foreign links). */
 const ACCOUNT = /\b(?:refund|cancel(?:l?ed|l?ation)?|charged|payment|invoice|subscription|unsubscribe|delete my|my (?:account|data|cv|alerts?)|privacy|gdpr)\b/i;
 /** Links to this site: a visitor pointing at a vacancy, never advertising. */
 const OWN_LINK = /^(?:https?:\/\/)?(?:www\.)?(?:193flags\.com|postbird\.nuevanova\.com)(?:[/?#:]|$)/i;
@@ -33,8 +33,9 @@ export function spamScore(m: {
 }): number {
   const links = (m.message.match(LINK) ?? []).filter((l) => !OWN_LINK.test(l)).length;
   const hard = (links >= 3 ? 2 : 0) + (MARKUP.test(m.message) ? 2 : 0);
-  if (m.billing || ACCOUNT.test(m.message)) return hard;
   const pitches = PITCH.filter((re) => re.test(m.message)).length;
+  // Only without a sales pitch: "SEO packages, easy payment" is no customer.
+  if (!pitches && (m.billing || ACCOUNT.test(m.message))) return hard;
   return hard + (links === 2 ? 1 : 0)
     + Math.min(2, pitches)
     + (pitches && links ? 1 : 0)

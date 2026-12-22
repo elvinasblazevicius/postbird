@@ -219,6 +219,8 @@ describe.skipIf(!TEST_DB)("CV matching (database)", () => {
   it("a vacancy with a lot of HTML but too little text to judge never keeps the CV 'being matched'", async () => {
     const { runMatching } = await import("@/lib/matching/run");
     // Over 300 characters of HTML, under 300 of text: not screened, so it must not count as still to screen either.
+    // (And a "<" in a page's plain text hides nothing after it.)
+    await sql`update jobs set page_text = 'Contract < 12 months. ' || page_text where slug = 'driver'`;
     const html = `<div class="${"x".repeat(200)}"><p>${"&nbsp;".repeat(40)}Apply on our site.</p></div>`;
     await sql`
       insert into jobs (slug, title, organization_id, apply_url, apply_host, url_hash, status, first_seen_at, published_at, description_html)

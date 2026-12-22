@@ -13,7 +13,7 @@ export type FeedbackState = { status: "idle" | "success" | "error"; message: str
 const KINDS = { feature: "Feature request", problem: "Something isn't working", other: "Message from the site", contact: "Contact form", testimonial: "Experience shared" } as const;
 /** What a contact-form message is about (its first line in the email and the admin list). */
 const TOPICS = { question: "Question about the site", billing: "Billing or my subscription", problem: "Something isn't working", partnership: "Partnership or press", other: "Something else" } as const;
-/** Messages emailed to the contact address in a day, at most (all of them are in Admin → Feedback). */
+/** Messages emailed to the contact address in a day, at most, twice as many for billing (all of them are in Admin → Feedback). */
 const MAX_EMAILED_A_DAY = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -57,7 +57,7 @@ export async function feedbackAction(_prev: FeedbackState, form: FormData): Prom
                 and not coalesce((to_jsonb(feedback)->>'spam')::boolean, false)) as today`;
     spam = spamScore({ message: body, openMs: Number.isFinite(openMs) ? openMs : null, repeated: seen.same, billing: topicKey === "billing" }) >= SPAM_FROM;
     // A flood from many connections: the messages are all in Admin, the inbox gets the day's first ones.
-    emailIt = !spam && (seen.today < MAX_EMAILED_A_DAY || topicKey === "billing");
+    emailIt = !spam && seen.today < (topicKey === "billing" ? 2 * MAX_EMAILED_A_DAY : MAX_EMAILED_A_DAY);
     await sql`insert into feedback (kind, message, email, page, display_name, quote_ok, spam) values (${kind}, ${message}, ${email || null}, ${page}, ${displayName}, ${quoteOk}, ${spam})`
       .catch(async (e: Error) => {
         // Before migration 070 is applied (the scheduled job applies it, minutes around the deploy).

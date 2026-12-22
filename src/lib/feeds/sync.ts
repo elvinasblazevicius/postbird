@@ -12,7 +12,7 @@ import { normalizeItem, ItemSkipped, type ContentPolicy, type NormalizedJob } fr
 import { parseFeed, FeedParseError } from "./parse";
 import { refreshOrgLogos } from "./logos";
 import { addEmployerLinksFromBoards, fillFactsFromBoards, type BoardFacts } from "./board-links";
-import { enrichFromVacancyPages, markLocalOnly, recheckUndatedJobs } from "./enrich";
+import { hasPageHtml, enrichFromVacancyPages, markLocalOnly, recheckUndatedJobs } from "./enrich";
 import { plausibleDeadline } from "./vacancy-page";
 import { fillEducation } from "./education";
 import { cleanupRateLimits } from "@/lib/rate-limit";
@@ -755,7 +755,8 @@ export async function runSync(trigger: SyncTrigger): Promise<SyncResult> {
       returning id`;
     result.expired = expired.length + archived.length;
     // The employer's page text is kept only while the vacancy is open (migration 028).
-    await sql`update jobs set page_text = null, page_html = null where status <> 'active' and (page_text is not null or page_html is not null)`;
+    if (await hasPageHtml()) await sql`update jobs set page_text = null, page_html = null where status <> 'active' and (page_text is not null or page_html is not null)`;
+    else await sql`update jobs set page_text = null where status <> 'active' and page_text is not null`;
     // Posts whose own text says nationals of the duty-station country only (for "Hide local-only posts").
     try {
       const lo = await markLocalOnly();

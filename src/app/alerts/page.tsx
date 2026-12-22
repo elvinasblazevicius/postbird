@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertExample } from "@/components/alert-example";
 import { AlertsChoice } from "@/components/alerts-choice";
+import { trialHref } from "@/lib/early-access-copy";
 import { WatchFields } from "@/components/alert-watch-step";
 import { PendingSaveNote } from "@/components/job-tools";
 import { PageHeader } from "@/components/page-header";
@@ -47,7 +48,8 @@ export default async function AlertsPage({ searchParams }: Props) {
   const fromMeta = isMetaVisit(sp);
   const searchLabel = search ? await describeSearch(search) : null;
   if (free) {
-    const trialHref = `/pricing/trial${search ? `?search=${encodeURIComponent(search)}` : ""}`;
+    // The card's headline price is the monthly one, so that plan is the one preselected.
+    const trialLink = `${trialHref("monthly")}${search ? `&search=${encodeURIComponent(search)}` : ""}`;
     // The parts of a carried-over search the weekly card's fields don't show (kept by the sign-up), for its live "Follows:" line.
     const keptSearch = search ? new URLSearchParams(search) : null;
     for (const k of ["q", "org", "where", "country", "region"]) keptSearch?.delete(k);
@@ -111,7 +113,7 @@ export default async function AlertsPage({ searchParams }: Props) {
               ) : null}
               <AlertsChoice
                 weeklyHref="#alert-signup"
-                trialHref={trialHref}
+                trialHref={trialLink}
                 source={search ? "alerts-daily-search" : "alerts-daily"}
                 weeklyForm={weeklyForm}
               />

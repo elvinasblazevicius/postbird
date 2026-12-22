@@ -125,7 +125,7 @@ export default async function TrialPage({ searchParams }: Props) {
                 // (well over a hundred a day), so the choice is in view rather than behind a link.
                 <div>
                   <WatchFields part="keywords" search={null} searchLabel={null} keywordsLabel="What jobs do you want?" keywordsPlaceholder="e.g. data analyst, procurement" />
-                  <p id="watch-q-hint" className="mt-1.5 text-sm text-slate">Job titles or skills, separated by commas. You&apos;ll get vacancies that match any of them. Leave empty to get every new vacancy. You can change this later.</p>
+                  <p className="mt-1.5 text-sm text-slate">Leave empty to get every new vacancy. You can change this later.</p>
                   {/* Not shown: it keeps the example email's "your emails will follow…" note in step with the field. */}
                   <span hidden><FollowsLabel initial="all new vacancies" /></span>
                 </div>

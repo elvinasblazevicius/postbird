@@ -189,7 +189,7 @@ async function withSelected(f: FilteredFacets, filters: JobFilters): Promise<Fil
  */
 function KeywordBox({ filters, formId }: { filters: JobFilters; formId: string }) {
   return (
-    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border border-rule bg-paper p-3 lg:mb-4 lg:flex-col lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+    <div role="search" aria-label="Search by keyword" className="mb-3 flex gap-2 rounded-xl border-2 border-rule bg-paper px-4 py-3 lg:mb-4 lg:flex-col lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
       <div className="min-w-0 flex-1">
         <KeywordField
           id={`${formId}-q`}

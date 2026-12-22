@@ -13,9 +13,9 @@ type FeedRow = {
 };
 
 const POLICY_HELP: Record<string, string> = {
-  none: "Title, organization, location, dates and link only",
-  excerpt: "Plus a ~300-character summary",
-  full: "Plus the full description",
+  none: "No text from the feed: the employer's own page is shown when it can be read",
+  excerpt: "A ~300-character summary, until the employer's page is read",
+  full: "The feed's full description",
 };
 
 /** Hide secret tokens that some feed URLs contain. */

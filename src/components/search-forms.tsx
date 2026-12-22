@@ -402,7 +402,7 @@ function UnstatedToggle({ filters, idPrefix }: { filters: JobFilters; idPrefix: 
   const derived = derivedFilters(filters);
   if (!derived.length) return null;
   return (
-    <label htmlFor={`${idPrefix}-unstated`} className="flex cursor-pointer items-start gap-2.5 text-[0.95rem] text-ink">
+    <label htmlFor={`${idPrefix}-unstated`} className="flex cursor-pointer items-start gap-2 text-[0.95rem] text-ink">
       <input id={`${idPrefix}-unstated`} type="checkbox" name="unstated" value="1" defaultChecked={!!filters.unstated} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
       <span>Also show vacancies that don&apos;t state {andList(derived.map((k) => STATED_DETAIL[k]))}</span>
     </label>
@@ -635,8 +635,8 @@ export function WatchFieldset({ facets, filters, hint, hideLegend = false, part 
   const keywords = (
     <div>
       <label htmlFor="watch-q" className="mb-1.5 block text-sm font-medium text-ink">{keywordsLabel}{part === "keywords" ? <span className="font-normal text-slate"> (optional)</span> : null}</label>
-      {/* type="search" and autoComplete off: browsers otherwise offer (or fill in) the email address here. */}
-      <input id="watch-q" name="watch_q" type="search" aria-describedby={part === "keywords" ? "watch-q-hint" : undefined} defaultValue={filters.q ?? ""} maxLength={120} placeholder={keywordsPlaceholder} className={fieldCls} autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
+      {/* The same keyword box as in the searches (Enter adds a tag). */}
+      <KeywordField id="watch-q" name="watch_q" defaultValue={filters.q ?? ""} placeholder={keywordsPlaceholder} inputClassName={fieldCls} chipsBelow />
     </div>
   );
   if (part === "keywords") return keywords;
@@ -652,7 +652,7 @@ export function WatchFieldset({ facets, filters, hint, hideLegend = false, part 
       <legend className={hideLegend ? "sr-only" : "text-lg font-semibold text-ink"}>
         What should we watch for? <span className="text-sm font-normal text-slate">(optional)</span>
       </legend>
-      <p className={`${hideLegend ? "" : "-mt-2 "}text-sm text-slate`}>{hint ??`Leave these empty to get every new vacancy.${BILLING_LIVE ? " You can add up to 20 searches later." : ""}`}</p>
+      <p className={`${hideLegend ? "" : "-mt-2 "}text-sm text-slate`}>{hint ??`Leave these empty to get every new vacancy.${BILLING_LIVE ? " You can add more searches later." : ""}`}</p>
       {keywords}
       {places}
     </fieldset>

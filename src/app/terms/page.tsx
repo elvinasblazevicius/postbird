@@ -23,7 +23,7 @@ export default function TermsPage() {
     <>
       <PageHeader title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 21 December 2026</p>
+        <p className="text-sm text-slate">Last updated 22 December 2026</p>
         <p>
           {siteConfig.name} is run by {op.name}, {op.legalForm}, {op.address}
           {mail ? <> (<a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a>)</> : null}. By using the site you agree to these terms.
@@ -32,7 +32,7 @@ export default function TermsPage() {
 
         <h2 className="h2-sub pt-2">Listings</h2>
         <p>
-          Vacancy information is collected automatically from public job feeds and may be incomplete, out of date or changed by the employer. Details a posting doesn&apos;t give
+          Vacancy information is collected automatically from public job feeds and employers&apos; own vacancy pages, and may be incomplete, out of date or changed by the employer. Details a posting doesn&apos;t give
           are left out, never guessed. Always check the employer&apos;s own posting, including the closing date, before applying. Vacancy content remains the property
           of the organizations that publish it.
         </p>

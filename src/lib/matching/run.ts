@@ -85,10 +85,11 @@ const aiText = () => sql`regexp_replace(coalesce(j.page_text, regexp_replace(coa
  * test, so they can never disagree.
  */
 const enoughText = () => {
-  const raw = sql`coalesce(j.page_text, j.description_html, j.summary, '')`;
+  // Tags only in the feed's HTML: in the page's plain text a "<" is a "<" ("< 12 months").
+  const raw = (max: number) => sql`coalesce(left(j.page_text, ${max}::int), regexp_replace(left(coalesce(j.description_html, j.summary, ''), ${max}::int), '<[^>]*(>|$)', ' ', 'g'))`;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a piece of a query
-  const chars = (part: any) => sql`length(btrim(regexp_replace(regexp_replace(${part}, '<[^>]*(>|$)|&[a-z#0-9]+;', ' ', 'gi'), '[[:space:]]+', ' ', 'g')))`;
-  return sql`(${chars(sql`left(${raw}, 3000)`)} >= ${AI.minText} or (length(${raw}) > 3000 and ${chars(raw)} >= ${AI.minText}))`;
+  const chars = (part: any) => sql`length(btrim(regexp_replace(regexp_replace(${part}, '&[a-z#0-9]+;', ' ', 'gi'), '[[:space:]]+', ' ', 'g')))`;
+  return sql`(${chars(raw(3000))} >= ${AI.minText} or (length(coalesce(j.page_text, j.description_html, j.summary, '')) > 3000 and ${chars(raw(2_000_000))} >= ${AI.minText}))`;
 };
 
 /**
@@ -242,7 +243,11 @@ async function runFreeChecks(
   for (const cv of waiting) {
     if (stopFree()) break;
     const ids = await freeCheckJobIds(cv.subscriber_id);
-    const { rows, done, broken } = await matchCv(cv.subscriber_id, redactCv(cv.cv_text), ai, stats, stopFree, { ids, reviews: FREE_CHECK.reviews, stale: cv.stale });
+    // One check's failure never keeps the later ones waiting; it is tried again at the next run.
+    const one = await matchCv(cv.subscriber_id, redactCv(cv.cv_text), ai, stats, stopFree, { ids, reviews: FREE_CHECK.reviews, stale: cv.stale })
+      .catch((e: Error) => { ctx.log(`Free check ${cv.subscriber_id}: skipped this run (${e.message})`); return null; });
+    if (!one) continue;
+    const { rows, done, broken } = one;
     // Days of trying gave nothing at all (nothing could be rated): the check is given back, not used up.
     if (done && cv.stale && !rows.length) {
       const [rated] = await sql<{ n: number }[]>`select count(*)::int as n from cv_job_reviews where subscriber_id = ${cv.subscriber_id} and job_id = any(${ids}) and screen is not null`;

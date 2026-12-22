@@ -9,10 +9,12 @@ import { decodeEntities } from "@/lib/text";
 /** Shown at most (characters of HTML): longer than nearly every vacancy; cut only between two paragraphs. */
 export const PAGE_HTML_MAX = 60_000;
 
-/** A line that is a button or a menu item of the source page, not part of the vacancy. */
-const PAGE_FURNITURE = /^(?:apply(?: now| online| here| for (?:this|the) (?:job|position|vacancy|role))?|share(?: (?:this|on).{0,30})?|print(?: (?:job|page|vacancy|preview))?|save(?: (?:this )?job)?|back(?: to .{0,40})?|go back|e-?mail(?: (?:this )?job)?|facebook|twitter|x|linkedin|whatsapp|copy link|log ?in|sign ?in|register|create (?:an )?account|skip to .{0,30}|home|menu|search(?: jobs)?|close|next|previous|view (?:all|more).{0,30}|refer a friend|job alerts?|get notified.{0,40}|follow us|loading\.*|undefined|null|n\/a|×|\W*)$/i;
-/** From this heading on the source page is no longer about this vacancy. */
-const END_OF_VACANCY = /^(?:similar|related|other|more|recommended|latest|recently viewed|you may also (?:like|be interested in))\b.{0,20}\b(?:jobs|vacanc(?:y|ies)|positions|opportunities|openings|roles)\W*$|^(?:cookie (?:settings|policy|preferences)|share this (?:job|vacancy|page)|join our talent (?:community|network|pool))\W*$/i;
+/** A line without a letter or a digit in any script, or a value a broken page left. */
+const EMPTY_LINE = /^(?:undefined|null|n\/a|[^\p{L}\p{N}]*)$/iu;
+/** Of a whole web page: a line that is a button or a menu item, not part of the vacancy. The whole line, so "Share this knowledge with field teams" stays. */
+const PAGE_FURNITURE = /^(?:(?:apply|now|later|online|share|print|save|e-?mail|facebook|twitter|x|linkedin|whatsapp|instagram|telegram|copy link|log ?in|sign ?in|register|home|menu|search|close|next|previous)[\s|,/·•×←→]*)+$|^(?:apply (?:here|for (?:this|the) (?:job|position|vacancy|role))|(?:share|print|save|e-?mail) (?:this )?(?:job|page|vacancy|position|posting)|(?:back|return|go back) to (?:the )?(?:top|search(?: results)?|results|list(?:ing)?|(?:all |current )?(?:jobs|vacancies|openings|positions)|careers?(?: page| site)?|home(?:page)?)|go back|skip to (?:main )?content|create (?:an |a )?(?:job )?(?:account|alert)|search jobs|view (?:all|more) (?:jobs|vacancies|openings)|refer a friend|job alerts?|follow us(?: on)?|loading)[\s.…←→×]*$/i;
+/** A heading from which a web page is no longer about this vacancy. */
+const END_OF_VACANCY = /^(?:(?:similar|related|recommended|latest|more|other|recently viewed)(?: open)? (?:jobs|vacancies|openings|job opportunities)|you may also (?:like|be interested in)|share this (?:job|vacancy|page)|join our talent (?:community|network|pool)|cookie (?:settings|policy|preferences))\W*$/i;
 
 const BLOCKS = ["p", "br", "div", "section", "article", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "td", "th", "dl", "dt", "dd", "blockquote", "hr", "pre"];
 type Block = { kind: "p" | "h" | "li"; html: string; text: string };
@@ -80,7 +82,9 @@ function blocksOf(html: string): Block[] {
  * sites use): the vacancy's text without anything around it. Null when the page marks none.
  */
 export function markedDescription(html: string): string | null {
-  const m = /<(div|span|section|article)\b[^>]*(?:itemprop=["']description["']|class=["'](?:[^"']*\s)?jobdescription(?:\s[^"']*)?["'])[^>]*>/i.exec(html);
+  // (Tags are read up to the next "<" or ">", 1,000 characters at most, so a broken page can't take minutes.)
+  const mark = /schema\.org\/JobPosting/i.test(html) ? "itemprop=[\"']description[\"']|" : "";
+  const m = new RegExp(`<(div|span|section|article)\\b[^<>]{0,500}?(?:${mark}class=["'](?:[^"'<>]{0,200}\\s)?jobdescription(?:\\s[^"'<>]{0,200})?["'])[^<>]{0,500}>`, "i").exec(html);
   if (!m) return null;
   const from = m.index + m[0].length;
   const tags = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, "gi");
@@ -94,45 +98,61 @@ export function markedDescription(html: string): string | null {
 
 const words = (s: string) => new Set(s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/\p{L}{4,}/gu) ?? []);
 
-/** Whether a page's text is about this vacancy (a sign-in page, a cookie notice or a list of jobs isn't): it names half of the title's words. */
-function isAbout(text: string, title: string): boolean {
+const letters = (s: string) => s.normalize("NFD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * Whether one short line names this vacancy: it holds two thirds of the title's longer words. A sign-in page, a
+ * "Work with us" page or a list of jobs may use the same words here and there, but has no such line.
+ */
+function names(line: string, title: string): boolean {
+  if (line.length > 300) return false;
   const t = [...words(title)];
-  if (!t.length) return true;
-  const have = words(text);
-  return t.filter((w) => have.has(w)).length >= Math.ceil(t.length / 2);
+  if (!t.length) return letters(line).includes(letters(title));
+  const have = words(line);
+  return t.filter((w) => have.has(w)).length >= Math.ceil((t.length * 2) / 3);
+}
+
+/** The source as HTML: some records carry their HTML escaped ("&lt;p&gt;"), some plain text with line breaks. */
+function asHtml(source: string): string {
+  let s = source;
+  if (!/<[a-z][^<>]*>/i.test(s) && /&lt;\/?[a-z]/i.test(s)) s = decodeEntities(s);
+  return /<[a-z][^<>]*>/i.test(s) ? s : s.replace(/\r?\n/g, "<br>");
 }
 
 /**
- * The vacancy's text as HTML to show, or null when the page doesn't give one worth showing: under 400 characters,
- * or not about this vacancy. `trusted`: it came from the recruitment system's own description field, so it is.
+ * The vacancy's text as HTML to show, or null when the page doesn't give one worth showing: under 400 characters, or
+ * a page that isn't this vacancy's. `trusted`: it came from the recruitment system's own description field, so it is,
+ * and all of it is shown. `pageTitle`: a web page's <title>.
  */
-export function vacancyHtml(html: string | null | undefined, title: string, trusted = false): string | null {
-  if (!html) return null;
-  const same = plain(title).toLowerCase();
-  const blocks: Block[] = [];
-  let all = blocksOf(html);
+export function vacancyHtml(source: string | null | undefined, title: string, trusted = false, pageTitle?: string | null): string | null {
+  if (!source) return null;
+  const same = letters(plain(title));
+  let all = blocksOf(asHtml(source)).filter((b) => !EMPTY_LINE.test(b.text));
   if (!trusted) {
-    // A whole web page: no cookie notices, no lines that are only a link (menus), and nothing before the first real
-    // paragraph (labels the page's facts already say) but the heading over it.
-    all = all.filter((b) => !/\bcookies?\b/i.test(b.text) && !/^<a [^>]*>[^<]*<\/a>$/.test(b.html));
-    const first = all.findIndex((b) => b.kind !== "h" && b.text.split(" ").length >= 20 && /[.:!?;]\W*$/.test(b.text));
-    if (first < 0) return null;
-    all = all.slice(first > 0 && all[first - 1].kind === "h" ? first - 1 : first);
-    // Nor what follows the last sentence: "Apply Apply Later", "LinkedIn Facebook".
-    while (all.length && all.at(-1)!.text.split(" ").length < 6 && all.at(-1)!.kind !== "li") all.pop();
+    if (!names(plain(pageTitle ?? ""), title) && !all.some((b) => names(b.text, title))) return null;
+    const titled = all.findIndex((b) => b.text.length < title.length * 2.5 && letters(b.text).includes(same));
+    const cookies = (b: Block) => /\bcookies?\b/i.test(b.text);
+    const linkOnly = (b: Block) => /^<a [^>]*>[^<]*<\/a>$/.test(b.html);
+    all = all.map((b, i) => ({ ...b, at: i })).filter((b) => !cookies(b) && !linkOnly(b) && !PAGE_FURNITURE.test(b.text));
+    const end = all.findIndex((b, i) => i > 5 && b.kind === "h" && END_OF_VACANCY.test(b.text));
+    if (end > 0) all = all.slice(0, end);
+    // It starts at the first real paragraph (with the heading over it), or at an earlier heading that comes after the
+    // vacancy's name or stands over a list: before that are menus and labels the page's facts already say.
+    const prose = all.findIndex((b) => b.kind !== "h" && b.text.split(" ").length >= 20 && /[.:!?;؟。]["”’)\]]*$/.test(b.text));
+    const headed = all.findIndex((b, i) => b.kind === "h" && ((titled >= 0 && (b as Block & { at: number }).at > titled) || (all[i + 1]?.kind === "li" && all[i + 1].text.split(" ").length >= 3)));
+    const starts = [prose > 0 && all[prose - 1].kind === "h" ? prose - 1 : prose, headed].filter((i) => i >= 0);
+    if (!starts.length) return null;
+    all = all.slice(Math.min(...starts));
   }
+  const blocks: Block[] = [];
   for (const b of all) {
-    if (b.kind !== "li" && END_OF_VACANCY.test(b.text) && blocks.length > 5) break;
-    if (PAGE_FURNITURE.test(b.text)) continue;
     // The page's own title (it is above already), and a line said twice in a row.
-    if (blocks.length < 3 && b.text.toLowerCase() === same) continue;
-    if (blocks.at(-1)?.text === b.text) continue;
+    if ((blocks.length < 3 && letters(b.text) === same) || blocks.at(-1)?.text === b.text) continue;
     blocks.push(b);
   }
   // A heading with nothing under it.
   while (blocks.at(-1)?.kind === "h") blocks.pop();
-  const text = blocks.map((b) => b.text).join(" ");
-  if (text.length < 400 || (!trusted && !isAbout(text, title))) return null;
+  if (blocks.reduce((n, b) => n + b.text.length + 1, 0) < 400) return null;
   let out = "", list = false;
   for (const b of blocks) {
     if (out.length + b.html.length > PAGE_HTML_MAX) break;
@@ -151,6 +171,8 @@ export function shownDescription(job: { description_html: string | null; page_ht
   const feed = plain((job.description_html ?? "").replace(/<[^>]+>/g, " $& ")).length;
   const page = plain((job.page_html ?? "").replace(/<[^>]+>/g, " $& ")).length;
   if (job.page_html && page > feed * 1.15) return { html: job.page_html, full: true };
+  // The employer's page was read and says no more than this: it is the whole text, however short.
+  if (page) return { html: job.description_html, full: true };
   // A feed's teaser is a few sentences, or ends in "…".
   const cut = /(?:…|\.\.\.|\[…\])\s*$/.test(plain(job.description_html ?? ""));
   return { html: job.description_html, full: feed >= 1200 && !cut };
