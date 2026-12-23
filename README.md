@@ -227,6 +227,8 @@ Billing uses **Stripe Managed Payments**: Stripe, through Link, is the merchant 
 
 To switch billing off again, empty `NEXT_PUBLIC_STRIPE_PRICE_MONTHLY` and redeploy: the forms go back to early access. Existing subscriptions keep running in Stripe and their webhooks are still processed.
 
+**Free and Premium** (since 23 December 2026): the free plan is search, the weekly email and one saved search; everything with AI, more searches (up to 50), daily alerts, reminders and no ads are Premium. The limits are in `src/lib/saved-search-limit.ts` and in the database (migration 073): people from before keep as many searches as they had (`subscribers.free_search_limit`), and searches past the limit after a plan ends are paused, not deleted. The free CV check is no longer offered (`FREE_CHECK.enabled`).
+
 `freeWeeklyEmail` in `site.config.ts` switches the model. With `true` (the current setting), anyone can sign up on `/alerts` for a free Monday email (double opt-in, no card, no account): the past week's new vacancies for the one search they choose (keywords, organization, location), or the week's newest if they choose none, at most 10 listed with "See all", and nothing in a week without new matches. The paid plan is the upgrade: daily (or weekly) alerts for up to 50 searches. Free subscribers keep one saved search (the database enforces 1 without a plan and 5 with one); they can change it from the account link in each email or by signing up again. If a paid plan ends, the address gets the free weekly email only if it had signed up for it. With `false`, all alerts are paid.
 
 ---

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { sql } from "@/lib/db";
 import { clientIp, safeRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
+import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { SPAM_FROM, spamScore } from "@/lib/spam";
 import siteConfig from "@site-config";
 
@@ -12,7 +13,7 @@ export type FeedbackState = { status: "idle" | "success" | "error"; message: str
 
 const KINDS = { feature: "Feature request", problem: "Something isn't working", other: "Message from the site", contact: "Contact form", testimonial: "Experience shared" } as const;
 /** What a contact-form message is about (its first line in the email and the admin list). */
-const TOPICS = { question: "Question about the site", billing: "Billing or my subscription", problem: "Something isn't working", partnership: "Partnership or press", other: "Something else" } as const;
+const TOPICS = { question: "Question about the site", alerts: "Alerts or account", billing: "Billing or my subscription", listing: "Wrong or closed vacancy", problem: "Something isn't working", partnership: "Partnership or press", other: "Something else" } as const;
 /** Messages emailed to the contact address in a day, at most, twice as many for billing (all of them are in Admin → Feedback). */
 const MAX_EMAILED_A_DAY = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -68,12 +69,15 @@ export async function feedbackAction(_prev: FeedbackState, form: FormData): Prom
     return fail("Something went wrong on our side. Please try again in a minute.");
   }
   if (siteConfig.contactEmail && emailIt) {
+    // A Premium member's message is marked, so it can be answered first (the address is as typed, not proven).
+    const [member] = email ? await sql<{ x: number }[]>`select 1 as x from subscribers where email = ${email} and status = 'confirmed' and billing_status = any(${LIVE_STATUSES}) limit 1`.catch(() => []) : [];
+    const mark = member ? `[${siteConfig.premium.name}] ` : "";
     const quote = kind === "testimonial" ? `\nName to show: ${displayName ?? "-"}\nMay be quoted: ${quoteOk ? "yes (approve it in Admin → Feedback)" : "no"}` : "";
     const text = `${KINDS[kind]}\n\n${message}\n\nFrom: ${email || "(no address given)"}\nPage: ${page ?? "-"}${quote}`;
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     await sendEmail({
       to: siteConfig.contactEmail,
-      subject: `${siteConfig.name}: ${KINDS[kind].toLowerCase()}`,
+      subject: `${mark}${siteConfig.name}: ${KINDS[kind].toLowerCase()}`,
       text,
       html: `<p><strong>${esc(KINDS[kind])}</strong></p><p style="white-space:pre-wrap">${esc(message)}</p><p>From: ${esc(email || "(no address given)")}<br>Page: ${esc(page ?? "-")}${esc(quote).replace(/\n/g, "<br>")}</p>`,
       ...(email ? { headers: { "Reply-To": email } } : {}),

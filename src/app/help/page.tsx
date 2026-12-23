@@ -80,7 +80,7 @@ export default function HelpPage() {
           a: (
             <>
               Search the <Link href="/jobs" className={link}>jobs</Link> with the keywords and filters you want, then choose &quot;Email me new jobs for this search&quot; above the results.
-              You can keep up to {MAX_SAVED_SEARCHES} searches.
+              The free plan follows one search; {p.name} follows up to {MAX_SAVED_SEARCHES}.
             </>
           ),
         },
@@ -90,7 +90,7 @@ export default function HelpPage() {
         },
         {
           q: "How do I change or remove a search, or stop the emails?",
-          a: <>On your account page, each search has &quot;Remove&quot;. To change one, remove it and add the new search from the jobs page. Every email has an unsubscribe link at the bottom, and so does the account page.</>,
+          a: <>On your account page, each search has &quot;Edit&quot; and &quot;Remove&quot;. &quot;Edit&quot; opens it on the jobs page: change the filters and save. On the free plan, adding another search asks whether it should take the place of the one you have. Every email has an unsubscribe link at the bottom, and so does the account page.</>,
         },
         {
           q: "How do I delete my account?",
@@ -118,7 +118,7 @@ export default function HelpPage() {
           q: "How does CV matching work?",
           a: (
             <>
-              It&apos;s part of {p.name}, and without a plan you can try it once, free: the free CV check compares your CV with open vacancies, those for your search first, and shows the three that fit best. Upload your CV on your account page and agree to AI matching. Your name and contact details are removed first; then Anthropic&apos;s Claude compares
+              It&apos;s part of {p.name}, so you can try it during the {p.trialDays}-day free trial. Upload your CV on your account page and agree to AI matching. Your name and contact details are removed first; then Anthropic&apos;s Claude compares
               your CV with each vacancy&apos;s requirements and explains the fit. {p.name} matches your CV with vacancies in the places your saved searches name (anywhere, if none names a place), following the Hide choices all your searches make and leaving out local-only posts outside countries you name; you can choose matches from anywhere on your account page. Delete your CV any time ({p.name} members can also turn matching off), and what it found is deleted. Details are in the{" "}
               <Link href="/privacy" className={link}>privacy policy</Link>.
             </>
@@ -180,8 +180,7 @@ export default function HelpPage() {
           </section>
         ))}
         <p className="mt-10 rounded-xl bg-mist p-5">
-          Still stuck? <Link href="/contact" className={link}>Contact us</Link> or email{" "}
-          <a href={`mailto:${siteConfig.contactEmail}`} className={link}>{siteConfig.contactEmail}</a>.
+          Still stuck? <Link href="/contact" className={link}>Contact us</Link>. We reply by email, usually within three working days.
         </p>
       </div>
     </>

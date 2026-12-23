@@ -131,7 +131,7 @@ export function StopSearchForm({ token, id, label = "Stop this search", primary 
  * and the last one left has no button: stopping it is "Unsubscribe". `label`: the alert's name (or its
  * search in words); `detail`: its search in words, under a name.
  */
-export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string; detail?: string }[] }) {
+export function ManageSearchList({ token, searches }: { token: string; searches: { id: number; label: string; detail?: string; paused?: boolean }[] }) {
   const [gone, setGone] = useState<number[]>([]);
   const left = searches.filter((s) => !gone.includes(s.id));
   return (
@@ -139,7 +139,7 @@ export function ManageSearchList({ token, searches }: { token: string; searches:
       <ul className="mt-3 divide-y divide-rule border-t border-rule">
         {left.map((s) => (
           <li key={s.id} className="flex items-center justify-between gap-3 py-3">
-            <span className="min-w-0 flex-1 text-ink">{s.label}{s.detail ? <span className="block text-sm text-slate">{s.detail}</span> : null}</span>
+            <span className="min-w-0 flex-1 text-ink">{s.label}{s.paused ? <span className="ml-2 inline-block rounded-full bg-mist px-2.5 py-0.5 align-middle text-xs font-semibold text-slate">Paused</span> : null}{s.detail ? <span className="block text-sm text-slate">{s.detail}</span> : null}</span>
             {left.length > 1 ? <RemoveSearchRow token={token} id={s.id} onDone={() => setGone((g) => [...g, s.id])} /> : null}
           </li>
         ))}

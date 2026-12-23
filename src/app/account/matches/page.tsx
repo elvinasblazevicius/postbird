@@ -8,7 +8,7 @@ import { ACCOUNT_COOKIE } from "@/lib/account-session";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { getCv } from "@/lib/matching/cv";
-import { FREE_CHECK, freeCheckState, hasNamedSearch } from "@/lib/matching/free-check";
+import { FREE_CHECK, hasNamedSearch, shownFreeCheck } from "@/lib/matching/free-check";
 import { freeCheckScope, freeCheckVerdict } from "@/lib/matching/free-check-text";
 import { listSavedSearches } from "@/lib/saved-searches";
 import { GOOD } from "@/lib/matching/score";
@@ -35,9 +35,8 @@ export default async function MatchesPage() {
     );
   }
   const premium = LIVE_STATUSES.includes(acct.billing_status);
-  // Without a plan: the result of the one free CV check (src/lib/matching/free-check.ts), if it was used.
-  // Only for a confirmed address, as on the account page.
-  const free = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  // Without a plan: the free CV check they asked for while it was offered (src/lib/matching/free-check.ts).
+  const free = await shownFreeCheck(acct);
   const cv = premium || free?.usedAt ? await getCv(acct.id) : null;
   // While the CV is matched again (replaced, AI matching turned back on, or where matches come from changed), the
   // matches made before that aren't shown: they belong to the previous CV or choice. Those of the new run are.

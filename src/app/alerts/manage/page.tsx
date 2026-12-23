@@ -41,7 +41,7 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
       Promise.all(list.map(async (s) => {
         const described = s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies");
         // The member's name for the alert first, its search in words below it.
-        return { id: s.id, label: s.name || described, detail: s.name ? described : undefined };
+        return { id: s.id, paused: s.paused, label: s.name || described, detail: s.name ? described : undefined };
       }))),
     sql<{ frequency: "daily" | "weekly" }[]>`select frequency from subscribers where id = ${sub.id}`,
   ]);
@@ -64,7 +64,8 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
           <p className="mt-2 text-slate">{premium ? "No searches yet." : "All new vacancies: you get the newest vacancies each week."}</p>
         )}
         <p className="mt-3 text-sm text-slate">
-          To add a search, <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">search the jobs</Link> and choose &quot;Email me new jobs for this search&quot;.
+          {premium || !searches.length ? "To add a search" : searches.length > 1 ? "To follow a different search, remove one here, then" : "The free plan follows one search. To follow a different one"}{premium || searches.length < 2 ? "," : ""}{" "}
+          <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">search the jobs</Link> and choose &quot;Email me new jobs for this search&quot;.
         </p>
       </section>
 

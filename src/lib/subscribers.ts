@@ -7,7 +7,7 @@ import { absoluteUrl } from "@/lib/site";
 import { isMetaVisit } from "@/lib/ad-visit";
 import { recordEvent } from "@/lib/analytics";
 import { releaseDailyQuota, takeDailyQuotaSlot, type QuotaSlot } from "@/lib/rate-limit";
-import { addWeeklySearch } from "@/lib/saved-searches";
+import { addWeeklySearch, type WeeklySearchResult } from "@/lib/saved-searches";
 import { storeMarkerFingerprint, writeTrialMarkers } from "@/lib/billing/trial-markers";
 import { sharedSecret } from "@/lib/server-secret";
 import { ALERT_STATUSES, LIVE_STATUSES } from "@/lib/billing/statuses";
@@ -169,12 +169,15 @@ export type ConfirmResult =
       planGift: boolean;
       /** The plan at this address is a trial the daily job canceled because the address wasn't confirmed in time (billing flag trial_unconfirmed). */
       trialCanceled: boolean;
+      /** What became of the search chosen here when the account already had one (addWeeklySearch). */
+      search: WeeklySearchResult;
       /** The sign-up came from a Meta ad (its saved campaign tag): the confirmation page doesn't offer the paid plan. */
       fromMetaAd: boolean;
     };
 
 export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
   if (!isLinkToken(t)) return { ok: false };
+  let search: WeeklySearchResult = {};
   const rows = await transaction(async (tx) => {
     const updated = await tx<{ id: number; premium_waitlist: boolean; wants_alerts: boolean; weekly_email: boolean; paid_plan: boolean; plan_live: boolean; plan_gift: boolean; trial_canceled: boolean; weekly_search: string | null; utm_source: string | null; fbclid: string | null; email: string; new_signup: boolean }[]>`
     with prev as (
@@ -212,8 +215,8 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
               subscribers.email,
               prev.prev_status in ('pending', 'unsubscribed') as new_signup`;
     const row = updated[0];
-    // The search just chosen joins the subscriber's searches (free or paid).
-    if (row && row.weekly_search !== null) await addWeeklySearch(row.id, row.weekly_search, tx);
+    // The search just chosen joins the subscriber's searches, or takes the place of the free plan's one.
+    if (row && row.weekly_search !== null) search = await addWeeklySearch(row.id, row.weekly_search, tx);
     return updated;
   });
   if (rows.length !== 1) return { ok: false };
@@ -225,7 +228,7 @@ export async function confirmSubscriber(t: unknown): Promise<ConfirmResult> {
   }
   return {
     ok: true, id: r.id, waitlist: r.premium_waitlist, alerts: r.wants_alerts, weekly: r.weekly_search !== null,
-    weeklyEmail: r.weekly_email, paidPlan: r.paid_plan, planGift: r.plan_gift && r.paid_plan, trialCanceled: r.trial_canceled,
+    weeklyEmail: r.weekly_email, paidPlan: r.paid_plan, planGift: r.plan_gift && r.paid_plan, trialCanceled: r.trial_canceled, search,
     fromMetaAd: isMetaVisit({ utm_source: r.utm_source ?? undefined, fbclid: r.fbclid ?? undefined }),
   };
 }

@@ -23,8 +23,8 @@ describe.skipIf(!TEST_DB)("stop one search (database)", () => {
     actions = await import("@/app/actions");
     await sql.unsafe("truncate subscribers, saved_searches restart identity cascade");
     const [{ id }] = await sql`
-      insert into subscribers (email, status, wants_alerts, weekly_email, billing_status, unsubscribe_token, confirmed_at)
-      values ('two-searches@example.org', 'confirmed', true, true, 'none', ${TOKEN}, now()) returning id::int as id`;
+      insert into subscribers (email, status, wants_alerts, weekly_email, billing_status, unsubscribe_token, confirmed_at, free_search_limit)
+      values ('two-searches@example.org', 'confirmed', true, true, 'none', ${TOKEN}, now(), 2) returning id::int as id`;
     ids = (await sql`insert into saved_searches (subscriber_id, search, label) values (${id}, 'q=wash', 'WASH'), (${id}, 'q=gender', 'Gender') returning id::int as id`).map((r: { id: number }) => r.id);
   });
   afterAll(async () => { await sql?.end?.(); });

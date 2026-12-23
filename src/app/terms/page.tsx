@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { RefundPolicyText } from "@/components/refund-policy";
 import { BILLING_LIVE } from "@/lib/billing/live";
 import { ONE_TRIAL_RULE, UNCONFIRMED_CANCEL_DAYS } from "@/lib/early-access-copy";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { siteConfig } from "@/lib/site";
 
 /**
@@ -23,7 +24,7 @@ export default function TermsPage() {
     <>
       <PageHeader title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 22 December 2026</p>
+        <p className="text-sm text-slate">Last updated 23 December 2026</p>
         <p>
           {siteConfig.name} is run by {op.name}, {op.legalForm}, {op.address}
           {mail ? <> (<a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a>)</> : null}. By using the site you agree to these terms.
@@ -67,9 +68,9 @@ export default function TermsPage() {
             <h2 id="weekly-email" className="h2-sub scroll-mt-24 pt-2">Free weekly email</h2>
             <p>
               The weekly email is free and needs no card or account. The first one comes when you confirm your address, if vacancies from the past week match your search. After that it comes on Mondays (or, if a Monday send fails, later that week) and lists the past
-              week&apos;s new vacancies for each search you saved,
+              week&apos;s new vacancies for the search you saved (the free plan follows one; if you had more before 23 December 2026, you keep that number),
               or the week&apos;s newest vacancies if you saved none. If nothing new matches, we don&apos;t send it that week. It starts once you confirm your address,
-              and every email has a one-click unsubscribe link. It may include one short line about the paid plan or the free CV check. While you have a paid plan your plan&apos;s alerts come
+              and every email has a one-click unsubscribe link. It may include one short line about the paid plan. While you have a paid plan your plan&apos;s alerts come
               instead of the free weekly email. We may change or stop the free email; if we stop it, we&apos;ll tell subscribers first.
             </p>
           </>
@@ -79,8 +80,8 @@ export default function TermsPage() {
         {BILLING_LIVE ? (
           <>
             <p>
-              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts (or weekly, if you choose), reminders before vacancies you saved close, vacancies
-              checked by AI against your CV, and no ads while you&apos;re signed in (partner offers and book promotions are hidden). Without a plan you can have your CV checked this way once, free (the free CV check). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
+              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts (or weekly, if you choose) for up to {MAX_SAVED_SEARCHES} saved searches, reminders before vacancies you saved close, vacancies
+              checked by AI against your CV, and no ads while you&apos;re signed in (partner offers and book promotions are hidden). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
               each vacancy before you apply. Orders are &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, sells the plan to
               you and handles payment, invoices and, where it applies, sales tax and VAT. {siteConfig.operator.name} remains responsible for the {siteConfig.name} service itself.{" "}
               <a className="text-accent underline" href="https://link.com/terms" rel="noopener">Link&apos;s terms</a>, including its Sold Through Link Terms, also apply to your purchase.

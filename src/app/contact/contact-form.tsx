@@ -8,7 +8,9 @@ const field = "field";
 const initial: FeedbackState = { status: "idle", message: "" };
 const TOPICS: [string, string][] = [
   ["question", "A question about the site"],
+  ["alerts", "My alerts or account"],
   ["billing", "Billing or my subscription"],
+  ["listing", "A wrong or closed vacancy"],
   ["problem", "Something isn't working"],
   ["partnership", "Partnership or press"],
   ["other", "Something else"],
@@ -20,7 +22,7 @@ export function ContactForm({ topic = "question", page }: { topic?: string; page
   if (state.status === "success") {
     return (
       <p role="status" className="rounded-xl border border-sky-rule bg-sky-wash px-4 py-3 text-ink">
-        Thank you, your message is on its way. We reply by email, usually within two working days.
+        Thank you, your message is on its way. We reply by email, usually within three working days.
       </p>
     );
   }
@@ -37,7 +39,7 @@ export function ContactForm({ topic = "question", page }: { topic?: string; page
       </div>
       <div>
         <label htmlFor="ct-message" className="mb-1.5 block text-sm font-medium text-ink">Your message</label>
-        <textarea id="ct-message" name="message" defaultValue={state.values?.message} required minLength={5} maxLength={2000} rows={6} className={field} />
+        <textarea id="ct-message" name="message" defaultValue={state.values?.message} required minLength={5} maxLength={2000} rows={6} placeholder={topic === "listing" ? "Paste the link to the vacancy and say what's wrong" : undefined} className={field} />
       </div>
       <div>
         <label htmlFor="ct-email" className="mb-1.5 block text-sm font-medium text-ink">Your email address</label>

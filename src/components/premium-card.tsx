@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BILLING_LIVE } from "@/lib/billing/live";
-import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
+import { FREE_SAVED_SEARCHES, MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { siteConfig } from "@/lib/site";
 import { TrackedLink } from "./tracking";
 
@@ -13,16 +13,13 @@ import { TrackedLink } from "./tracking";
  */
 export type PlanFeature = { key: string; free: string | null; premium: string };
 
-const MANY_SEARCHES = `Up to ${MAX_SAVED_SEARCHES} saved searches`;
-
 export function planFeatures(): PlanFeature[] {
   return [
     // Premium members choose daily or weekly on their account page (FrequencyForm).
     { key: "alerts", free: "Weekly job alerts", premium: "Daily or weekly job alerts" },
     { key: "search", free: "All vacancies and filters", premium: "All vacancies and filters" },
-    { key: "searches", free: MANY_SEARCHES, premium: MANY_SEARCHES },
-    // The free check exists once Premium can be bought (FREE_CHECK.enabled).
-    { key: "cv", free: BILLING_LIVE ? "One-time AI match to your CV" : null, premium: "AI matches new jobs to your CV" },
+    { key: "searches", free: FREE_SAVED_SEARCHES === 1 ? "1 saved search" : `${FREE_SAVED_SEARCHES} saved searches`, premium: `Up to ${MAX_SAVED_SEARCHES} saved searches` },
+    { key: "cv", free: null, premium: "AI matches new jobs to your CV" },
     { key: "reminders", free: null, premium: "Reminders before saved jobs close" },
     { key: "noads", free: null, premium: "Ad-free" },
   ];

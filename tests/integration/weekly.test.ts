@@ -122,14 +122,14 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(searches[0].label).toBe("“nurse”, at Weekly Agency");
     });
 
-    it("signing up again with another search adds it once confirmed (searches are unlimited)", async () => {
+    it("signing up again with another search changes nothing before it is confirmed, then follows the new one", async () => {
       const id = await freeSub("again@example.org", "q=nurse");
       await subscribers.signup({ email: "again@example.org", kind: "alerts", weeklySearch: "q=pilot" });
       // Nothing changes before the owner confirms.
       expect((await sql`select search from saved_searches where subscriber_id = ${id}`).map((r: { search: string }) => r.search)).toEqual(["q=nurse"]);
       const [{ confirm_token }] = await sql`select confirm_token from subscribers where id = ${id}`;
       await subscribers.confirmSubscriber(confirm_token);
-      expect((await sql`select search from saved_searches where subscriber_id = ${id} order by created_at, id`).map((r: { search: string }) => r.search)).toEqual(["q=nurse", "q=pilot"]);
+      expect((await sql`select search from saved_searches where subscriber_id = ${id} order by created_at, id`).map((r: { search: string }) => r.search)).toEqual(["q=pilot"]);
     });
 
     it("choosing nothing means the week's newest vacancies ('' saved)", async () => {
@@ -148,14 +148,60 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(await sql`select 1 from saved_searches where subscriber_id = ${id}`).toHaveLength(0);
     });
 
-    it("anyone may keep many saved searches, free or paid, up to a hidden safety cap of 50", async () => {
+    it("the free plan follows one search, Premium up to 50; the database refuses more whatever the code path", async () => {
       const id = await freeSub("limit@example.org", "q=nurse");
-      for (let i = 2; i <= 50; i++) expect((await saved.addSavedSearch(id, `q=role${i}`)).ok).toBe(true);
-      expect(saved.searchLimit()).toBe(50);
-      const oneTooMany = await saved.addSavedSearch(id, "q=clerk");
-      expect(!oneTooMany.ok && oneTooMany.error).toMatch(/50 saved searches/);
-      // The database refuses it too, whatever the code path.
+      const more = await saved.addSavedSearch(id, "q=clerk");
+      expect(more).toMatchObject({ ok: false, error: "The free plan follows one search.", full: { title: "q=nurse" } });
       await expect(sql`insert into saved_searches (subscriber_id, search) values (${id}, 'q=clerk')`).rejects.toMatchObject({ code: "P0001" });
+      // The one it has isn't refused, and it can be swapped for another (its name goes with it).
+      expect(await saved.addSavedSearch(id, "q=nurse")).toEqual({ ok: true, added: false });
+      const [own] = await saved.listSavedSearches(id);
+      await saved.renameSavedSearch(id, own.id, "Nursing");
+      expect(await saved.replaceSavedSearch(id, own.id, "q=clerk", true)).toEqual({ ok: true });
+      expect(await saved.listSavedSearches(id)).toMatchObject([{ id: own.id, search: "q=clerk", name: null, paused: false }]);
+      // With a plan: up to 50.
+      await sql`update subscribers set billing_status = 'active' where id = ${id}`;
+      for (let i = 2; i <= 50; i++) expect((await saved.addSavedSearch(id, `q=role${i}`)).ok).toBe(true);
+      const tooMany = await saved.addSavedSearch(id, "q=onemore");
+      expect(!tooMany.ok && tooMany.error).toMatch(/50 saved searches/);
+      await expect(sql`insert into saved_searches (subscriber_id, search) values (${id}, 'q=onemore')`).rejects.toMatchObject({ code: "P0001" });
+      // The plan ends: all are kept, the first is followed, the others are paused.
+      await sql`update subscribers set billing_status = 'canceled' where id = ${id}`;
+      const after = await saved.listSavedSearches(id);
+      expect([after.length, after.filter((x) => !x.paused).map((x) => x.search)]).toEqual([50, ["q=clerk"]]);
+    });
+
+    it("signing up again with another search takes the free plan's place, and the page says so; without a search the old one stays", async () => {
+      const id = await freeSub("again@example.org", "q=nurse");
+      const again = async (search: string) => {
+        await sql`update subscribers set confirm_sent_at = null where id = ${id}`;
+        await subscribers.signup({ email: "again@example.org", kind: "alerts", weeklySearch: search });
+        const [{ confirm_token }] = await sql`select confirm_token from subscribers where id = ${id}`;
+        return subscribers.confirmSubscriber(confirm_token);
+      };
+      expect(await again("q=doctor")).toMatchObject({ ok: true, search: { replaced: "q=nurse" } });
+      expect(await saved.listSavedSearches(id)).toMatchObject([{ search: "q=doctor" }]);
+      expect(await again("")).toMatchObject({ ok: true, search: { kept: "“doctor”" } });
+      expect(await saved.listSavedSearches(id)).toMatchObject([{ search: "q=doctor" }]);
+      // Members from before the change keep as many searches as they had, and a sign-up past that adds nothing.
+      await sql`update subscribers set free_search_limit = 2 where id = ${id}`;
+      expect(await again("q=midwife")).toMatchObject({ ok: true, search: {} });
+      expect(await again("q=dentist")).toMatchObject({ ok: true, search: { full: 2 } });
+      expect((await saved.listSavedSearches(id)).map((x) => x.search)).toEqual(["q=doctor", "q=midwife"]);
+    });
+
+    it("after Premium ends, the weekly email covers the followed search only and says the others are paused", async () => {
+      const id = await freeSub("ended@example.org", "q=nurse");
+      await sql`update subscribers set billing_status = 'active' where id = ${id}`;
+      await saved.addSavedSearch(id, "q=accountant");
+      await saved.addSavedSearch(id, "q=driver");
+      await sql`update subscribers set billing_status = 'canceled' where id = ${id}`;
+      await addJob("Nurse coordinator", 2);
+      await addJob("Accountant", 1);
+      expect(await digest.sendFirstMatches(id)).toBe("sent");
+      expect(sent[0].text).toContain("Nurse coordinator");
+      expect(sent[0].text).not.toMatch(/^Accountant/m);
+      expect(sent[0].text).toContain("2 more of your saved searches are paused");
     });
   });
 
@@ -274,6 +320,7 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
   describe("Monday send", () => {
     it("a free subscriber with several saved searches gets one email with a section for each", async () => {
       const id = await freeSub("many@example.org", "q=nurse");
+      await sql`update subscribers set free_search_limit = 2 where id = ${id}`; // from before the one-search limit
       expect((await saved.addSavedSearch(id, "q=pilot")).ok).toBe(true);
       await addJob("Nurse coordinator", 2);
       await addJob("Pilot instructor", 3);

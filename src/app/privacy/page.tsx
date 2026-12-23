@@ -41,7 +41,7 @@ export default function PrivacyPage() {
     <>
       <PageHeader title="Privacy" crumbs={[{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 22 December 2026</p>
+        <p className="text-sm text-slate">Last updated 23 December 2026</p>
         <p>
           This page explains what {siteConfig.name} collects, why, who helps us process it and what you can ask us to do with it.
         </p>
@@ -162,7 +162,7 @@ export default function PrivacyPage() {
 
         {BILLING_LIVE ? (
           <>
-            <H2 id="cv">Your CV ({siteConfig.premium.name}, and the free CV check)</H2>
+            <H2 id="cv">Your CV ({siteConfig.premium.name})</H2>
             <p>
               If you add your CV on your account page, we read its text on our own server and keep only the text, never the file. From it we note your highest
               degree, years of experience and languages, shown on your account page. It is never shown to employers or anyone else, and our hosting providers
@@ -184,11 +184,9 @@ export default function PrivacyPage() {
               {siteConfig.premium.name} plan ends, we delete it 30 days later.
             </p>
             <p>
-              <strong>The free CV check.</strong> Without a plan you can have your CV checked once, on your account page, in the same way and only if you
-              agree in the same way: it is compared with open vacancies (those for your saved searches first, then the newest), and you see the three that
-              fit best. We email you when the result is ready, and delete your CV and the result 30 days after you added it, unless you start{" "}
-              {siteConfig.premium.name} or delete it sooner. We keep the note that you used your check (its date) with your address, so it is offered once;
-              it goes when your address is deleted.
+              <strong>The free CV check.</strong> Until 23 December 2026 you could have your CV checked once without a plan. If you did, we delete your CV
+              and the result 30 days after you added it, unless you start {siteConfig.premium.name} or delete it sooner. We keep the note that you used
+              your check (its date) with your address until your address is deleted.
             </p>
             <p>
               When you open your account page while your {siteConfig.premium.name} plan is on, your browser stores <code>pb_premium</code> in local storage: a date
@@ -283,7 +281,7 @@ export default function PrivacyPage() {
               {siteConfig.freeWeeklyEmail ? ", unless you have also signed up for the free weekly email and are still subscribed to it (then we keep your address and searches for that email)" : ""}.
             </li>
           ) : null}
-          {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends, or, after a free CV check, 30 days after you added it.</li> : null}
+          {BILLING_LIVE ? <li>Your CV and its matches: until you delete them, and at most 30 days after your {siteConfig.premium.name} plan ends, or, after an earlier free CV check, 30 days after you added it.</li> : null}
           {BILLING_LIVE ? (
             <li>Which vacancies your alerts listed (so none is sent to you twice): 120 days, or longer while the vacancy is still open, or until your address is deleted.</li>
           ) : null}

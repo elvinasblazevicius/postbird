@@ -257,7 +257,7 @@ const jobRowsText = (jobs: JobListItem[], from: "alert" | "digest" | "closing", 
  * `closedBefore`: matches of the past week that closed before this email (closedMatchIds in
  * src/lib/jobs.ts); said in the line that offers daily alerts, never in the first email.
  */
-export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean; first?: boolean; closedBefore?: number; offerCvCheck?: boolean }) {
+export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialUrl: string; accountUrl: string; unsubscribeUrl: string; hadTrial?: boolean; first?: boolean; closedBefore?: number; paused?: number }) {
   // One search: one list, as always. Several saved searches: a section for each (the daily alerts' layout).
   const multi = opts.groups.length > 1;
   const all = !multi && opts.search === "";
@@ -290,10 +290,9 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     ? all ? "Vacancies listed in the past week that are still open." : multi ? "Listed in the past week and still open, for your saved searches." : `Listed in the past week and still open, for your search: ${opts.groups[0].label}.`
     : all ? "The newest vacancies of the past week." : multi ? "New this week for your saved searches." : `New this week for your search: ${opts.groups[0].label}.`;
   const heading = opts.first ? (all ? "This past week's vacancies" : "Your first matches") : "This week's new vacancies";
-  // In the first email, once the plan can be bought: the free CV check (src/lib/matching/free-check.ts), on the account page.
-  const cvCheck = opts.first && BILLING_LIVE && opts.offerCvCheck !== false
-    ? { lead: "How well does your CV fit? Check it once, free: AI compares it with open vacancies, those for your search first, and shows the three that fit best, with what you meet and what's missing.", link: "Open your account", url: absoluteUrl("/account") }
-    : null;
+  // Searches left from a Premium plan that ended: said once, so nobody wonders where their other matches are.
+  const paused = Math.max(0, opts.paused ?? 0);
+  if (paused) upsell.lead = `${paused} more of your saved searches ${paused === 1 ? "is" : "are"} paused: the free plan doesn't follow ${paused === 1 ? "it" : "them"}. ${upsell.lead}`;
   // After the first email, when the next ones come.
   const next = opts.first ? " After this, your email comes on Mondays, and only when there are new matches." : "";
   const html = layout(
@@ -301,8 +300,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
     `<h1 style="font-family:${FONT};font-size:24px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;margin:0 0 8px">${heading}</h1>
      <p style="font-size:15px;color:#566476;margin:0 0 10px">${esc(intro)} Apply on each employer's own website.${esc(next)}</p>
      ${sections}
-     ${cvCheck ? `<p style="font-size:14px;line-height:1.6;color:${C.ink};margin:24px 0 0;padding:12px 14px;background:${C.page};border-radius:8px">${esc(cvCheck.lead)} <a href="${esc(cvCheck.url)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(cvCheck.link)}</a></p>` : ""}
-     ${cvCheck ? "" : `<p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>`}
+     <p style="font-size:14px;line-height:1.6;color:#566476;margin:24px 0 0">${esc(upsell.lead)} <a href="${esc(opts.trialUrl)}" style="color:${siteConfig.colors.accent};font-weight:600">${esc(upsell.link)}</a></p>
      ${opts.first ? `<p style="font-size:14px;line-height:1.6;color:#566476;margin:16px 0 0">${esc(inboxTip())}</p>` : ""}`,
     `${footerLink(opts.accountUrl, "Manage your alerts", multi ? "your searches" : "your search")}${footerLink(opts.unsubscribeUrl, "Unsubscribe")}${shareLine()}<br><br>You get this free ${opts.first ? "" : "weekly "}email because you signed up on ${esc(siteConfig.name)}.<br><br>${esc(siteConfig.disclaimer)}`,
     weeklyPreheader(groups),
@@ -311,7 +309,7 @@ export function weeklyEmail(opts: { groups: AlertGroup[]; search: string; trialU
   const text =
     `${heading} on ${siteConfig.name}\n${intro}${next}\n\n` +
     textSections +
-    (cvCheck ? `\n\n${cvCheck.lead} ${cvCheck.link}: ${cvCheck.url}` : `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}`) +
+    `\n\n${upsell.lead} ${upsell.link}: ${opts.trialUrl}` +
     (opts.first ? `\n\n${inboxTip()}` : "") +
     `\n\n${SHARE_TEXT} ${absoluteUrl("/share")}` +
     `\n\nManage your alerts: ${opts.accountUrl}\nUnsubscribe: ${opts.unsubscribeUrl}\n\n${postal()}`;

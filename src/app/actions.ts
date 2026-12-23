@@ -15,6 +15,8 @@ import { sendAccountLink } from "@/lib/account";
 export type FormState = {
   status: "idle" | "success" | "error";
   message: string;
+  /** The free plan's one search, which the search just refused could replace (saveSearchFromJobsAction). */
+  full?: { id: number; title: string };
   /** A next step shown after the message (a link on this site). */
   link?: { href: string; label: string };
   /** After a confirmation: what was confirmed, for the page's heading and buttons. */
@@ -147,12 +149,17 @@ export async function confirmAction(_prev: FormState, form: FormData): Promise<F
         await sendFirstMatches(id).catch((e: Error) => console.error("first matches after confirmation failed", e.message));
       });
     }
+    // Signed up again with another search: the free plan follows one, so say which.
+    const s = res.search;
+    const note = s.replaced ? ` The free plan follows one search, so this one takes the place of “${s.replaced}”.`
+      : s.kept ? ` The free plan follows one search, so your email still follows “${s.kept}”. You can change it on your account page.`
+      : s.full ? ` You already have ${s.full} saved searches, the most your free plan can keep, so this one wasn't added. You can change them on your account page.` : "";
     // A sign-up from a Meta ad came for the free email: the page doesn't offer it the paid plan.
     return {
       status: "success",
-      message: first
+      message: (first
         ? "Confirmed. If vacancies from the past week match your search, we're emailing them to you now. After that, your email comes on Mondays, and only when there are new matches."
-        : "Confirmed. Your weekly email comes on Mondays, and only when there are new vacancies that match your search.",
+        : "Confirmed. Your weekly email comes on Mondays, and only when there are new vacancies that match your search.") + note,
       confirmed: { kind: "weekly", offerDaily: !res.fromMetaAd },
     };
   }

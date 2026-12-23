@@ -2,7 +2,7 @@
 
 /**
  * The CV on the account page: upload or paste, and delete. Matching it is part of Premium; a confirmed
- * subscriber without a plan gets one free check (src/lib/matching/free-check.ts). See src/lib/matching.
+ * subscriber without a plan could get one free check until 23 December 2026 (src/lib/matching/free-check.ts). See src/lib/matching.
  */
 import { refresh } from "next/cache";
 import type { FormState } from "@/app/actions";
@@ -10,7 +10,7 @@ import { findByManageToken } from "@/lib/account";
 import { LIVE_STATUSES } from "@/lib/billing/statuses";
 import { CvError, deleteCv, extractCvText, getCv, saveCv, setAiConsent, setCvMatchAnywhere } from "@/lib/matching/cv";
 import { describeFacts } from "@/lib/matching/facts";
-import { claimFreeCheck, FREE_CHECK, freeCheckReopens, freeCheckState } from "@/lib/matching/free-check";
+import { claimFreeCheck, freeCheckReopens, freeCheckState, shownFreeCheck } from "@/lib/matching/free-check";
 import { safeRateLimit } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 
@@ -22,10 +22,11 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
     const acct = await findByManageToken(String(form.get("t") ?? ""));
     if (!acct) return INVALID_LINK;
     const live = LIVE_STATUSES.includes(acct.billing_status);
-    // Without a plan: the one free check, for a confirmed address, while it hasn't run yet.
+    // Without a plan: only a free check asked for while it was offered, until it has run.
     if (!live) {
-      if (!FREE_CHECK.enabled || acct.status !== "confirmed" || acct.billing_status !== "none") return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
-      if ((await freeCheckState(acct.id)).doneAt) return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with new vacancies in the places you search, every day.` };
+      const free = await shownFreeCheck(acct);
+      if (!free) return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };
+      if (free.doneAt) return { status: "error", message: `You've used your free CV check. ${siteConfig.premium.name} compares your CV with new vacancies in the places you search, every day.` };
     }
     if ((await safeRateLimit(`cv:${acct.id}`, 10, 3600)) === "limited") return { status: "error", message: "You've changed your CV many times this hour. Try again later." };
     const file = form.get("file");

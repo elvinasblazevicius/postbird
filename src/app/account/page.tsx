@@ -14,14 +14,14 @@ import { CARD_STATEMENT_LINE, planDescription } from "@/lib/early-access-copy";
 import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
-import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/free-check";
+import { FREE_CHECK, freeCheckBudgetOpen, shownFreeCheck } from "@/lib/matching/free-check";
 import { describeFacts } from "@/lib/matching/facts";
 import { fitLabel, GOOD } from "@/lib/matching/score";
 import { aiBudgetUsedUp, MATCH_RUNNING, MATCH_SLOW, matchProgress } from "@/lib/matching/progress";
 import { planEndDate } from "@/lib/delete-account";
 import { nextEmailLine } from "@/lib/next-email";
 import { listSavedJobs } from "@/lib/saved-jobs";
-import { alertDescription, alertTitle, listSavedSearches, searchLimit } from "@/lib/saved-searches";
+import { alertDescription, alertTitle, listSavedSearches, MAX_SAVED_SEARCHES, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +61,7 @@ function planLines(a: Account): string[] {
   } else if (a.billing_status === "paused") {
     lines.push("Your plan is paused, so alerts are on hold.");
   } else if (a.billing_status === "canceled") {
-    lines.push(a.canceled_at ? `Your plan ended on ${formatDate(a.canceled_at)}. No more alerts are sent.` : "Your plan has ended. No more alerts are sent.");
+    lines.push(a.canceled_at ? `Your plan ended on ${formatDate(a.canceled_at)}. No more daily alerts are sent.` : "Your plan has ended. No more daily alerts are sent.");
   }
   return lines;
 }
@@ -88,15 +88,15 @@ export default async function AccountPage() {
   const paying = LIVE_STATUSES.includes(acct.billing_status);
   // A running paid plan (not a free one given by the owner) is canceled before the account can be deleted (src/lib/delete-account.ts).
   const paidRunning = paying && !acct.plan_gift && Boolean(acct.paddle_subscription_id);
-  const limit = searchLimit();
+  const limit = searchLimit(acct);
+  const followed = searches.filter((s) => !s.paused).length;
   // Billing (Stripe's portal) once there is a Stripe customer or subscription; the customer is checked against this address before it opens.
   const billing = Boolean(acct.paddle_customer_id || acct.paddle_subscription_id);
   // The free weekly email goes only to confirmed addresses without a plan.
   const weekly = siteConfig.freeWeeklyEmail && !paying && acct.weekly_email && acct.status === "confirmed";
   // The CV and its best matches (Premium).
-  // Without a plan: the one free CV check (src/lib/matching/free-check.ts), for a confirmed address, once the plan can be bought.
-  // Only for an address that has never had a plan: an ex-member is offered Premium again, not a free check.
-  const freeCheck = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  // Without a plan: the free CV check they asked for while it was offered (src/lib/matching/free-check.ts).
+  const freeCheck = await shownFreeCheck(acct);
   const freeCheckOpen = freeCheck && !freeCheck.usedAt ? await freeCheckBudgetOpen().catch(() => false) : true;
   // Any CV kept for the account is shown with its Delete button, with or without a plan (an ex-member's, or a free
   // check's after unsubscribing), so it can always be seen and deleted here.
@@ -139,7 +139,7 @@ export default async function AccountPage() {
     ? { value: "Unsubscribed", detail: "No emails are sent" }
     : paying
     ? alertsOn ? { value: `${how} email`, detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}` : "No search yet" } : { value: "On hold", detail: "See Plan and billing" }
-    : weekly ? { value: "Weekly email", detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
+    : weekly ? { value: "Weekly email", detail: searches.length ? `${followed} ${followed === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
     : { value: "Off", detail: searches.length ? "No email is sent" : "Add a search on the jobs page" };
   const cvTile = freeCheck ? (freeCheck.doneAt ? (cv ? { value: "Free CV check done", detail: "See the result below" } : { value: "Free CV check used", detail: "CV deleted" }) : freeCheck.usedAt && cv ? { value: "Free CV check running", detail: "Ready within two hours" } : freeCheckOpen ? { value: "One free CV check", detail: "Add your CV below" } : { value: "Free CV checks", detail: "Used up this month" })
     : !paying ? (cv ? { value: "CV saved", detail: "See or delete it below" } : { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` })
@@ -222,7 +222,7 @@ export default async function AccountPage() {
                 : paying
                 ? "One email with the new vacancies for all your searches."
                 : weekly
-                  ? "Your free email on Mondays lists the past week's new vacancies for your searches."
+                  ? `Your free email on Mondays lists the past week's new vacancies for your ${followed > 1 ? "searches" : "search"}.`
                   : siteConfig.freeWeeklyEmail ? "Save a search and its new vacancies come in a free email every Monday." : "Save a search to get its new vacancies by email."}
             </p>
           </div>
@@ -242,7 +242,10 @@ export default async function AccountPage() {
               // on phones they go under the text, which keeps the full width.
               <li key={s.id} className="grid grid-cols-1 items-start gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="min-w-0">
-                  <p className="font-medium text-ink">{title}</p>
+                  <p className="font-medium text-ink">
+                    {title}
+                    {s.paused ? <span className="ml-2 inline-block rounded-full bg-mist px-2.5 py-0.5 align-middle text-xs font-semibold text-slate">Paused</span> : null}
+                  </p>
                   {s.name ? <p className="text-sm text-slate">{alertDescription(s)}</p> : null}
                   <p className="text-sm text-slate">
                     {s.last_sent_at ? `Last alert ${formatDate(s.last_sent_at)}` : "No alert sent yet"}
@@ -272,7 +275,15 @@ export default async function AccountPage() {
 
         {/* Searches are added on the jobs page only, where the results show what the alert will send. */}
         <p className="mt-4 text-[0.95rem] text-ink">
-          {searches.length >= limit && limit > 1 ? (
+          {searches.length >= limit && !paying ? (
+            <>
+              {searches.length > limit
+                ? <>The free plan follows {limit === 1 ? "the first one" : `the first ${limit}`}; the {searches.length - limit === 1 ? "last one is" : `other ${searches.length - limit} are`} paused. Remove {limit === 1 ? "the first" : "one of those"} to follow the next.</>
+                : limit === 1 ? <>The free plan follows one search. Choose Edit to follow something else.</>
+                : <>You have {limit} saved searches, the most your free plan can keep. Remove one to add another.</>}{" "}
+              {BILLING_LIVE ? <>{siteConfig.premium.name} follows up to {MAX_SAVED_SEARCHES}. <a href="#plan" className={link}>See Plan and billing</a></> : null}
+            </>
+          ) : searches.length >= limit ? (
             <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
             <>

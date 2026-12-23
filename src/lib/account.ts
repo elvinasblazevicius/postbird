@@ -22,6 +22,8 @@ export type Account = {
   cv_match_anywhere?: boolean;
   frequency: "daily" | "weekly";
   billing_status: BillingStatus;
+  /** Saved searches it keeps without a plan (searchLimit in src/lib/saved-search-limit.ts). */
+  free_search_limit: number;
   plan_interval: PlanInterval | null;
   trial_ends_at: Date | null;
   current_period_end: Date | null;
@@ -54,7 +56,7 @@ export async function findByManageToken(t: unknown): Promise<Account | null> {
   const [row] = await sql<Account[]>`
     select id::int as id, email, status, weekly_email, frequency, billing_status, plan_interval, trial_ends_at, current_period_end, cancel_at, canceled_at, confirmed_at, plan_gift,
            paddle_customer_id, paddle_customer_verified_at, paddle_subscription_id, unconfirmed_trial_sub, unsubscribe_token, manage_token,
-           coalesce(cv_match_anywhere, false) as cv_match_anywhere, delete_requested_at, last_digest_at
+           coalesce(cv_match_anywhere, false) as cv_match_anywhere, free_search_limit, delete_requested_at, last_digest_at
     from subscribers where manage_token = ${t}`;
   return row ?? null;
 }

@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 const TITLE = "Pricing — job alerts for international jobs";
 const DESCRIPTION = siteConfig.freeWeeklyEmail
-  ? `Searching every vacancy is free, and so is a weekly email for all your saved searches. ${siteConfig.premium.name} adds daily alerts, deadline reminders for saved vacancies and AI matching to your CV: ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`
+  ? `Searching every vacancy is free, and so is a weekly email for a search you save. ${siteConfig.premium.name} adds daily alerts for up to ${MAX_SAVED_SEARCHES} searches, deadline reminders for saved vacancies and AI matching to your CV: ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`
   : `Browsing every vacancy is free. ${siteConfig.premium.name}: new vacancies by email, filtered by keyword, organization and location. ${siteConfig.premium.trialDays}-day free trial, then ${siteConfig.premium.priceSummary}.`;
 
 export const metadata: Metadata = {
@@ -71,19 +71,13 @@ export default async function PricingPage() {
         [
           "What's in the free weekly email?",
           <>
-            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for each search you save, or the week&apos;s newest vacancies if you save none. Save up to {MAX_SAVED_SEARCHES} searches: on the jobs page, choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
+            A first email when you confirm (the past week&apos;s open vacancies for your search, if any), then every Monday the past week&apos;s new vacancies for the search you save, or the week&apos;s newest vacancies if you save none. To save your search, on the jobs page choose your filters and press &ldquo;Email me new jobs for this search&rdquo;. If nothing new matches, we don&apos;t send it that week. No
             card is needed, and every email has a one-click unsubscribe. <Link href="/jobs?alert=1#search-alert" className="text-accent underline">Get the weekly email</Link>
           </>,
         ],
-        ...(BILLING_LIVE
-          ? [[
-              "What is the free CV check?",
-              <>One check for each free subscriber. Confirm the weekly email, then add your CV on your account page: AI compares it with the open vacancies for your saved searches and shows the 3 that fit best, with what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details. Free checks are limited each day, so yours may wait a day. We delete your CV 30 days after you add it unless you start {p.name}.</>,
-            ] as [string, React.ReactNode]]
-          : []),
         [
           `What does ${p.name} add?`,
-          <>Four things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner (you can switch to weekly on your account page). A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} its alerts replace the free weekly email; you don&apos;t get both.</>,
+          <>Five things. New matches every day instead of once a week, so you see a vacancy up to 6 days sooner (you can switch to weekly on your account page). Up to {MAX_SAVED_SEARCHES} saved searches instead of one. A reminder 3 days before a vacancy you saved closes, unless you&apos;ve marked it applied. And AI matching to your CV: upload it once, and AI checks each vacancy&apos;s requirements against it, telling you what you meet and what&apos;s missing. It uses Anthropic&apos;s Claude, with your agreement, after we remove your name and contact details; Anthropic doesn&apos;t train on it. And no ads: partner offers and book promotions are hidden while you&apos;re signed in. Search and every filter stay free. While you have {p.name} its alerts replace the free weekly email; you don&apos;t get both.</>,
         ],
       ]
     : [];
@@ -105,9 +99,9 @@ export default async function PricingPage() {
   // The three steps, in order (a real sequence): each marked in one of the logo's three colours.
   const steps = siteConfig.freeWeeklyEmail
     ? [
-        { color: "bg-[#0A9EF7]", ink: "text-ink", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? ", and upload your CV if you like" : ""}. Use any filter: keywords, places, organizations, grades.` },
+        { color: "bg-[#0A9EF7]", ink: "text-ink", title: "Tell us what you want", text: `Save a search${BILLING_LIVE ? `, and upload your CV with ${p.name}` : ""}. Use any filter: keywords, places, organizations, grades.` },
         BILLING_LIVE
-          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every day with ${p.name}, with how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
+          ? { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: `Every Monday for free, or every day with ${p.name}, which also shows how well each fits your CV. Each shows its closing date; no email when there's nothing new.` }
           : { color: "bg-[#F96A62]", ink: "text-ink", title: "Get your new matches", text: "Every Monday, each with its closing date. No email in a week with nothing new." },
         { color: "bg-gold", ink: "text-ink", title: "Apply on the employer's site", text: BILLING_LIVE ? `Early, before the vacancy closes. With ${p.name}, we remind you 3 days before a vacancy you saved closes.` : "Early, before the vacancy closes." },
       ]

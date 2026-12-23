@@ -84,7 +84,14 @@ export type DigestResult = {
   message: string | null;
 };
 
+/** Of subscriber `s`, the searches the free plan follows (the oldest, up to free_search_limit), with how many more are paused. */
+const followedSearches = () => sql`(
+  select x.*, (count(*) over () - s.free_search_limit)::int as paused from saved_searches x
+  where x.subscriber_id = s.id order by x.created_at, x.id limit s.free_search_limit)`;
+
 type WeeklyRow = {
+  /** Saved searches past the free plan's limit (a Premium plan ended), 0 or less when there are none. */
+  paused: number;
   id: number;
   email: string;
   last_digest_at: Date | null;
@@ -208,9 +215,9 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
     // The email has a section for each search (the daily alerts' layout), at most 50 vacancies in all.
     const searchRows = await sql<WeeklyRow[]>`
       select s.id::int as id, s.email, s.last_digest_at,
-             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.name, ss.last_sent_at
+             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.name, ss.last_sent_at, coalesce(ss.paused, 0) as paused
       from subscribers s
-      left join saved_searches ss on ss.subscriber_id = s.id
+      left join lateral ${followedSearches()} ss on true
       where s.status = 'confirmed' and s.weekly_email
         -- With a plan (LIVE_STATUSES): paid alerts (or none while on hold), never the free weekly email.
         and s.billing_status <> all(${LIVE_STATUSES})
@@ -250,6 +257,7 @@ export async function runDigest(opts: { force?: boolean; at?: Date } = {}): Prom
           to: c.email,
           ...weeklyEmail({
             groups: withStopLinks(o.groups, c.unsubscribe_token),
+            paused: o.row.paused,
             search: o.row.search,
             trialUrl: checkout.has(c.id) ? continueUrl(checkout.get(c.id)!) : o.trialUrl,
             // One free trial per person: someone who had a plan isn't offered another trial.
@@ -336,9 +344,9 @@ export async function sendFirstMatches(subscriberId: number): Promise<"sent" | "
   try {
     const rows = await sql<WeeklyRow[]>`
       select s.id::int as id, s.email, null::timestamptz as last_digest_at,
-             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.name, ss.last_sent_at
+             ss.id::int as search_id, coalesce(ss.search, '') as search, ss.label, ss.name, ss.last_sent_at, coalesce(ss.paused, 0) as paused
       from subscribers s
-      left join saved_searches ss on ss.subscriber_id = s.id
+      left join lateral ${followedSearches()} ss on true
       where s.id = ${subscriberId}
       order by ss.created_at, ss.id`;
     const from = new Date(until.getTime() - WEEK_HOURS * 3_600_000);
@@ -353,13 +361,11 @@ export async function sendFirstMatches(subscriberId: number): Promise<"sent" | "
       to: c.email,
       ...weeklyEmail({
         groups: withStopLinks(groups, c.unsubscribe_token),
+        paused: rows[0].paused,
         search: rows[0].search,
-        // The first email offers the free CV check, not the trial (weeklyEmail's `first`): no checkout link is made for it.
         trialUrl: weeklyTrialUrl(rows),
         hadTrial: hadTrialBefore(c, elsewhere.has(subscriberId)),
         first: true,
-        // The free CV check is offered only while this month's checks aren't used up.
-        offerCvCheck: await import("@/lib/matching/free-check").then((m) => m.freeCheckBudgetOpen()).catch(() => false),
         accountUrl: absoluteUrl(`/alerts/manage?token=${c.unsubscribe_token}`),
         unsubscribeUrl: absoluteUrl(`/alerts/unsubscribe?token=${c.unsubscribe_token}`),
       }),

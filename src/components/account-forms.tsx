@@ -7,6 +7,8 @@ import { cancelPlanAction } from "@/app/cancel-actions";
 import { deleteAccountAction, deleteWhenPlanEndsAction, keepAccountAction } from "@/app/delete-account-actions";
 import { ALERT_NAME_MAX } from "@/lib/alert-name";
 import { CANCEL_REASONS } from "@/lib/cancel-reasons";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
+import siteConfig from "@site-config";
 import {
   accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, renameFromJobsAction, renameSearchAction, restartPlanAction,
   restoreSearchAction, resubscribeAction,
@@ -139,6 +141,21 @@ export function RenameSearchForm({ t, id, name, title }: { t: string; id: number
  */
 export function SaveSearchButton({ search }: { search: string }) {
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
+  if (state.full) {
+    // The free plan follows one search: swap it, or get Premium.
+    return (
+      <div className="mt-3 rounded-xl border border-sky-rule bg-paper p-4 text-ink">
+        <p role="alert" className="text-[0.95rem]">{state.message} Yours is <strong>{state.full.title}</strong>.</p>
+        <form action={action} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input type="hidden" name="search" value={search} />
+          <input type="hidden" name="replace" value={state.full.id} />
+          <input type="hidden" name="fresh" value="1" />
+          <button disabled={pending} className={primary}>{pending ? "Replacing…" : "Replace it with this search"}</button>
+          <a href="/pricing" className="inline-flex min-h-11 items-center text-[0.95rem] font-medium text-accent underline underline-offset-2">Follow up to {MAX_SAVED_SEARCHES} with {siteConfig.premium.name}</a>
+        </form>
+      </div>
+    );
+  }
   return (
     <form action={action} className="mt-3">
       <input type="hidden" name="search" value={search} />
