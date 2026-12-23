@@ -94,15 +94,23 @@ const REFRESH_DAYS = 90;
 export const LOGO_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "logos");
 export const logoFile = (known: KnownOrg) => (known.domains?.[0] ? `${known.domains[0]}.png` : null);
 
+/** The built-in employer an organization is: by its name, or by website and short name together (a link alone proves nothing). Pure, so it is unit-tested. */
+export function knownOrg(o: { name: string; short_name: string | null; website: string | null }): KnownOrg | undefined {
+  const name = o.name.trim().toLowerCase();
+  return KNOWN_ORGS.find((k) => k.name.toLowerCase() === name)
+    ?? KNOWN_ORGS.find((k) => k.aliases?.some((a) => a.toLowerCase() === name))
+    ?? KNOWN_ORGS.find((k) => k.short && k.short === o.short_name && o.website && k.domains?.includes(o.website));
+}
+
 /** Puts those files on the employers they belong to. Returns the ids of all employers that have one. */
-async function useKeptLogos(): Promise<number[]> {
+async function applyKeptLogos(): Promise<number[]> {
   const files = new Set(await readdir(LOGO_DIR).catch(() => [] as string[]));
   const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string | null; stored: string | null }[]>`
     select id, name, short_name, website, md5(logo) as stored from organizations
     where not logo_blocked and not ${logoProtectedSql("organizations")}`;
   const kept: number[] = [];
   for (const o of orgs) {
-    const known = KNOWN_ORGS.find((k) => k.name === o.name) ?? KNOWN_ORGS.find((k) => o.website && k.domains?.includes(o.website));
+    const known = knownOrg(o);
     const file = known && logoFile(known);
     if (!file || !files.has(file) || isLogoProtected(o) || isLogoProtected(known)) continue;
     kept.push(o.id);
@@ -121,7 +129,7 @@ export async function refreshOrgLogos(timeLeftMs: () => number): Promise<number>
   await clearProtectedLogos();
   // Tests never visit real websites.
   if (process.env.VITEST && !process.env.LOGO_TEST) return 0;
-  const kept = await useKeptLogos();
+  const kept = await applyKeptLogos();
   const { findLogo } = await import("./logo-image");
   const until = Date.now() + Math.min(BUDGET_MS, timeLeftMs());
   const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string }[]>`

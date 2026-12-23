@@ -22,7 +22,7 @@ export type JobListItem = {
   org_name: string | null;
   org_slug: string | null;
   org_short: string | null;
-  /** Organization slug when it has a stored icon (served from /api/org-logo/<slug>). */
+  /** What follows /api/org-logo/ when the organization has a stored logo: its slug and, as browsers keep logos for a week, when it was stored. */
   org_logo: string | null;
   country_code: string | null;
   city: string | null;
@@ -414,7 +414,7 @@ function typeTitlePattern(word: string | undefined): string | null {
 /** The columns of a list card (JobListItem), for `jobs j left join organizations o`. Exported for the city pages' list (src/lib/landing.ts). */
 export const listColumns = () => sql`
   j.id::int as id, j.slug, j.title, o.name as org_name, o.slug as org_slug, o.short_name as org_short,
-  case when o.logo is not null and not ${logoProtectedSql("o")} then o.slug end as org_logo,
+  case when o.logo is not null and not ${logoProtectedSql("o")} then o.slug || '?v=' || coalesce(extract(epoch from o.logo_checked_at)::bigint, 0) end as org_logo,
   j.country_code, j.city, j.location_text, j.is_remote, j.category, j.job_type, j.grade,
   j.published_at, j.first_seen_at, j.deadline::text as deadline, j.status, j.is_demo, j.apply_url,
   j.min_experience_years, j.languages, o.org_type, j.local_only, j.min_education, j.until_filled`;

@@ -1,16 +1,21 @@
 /**
  * An employer's logo as a sharp picture for the cards' tile, or none: only good sources count (a vector, or at least
- * MIN_SOURCE pixels on its longer side), looked for on the employer's own website first, then at Google's icon service. (The big employers' logos are files: logos.ts.)
+ * MIN_SOURCE pixels on its longer side), looked for on the employer's own website first, then at Google's icon service.
+ * (The big employers' logos are files: logos.ts.)
  * A blurry or tiny icon is worse than the initials. Run by the import only (it needs `sharp`, which is deliberately
  * not bundled into the website: see loadSharp).
  */
-/** Smallest source accepted: the tile shows about 36 to 40 CSS pixels, so twice that on a sharp screen, with room. */
-export const MIN_SOURCE = 96;
+import { execFile } from "node:child_process";
+
+/** Smallest source accepted: the tile shows 60 CSS pixels, so twice that on a sharp screen. */
+export const MIN_SOURCE = 120;
 /** Every logo is stored at this size (longer side), cut to its own edges, so all fill their tiles alike. */
 export const STORED = 160;
 
 /** Below this difference from its own 40-pixel version, a picture has no more detail than that. */
 const SOFT = 17;
+/** The longest a vector may take to draw. */
+const DRAW_MS = 10_000;
 
 const UA = "Mozilla/5.0 (compatible; 193FlagsBot/1.0; +https://193flags.com/about)";
 
@@ -80,6 +85,21 @@ async function loadSharp() {
   return (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ name)).default as typeof import("sharp").default;
 }
 
+/** Draws a vector in a process of its own: sharp can't stop a drawing once begun, and a small file can ask for hours of work. */
+function drawVector(source: Uint8Array): Promise<Buffer | null> {
+  const script = `const sharp = require("sharp"), parts = [];
+    process.stdin.on("data", (d) => parts.push(d)).on("end", async () => {
+      const input = Buffer.concat(parts), m = await sharp(input).metadata();
+      const density = Math.min(2400, Math.max(72, (72 * 640) / Math.max(m.width, m.height)));
+      process.stdout.write(await sharp(input, { density }).ensureAlpha().png().toBuffer());
+    });`;
+  return new Promise((done) => {
+    const child = execFile(process.execPath, ["-e", script], { encoding: "buffer", timeout: DRAW_MS, killSignal: "SIGKILL", maxBuffer: 30_000_000 }, (error, out) => done(error || !out.length ? null : out));
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(source);
+  });
+}
+
 /** How far two pictures of one size differ, 0 to 255: the mean over the pixels that aren't the same plain ground in both. */
 function difference(a: Uint8Array, b: Uint8Array): number {
   let sum = 0, n = 0;
@@ -104,18 +124,17 @@ function inBlocks(px: Uint8Array, w: number, h: number): boolean {
  * long thin wordmark.
  */
 export async function logoPng(source: Uint8Array): Promise<Uint8Array | null> {
+  const sharp = await loadSharp(); // outside the try: without it nothing can be said about any logo
   try {
-    const sharp = await loadSharp();
     const svg = /<svg[\s>]/i.test(new TextDecoder().decode(source.slice(0, 4000)));
-    // Filters can keep the drawing busy for minutes, and a picture inside a vector says nothing about its sharpness.
-    if (svg && (source.byteLength > 1_000_000 || /<(?:filter|image|foreignObject)\b/i.test(new TextDecoder().decode(source)))) return null;
-    const input = Buffer.from(source);
+    // A picture inside a vector says nothing about its sharpness.
+    if (svg && (source.byteLength > 1_000_000 || /<(?:image|foreignObject)\b/i.test(new TextDecoder().decode(source)))) return null;
+    const input = svg ? await drawVector(source) : Buffer.from(source);
+    if (!input) return null;
     const meta = await sharp(input, { limitInputPixels: 40_000_000 }).metadata();
     const longer = Math.max(meta.width ?? 0, meta.height ?? 0);
     if (!longer || (!svg && longer < MIN_SOURCE)) return null;
-    // A vector is drawn large, then shrunk.
-    const drawn = svg ? sharp(input, { density: Math.min(2400, Math.max(72, (72 * 640) / longer)) }) : sharp(input, { limitInputPixels: 40_000_000 });
-    const flat = await drawn.timeout({ seconds: 10 }).ensureAlpha().png().toBuffer({ resolveWithObject: true });
+    const flat = await sharp(input, { limitInputPixels: 40_000_000 }).timeout({ seconds: 10 }).ensureAlpha().png().toBuffer({ resolveWithObject: true });
     // An empty margin is cut away; a coloured ground is part of the logo (WFP's blue square) and stays.
     const [r, g, b, a] = await sharp(flat.data).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
     const emptyMargin = a < 30 || Math.min(r, g, b) > 240;
@@ -123,7 +142,7 @@ export async function logoPng(source: Uint8Array): Promise<Uint8Array | null> {
     const cut = emptyMargin ? await trim(flat.data) : flat;
     const [w, h] = [cut.info.width, cut.info.height];
     // Cut to its edges it must still be sharp, and not so wide or tall that it would be a line in a square tile.
-    if (Math.max(w, h) < MIN_SOURCE * 0.7 || Math.max(w, h) / Math.min(w, h) > 3.2) return null;
+    if (Math.max(w, h) < MIN_SOURCE * 0.8 || Math.max(w, h) / Math.min(w, h) > 3.2) return null;
     if (!svg) {
       // A 16 or 32 pixel icon enlarged to 180 passes every size check. Enlarged smoothly, it is the same picture when
       // shrunk to 40 pixels and enlarged again; enlarged in blocks, most of its rows and columns repeat the one before.
@@ -167,6 +186,7 @@ export async function findLogo(website: string, deadline: number, refuse: (host:
     const left = deadline - Date.now();
     if (left < 500) return { logo: null, asked: false };
     const got = await get(url, Math.min(8000, left), 3_000_000, refuse);
+    if (got.refused) return { logo: null, asked: true };
     if (!got.ok) asked = false;
     const logo = got.body ? await logoPng(got.body) : null;
     if (logo) return { logo, asked: true };

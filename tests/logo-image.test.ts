@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { KNOWN_ORGS } from "@/config/organizations";
 import { findLogo, iconLinks, isPublicAddress, logoPng, STORED } from "@/lib/feeds/logo-image";
-import { isLogoProtected, LOGO_DIR, logoFile } from "@/lib/feeds/logos";
+import { isLogoProtected, knownOrg, LOGO_DIR, logoFile } from "@/lib/feeds/logos";
 
 const svg = (w: number, h: number, body: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${body}</svg>`);
 const wheel = Array.from({ length: 12 }, (_, i) => `<path d="M50 50 L${50 + 45 * Math.cos(i / 1.9)} ${50 + 45 * Math.sin(i / 1.9)} A45 45 0 0 1 ${50 + 45 * Math.cos(i / 1.9 + 0.2)} ${50 + 45 * Math.sin(i / 1.9 + 0.2)}Z" fill="${i % 2 ? "#0a4fa8" : "#d1242f"}"/>`).join("");
@@ -35,10 +35,12 @@ describe("only sharp logos", () => {
     expect(await size(await logoPng(svg(100, 100, `<rect width="100" height="100" fill="#0a4fa8"/><circle cx="50" cy="50" r="12" fill="#fff"/>`)))).toEqual([STORED, STORED]);
   });
 
-  it("refuses a vector with filters or a picture inside", async () => {
-    expect(await logoPng(svg(100, 100, `<filter id="f"><feGaussianBlur stdDeviation="50"/></filter>${wheel}`))).toBeNull();
+  it("refuses a vector with a picture inside, and gives up on one that takes too long to draw", async () => {
     expect(await logoPng(svg(100, 100, `${wheel}<image href="https://example.org/a.png" width="10" height="10"/>`))).toBeNull();
-  });
+    const started = Date.now();
+    expect(await logoPng(svg(1000, 1000, Array.from({ length: 4000 }, (_, i) => `<rect style="filter:blur(40px)" x="${i % 900}" y="${i % 800}" width="600" height="600" fill="#0a4fa8"/>`).join("")))).toBeNull();
+    expect(Date.now() - started).toBeLessThan(14_000);
+  }, 20_000);
 
   it("reads the large icons a page names, best first", () => {
     const html = `<link rel="icon" href="/favicon.ico"><link rel="icon" type="image/png" sizes="32x32" href="/32.png"><link rel="apple-touch-icon" href="/touch.png">
@@ -57,6 +59,17 @@ describe("only sharp logos", () => {
       const meta = await sharp(path.join(LOGO_DIR, f)).metadata();
       expect([f, meta.format, Math.max(meta.width!, meta.height!) >= 85, Math.max(meta.width!, meta.height!) <= STORED]).toEqual([f, "png", true, true]);
     }
+  });
+});
+
+describe("which employer a logo belongs to", () => {
+  it("goes by name, never by a link alone", () => {
+    const of = (name: string, short_name: string | null, website: string | null) => knownOrg({ name, short_name, website })?.name;
+    expect(of("UN Volunteers", "UNV", null)).toBe("UN Volunteers");
+    expect(of("United Nations Volunteers", null, null)).toBe("UN Volunteers");
+    expect(of("UN Volunteers Programme", "UNV", "unv.org")).toBe("UN Volunteers");
+    expect(of("Rescue Global", null, "rescue.org")).toBeUndefined();
+    expect(of("Rescue Global", "IRC", null)).toBeUndefined();
   });
 });
 
@@ -92,6 +105,7 @@ describe("looking online", () => {
     asked = answers((u) => (u === "https://www.example.org/" ? new Response('<link rel="icon" sizes="192x192" href="http://169.254.169.254/i.png"><link rel="icon" sizes="180x180" href="https://cdn.icrc.org/i.png">') : new Response(null, { status: 404 })));
     await findLogo("example.org", soon(), refuse);
     expect(asked.filter((u) => /169\.254|icrc/.test(u))).toEqual([]);
+    expect(asked.filter((u) => u.includes("google"))).toEqual([]); // nor is that site's emblem taken from elsewhere
   });
 
   it("stops reading a reply that is too large", async () => {

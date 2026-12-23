@@ -1371,6 +1371,19 @@ describe("webhook → subscriber", () => {
         globalThis.fetch = realFetch;
       }
       expect(fetched.filter((u) => /undp/.test(u))).toEqual([]);
+      // Another employer's stored logo, due for a new look: kept while its site is down, gone when its site leads to a protected emblem.
+      const due = () => sql`update organizations set logo = ${Buffer.from("old")}, logo_type = 'image/png', website = 'ngo-y.org', logo_checked_at = now() - interval '200 days' where slug = 'ngo-y'`;
+      const after = async (reply: (u: string) => Response) => {
+        await due();
+        process.env.LOGO_TEST = "1";
+        globalThis.fetch = (async (u: string | URL) => reply(String(u))) as typeof fetch;
+        try { await logos.refreshOrgLogos(() => 60_000); } finally { delete process.env.LOGO_TEST; globalThis.fetch = realFetch; }
+        const [row] = await sql`select logo is not null as has, logo_checked_at > now() - interval '1 day' as done from organizations where slug = 'ngo-y'`;
+        return { has: row.has, done: row.done };
+      };
+      expect(await after(() => new Response(null, { status: 503 }))).toEqual({ has: true, done: false });
+      const icon = await readFile(path.join(logos.LOGO_DIR, "undp.org.png"));
+      expect(await after((u) => (u.includes("ngo-y.org") ? Response.redirect("https://www.icrc.org/en", 302) : new Response(new Uint8Array(icon))))).toEqual({ has: false, done: true });
     });
   });
 

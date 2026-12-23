@@ -153,7 +153,7 @@ function ChipLink({ chip }: { chip: Pick<Chip, "label" | "href"> }) {
       prefetch={false}
       href={chip.href}
       aria-label={`Remove filter ${chip.label}`}
-      className="group inline-flex min-h-9 items-center gap-2 rounded-full border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink no-underline hover:border-accent"
+      className="group inline-flex min-h-9 items-center gap-2 rounded-full max-sm:min-h-11 border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink no-underline hover:border-accent"
     >
       {chip.label}
       <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-paper text-accent group-hover:bg-accent group-hover:text-white">
