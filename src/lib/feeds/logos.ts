@@ -1,10 +1,11 @@
 /**
  * Organization icons. Fetched on the server during a sync (never by visitors'
  * browsers), stored in the database and served from /api/org-logo/<slug>.
- * The icon comes from Google's public favicon service for the organization's
- * own website; small or missing icons are ignored and the site shows the
- * organization's initials instead. Organizations with logo_blocked = true
- * (for example because the organization objected) are never fetched.
+ * The big employers' logos are files in logos/, each checked by eye; for the
+ * others only a sharp one is used (logo-image.ts), from the organization's own
+ * website or Google's icon service. Without one the site shows the initials.
+ * Organizations with logo_blocked = true (for example because the organization
+ * objected) never get one.
  *
  * UN system organizations and EU institutions get their icons too since
  * December 2026: the owner's decision, knowing that the UN asks for permission
@@ -19,6 +20,10 @@
  *    Recognised by name or by website (see EMBLEM_NAME_RE, EMBLEM_DOMAIN_RE);
  *  - NATO (and its agencies) and INTERPOL, whose emblems need their permission.
  */
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 import { sql } from "@/lib/db";
 
 /**
@@ -76,46 +81,60 @@ export async function clearProtectedLogos(): Promise<number> {
   return rows.length;
 }
 
-const MIN_SIZE = 32; // px; smaller icons look blurry in the badge
-const PER_RUN = 15; // keep each sync short
+/** Employers checked per scheduled import, and the time that may take. */
+const PER_RUN = 60;
+const BUDGET_MS = 5 * 60_000;
 const RECHECK_MISSING_DAYS = 30;
 const REFRESH_DAYS = 90;
 
-/** Width and height of a PNG, or null if the bytes are not a PNG. */
-export function pngSize(buf: Uint8Array): { width: number; height: number } | null {
-  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (buf.length < 24 || sig.some((b, i) => buf[i] !== b)) return null;
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  return { width: dv.getUint32(16), height: dv.getUint32(20) };
+/**
+ * Logos checked by eye and kept in the repository: logos/<first domain in src/config/organizations.ts>.png. These win over
+ * anything found online, so a known employer's logo needs no website to answer and never changes by itself.
+ */
+export const LOGO_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "logos");
+export const logoFile = (known: KnownOrg) => (known.domains?.[0] ? `${known.domains[0]}.png` : null);
+
+/** The built-in employer an organization is: by its name, or by website and short name together (a link alone proves nothing). Pure, so it is unit-tested. */
+export function knownOrg(o: { name: string; short_name: string | null; website: string | null }): KnownOrg | undefined {
+  const name = o.name.trim().toLowerCase();
+  return KNOWN_ORGS.find((k) => k.name.toLowerCase() === name)
+    ?? KNOWN_ORGS.find((k) => k.aliases?.some((a) => a.toLowerCase() === name))
+    ?? KNOWN_ORGS.find((k) => k.short && k.short === o.short_name && o.website && k.domains?.includes(o.website));
 }
 
-async function fetchIcon(domain: string, timeoutMs: number): Promise<Uint8Array | null> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`, {
-      signal: ctrl.signal,
-      redirect: "follow",
-      headers: { "user-agent": "Mozilla/5.0 (compatible; job-listing-icon-fetcher)" },
-    });
-    if (!res.ok) return null; // 404 = no icon (the service would return a generic globe)
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (buf.byteLength > 100_000) return null;
-    const size = pngSize(buf);
-    return size && Math.min(size.width, size.height) >= MIN_SIZE ? buf : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+/** Puts those files on the employers they belong to. Returns the ids of all employers that have one. */
+async function applyKeptLogos(): Promise<number[]> {
+  const files = new Set(await readdir(LOGO_DIR).catch(() => [] as string[]));
+  const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string | null; stored: string | null }[]>`
+    select id, name, short_name, website, md5(logo) as stored from organizations
+    where not logo_blocked and not ${logoProtectedSql("organizations")}`;
+  const kept: number[] = [];
+  for (const o of orgs) {
+    const known = knownOrg(o);
+    const file = known && logoFile(known);
+    if (!file || !files.has(file) || isLogoProtected(o) || isLogoProtected(known)) continue;
+    kept.push(o.id);
+    const logo = await readFile(path.join(LOGO_DIR, file));
+    if (createHash("md5").update(logo).digest("hex") === o.stored) continue;
+    await sql`update organizations set logo = ${logo}, logo_type = 'image/png', logo_checked_at = now() where id = ${o.id} and not logo_blocked`;
   }
+  return kept;
 }
 
-/** Fetch icons for organizations that have a website but no (recent) icon check. Returns how many were saved. */
+/**
+ * First the logos kept in the repository, then a look online for other employers with a website and no (recent) check:
+ * only sharp ones are kept (logo-image.ts), and one that no longer has a good source goes. Returns how many were found online.
+ */
 export async function refreshOrgLogos(timeLeftMs: () => number): Promise<number> {
   await clearProtectedLogos();
+  // Tests never visit real websites.
+  if (process.env.VITEST && !process.env.LOGO_TEST) return 0;
+  const kept = await applyKeptLogos();
+  const { findLogo } = await import("./logo-image");
+  const until = Date.now() + Math.min(BUDGET_MS, timeLeftMs());
   const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string }[]>`
     select id, name, short_name, website from organizations
-    where website is not null and not logo_blocked
+    where website is not null and not logo_blocked and not (id = any(${kept}::bigint[]))
       and not ${logoProtectedSql("organizations")}
       and (
       logo_checked_at is null
@@ -125,14 +144,17 @@ export async function refreshOrgLogos(timeLeftMs: () => number): Promise<number>
     limit ${PER_RUN}`;
   let saved = 0;
   for (const o of orgs) {
-    const left = timeLeftMs();
-    if (left < 2000) break;
+    if (Date.now() > until - 5000) break;
     if (isLogoProtected(o)) continue; // checked in SQL too; never fetched
-    const icon = await fetchIcon(o.website, Math.min(5000, left - 1000));
-    if (icon) saved++;
+    // First "try again tomorrow", which stays if the site can't be asked (what we have stays too) or if looking breaks the import.
     await sql`
-      update organizations set logo = coalesce(${icon ? Buffer.from(icon) : null}::bytea, logo),
-        logo_type = coalesce(${icon ? "image/png" : null}::text, logo_type), logo_checked_at = now()
+      update organizations set logo_checked_at = now() - make_interval(days => case when logo is null then ${RECHECK_MISSING_DAYS - 1}::int else ${REFRESH_DAYS - 1}::int end)
+      where id = ${o.id}`;
+    const { logo, asked } = await findLogo(o.website, Math.min(until, Date.now() + 30_000), (host) => domainRe.test(host));
+    if (!asked) continue;
+    if (logo) saved++;
+    await sql`
+      update organizations set logo = ${logo ? Buffer.from(logo) : null}, logo_type = ${logo ? "image/png" : null}, logo_checked_at = now()
       where id = ${o.id} and not logo_blocked and not ${logoProtectedSql("organizations")}`;
   }
   return saved;

@@ -5,6 +5,7 @@
  * are emptied). Email sending (Resend) is replaced by a stub.
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stripeWebhookRequest } from "../fixtures/stripe";
@@ -1343,11 +1344,46 @@ describe("webhook → subscriber", () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = (async (u: string | URL) => { fetched.push(String(u)); return new Response(null, { status: 404 }); }) as typeof fetch;
       try {
+        process.env.LOGO_TEST = "1";
         await logos.refreshOrgLogos(() => 60_000);
       } finally {
+        delete process.env.LOGO_TEST;
         globalThis.fetch = realFetch;
       }
       expect(fetched.filter((u) => /icrc|redcross/.test(u))).toEqual([]);
+      // A known employer gets the logo kept in the repository, without anyone being asked; a blocked one stays without.
+      await sql`insert into organizations (slug, name, website) values ('undp-kept', 'UNDP', 'undp.org') on conflict do nothing`;
+      const kept = await sql`select logo, logo_type from organizations where name = 'UNDP'`;
+      expect(kept[0].logo).toBeNull();
+      process.env.LOGO_TEST = "1";
+      globalThis.fetch = (async (u: string | URL) => { fetched.push(String(u)); return new Response(null, { status: 503 }); }) as typeof fetch;
+      try {
+        await logos.refreshOrgLogos(() => 60_000);
+        const file = await readFile(path.join(logos.LOGO_DIR, "undp.org.png"));
+        const now = await sql`select id, logo, logo_type from organizations where name = 'UNDP'`;
+        expect([Buffer.compare(now[0].logo, file), now[0].logo_type]).toEqual([0, "image/png"]);
+        await sql`update organizations set logo = null, logo_blocked = true where id = ${now[0].id}`;
+        await logos.refreshOrgLogos(() => 60_000);
+        expect((await sql`select logo from organizations where id = ${now[0].id}`)[0].logo).toBeNull();
+        await sql`update organizations set logo_blocked = false where id = ${now[0].id}`;
+      } finally {
+        delete process.env.LOGO_TEST;
+        globalThis.fetch = realFetch;
+      }
+      expect(fetched.filter((u) => /undp/.test(u))).toEqual([]);
+      // Another employer's stored logo, due for a new look: kept while its site is down, gone when its site leads to a protected emblem.
+      const due = () => sql`update organizations set logo = ${Buffer.from("old")}, logo_type = 'image/png', website = 'ngo-y.org', logo_checked_at = now() - interval '200 days' where slug = 'ngo-y'`;
+      const after = async (reply: (u: string) => Response) => {
+        await due();
+        process.env.LOGO_TEST = "1";
+        globalThis.fetch = (async (u: string | URL) => reply(String(u))) as typeof fetch;
+        try { await logos.refreshOrgLogos(() => 60_000); } finally { delete process.env.LOGO_TEST; globalThis.fetch = realFetch; }
+        const [row] = await sql`select logo is not null as has, logo_checked_at > now() - interval '1 day' as done from organizations where slug = 'ngo-y'`;
+        return { has: row.has, done: row.done };
+      };
+      expect(await after(() => new Response(null, { status: 503 }))).toEqual({ has: true, done: false });
+      const icon = await readFile(path.join(logos.LOGO_DIR, "undp.org.png"));
+      expect(await after((u) => (u.includes("ngo-y.org") ? Response.redirect("https://www.icrc.org/en", 302) : new Response(new Uint8Array(icon))))).toEqual({ has: false, done: true });
     });
   });
 

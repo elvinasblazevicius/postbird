@@ -21,3 +21,6 @@
   on the empty box, does); no row of filters above the results on wide screens, "Clear filters" sits on the left; every
   filter is in view there; plan cards hold a few words per line, the same features on the same line in both; vacancy
   pages stay, with the employer's full text; the independence statement is in the footer, not in page headers.
+
+## Changing the sender address
+Both Resend keys (one in Netlify, one in GitHub's secrets) are limited to a domain. Before deploying a new sender domain, change the domain on both keys in Resend, and after the deploy send a test email from Admin and check the next scheduled email run. On 22 December 2026 this was missed and the next day's alerts failed.

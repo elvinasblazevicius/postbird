@@ -147,13 +147,13 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   return { chips, removals, clearHref };
 }
 
-function ChipLink({ chip }: { chip: Chip }) {
+function ChipLink({ chip }: { chip: Pick<Chip, "label" | "href"> }) {
   return (
     <Link
       prefetch={false}
       href={chip.href}
       aria-label={`Remove filter ${chip.label}`}
-      className="group inline-flex min-h-9 items-center gap-2 rounded-full border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink no-underline hover:border-accent"
+      className="group inline-flex min-h-9 items-center gap-2 rounded-full max-sm:min-h-11 border border-accent/40 bg-tint py-1 pl-3.5 pr-1.5 text-sm font-semibold text-ink no-underline hover:border-accent"
     >
       {chip.label}
       <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-paper text-accent group-hover:bg-accent group-hover:text-white">
@@ -600,9 +600,7 @@ export async function JobsBrowser({
                 <ul className="mt-3 space-y-2">
                   {removals.map((r) => (
                     <li key={r.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <Link href={r.href} className="btn btn-sm btn-quiet text-accent max-sm:min-h-11">
-                        Remove {r.label}
-                      </Link>
+                      <ChipLink chip={r} />
                       <span className="text-sm text-slate">
                         {r.count === 0 ? "still no matches" : r.count === 1 ? "1 open vacancy" : `${r.count.toLocaleString("en-US")} open vacancies`}
                       </span>

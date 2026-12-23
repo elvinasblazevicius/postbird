@@ -25,7 +25,10 @@ export type KnownOrg = {
   type: OrgType;
   /** Other spellings seen in feeds (case-insensitive, exact match after trimming). */
   aliases?: string[];
-  /** Hostnames of the organization's own career sites (subdomains match too). */
+  /**
+   * Hostnames of the organization's own sites (subdomains match too). The first one names its logo file, if it
+   * has one: logos/<first domain>.png (src/lib/feeds/logos.ts).
+   */
   domains?: string[];
   /**
    * Where every one of its posts is (an organization on one site): used only for a listing that
