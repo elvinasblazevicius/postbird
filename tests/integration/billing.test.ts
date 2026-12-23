@@ -5,6 +5,7 @@
  * are emptied). Email sending (Resend) is replaced by a stub.
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { stripeWebhookRequest } from "../fixtures/stripe";
@@ -1350,6 +1351,26 @@ describe("webhook → subscriber", () => {
         globalThis.fetch = realFetch;
       }
       expect(fetched.filter((u) => /icrc|redcross/.test(u))).toEqual([]);
+      // A known employer gets the logo kept in the repository, without anyone being asked; a blocked one stays without.
+      await sql`insert into organizations (slug, name, website) values ('undp-kept', 'UNDP', 'undp.org') on conflict do nothing`;
+      const kept = await sql`select logo, logo_type from organizations where name = 'UNDP'`;
+      expect(kept[0].logo).toBeNull();
+      process.env.LOGO_TEST = "1";
+      globalThis.fetch = (async (u: string | URL) => { fetched.push(String(u)); return new Response(null, { status: 503 }); }) as typeof fetch;
+      try {
+        await logos.refreshOrgLogos(() => 60_000);
+        const file = await readFile(path.join(logos.LOGO_DIR, "undp.org.png"));
+        const now = await sql`select id, logo, logo_type from organizations where name = 'UNDP'`;
+        expect([Buffer.compare(now[0].logo, file), now[0].logo_type]).toEqual([0, "image/png"]);
+        await sql`update organizations set logo = null, logo_blocked = true where id = ${now[0].id}`;
+        await logos.refreshOrgLogos(() => 60_000);
+        expect((await sql`select logo from organizations where id = ${now[0].id}`)[0].logo).toBeNull();
+        await sql`update organizations set logo_blocked = false where id = ${now[0].id}`;
+      } finally {
+        delete process.env.LOGO_TEST;
+        globalThis.fetch = realFetch;
+      }
+      expect(fetched.filter((u) => /undp/.test(u))).toEqual([]);
     });
   });
 

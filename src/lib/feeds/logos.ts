@@ -1,10 +1,11 @@
 /**
  * Organization icons. Fetched on the server during a sync (never by visitors'
  * browsers), stored in the database and served from /api/org-logo/<slug>.
- * Only sharp logos are used (logo-image.ts): from the organization's own
- * website, an address chosen by hand (KnownOrg.logo), or Google's icon service;
- * without a good one the site shows the organization's initials. Organizations with logo_blocked = true
- * (for example because the organization objected) are never fetched.
+ * The big employers' logos are files in logos/, each checked by eye; for the
+ * others only a sharp one is used (logo-image.ts), from the organization's own
+ * website or Google's icon service. Without one the site shows the initials.
+ * Organizations with logo_blocked = true (for example because the organization
+ * objected) never get one.
  *
  * UN system organizations and EU institutions get their icons too since
  * December 2026: the owner's decision, knowing that the UN asks for permission
@@ -19,7 +20,10 @@
  *    Recognised by name or by website (see EMBLEM_NAME_RE, EMBLEM_DOMAIN_RE);
  *  - NATO (and its agencies) and INTERPOL, whose emblems need their permission.
  */
-import { KNOWN_ORGS } from "@/config/organizations";
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { KNOWN_ORGS, type KnownOrg } from "@/config/organizations";
 import { sql } from "@/lib/db";
 
 /**
@@ -83,22 +87,46 @@ const BUDGET_MS = 5 * 60_000;
 const RECHECK_MISSING_DAYS = 30;
 const REFRESH_DAYS = 90;
 
-/** The logo chosen by hand for an employer (src/config/organizations.ts), found by its name or website. */
-const chosenLogo = (o: { name: string; website: string }) => KNOWN_ORGS.find((k) => k.logo && (k.name === o.name || k.domains?.includes(o.website)))?.logo;
+/**
+ * Logos checked by eye and kept in the repository: logos/<first domain in src/config/organizations.ts>.png. These win over
+ * anything found online, so a known employer's logo needs no website to answer and never changes by itself.
+ */
+export const LOGO_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "logos");
+export const logoFile = (known: KnownOrg) => (known.domains?.[0] ? `${known.domains[0]}.png` : null);
+
+/** Puts those files on the employers they belong to. Returns the ids of all employers that have one. */
+async function useKeptLogos(): Promise<number[]> {
+  const files = new Set(await readdir(LOGO_DIR).catch(() => [] as string[]));
+  const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string | null; stored: string | null }[]>`
+    select id, name, short_name, website, md5(logo) as stored from organizations
+    where not logo_blocked and not ${logoProtectedSql("organizations")}`;
+  const kept: number[] = [];
+  for (const o of orgs) {
+    const known = KNOWN_ORGS.find((k) => k.name === o.name) ?? KNOWN_ORGS.find((k) => o.website && k.domains?.includes(o.website));
+    const file = known && logoFile(known);
+    if (!file || !files.has(file) || isLogoProtected(o) || isLogoProtected(known)) continue;
+    kept.push(o.id);
+    const logo = await readFile(path.join(LOGO_DIR, file));
+    if (createHash("md5").update(logo).digest("hex") === o.stored) continue;
+    await sql`update organizations set logo = ${logo}, logo_type = 'image/png', logo_checked_at = now() where id = ${o.id} and not logo_blocked`;
+  }
+  return kept;
+}
 
 /**
- * Looks for the logos of employers with a website and no (recent) check: only sharp ones are kept (logo-image.ts), and
- * one that no longer has a good source goes. Returns how many were saved.
+ * First the logos kept in the repository, then a look online for other employers with a website and no (recent) check:
+ * only sharp ones are kept (logo-image.ts), and one that no longer has a good source goes. Returns how many were found online.
  */
 export async function refreshOrgLogos(timeLeftMs: () => number): Promise<number> {
   await clearProtectedLogos();
   // Tests never visit real websites.
   if (process.env.VITEST && !process.env.LOGO_TEST) return 0;
+  const kept = await useKeptLogos();
   const { findLogo } = await import("./logo-image");
   const until = Date.now() + Math.min(BUDGET_MS, timeLeftMs());
   const orgs = await sql<{ id: number; name: string; short_name: string | null; website: string }[]>`
     select id, name, short_name, website from organizations
-    where website is not null and not logo_blocked
+    where website is not null and not logo_blocked and not (id = any(${kept}::bigint[]))
       and not ${logoProtectedSql("organizations")}
       and (
       logo_checked_at is null
@@ -110,14 +138,15 @@ export async function refreshOrgLogos(timeLeftMs: () => number): Promise<number>
   for (const o of orgs) {
     if (Date.now() > until - 5000) break;
     if (isLogoProtected(o)) continue; // checked in SQL too; never fetched
-    const { logo, asked } = await findLogo(o.website, chosenLogo(o), Math.min(until, Date.now() + 30_000));
+    // First "try again tomorrow", which stays if the site can't be asked (what we have stays too) or if looking breaks the import.
+    await sql`
+      update organizations set logo_checked_at = now() - make_interval(days => case when logo is null then ${RECHECK_MISSING_DAYS - 1}::int else ${REFRESH_DAYS - 1}::int end)
+      where id = ${o.id}`;
+    const { logo, asked } = await findLogo(o.website, Math.min(until, Date.now() + 30_000), (host) => domainRe.test(host));
+    if (!asked) continue;
     if (logo) saved++;
     await sql`
-      update organizations set
-        -- Nothing good found: none. A site that couldn't be asked: what we have stays, and it is asked again tomorrow.
-        logo = case when ${asked} then ${logo ? Buffer.from(logo) : null}::bytea else logo end,
-        logo_type = case when ${asked} then ${logo ? "image/png" : null}::text else logo_type end,
-        logo_checked_at = case when ${asked} then now() else now() - make_interval(days => case when logo is null then ${RECHECK_MISSING_DAYS - 1}::int else ${REFRESH_DAYS - 1}::int end) end
+      update organizations set logo = ${logo ? Buffer.from(logo) : null}, logo_type = ${logo ? "image/png" : null}, logo_checked_at = now()
       where id = ${o.id} and not logo_blocked and not ${logoProtectedSql("organizations")}`;
   }
   return saved;

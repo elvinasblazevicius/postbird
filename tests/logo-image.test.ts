@@ -1,8 +1,10 @@
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { KNOWN_ORGS } from "@/config/organizations";
-import { iconLinks, logoPng, STORED } from "@/lib/feeds/logo-image";
-import { isLogoProtected } from "@/lib/feeds/logos";
+import { findLogo, iconLinks, isPublicAddress, logoPng, STORED } from "@/lib/feeds/logo-image";
+import { isLogoProtected, LOGO_DIR, logoFile } from "@/lib/feeds/logos";
 
 const svg = (w: number, h: number, body: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${body}</svg>`);
 const wheel = Array.from({ length: 12 }, (_, i) => `<path d="M50 50 L${50 + 45 * Math.cos(i / 1.9)} ${50 + 45 * Math.sin(i / 1.9)} A45 45 0 0 1 ${50 + 45 * Math.cos(i / 1.9 + 0.2)} ${50 + 45 * Math.sin(i / 1.9 + 0.2)}Z" fill="${i % 2 ? "#0a4fa8" : "#d1242f"}"/>`).join("");
@@ -27,12 +29,15 @@ describe("only sharp logos", () => {
     expect(await logoPng(Buffer.from("<html>not found</html>"))).toBeNull();
   });
 
-  it("cuts an empty margin but keeps a coloured ground, and can take only the symbol a wide logo starts with", async () => {
-    const wide = svg(500, 100, `${wheel}<rect x="130" y="30" width="360" height="40" fill="#111"/>`);
-    expect(await logoPng(wide)).toBeNull();
-    const [w, h] = await size(await logoPng(wide, true));
+  it("cuts an empty margin but keeps a coloured ground", async () => {
+    const [w, h] = await size(await logoPng(svg(300, 100, wheel)));
     expect(Math.abs(w! / h! - 1)).toBeLessThan(0.1);
     expect(await size(await logoPng(svg(100, 100, `<rect width="100" height="100" fill="#0a4fa8"/><circle cx="50" cy="50" r="12" fill="#fff"/>`)))).toEqual([STORED, STORED]);
+  });
+
+  it("refuses a vector with filters or a picture inside", async () => {
+    expect(await logoPng(svg(100, 100, `<filter id="f"><feGaussianBlur stdDeviation="50"/></filter>${wheel}`))).toBeNull();
+    expect(await logoPng(svg(100, 100, `${wheel}<image href="https://example.org/a.png" width="10" height="10"/>`))).toBeNull();
   });
 
   it("reads the large icons a page names, best first", () => {
@@ -41,9 +46,59 @@ describe("only sharp logos", () => {
     expect(iconLinks(html, "https://www.example.org/en/")).toEqual(["https://www.example.org/logo.svg?a=1&b=2", "https://cdn.example/192.png", "https://www.example.org/touch.png"]);
   });
 
-  it("no protected emblem is chosen by hand", () => {
-    const chosen = KNOWN_ORGS.filter((o) => o.logo);
-    expect(chosen.length).toBeGreaterThan(30);
-    expect(chosen.filter((o) => isLogoProtected({ name: o.name, short_name: o.short, domains: o.domains }) || !o.logo!.url.startsWith("https://")).map((o) => o.name)).toEqual([]);
+  it("every kept logo is a sharp PNG of a known employer, and never a protected emblem", async () => {
+    const files = (await readdir(LOGO_DIR)).filter((f) => f !== "README.md");
+    expect(files.length).toBeGreaterThan(120);
+    const byFile = new Map(KNOWN_ORGS.map((o) => [logoFile(o), o]));
+    for (const f of files) {
+      const o = byFile.get(f);
+      expect([f, !!o]).toEqual([f, true]);
+      expect([f, isLogoProtected({ name: o!.name, short_name: o!.short, domains: o!.domains })]).toEqual([f, false]);
+      const meta = await sharp(path.join(LOGO_DIR, f)).metadata();
+      expect([f, meta.format, Math.max(meta.width!, meta.height!) >= 85, Math.max(meta.width!, meta.height!) <= STORED]).toEqual([f, "png", true, true]);
+    }
+  });
+});
+
+describe("looking online", () => {
+  const real = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = real; });
+  const answers = (fn: (url: string) => Response) => {
+    const asked: string[] = [];
+    globalThis.fetch = (async (u: string | URL) => { asked.push(String(u)); return fn(String(u)); }) as typeof fetch;
+    return asked;
+  };
+  const soon = () => Date.now() + 20_000;
+
+  it("asks public https addresses only", () => {
+    expect(["https://www.unicef.org/a.png", "https://icons.example.co.uk/"].map(isPublicAddress)).toEqual([true, true]);
+    expect(["http://a.org/", "https://127.0.0.1/", "https://169.254.169.254/x", "https://[::1]/", "https://localhost/", "https://db.internal/", "https://a.org:8080/", "https://u:p@a.org/", "https://2130706433/", "file:///etc/passwd"].filter(isPublicAddress)).toEqual([]);
+  });
+
+  it("a site that is down, busy or lets no robot in says nothing about its logo", async () => {
+    for (const status of [403, 406, 429, 503]) {
+      answers((u) => new Response(null, { status: u.includes("google") ? 404 : status }));
+      expect([status, await findLogo("example.org", soon())]).toEqual([status, { logo: null, asked: false }]);
+    }
+    answers((u) => (u === "https://www.example.org/" ? new Response("<html></html>") : new Response(null, { status: 404 })));
+    expect(await findLogo("example.org", soon())).toEqual({ logo: null, asked: true });
+  });
+
+  it("never follows a site to a protected emblem or an internal address", async () => {
+    const refuse = (host: string) => /icrc/.test(host);
+    let asked = answers((u) => (u.includes("example.org") ? Response.redirect("https://www.icrc.org/en", 302) : new Response(null, { status: 404 })));
+    expect(await findLogo("example.org", soon(), refuse)).toEqual({ logo: null, asked: true });
+    expect(asked).toEqual(["https://www.example.org/"]);
+    asked = answers((u) => (u === "https://www.example.org/" ? new Response('<link rel="icon" sizes="192x192" href="http://169.254.169.254/i.png"><link rel="icon" sizes="180x180" href="https://cdn.icrc.org/i.png">') : new Response(null, { status: 404 })));
+    await findLogo("example.org", soon(), refuse);
+    expect(asked.filter((u) => /169\.254|icrc/.test(u))).toEqual([]);
+  });
+
+  it("stops reading a reply that is too large", async () => {
+    let sent = 0;
+    const endless = () => new Response(new ReadableStream({ pull(c) { sent++; c.enqueue(new Uint8Array(1_000_000)); } }));
+    answers((u) => (u.includes("example.org") ? endless() : new Response(null, { status: 404 })));
+    await findLogo("example.org", soon());
+    expect(sent).toBeLessThan(20);
   });
 });

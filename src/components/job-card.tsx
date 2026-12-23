@@ -220,8 +220,9 @@ export function JobCard({ job, headingLevel = 3, posts = 1, showNew = true }: { 
         <SaveButton compact job={{ id: job.id, path: href, title: job.title, org: job.org_name }} />
       </span>
       {/* The employer's logo (or its initials) on the left; the employer, the title and, from small tablets up, the labels beside it. */}
-      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[3rem_minmax(0,1fr)] sm:gap-x-3.5">
-      <OrgLogo logo={job.org_logo} name={job.org_name} short={job.org_short} />
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:gap-x-4">
+      {/* Beside all three lines from small tablets up, so a large logo makes no card taller. */}
+      <OrgLogo logo={job.org_logo} name={job.org_name} short={job.org_short} className="mt-0.5 sm:row-span-2" />
       <div className="flex min-w-0 flex-col gap-1 pr-10">
         <p className="flex min-h-[1.5rem] items-center gap-x-2 text-sm leading-snug [&>*:not(:first-child)]:shrink-0">
           {/* No employer name when the source gives none (the listing on the employer's site has it): nothing guessed here. */}

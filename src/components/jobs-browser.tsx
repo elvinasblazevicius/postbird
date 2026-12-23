@@ -147,7 +147,7 @@ function filterChips(filters: JobFilters, fixed: Partial<JobFilters>, base: stri
   return { chips, removals, clearHref };
 }
 
-function ChipLink({ chip }: { chip: Chip }) {
+function ChipLink({ chip }: { chip: Pick<Chip, "label" | "href"> }) {
   return (
     <Link
       prefetch={false}
@@ -600,9 +600,7 @@ export async function JobsBrowser({
                 <ul className="mt-3 space-y-2">
                   {removals.map((r) => (
                     <li key={r.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <Link href={r.href} className="btn btn-sm btn-quiet text-accent max-sm:min-h-11">
-                        Remove {r.label}
-                      </Link>
+                      <ChipLink chip={r} />
                       <span className="text-sm text-slate">
                         {r.count === 0 ? "still no matches" : r.count === 1 ? "1 open vacancy" : `${r.count.toLocaleString("en-US")} open vacancies`}
                       </span>
