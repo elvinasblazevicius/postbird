@@ -24,7 +24,3 @@
 
 ## Changing the sender address
 Both Resend keys (one in Netlify, one in GitHub's secrets) are limited to a domain. Before deploying a new sender domain, change the domain on both keys in Resend, and after the deploy send a test email from Admin and check the next scheduled email run. On 22 December 2026 this was missed and the next day's alerts failed.
-
-## Waiting for the next deploy (delete this section after it)
-Held by the owner on 27 December 2026 until he says yes: the new free and Premium plans, the contact page, Netlify's address forwarding to 193flags.com.
-Before deploying, change "27 December 2026" to the deploy date everywhere (`grep -rn "27 December 2026" src README.md`): the terms and privacy policy say that people who signed up before that date keep the earlier free plan, and migration 073 marks everyone who signed up before the deploy.
