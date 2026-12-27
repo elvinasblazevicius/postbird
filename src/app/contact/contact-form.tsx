@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { SpamTrap } from "@/components/spam-trap";
 import { feedbackAction, type FeedbackState } from "../feedback/actions";
 
@@ -24,6 +24,9 @@ export function ContactForm({ topic = "question", page }: { topic?: string; page
   const [choice, setChoice] = useState(known);
   const [from, setFrom] = useState(known);
   if (from !== known) { setFrom(known); setChoice(known); }
+  // React empties a form after it is sent, also when the answer is an error: the chosen topic is put back.
+  const select = useRef<HTMLSelectElement>(null);
+  useEffect(() => { if (select.current) select.current.value = choice; }, [state, choice]);
   // Opened from one of those links: the keyboard and screen readers go on at the form, not at the answers.
   useEffect(() => { if (window.location.hash === "#write") document.getElementById("write-h")?.focus({ preventScroll: true }); }, [topic]);
   if (state.status === "success") {
@@ -40,7 +43,7 @@ export function ContactForm({ topic = "question", page }: { topic?: string; page
       <SpamTrap />
       <div>
         <label htmlFor="ct-topic" className="mb-1.5 block text-sm font-medium text-ink">What is it about?</label>
-        <select id="ct-topic" name="topic" value={choice} onChange={(e) => setChoice(e.target.value)} className={field}>
+        <select ref={select} id="ct-topic" name="topic" value={choice} onChange={(e) => setChoice(e.target.value)} className={field}>
           {TOPICS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       </div>

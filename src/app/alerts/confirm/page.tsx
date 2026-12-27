@@ -22,7 +22,7 @@ export default async function ConfirmPage({ searchParams }: Props) {
   // On the free plan, another search takes the place of the one followed now: that is asked, not done on opening the link
   // (anyone can type someone's address into the sign-up form).
   const from = sub && sub.weekly_search !== null ? await wouldReplace(sub.id, sub.weekly_search).catch(() => null) : null;
-  const change = from && sub ? { from, to: (await describeSearch(sub.weekly_search ?? "")) ?? "your new search" } : undefined;
+  const change = from && sub ? { from, to: (await describeSearch(sub.weekly_search ?? "")) ?? "your new search", off: sub.status !== "confirmed" || !sub.weekly_email } : undefined;
   return (
     <div className="wrap-text py-20">
       <StripUrlToken params={TOKEN_PARAMS} />

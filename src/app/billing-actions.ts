@@ -210,7 +210,7 @@ export async function saveSearchFromJobsAction(_prev: FormState, form: FormData)
     // The alerts of someone whose Premium ended without the free email ever asked for: asking for this search asks for it.
     const wantWeekly = async () => { if (!paying && siteConfig.freeWeeklyEmail) await sql`update subscribers set weekly_email = true, wants_alerts = true where id = ${acct.id} and not weekly_email`; };
     // "Follow this search instead": on the free plan, it becomes the one search.
-    if (form.get("instead") === "1") {
+    if (form.get("instead") === "1" && !paying) {
       await followSearch(acct.id, search);
       await wantWeekly();
       return { status: "success", message: "Done. Your alerts now follow this search." };

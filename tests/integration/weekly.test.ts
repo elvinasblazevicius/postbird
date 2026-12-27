@@ -210,6 +210,9 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(await again("q=doctor")).toMatchObject({ ok: true, asks: null, search: {} });
       expect(await again("")).toMatchObject({ ok: true, asks: null, search: { kept: "“doctor”" } });
       expect(await list(id)).toEqual(["q=doctor"]);
+      // Following every new vacancy is a choice too: replacing it is asked and said.
+      const all = await freeSub("everything@example.org", "");
+      expect(await saved.wouldReplace(all, "q=doctor")).toBe("All new vacancies");
       // People from before the change have room: nothing is replaced.
       await sql`update subscribers set early_member = true where id = ${id}`;
       expect(await again("q=midwife")).toMatchObject({ ok: true, asks: null, search: {} });

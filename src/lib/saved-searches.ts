@@ -270,12 +270,12 @@ export type WeeklySearchResult = { replaced?: string; kept?: string };
 
 /**
  * What confirming a sign-up with this search will change on the free plan: the search it takes the place of, or null
- * when nothing is lost (nothing followed yet, "every new vacancy", the same search, or room for more).
+ * when nothing changes (nothing followed yet, a sign-up without a search, the same search, or room for more).
  */
 export async function wouldReplace(subscriberId: number, search: string, db: Db = sql): Promise<string | null> {
   if ((await limitOf(subscriberId, db)) > FREE_SAVED_SEARCHES) return null;
   const [first] = await searchRows(subscriberId, db);
-  return first && first.search !== "" && search !== "" && first.search !== search ? alertTitle(first) : null;
+  return first && search !== "" && first.search !== search ? alertTitle(first) : null;
 }
 
 /**
@@ -290,7 +290,7 @@ export async function addWeeklySearch(subscriberId: number, search: string, db: 
   if (have.length && (await limitOf(subscriberId, db)) <= FREE_SAVED_SEARCHES) {
     if (search === "") return have[0].search === "" ? {} : { kept: alertTitle(have[0]) };
     const was = await followSearch(subscriberId, search, db);
-    return was && have[0].search !== "" ? { replaced: was } : {};
+    return was ? { replaced: was } : {};
   }
   if (search !== "") await db`delete from saved_searches where subscriber_id = ${subscriberId} and search = ''`;
   await addSavedSearch(subscriberId, search, db);

@@ -147,8 +147,8 @@ async function sendConfirmation(id: number, email: string, confirmToken: string,
 
 export async function findByConfirmToken(t: unknown) {
   if (!isLinkToken(t)) return null;
-  return (await sql<{ id: number; email: string; status: string; weekly_search: string | null }[]>`
-    select id::int as id, email, status, pending_changes->>'weekly_search' as weekly_search from subscribers where confirm_token = ${t}`)[0] ?? null;
+  return (await sql<{ id: number; email: string; status: string; weekly_email: boolean; weekly_search: string | null }[]>`
+    select id::int as id, email, status, weekly_email, pending_changes->>'weekly_search' as weekly_search from subscribers where confirm_token = ${t}`)[0] ?? null;
 }
 
 /**

@@ -226,7 +226,7 @@ export default async function AccountPage() {
                 ? "One email with the new vacancies for all your searches."
                 : weekly
                   ? `Your free email on Mondays lists the past week's new vacancies for your ${followed > 1 ? "searches" : "search"}.`
-                  : ended ? "Your Premium plan has ended, so no alerts are sent. The free plan emails you new vacancies for one search every Monday. Without it, your account and searches are deleted 30 days after the plan ended."
+                  : ended ? "Your Premium plan has ended, so no alerts are sent. " + `The free plan emails you new vacancies for ${limit > FREE_SAVED_SEARCHES ? "your saved searches" : "one search"} every Monday. Without it, your account${searches.length ? " and searches are" : " is"} deleted 30 days after the plan ended.`
                   : siteConfig.freeWeeklyEmail ? "Save a search and its new vacancies come in a free email every Monday." : "Save a search to get its new vacancies by email."}
             </p>
           </div>
@@ -280,7 +280,7 @@ export default async function AccountPage() {
 
         {/* Searches are added on the jobs page only, where the results show what the alert will send. */}
         <p className="mt-4 text-[0.95rem] text-ink">
-          {ended ? (
+          {ended && searches.length ? (
             <>These searches are kept until then. {BILLING_LIVE ? <>{siteConfig.premium.name} follows them all again. <a href="#plan" className={link}>See Plan and billing</a></> : null}</>
           ) : searches.length >= limit && limit === FREE_SAVED_SEARCHES ? (
             <>

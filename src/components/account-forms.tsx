@@ -1,7 +1,7 @@
 "use client";
 
 /** Forms on the account page (/account) and "Email me my account link" (/account/login). */
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
 import { deleteAccountAction, deleteWhenPlanEndsAction, keepAccountAction } from "@/app/delete-account-actions";
@@ -58,8 +58,11 @@ export function AccountNotice({ area }: { area: string }) {
 function NoticeBody({ notice, onClose }: { notice: Notice; onClose: () => void }) {
   const [state, action, pending] = useActionState(restoreSearchAction, initial);
   const undone = state.status === "success";
+  // The pressed button went away with its row: the keyboard goes on at the message.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-remote-bg px-4 py-1.5 text-[0.95rem] text-ink">
+    <div ref={box} tabIndex={-1} className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-remote-bg px-4 py-1.5 text-[0.95rem] text-ink outline-none">
       <span className="py-1.5">{undone ? state.message : notice.message}</span>
       {notice.undo && !undone ? (
         <form action={action}>
@@ -171,10 +174,13 @@ export function RenameSearchForm({ t, id, name, title }: { t: string; id: number
  */
 export function SaveSearchButton({ search }: { search: string }) {
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
+  // The button is replaced by the choice, or the choice by the result: the keyboard goes on there.
+  const answer = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (state.status !== "idle") answer.current?.focus({ preventScroll: true }); }, [state]);
   if (state.follows) {
     // The free plan follows one search: swap it, or get Premium.
     return (
-      <div className="mt-3 rounded-xl border border-sky-rule bg-paper p-4 text-ink">
+      <div ref={answer} tabIndex={-1} className="mt-3 rounded-xl border border-sky-rule bg-paper p-4 text-ink outline-none">
         <p role="alert" className="text-[0.95rem]">{state.message} Now it&apos;s <strong>{state.follows}</strong>.</p>
         <form action={action} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <input type="hidden" name="search" value={search} />
@@ -191,7 +197,7 @@ export function SaveSearchButton({ search }: { search: string }) {
       <button disabled={pending || state.status === "success"} className={primary}>
         {pending ? "Adding…" : state.status === "success" ? "Added" : "Add this search to my alerts"}
       </button>
-      <Message state={state} />
+      <div ref={answer} tabIndex={-1} className="outline-none"><Message state={state} /></div>
       {state.status === "success" ? (
         <p className="mt-1 text-sm"><a href="/account" className="text-accent underline underline-offset-2">See your alerts</a></p>
       ) : null}
