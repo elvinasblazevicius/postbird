@@ -166,6 +166,13 @@ const nextConfig: NextConfig = {
         destination: "https://193flags.com/:path",
         permanent: true,
       },
+      // Netlify's own address served a second copy of every page. Previews (deploy-preview-1--…) keep their own.
+      {
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: "venerable-marzipan-e0e78e.netlify.app" }],
+        destination: "https://193flags.com/:path",
+        permanent: true,
+      },
     ];
   },
   async headers() {

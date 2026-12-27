@@ -11,7 +11,7 @@ import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import siteConfig from "@site-config";
 import {
   accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, renameFromJobsAction, renameSearchAction, restartPlanAction,
-  restoreSearchAction, resubscribeAction,
+  followSearchAction, restoreSearchAction, resubscribeAction, startWeeklyAction,
 } from "@/app/billing-actions";
 
 const initial: FormState = { status: "idle", message: "" };
@@ -34,7 +34,7 @@ function Message({ state }: { state: FormState }) {
  * without it, so the message is shown here, in a place that stays (one per section, `area`), with an Undo when there
  * is one. The button sends it with notify() before the page is drawn again.
  */
-type Notice = { area: string; message: string; undo?: { t: string; search: string; name: string | null } };
+type Notice = { area: string; message: string; undo?: { t: string; search: string; name: string | null; at: string } };
 const NOTICE_EVENT = "pb:account-notice";
 
 export function notify(n: Notice) {
@@ -66,6 +66,7 @@ function NoticeBody({ notice, onClose }: { notice: Notice; onClose: () => void }
           <input type="hidden" name="t" value={notice.undo.t} />
           <input type="hidden" name="search" value={notice.undo.search} />
           <input type="hidden" name="name" value={notice.undo.name ?? ""} />
+          <input type="hidden" name="at" value={notice.undo.at} />
           <button disabled={pending} className="min-h-11 font-semibold text-accent underline underline-offset-2 disabled:opacity-60">{pending ? "Adding it back…" : "Undo"}</button>
         </form>
       ) : null}
@@ -78,12 +79,12 @@ function NoticeBody({ notice, onClose }: { notice: Notice; onClose: () => void }
 /**
  * "Remove" an alert: the message (with Undo) goes to the alerts section's AccountNotice, since this row goes away.
  * `name`: what the alert is called, so screen readers hear which one ("Remove alert: …"); `search` and `alertName`:
- * what Undo adds back.
+ * what Undo adds back, `at` its place in the list (when it was saved).
  */
-export function RemoveSearchButton({ t, id, name, search, alertName }: { t: string; id: number; name?: string; search: string; alertName: string | null }) {
+export function RemoveSearchButton({ t, id, name, search, alertName, at }: { t: string; id: number; name?: string; search: string; alertName: string | null; at: string }) {
   const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
     const r = await removeSearchAction(prev, form);
-    if (r.status === "success") notify({ area: "alerts", message: name ? `Alert removed: ${name}.` : r.message, undo: { t, search, name: alertName } });
+    if (r.status === "success") notify({ area: "alerts", message: name ? `Alert removed: ${name}.` : r.message, undo: { t, search, name: alertName, at } });
     return r;
   }, initial);
   return (
@@ -92,6 +93,35 @@ export function RemoveSearchButton({ t, id, name, search, alertName }: { t: stri
       <input type="hidden" name="id" value={String(id)} />
       <button disabled={pending} aria-label={name ? `Remove alert: ${name}` : undefined} className={secondary}>{pending ? "Removing…" : "Remove"}</button>
       {state.status === "error" ? <Message state={state} /> : null}
+    </form>
+  );
+}
+
+/** "Follow this one" beside a paused alert: the message goes to the section's AccountNotice, since the button goes away. */
+export function FollowSearchButton({ t, id, name }: { t: string; id: number; name: string }) {
+  const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
+    const r = await followSearchAction(prev, form);
+    if (r.status === "success") notify({ area: "alerts", message: `Your free email now follows ${name}.` });
+    return r;
+  }, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="t" value={t} />
+      <input type="hidden" name="id" value={String(id)} />
+      <button disabled={pending} aria-label={`Follow this one: ${name}`} className={secondary}>{pending ? "Changing…" : "Follow this one"}</button>
+      {state.status === "error" ? <Message state={state} /> : null}
+    </form>
+  );
+}
+
+/** Someone whose Premium ended and never had the free email. */
+export function StartWeeklyButton({ t }: { t: string }) {
+  const [state, action, pending] = useActionState(startWeeklyAction, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="t" value={t} />
+      <button disabled={pending} className={primary}>{pending ? "Saving…" : "Get the free Monday email"}</button>
+      <Message state={state} />
     </form>
   );
 }
@@ -141,16 +171,15 @@ export function RenameSearchForm({ t, id, name, title }: { t: string; id: number
  */
 export function SaveSearchButton({ search }: { search: string }) {
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
-  if (state.full) {
+  if (state.follows) {
     // The free plan follows one search: swap it, or get Premium.
     return (
       <div className="mt-3 rounded-xl border border-sky-rule bg-paper p-4 text-ink">
-        <p role="alert" className="text-[0.95rem]">{state.message} Yours is <strong>{state.full.title}</strong>.</p>
+        <p role="alert" className="text-[0.95rem]">{state.message} Now it&apos;s <strong>{state.follows}</strong>.</p>
         <form action={action} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <input type="hidden" name="search" value={search} />
-          <input type="hidden" name="replace" value={state.full.id} />
-          <input type="hidden" name="fresh" value="1" />
-          <button disabled={pending} className={primary}>{pending ? "Replacing…" : "Replace it with this search"}</button>
+          <input type="hidden" name="instead" value="1" />
+          <button disabled={pending} className={primary}>{pending ? "Changing…" : "Follow this search instead"}</button>
           <a href="/pricing" className="inline-flex min-h-11 items-center text-[0.95rem] font-medium text-accent underline underline-offset-2">Follow up to {MAX_SAVED_SEARCHES} with {siteConfig.premium.name}</a>
         </form>
       </div>

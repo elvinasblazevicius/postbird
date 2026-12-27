@@ -15,8 +15,8 @@ import { sendAccountLink } from "@/lib/account";
 export type FormState = {
   status: "idle" | "success" | "error";
   message: string;
-  /** The free plan's one search, which the search just refused could replace (saveSearchFromJobsAction). */
-  full?: { id: number; title: string };
+  /** The search the free plan follows now, which the one just refused could take the place of (saveSearchFromJobsAction). */
+  follows?: string;
   /** A next step shown after the message (a link on this site). */
   link?: { href: string; label: string };
   /** After a confirmation: what was confirmed, for the page's heading and buttons. */
@@ -151,9 +151,8 @@ export async function confirmAction(_prev: FormState, form: FormData): Promise<F
     }
     // Signed up again with another search: the free plan follows one, so say which.
     const s = res.search;
-    const note = s.replaced ? ` The free plan follows one search, so this one takes the place of “${s.replaced}”.`
-      : s.kept ? ` The free plan follows one search, so your email still follows “${s.kept}”. You can change it on your account page.`
-      : s.full ? ` You already have ${s.full} saved searches, the most your free plan can keep, so this one wasn't added. You can change them on your account page.` : "";
+    const note = s.replaced ? ` This takes the place of your earlier search: ${s.replaced}.`
+      : s.kept ? ` The free plan follows one search, so your email still follows your earlier one: ${s.kept}. You can change it on your account page.` : "";
     // A sign-up from a Meta ad came for the free email: the page doesn't offer it the paid plan.
     return {
       status: "success",

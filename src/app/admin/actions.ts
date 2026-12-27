@@ -437,7 +437,7 @@ export async function giftPlanAction(form: FormData): Promise<void> {
   }
   if (!s) redirect(subscribersNote("Couldn't add that address."));
   await sql`
-    update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null,
+    update subscribers set plan_gift = true, billing_status = 'active', plan = 'premium', cancel_at = null, canceled_at = null, plan_started_at = now(),
       -- A free plan given now keeps the account: a deletion asked for earlier (when a plan ends) is called off.
       delete_requested_at = null, delete_requested_by = null
     where id = ${s.id}`;

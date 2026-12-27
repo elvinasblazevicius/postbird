@@ -2,7 +2,7 @@
 
 /**
  * The CV on the account page: upload or paste, and delete. Matching it is part of Premium; a confirmed
- * subscriber without a plan could get one free check until 23 December 2026 (src/lib/matching/free-check.ts). See src/lib/matching.
+ * subscriber from before 27 December 2026 without a plan gets one free check (src/lib/matching/free-check.ts). See src/lib/matching.
  */
 import { refresh } from "next/cache";
 import type { FormState } from "@/app/actions";
@@ -22,7 +22,7 @@ export async function saveCvAction(_prev: FormState, form: FormData): Promise<Fo
     const acct = await findByManageToken(String(form.get("t") ?? ""));
     if (!acct) return INVALID_LINK;
     const live = LIVE_STATUSES.includes(acct.billing_status);
-    // Without a plan: only a free check asked for while it was offered, until it has run.
+    // Without a plan: an early member's one free check, while it hasn't run yet.
     if (!live) {
       const free = await shownFreeCheck(acct);
       if (!free) return { status: "error", message: `Matching vacancies to your CV is part of ${siteConfig.premium.name}.` };

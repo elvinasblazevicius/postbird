@@ -1,11 +1,14 @@
 import { isLiveStatus } from "@/lib/billing/statuses";
 
-/** Saved searches a Premium member can keep (also a database trigger, migration 073). Safe in client components. */
+/** Saved searches a Premium member can keep (and the database's cap for everyone, migration 041). Safe in client components. */
 export const MAX_SAVED_SEARCHES = 50;
-/** Saved searches on the free plan. Members from before 23 December 2026 keep as many as they had (subscribers.free_search_limit). */
+/** Saved searches the free plan follows. */
 export const FREE_SAVED_SEARCHES = 1;
 
-/** How many saved searches this account can keep. Any more it still has (its plan ended) are paused: kept, but not emailed. */
-export function searchLimit(a: { billing_status: string; free_search_limit?: number | null }): number {
-  return isLiveStatus(a.billing_status) ? MAX_SAVED_SEARCHES : a.free_search_limit ?? FREE_SAVED_SEARCHES;
+/**
+ * How many saved searches this account follows. Any more it has (its Premium plan ended) are paused: kept, but not
+ * emailed. `early_member`: signed up before 27 December 2026, when the free plan had 50 (migration 073).
+ */
+export function searchLimit(a: { billing_status: string; early_member?: boolean | null }): number {
+  return isLiveStatus(a.billing_status) || a.early_member ? MAX_SAVED_SEARCHES : FREE_SAVED_SEARCHES;
 }

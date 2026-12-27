@@ -23,22 +23,26 @@ const link = "font-medium text-accent underline underline-offset-2";
  */
 export default async function ContactPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const from = typeof sp.from === "string" && /^\/[^/]/.test(sp.from) ? sp.from.slice(0, 300) : null;
+  const from = typeof sp.from === "string" && /^\/[^/]/.test(sp.from) ? sp.from.slice(0, 300).toWellFormed() : null;
   const topic = typeof sp.topic === "string" ? sp.topic : undefined;
   const p = siteConfig.premium;
   const write = (t: string) => `/contact?topic=${t}${from ? `&from=${encodeURIComponent(from)}` : ""}#write`;
 
   const answers: Answer[] = [
     {
-      q: "A vacancy or my application",
+      q: "My application, or a question about a vacancy",
       a: (
         <>
           Only the employer can help. {siteConfig.name} is independent: we don&apos;t receive applications and can&apos;t see or change them. Open the vacancy, choose Apply, and use the contact details on the
           employer&apos;s own website.
         </>
       ),
+    },
+    {
+      q: "A vacancy is wrong or already closed",
+      a: <>Tell us which one and what&apos;s wrong, and we&apos;ll correct it or take it down.</>,
       topic: "listing",
-      write: "Report a wrong or closed vacancy",
+      write: "Report it",
     },
     {
       q: "My alert email hasn't come",
@@ -64,8 +68,8 @@ export default async function ContactPage({ searchParams }: Props) {
       q: "Change or stop my emails",
       a: (
         <>
-          Every email has two links at the bottom: &ldquo;Unsubscribe&rdquo; stops them at once, and &ldquo;Manage your alerts&rdquo; or &ldquo;Your account&rdquo; changes them. You can also do both on{" "}
-          <Link href="/account#alerts" className={link}>your account page</Link>.
+          Every alert email has two links at the bottom: &ldquo;Unsubscribe&rdquo; stops them at once, and &ldquo;Manage your alerts&rdquo; or &ldquo;Your account&rdquo; changes them. You can also do both on{" "}
+          <Link href="/account#alerts" className={link}>your account page</Link>. Unsubscribing doesn&apos;t cancel {p.name}: for that, see the next answer.
         </>
       ),
       topic: "alerts",
@@ -74,8 +78,8 @@ export default async function ContactPage({ searchParams }: Props) {
       q: `Cancel ${p.name}`,
       a: (
         <>
-          On your account page, under <Link href="/account#plan" className={link}>Plan and billing</Link>, open &ldquo;Cancel your plan&rdquo;. It takes effect at once, you aren&apos;t charged again, and you keep {p.name} until
-          the end of the time you&apos;ve paid for.
+          On your account page, under <Link href="/account#plan" className={link}>Plan and billing</Link>, open &ldquo;Cancel your plan&rdquo;, choose &ldquo;Cancel plan&rdquo;, then confirm on
+          Stripe&apos;s page. You aren&apos;t charged again, and you keep {p.name} until your trial or the time you&apos;ve paid for ends. Extra saved searches are then paused, not deleted.
         </>
       ),
       topic: "billing",
@@ -93,7 +97,7 @@ export default async function ContactPage({ searchParams }: Props) {
       q: "Delete my account",
       a: (
         <>
-          At the bottom of <Link href="/account" className={link}>your account page</Link>, under &ldquo;Delete your account&rdquo;. Your address, alerts, saved jobs and CV are deleted at once.
+          At the bottom of <Link href="/account" className={link}>your account page</Link>, under &ldquo;Delete your account&rdquo;. Your address, alerts, saved jobs and CV are deleted at once or, while {p.name} is running, when it ends.
         </>
       ),
       topic: "alerts",
@@ -133,9 +137,9 @@ export default async function ContactPage({ searchParams }: Props) {
         </section>
 
         <section id="write" className="mt-10 scroll-mt-24" aria-labelledby="write-h">
-          <h2 id="write-h" className="h2-sub text-ink">{topic ? "Write to us" : "Something else?"}</h2>
+          <h2 id="write-h" tabIndex={-1} className="h2-sub text-ink outline-none">{topic ? "Write to us" : "Something else?"}</h2>
           <p className="mt-1 mb-5 text-[0.95rem] text-slate">We reply by email, usually within three working days. {p.name} members come first.</p>
-          {topic ? <ContactForm key={topic} topic={topic} page={from} /> : <Link href={write("question")} className="btn btn-primary">Write to us</Link>}
+          {topic ? <ContactForm topic={topic} page={from} /> : <Link href={write("question")} className="btn btn-primary">Write to us</Link>}
           <p className="mt-6 text-sm text-slate">
             {siteConfig.contactEmail ? (
               <>

@@ -35,7 +35,7 @@ export default async function MatchesPage() {
     );
   }
   const premium = LIVE_STATUSES.includes(acct.billing_status);
-  // Without a plan: the free CV check they asked for while it was offered (src/lib/matching/free-check.ts).
+  // Without a plan: an early member's one free CV check (src/lib/matching/free-check.ts).
   const free = await shownFreeCheck(acct);
   const cv = premium || free?.usedAt ? await getCv(acct.id) : null;
   // While the CV is matched again (replaced, AI matching turned back on, or where matches come from changed), the

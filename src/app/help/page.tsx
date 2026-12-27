@@ -90,7 +90,7 @@ export default function HelpPage() {
         },
         {
           q: "How do I change or remove a search, or stop the emails?",
-          a: <>On your account page, each search has &quot;Edit&quot; and &quot;Remove&quot;. &quot;Edit&quot; opens it on the jobs page: change the filters and save. On the free plan, adding another search asks whether it should take the place of the one you have. Every email has an unsubscribe link at the bottom, and so does the account page.</>,
+          a: <>On your account page, each search has &quot;Edit&quot; and &quot;Remove&quot;. &quot;Edit&quot; opens it on the jobs page: change the filters and save. On the free plan, adding another search asks first whether it should take the place of the one you have. When {p.name} ends, extra searches are paused, not deleted: choose the one to follow on your account page. Every email has an unsubscribe link at the bottom, and so does the account page.</>,
         },
         {
           q: "How do I delete my account?",

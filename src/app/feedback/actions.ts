@@ -70,10 +70,10 @@ export async function feedbackAction(_prev: FeedbackState, form: FormData): Prom
   }
   if (siteConfig.contactEmail && emailIt) {
     // A Premium member's message is marked, so it can be answered first (the address is as typed, not proven).
-    const [member] = email ? await sql<{ x: number }[]>`select 1 as x from subscribers where email = ${email} and status = 'confirmed' and billing_status = any(${LIVE_STATUSES}) limit 1`.catch(() => []) : [];
+    const [member] = email ? await sql<{ x: number }[]>`select 1 as x from subscribers where email = ${email} and status <> 'pending' and billing_status = any(${LIVE_STATUSES}) limit 1`.catch(() => []) : [];
     const mark = member ? `[${siteConfig.premium.name}] ` : "";
     const quote = kind === "testimonial" ? `\nName to show: ${displayName ?? "-"}\nMay be quoted: ${quoteOk ? "yes (approve it in Admin → Feedback)" : "no"}` : "";
-    const text = `${KINDS[kind]}\n\n${message}\n\nFrom: ${email || "(no address given)"}\nPage: ${page ?? "-"}${quote}`;
+    const text = `${KINDS[kind]}\n\n${message}\n\nFrom: ${email || "(no address given)"}${member ? ` (a ${siteConfig.premium.name} member's address, as typed: check before refunding or cancelling)` : ""}\nPage: ${page ?? "-"}${quote}`;
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     await sendEmail({
       to: siteConfig.contactEmail,

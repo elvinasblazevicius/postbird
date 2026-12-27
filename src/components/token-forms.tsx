@@ -11,6 +11,7 @@ import { adConversion, AttributionField } from "./ads";
 import { EarlyAccessDone } from "./early-access";
 import { EARLY_ACCESS_BUTTON, earlyAccessLine, type PlanChoiceValue } from "@/lib/early-access-copy";
 import { BILLING_LIVE } from "@/lib/billing/live";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { FollowsLabel } from "./follows-label";
 
 // The checkout form's code loads only where it is shown (billing live), not with every page that has this form.
@@ -34,15 +35,16 @@ function Result({ state }: { state: FormState }) {
  * someone's behalf. Without JavaScript the button is there to click. Once confirmed, the heading
  * says so and the page offers what to do next.
  */
-export function ConfirmForm({ token, email }: { token: string; email?: string }) {
+/** `change`: the search this one would take the place of (free plan): asked first, instead of confirming by itself. */
+export function ConfirmForm({ token, email, change }: { token: string; email?: string; change?: { from: string; to: string } }) {
   const [state, action, pending] = useActionState(confirmAction, initial);
   const formRef = useRef<HTMLFormElement>(null);
   const sent = useRef(false);
   useEffect(() => {
-    if (sent.current) return;
+    if (sent.current || change) return;
     sent.current = true;
     formRef.current?.requestSubmit();
-  }, []);
+  }, [change]);
   if (state.status === "success") {
     // The heading says what happened: a new weekly sign-up, or only an address confirmed (a paid plan, a canceled trial).
     const kind = state.confirmed?.kind ?? "address";
@@ -69,8 +71,12 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
   }
   return (
     <>
-      <h1 className="text-ink">Confirm your email</h1>
-      {email ? (
+      <h1 className="text-ink">{change ? "Change your alert?" : "Confirm your email"}</h1>
+      {change ? (
+        <p className="mt-3 mb-6 text-lg text-slate">
+          The free plan follows one search. Yours is now <strong className="text-ink">{change.from}</strong>. Follow <strong className="text-ink">{change.to}</strong> instead?
+        </p>
+      ) : email ? (
         <p className="mt-3 mb-6 text-lg text-slate">
           {pending ? <>Confirming <strong className="text-ink">{email}</strong>…</> : <>Confirm that <strong className="text-ink">{email}</strong> should receive our emails.</>}
         </p>
@@ -79,8 +85,9 @@ export function ConfirmForm({ token, email }: { token: string; email?: string })
         <form ref={formRef} action={action}>
           <input type="hidden" name="token" value={token} />
           <button disabled={pending} className="btn btn-primary">
-            {pending ? "Confirming…" : "Confirm my email"}
+            {pending ? "Confirming…" : change ? "Yes, change it" : "Confirm my email"}
           </button>
+          {change ? <p className="mt-4 text-[0.95rem] text-slate">To keep your alert as it is, close this page. {siteConfig.premium.name} follows up to {MAX_SAVED_SEARCHES} searches: <Link href="/pricing" className="text-accent underline underline-offset-2">see pricing</Link>.</p> : null}
         </form>
       )}
     </>

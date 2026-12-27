@@ -148,54 +148,80 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
       expect(await sql`select 1 from saved_searches where subscriber_id = ${id}`).toHaveLength(0);
     });
 
-    it("the free plan follows one search, Premium up to 50; the database refuses more whatever the code path", async () => {
+    const list = async (id: number) => (await saved.listSavedSearches(id)).map((x) => `${x.search}${x.paused ? " paused" : ""}`);
+    const plan = (id: number, status: string) => sql`update subscribers set billing_status = ${status} where id = ${id}`;
+
+    it("the free plan follows one search, Premium up to 50, and people from before the change keep 50", async () => {
       const id = await freeSub("limit@example.org", "q=nurse");
-      const more = await saved.addSavedSearch(id, "q=clerk");
-      expect(more).toMatchObject({ ok: false, error: "The free plan follows one search.", full: { title: "q=nurse" } });
-      await expect(sql`insert into saved_searches (subscriber_id, search) values (${id}, 'q=clerk')`).rejects.toMatchObject({ code: "P0001" });
-      // The one it has isn't refused, and it can be swapped for another (its name goes with it).
+      expect(await saved.addSavedSearch(id, "q=clerk")).toMatchObject({ ok: false, error: "The free plan follows one search.", follows: "q=nurse" });
       expect(await saved.addSavedSearch(id, "q=nurse")).toEqual({ ok: true, added: false });
+      // Swapped for another: the name goes with it.
       const [own] = await saved.listSavedSearches(id);
       await saved.renameSavedSearch(id, own.id, "Nursing");
-      expect(await saved.replaceSavedSearch(id, own.id, "q=clerk", true)).toEqual({ ok: true });
+      expect(await saved.followSearch(id, "q=clerk")).toBe("Nursing");
       expect(await saved.listSavedSearches(id)).toMatchObject([{ id: own.id, search: "q=clerk", name: null, paused: false }]);
-      // With a plan: up to 50.
-      await sql`update subscribers set billing_status = 'active' where id = ${id}`;
+      await plan(id, "active");
       for (let i = 2; i <= 50; i++) expect((await saved.addSavedSearch(id, `q=role${i}`)).ok).toBe(true);
       const tooMany = await saved.addSavedSearch(id, "q=onemore");
-      expect(!tooMany.ok && tooMany.error).toMatch(/50 saved searches/);
-      await expect(sql`insert into saved_searches (subscriber_id, search) values (${id}, 'q=onemore')`).rejects.toMatchObject({ code: "P0001" });
-      // The plan ends: all are kept, the first is followed, the others are paused.
-      await sql`update subscribers set billing_status = 'canceled' where id = ${id}`;
-      const after = await saved.listSavedSearches(id);
-      expect([after.length, after.filter((x) => !x.paused).map((x) => x.search)]).toEqual([50, ["q=clerk"]]);
+      expect(!tooMany.ok && [tooMany.error.includes("50 saved searches"), tooMany.follows]).toEqual([true, undefined]);
+      const early = await freeSub("early@example.org", "q=nurse");
+      await sql`update subscribers set early_member = true where id = ${early}`;
+      expect(await saved.addSavedSearch(early, "q=clerk")).toEqual({ ok: true, added: true });
+      expect(await list(early)).toEqual(["q=nurse", "q=clerk"]);
     });
 
-    it("signing up again with another search takes the free plan's place, and the page says so; without a search the old one stays", async () => {
+    it("after Premium ends nothing is lost: the others are paused, one can be chosen, and Undo brings back any", async () => {
+      const id = await freeSub("ended2@example.org", "q=a1");
+      await plan(id, "active");
+      await saved.addSavedSearch(id, "q=b1");
+      await saved.addSavedSearch(id, "q=c1");
+      await plan(id, "canceled");
+      expect(await list(id)).toEqual(["q=a1", "q=b1 paused", "q=c1 paused"]);
+      expect(await saved.addSavedSearch(id, "q=c1")).toMatchObject({ ok: false, follows: "q=a1" });
+      await saved.followSearch(id, "q=c1");
+      expect(await list(id)).toEqual(["q=c1", "q=a1 paused", "q=b1 paused"]);
+      // A new search joins in front; the ones from Premium stay.
+      await saved.followSearch(id, "q=d1");
+      expect(await list(id)).toEqual(["q=d1", "q=c1 paused", "q=a1 paused", "q=b1 paused"]);
+      // Remove and Undo, for the followed one and a paused one: each comes back in its place.
+      for (const which of [0, 2]) {
+        const before = await saved.listSavedSearches(id);
+        await saved.removeSavedSearch(id, before[which].id);
+        expect(await saved.restoreSavedSearch(id, before[which].search, "Mine", new Date(before[which].created_at.toISOString()))).toEqual({ ok: true });
+        expect(await list(id)).toEqual(["q=d1", "q=c1 paused", "q=a1 paused", "q=b1 paused"]);
+      }
+      // Editing the followed one into a paused one: the free plan follows that one.
+      const [first] = await saved.listSavedSearches(id);
+      expect(await saved.replaceSavedSearch(id, first.id, "q=b1")).toMatchObject({ ok: true, merged: true });
+      expect(await list(id)).toEqual(["q=b1", "q=c1 paused", "q=a1 paused"]);
+    });
+
+    it("signing up again with another search takes the free plan's place, asked first on the page; without a search the old one stays", async () => {
       const id = await freeSub("again@example.org", "q=nurse");
       const again = async (search: string) => {
         await sql`update subscribers set confirm_sent_at = null where id = ${id}`;
         await subscribers.signup({ email: "again@example.org", kind: "alerts", weeklySearch: search });
         const [{ confirm_token }] = await sql`select confirm_token from subscribers where id = ${id}`;
-        return subscribers.confirmSubscriber(confirm_token);
+        const sub = await subscribers.findByConfirmToken(confirm_token);
+        const asks = await saved.wouldReplace(id, sub!.weekly_search!);
+        return { asks, ...(await subscribers.confirmSubscriber(confirm_token)) };
       };
-      expect(await again("q=doctor")).toMatchObject({ ok: true, search: { replaced: "q=nurse" } });
-      expect(await saved.listSavedSearches(id)).toMatchObject([{ search: "q=doctor" }]);
-      expect(await again("")).toMatchObject({ ok: true, search: { kept: "“doctor”" } });
-      expect(await saved.listSavedSearches(id)).toMatchObject([{ search: "q=doctor" }]);
-      // Members from before the change keep as many searches as they had, and a sign-up past that adds nothing.
-      await sql`update subscribers set free_search_limit = 2 where id = ${id}`;
-      expect(await again("q=midwife")).toMatchObject({ ok: true, search: {} });
-      expect(await again("q=dentist")).toMatchObject({ ok: true, search: { full: 2 } });
-      expect((await saved.listSavedSearches(id)).map((x) => x.search)).toEqual(["q=doctor", "q=midwife"]);
+      expect(await again("q=doctor")).toMatchObject({ ok: true, asks: "q=nurse", search: { replaced: "q=nurse" } });
+      expect(await again("q=doctor")).toMatchObject({ ok: true, asks: null, search: {} });
+      expect(await again("")).toMatchObject({ ok: true, asks: null, search: { kept: "“doctor”" } });
+      expect(await list(id)).toEqual(["q=doctor"]);
+      // People from before the change have room: nothing is replaced.
+      await sql`update subscribers set early_member = true where id = ${id}`;
+      expect(await again("q=midwife")).toMatchObject({ ok: true, asks: null, search: {} });
+      expect(await list(id)).toEqual(["q=doctor", "q=midwife"]);
     });
 
     it("after Premium ends, the weekly email covers the followed search only and says the others are paused", async () => {
       const id = await freeSub("ended@example.org", "q=nurse");
-      await sql`update subscribers set billing_status = 'active' where id = ${id}`;
+      await plan(id, "active");
       await saved.addSavedSearch(id, "q=accountant");
       await saved.addSavedSearch(id, "q=driver");
-      await sql`update subscribers set billing_status = 'canceled' where id = ${id}`;
+      await plan(id, "canceled");
       await addJob("Nurse coordinator", 2);
       await addJob("Accountant", 1);
       expect(await digest.sendFirstMatches(id)).toBe("sent");
@@ -320,7 +346,7 @@ describe.skipIf(!TEST_DB)("free weekly email (database)", () => {
   describe("Monday send", () => {
     it("a free subscriber with several saved searches gets one email with a section for each", async () => {
       const id = await freeSub("many@example.org", "q=nurse");
-      await sql`update subscribers set free_search_limit = 2 where id = ${id}`; // from before the one-search limit
+      await sql`update subscribers set early_member = true where id = ${id}`; // from before the one-search limit
       expect((await saved.addSavedSearch(id, "q=pilot")).ok).toBe(true);
       await addJob("Nurse coordinator", 2);
       await addJob("Pilot instructor", 3);

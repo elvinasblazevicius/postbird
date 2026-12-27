@@ -64,7 +64,7 @@ export default async function ManageAlertsPage({ searchParams }: Props) {
           <p className="mt-2 text-slate">{premium ? "No searches yet." : "All new vacancies: you get the newest vacancies each week."}</p>
         )}
         <p className="mt-3 text-sm text-slate">
-          {premium || !searches.length ? "To add a search" : searches.length > 1 ? "To follow a different search, remove one here, then" : "The free plan follows one search. To follow a different one"}{premium || searches.length < 2 ? "," : ""}{" "}
+          {searches.some((x) => x.paused) ? "The free plan follows the first search; the others are paused. To follow another one, sign in to your account, or " : searches.length === 1 && !premium ? "To follow a different search, " : "To add a search, "}
           <Link href="/jobs" className="font-medium text-accent underline underline-offset-2">search the jobs</Link> and choose &quot;Email me new jobs for this search&quot;.
         </p>
       </section>

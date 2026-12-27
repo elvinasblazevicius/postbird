@@ -24,7 +24,7 @@ export default function TermsPage() {
     <>
       <PageHeader title="Terms of use" crumbs={[{ href: "/", label: "Home" }, { href: "/terms", label: "Terms" }]} />
       <div className="wrap-text space-y-5 py-12 text-[1.02rem] leading-relaxed text-ink">
-        <p className="text-sm text-slate">Last updated 23 December 2026</p>
+        <p className="text-sm text-slate">Last updated 27 December 2026</p>
         <p>
           {siteConfig.name} is run by {op.name}, {op.legalForm}, {op.address}
           {mail ? <> (<a className="text-accent underline" href={`mailto:${mail}`}>{mail}</a>)</> : null}. By using the site you agree to these terms.
@@ -68,7 +68,7 @@ export default function TermsPage() {
             <h2 id="weekly-email" className="h2-sub scroll-mt-24 pt-2">Free weekly email</h2>
             <p>
               The weekly email is free and needs no card or account. The first one comes when you confirm your address, if vacancies from the past week match your search. After that it comes on Mondays (or, if a Monday send fails, later that week) and lists the past
-              week&apos;s new vacancies for the search you saved (the free plan follows one; if you had more before 23 December 2026, you keep that number),
+              week&apos;s new vacancies for the search you saved (the free plan follows one; if you signed up before 27 December 2026, up to {MAX_SAVED_SEARCHES}, with one free AI check of your CV),
               or the week&apos;s newest vacancies if you saved none. If nothing new matches, we don&apos;t send it that week. It starts once you confirm your address,
               and every email has a one-click unsubscribe link. It may include one short line about the paid plan. While you have a paid plan your plan&apos;s alerts come
               instead of the free weekly email. We may change or stop the free email; if we stop it, we&apos;ll tell subscribers first.
@@ -80,7 +80,7 @@ export default function TermsPage() {
         {BILLING_LIVE ? (
           <>
             <p>
-              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts (or weekly, if you choose) for up to {MAX_SAVED_SEARCHES} saved searches, reminders before vacancies you saved close, vacancies
+              {p.name} is a paid subscription: {p.priceSummary}. It includes daily alerts (or weekly, if you choose) for up to {MAX_SAVED_SEARCHES} saved searches (when it ends, those the free plan doesn&apos;t follow are paused, not deleted), reminders before vacancies you saved close, vacancies
               checked by AI against your CV, and no ads while you&apos;re signed in (partner offers and book promotions are hidden). The ranking is a guide based on your CV&apos;s text and what each vacancy states; it doesn&apos;t promise that you qualify or will be selected, so read
               each vacancy before you apply. Orders are &ldquo;Sold through Link&rdquo;: Link, Stripe&apos;s merchant of record service, sells the plan to
               you and handles payment, invoices and, where it applies, sales tax and VAT. {siteConfig.operator.name} remains responsible for the {siteConfig.name} service itself.{" "}

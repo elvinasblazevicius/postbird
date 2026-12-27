@@ -33,6 +33,7 @@ import { acquireLock, releaseLock } from "@/lib/feeds/sync";
 import { closedMatches, cvMatchedJobs, filtersFromQuery, jobsUrl, savedJobsClosingSoon, searchJobs, type JobListItem } from "@/lib/jobs";
 import { sameVacancyKey } from "@/lib/vacancy-key";
 import { GOOD } from "@/lib/matching/score";
+import { FREE_SAVED_SEARCHES, MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
 import { describeSearch } from "@/lib/saved-searches";
 import { absoluteUrl } from "@/lib/site";
 
@@ -84,13 +85,14 @@ export type DigestResult = {
   message: string | null;
 };
 
-/** Of subscriber `s`, the searches the free plan follows (the oldest, up to free_search_limit), with how many more are paused. */
+/** Of subscriber `s`, the searches the free weekly email follows (searchLimit), each with how many more are paused. */
 const followedSearches = () => sql`(
-  select x.*, (count(*) over () - s.free_search_limit)::int as paused from saved_searches x
-  where x.subscriber_id = s.id order by x.created_at, x.id limit s.free_search_limit)`;
+  select x.*, greatest(0, count(*) over () - (case when s.early_member then ${MAX_SAVED_SEARCHES}::int else ${FREE_SAVED_SEARCHES}::int end))::int as paused
+  from saved_searches x where x.subscriber_id = s.id order by x.created_at, x.id
+  limit case when s.early_member then ${MAX_SAVED_SEARCHES}::int else ${FREE_SAVED_SEARCHES}::int end)`;
 
 type WeeklyRow = {
-  /** Saved searches past the free plan's limit (a Premium plan ended), 0 or less when there are none. */
+  /** Saved searches past the free plan's limit (a Premium plan ended). */
   paused: number;
   id: number;
   email: string;
