@@ -1,10 +1,11 @@
 /**
  * Saved searches for email alerts. A saved search is the query string of a
  * /jobs URL (e.g. "q=data&region=africa"); "" means every new vacancy.
- * Free (weekly) and paid (daily) alerts use all of a subscriber's searches; both keep up
- * to MAX_SAVED_SEARCHES.
+ * Premium follows up to MAX_SAVED_SEARCHES of them, the free weekly email one (searchLimit): past
+ * the limit the oldest are followed and the others are paused.
  */
-import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
+import { LIVE_STATUSES } from "@/lib/billing/statuses";
+import { FREE_SAVED_SEARCHES, MAX_SAVED_SEARCHES, searchLimit } from "@/lib/saved-search-limit";
 import { categoryBySlug } from "@/config/categories";
 import { ORG_TYPES } from "@/config/regions";
 import { sql, type Db } from "@/lib/db";
@@ -15,16 +16,7 @@ import { derivedFilters, EDUCATION_OPTIONS, EXPERIENCE_BANDS, filtersFromQuery, 
 // The name rules have no database code, so the account page's form can use them too.
 export { ALERT_NAME_MAX, cleanAlertName } from "@/lib/alert-name";
 
-/**
- * A safety cap against abuse, the same for everyone and never advertised: saved searches are
- * the same free or paid (database trigger, migration 041).
- */
-export { MAX_SAVED_SEARCHES };
-
-/** How many saved searches anyone may keep (the same for every plan). */
-export function searchLimit(): number {
-  return MAX_SAVED_SEARCHES;
-}
+export { MAX_SAVED_SEARCHES, searchLimit };
 
 /** Same character rule as the sign-up forms (a URL-encoded query string). */
 const SEARCH_RE = /^[\w%=&+.,~-]*$/;
@@ -177,12 +169,18 @@ export async function describeSearch(query: string): Promise<string | null> {
  * `label`: the search in words (describeSearch), stored when it is saved. `name`: the member's own name
  * for the alert (renameSavedSearch), or null.
  */
-export type SavedSearch = { id: number; search: string; label: string | null; name: string | null; created_at: Date; last_sent_at: Date | null };
+export type SavedSearch = {
+  id: number; search: string; label: string | null; name: string | null; created_at: Date; last_sent_at: Date | null;
+  /** Past the account's limit (its Premium plan ended): kept, not emailed. */
+  paused: boolean;
+};
 
 export async function listSavedSearches(subscriberId: number): Promise<SavedSearch[]> {
   return sql<SavedSearch[]>`
-    select id::int as id, search, label, name, created_at, last_sent_at from saved_searches
-    where subscriber_id = ${subscriberId} order by created_at, id`;
+    select x.id::int as id, x.search, x.label, x.name, x.created_at, x.last_sent_at,
+           s.billing_status <> all(${LIVE_STATUSES}) and not s.early_member and row_number() over (order by x.created_at, x.id) > ${FREE_SAVED_SEARCHES} as paused
+    from saved_searches x join subscribers s on s.id = x.subscriber_id
+    where x.subscriber_id = ${subscriberId} order by x.created_at, x.id`;
 }
 
 /** A saved search's description: its stored label, or the general wording when it has none. */
@@ -201,18 +199,33 @@ export async function renameSavedSearch(subscriberId: number, id: number, name: 
   return rows.length === 1;
 }
 
-export type AddSearchResult = { ok: true; added: boolean } | { ok: false; error: string };
+/** `follows`: on the free plan, the name of the search it follows now, which this one could take the place of (followSearch). */
+export type AddSearchResult = { ok: true; added: boolean } | { ok: false; error: string; follows?: string };
+
+const CAP_REACHED = `You have ${MAX_SAVED_SEARCHES} saved searches, the most an account can keep. Remove one first.`;
+
+type Row = { id: number; search: string; label: string | null; name: string | null; created_at: Date };
+const searchRows = (subscriberId: number, db: Db) => db<Row[]>`
+  select id::int as id, search, label, name, created_at from saved_searches where subscriber_id = ${subscriberId} order by created_at, id`;
+
+async function limitOf(subscriberId: number, db: Db): Promise<number> {
+  const [a] = await db<{ billing_status: string; early_member: boolean }[]>`select billing_status, early_member from subscribers where id = ${subscriberId}`;
+  return a ? searchLimit(a) : MAX_SAVED_SEARCHES;
+}
 
 /**
- * Adds a saved search (already normalized). Adding one that exists is not an
- * error. The limit (20 with a plan, 1 without) is enforced by the database
- * (trigger saved_searches_limit, migration 026).
+ * Adds a saved search (already normalized). Adding one that is followed already is not an error. On the free
+ * plan, which follows one, a second (or one that is paused) isn't added: `follows` names the one in its place.
  * db: a transaction to run in (the Stripe webhook), otherwise the pool.
  */
 export async function addSavedSearch(subscriberId: number, search: string, db: Db = sql): Promise<AddSearchResult> {
-  // Checked first: the limit trigger runs before "on conflict", so a duplicate would hit the limit message.
-  const [dupe] = await db`select 1 from saved_searches where subscriber_id = ${subscriberId} and search = ${search}`;
-  if (dupe) return { ok: true, added: false };
+  const have = await searchRows(subscriberId, db);
+  const limit = await limitOf(subscriberId, db);
+  const at = have.findIndex((x) => x.search === search);
+  if (at >= 0 && at < limit) return { ok: true, added: false };
+  if (at >= 0) return { ok: false, error: "This search is saved but paused: the free plan follows one search.", follows: alertTitle(have[0]) };
+  if (have.length >= MAX_SAVED_SEARCHES) return { ok: false, error: CAP_REACHED };
+  if (have.length >= limit) return { ok: false, error: "The free plan follows one search.", follows: alertTitle(have[0]) };
   const label = (await describeSearch(search)) ?? "All new vacancies";
   try {
     const rows = await db`
@@ -220,41 +233,84 @@ export async function addSavedSearch(subscriberId: number, search: string, db: D
       on conflict (subscriber_id, search) do nothing returning id`;
     return { ok: true, added: rows.length === 1 };
   } catch (e) {
-    const err = e as { code?: string; hint?: string };
-    if (err.code === "P0001") {
-      return {
-        ok: false,
-        error: `You have ${MAX_SAVED_SEARCHES} saved searches, the most an account can keep. Remove one first.`,
-      };
-    }
+    // The database's cap (trigger saved_searches_limit, migration 041): another one saved at the same moment took the last place.
+    if ((e as { code?: string }).code === "P0001") return { ok: false, error: CAP_REACHED };
     throw e;
   }
+}
+
+/**
+ * On the free plan: this search becomes the one it follows. The one followed until now is overwritten, unless others
+ * are paused after a Premium plan: then it joins them, so nothing kept from Premium is lost. Returns the name of the
+ * search that was followed, or null when nothing changed.
+ */
+export async function followSearch(subscriberId: number, search: string, db?: Db): Promise<string | null> {
+  if (!db) return sql.begin((tx) => followSearch(subscriberId, search, tx as unknown as Db));
+  await db`select 1 from subscribers where id = ${subscriberId} for update`;
+  const have = await searchRows(subscriberId, db);
+  const first = have[0];
+  if (first?.search === search) return null;
+  const before = first ? new Date(new Date(first.created_at).getTime() - 1000) : new Date();
+  const mine = have.find((x) => x.search === search);
+  if (mine) {
+    await db`update saved_searches set created_at = ${before} where id = ${mine.id}`;
+    return alertTitle(first);
+  }
+  const label = (await describeSearch(search)) ?? "All new vacancies";
+  if (first && (have.length <= FREE_SAVED_SEARCHES || first.search === "" || have.length >= MAX_SAVED_SEARCHES)) {
+    await db`update saved_searches set search = ${search}, label = ${label}, name = null where id = ${first.id}`;
+  } else {
+    await db`insert into saved_searches (subscriber_id, search, label, created_at) values (${subscriberId}, ${search}, ${label}, ${before})`;
+  }
+  return first ? alertTitle(first) : null;
+}
+
+/** What became of a search chosen when signing up again: `replaced` or `kept` name the search the account already followed. */
+export type WeeklySearchResult = { replaced?: string; kept?: string };
+
+/**
+ * What confirming a sign-up with this search will change on the free plan: the search it takes the place of, or null
+ * when nothing changes (nothing followed yet, a sign-up without a search, the same search, or room for more).
+ */
+export async function wouldReplace(subscriberId: number, search: string, db: Db = sql): Promise<string | null> {
+  if ((await limitOf(subscriberId, db)) > FREE_SAVED_SEARCHES) return null;
+  const [first] = await searchRows(subscriberId, db);
+  return first && search !== "" && first.search !== search ? alertTitle(first) : null;
 }
 
 /**
  * A search chosen when signing up (or saved from the search page) joins the subscriber's saved
  * searches; one already saved keeps its last_sent_at. A specific search replaces "every new
  * vacancy" (""), which would otherwise repeat it. Used when a sign-up is confirmed. Run it inside
- * a transaction. Past the safety cap the search is simply not added.
+ * a transaction. On the free plan, which follows one search, the new one takes the place of the one
+ * there (the confirmation page asks first, wouldReplace); "every new vacancy" never does.
  */
-export async function addWeeklySearch(subscriberId: number, search: string, db: Db): Promise<void> {
+export async function addWeeklySearch(subscriberId: number, search: string, db: Db): Promise<WeeklySearchResult> {
+  const have = await searchRows(subscriberId, db);
+  if (have.length && (await limitOf(subscriberId, db)) <= FREE_SAVED_SEARCHES) {
+    if (search === "") return have[0].search === "" ? {} : { kept: alertTitle(have[0]) };
+    const was = await followSearch(subscriberId, search, db);
+    return was ? { replaced: was } : {};
+  }
   if (search !== "") await db`delete from saved_searches where subscriber_id = ${subscriberId} and search = ''`;
   await addSavedSearch(subscriberId, search, db);
+  return {};
 }
 
 /**
  * "Edit" an alert: the saved search `id` takes the new search (already normalized), changed in place so
  * it keeps its id, its place in the list and when it was last sent (no extra email because of the edit).
  * The same search as before changes nothing; a search already saved as another alert merges into that
- * one (this one is removed).
+ * one (this one is removed, and the one kept takes its place in the list, so the free plan follows it if it followed this one).
  */
 export async function replaceSavedSearch(subscriberId: number, id: number, search: string): Promise<{ ok: true; unchanged?: true; merged?: true } | { ok: false; error: "gone" }> {
   return sql.begin(async (tx) => {
-    const [old] = await tx<{ search: string; name: string | null }[]>`select search, name from saved_searches where id = ${id} and subscriber_id = ${subscriberId} for update`;
+    const [old] = await tx<{ search: string; name: string | null; created_at: Date }[]>`select search, name, created_at from saved_searches where id = ${id} and subscriber_id = ${subscriberId} for update`;
     if (!old) return { ok: false as const, error: "gone" as const };
     if (old.search === search) return { ok: true as const, unchanged: true as const };
     const [dupe] = await tx`select 1 from saved_searches where subscriber_id = ${subscriberId} and search = ${search} and id <> ${id}`;
     if (dupe) {
+      await tx`update saved_searches set created_at = least(created_at, ${old.created_at}) where subscriber_id = ${subscriberId} and search = ${search}`;
       await tx`delete from saved_searches where id = ${id} and subscriber_id = ${subscriberId}`;
       // The alert kept takes this one's name when it has none of its own, so the name chosen isn't lost.
       if (old.name) await tx`update saved_searches set name = ${old.name} where subscriber_id = ${subscriberId} and search = ${search} and name is null`;
@@ -281,12 +337,21 @@ export async function removeSavedSearch(subscriberId: number, id: number): Promi
 }
 
 /**
- * "Undo" after removing an alert on the account page: the search (already normalized) is added again with its name.
- * It starts again like a new alert (its first email looks back a day or a week), and vacancies an earlier alert
- * listed are still never listed again (alert_jobs_sent).
+ * "Undo" after removing an alert on the account page: the search (already normalized) is added again with its name, at
+ * its old place in the list (`at`, when it was first saved), also past the free plan's limit: one that was paused is
+ * paused again. Its first email looks back a day or a week, and vacancies an earlier alert listed are still never listed
+ * again (alert_jobs_sent).
  */
-export async function restoreSavedSearch(subscriberId: number, search: string, name: string | null): Promise<AddSearchResult> {
-  const res = await addSavedSearch(subscriberId, search);
-  if (res.ok && name) await sql`update saved_searches set name = ${name} where subscriber_id = ${subscriberId} and search = ${search} and name is null`;
-  return res;
+export async function restoreSavedSearch(subscriberId: number, search: string, name: string | null, at: Date | null = null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const label = (await describeSearch(search)) ?? "All new vacancies";
+  const when = at && at.getTime() < Date.now() ? at : new Date();
+  try {
+    await sql`
+      insert into saved_searches (subscriber_id, search, label, name, created_at) values (${subscriberId}, ${search}, ${label}, ${name}, ${when})
+      on conflict (subscriber_id, search) do update set name = coalesce(saved_searches.name, excluded.name), created_at = least(saved_searches.created_at, excluded.created_at)`;
+    return { ok: true };
+  } catch (e) {
+    if ((e as { code?: string }).code === "P0001") return { ok: false, error: CAP_REACHED };
+    throw e;
+  }
 }

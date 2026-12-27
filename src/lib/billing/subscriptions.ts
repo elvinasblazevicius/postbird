@@ -804,6 +804,8 @@ async function linkCheckout(tx: Tx, subId: string, target: Target, newlyLive: bo
   if (!target.checkout) return;
   await tx`update paddle_checkouts set subscription_id = ${subId} where ref = ${target.checkout.ref}`;
   if (!newlyLive) return;
+  // Started without a search: "every new vacancy" only for someone who has saved none.
+  if (!target.checkout.search && (await tx`select 1 from saved_searches where subscriber_id = ${target.subscriberId} limit 1`).length) return;
   const search = target.checkout.search ?? "";
   // In a savepoint: a failure here (e.g. the saved-search limit) must not undo the event.
   await tx.savepoint((sp) => addSavedSearch(target.subscriberId, search, sp))

@@ -1,15 +1,17 @@
 "use client";
 
 /** Forms on the account page (/account) and "Email me my account link" (/account/login). */
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelPlanAction } from "@/app/cancel-actions";
 import { deleteAccountAction, deleteWhenPlanEndsAction, keepAccountAction } from "@/app/delete-account-actions";
 import { ALERT_NAME_MAX } from "@/lib/alert-name";
 import { CANCEL_REASONS } from "@/lib/cancel-reasons";
+import { MAX_SAVED_SEARCHES } from "@/lib/saved-search-limit";
+import siteConfig from "@site-config";
 import {
   accountLinkAction, accountUnsubscribeAction, saveSearchFromJobsAction, frequencyAction, portalAction, removeSearchAction, renameFromJobsAction, renameSearchAction, restartPlanAction,
-  restoreSearchAction, resubscribeAction,
+  followSearchAction, restoreSearchAction, resubscribeAction, startWeeklyAction,
 } from "@/app/billing-actions";
 
 const initial: FormState = { status: "idle", message: "" };
@@ -32,7 +34,7 @@ function Message({ state }: { state: FormState }) {
  * without it, so the message is shown here, in a place that stays (one per section, `area`), with an Undo when there
  * is one. The button sends it with notify() before the page is drawn again.
  */
-type Notice = { area: string; message: string; undo?: { t: string; search: string; name: string | null } };
+type Notice = { area: string; message: string; undo?: { t: string; search: string; name: string | null; at: string } };
 const NOTICE_EVENT = "pb:account-notice";
 
 export function notify(n: Notice) {
@@ -56,14 +58,18 @@ export function AccountNotice({ area }: { area: string }) {
 function NoticeBody({ notice, onClose }: { notice: Notice; onClose: () => void }) {
   const [state, action, pending] = useActionState(restoreSearchAction, initial);
   const undone = state.status === "success";
+  // The pressed button went away with its row: the keyboard goes on at the message.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-remote-bg px-4 py-1.5 text-[0.95rem] text-ink">
+    <div ref={box} tabIndex={-1} className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-remote-bg px-4 py-1.5 text-[0.95rem] text-ink outline-none">
       <span className="py-1.5">{undone ? state.message : notice.message}</span>
       {notice.undo && !undone ? (
         <form action={action}>
           <input type="hidden" name="t" value={notice.undo.t} />
           <input type="hidden" name="search" value={notice.undo.search} />
           <input type="hidden" name="name" value={notice.undo.name ?? ""} />
+          <input type="hidden" name="at" value={notice.undo.at} />
           <button disabled={pending} className="min-h-11 font-semibold text-accent underline underline-offset-2 disabled:opacity-60">{pending ? "Adding it back…" : "Undo"}</button>
         </form>
       ) : null}
@@ -76,12 +82,12 @@ function NoticeBody({ notice, onClose }: { notice: Notice; onClose: () => void }
 /**
  * "Remove" an alert: the message (with Undo) goes to the alerts section's AccountNotice, since this row goes away.
  * `name`: what the alert is called, so screen readers hear which one ("Remove alert: …"); `search` and `alertName`:
- * what Undo adds back.
+ * what Undo adds back, `at` its place in the list (when it was saved).
  */
-export function RemoveSearchButton({ t, id, name, search, alertName }: { t: string; id: number; name?: string; search: string; alertName: string | null }) {
+export function RemoveSearchButton({ t, id, name, search, alertName, at }: { t: string; id: number; name?: string; search: string; alertName: string | null; at: string }) {
   const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
     const r = await removeSearchAction(prev, form);
-    if (r.status === "success") notify({ area: "alerts", message: name ? `Alert removed: ${name}.` : r.message, undo: { t, search, name: alertName } });
+    if (r.status === "success") notify({ area: "alerts", message: name ? `Alert removed: ${name}.` : r.message, undo: { t, search, name: alertName, at } });
     return r;
   }, initial);
   return (
@@ -90,6 +96,35 @@ export function RemoveSearchButton({ t, id, name, search, alertName }: { t: stri
       <input type="hidden" name="id" value={String(id)} />
       <button disabled={pending} aria-label={name ? `Remove alert: ${name}` : undefined} className={secondary}>{pending ? "Removing…" : "Remove"}</button>
       {state.status === "error" ? <Message state={state} /> : null}
+    </form>
+  );
+}
+
+/** "Follow this one" beside a paused alert: the message goes to the section's AccountNotice, since the button goes away. */
+export function FollowSearchButton({ t, id, name }: { t: string; id: number; name: string }) {
+  const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
+    const r = await followSearchAction(prev, form);
+    if (r.status === "success") notify({ area: "alerts", message: `Your free email now follows ${name}.` });
+    return r;
+  }, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="t" value={t} />
+      <input type="hidden" name="id" value={String(id)} />
+      <button disabled={pending} aria-label={`Follow this one: ${name}`} className={secondary}>{pending ? "Changing…" : "Follow this one"}</button>
+      {state.status === "error" ? <Message state={state} /> : null}
+    </form>
+  );
+}
+
+/** Someone whose Premium ended and never had the free email. */
+export function StartWeeklyButton({ t }: { t: string }) {
+  const [state, action, pending] = useActionState(startWeeklyAction, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="t" value={t} />
+      <button disabled={pending} className={primary}>{pending ? "Saving…" : "Get the free Monday email"}</button>
+      <Message state={state} />
     </form>
   );
 }
@@ -139,13 +174,30 @@ export function RenameSearchForm({ t, id, name, title }: { t: string; id: number
  */
 export function SaveSearchButton({ search }: { search: string }) {
   const [state, action, pending] = useActionState(saveSearchFromJobsAction, initial);
+  // The button is replaced by the choice, or the choice by the result: the keyboard goes on there.
+  const answer = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (state.status !== "idle") answer.current?.focus({ preventScroll: true }); }, [state]);
+  if (state.follows) {
+    // The free plan follows one search: swap it, or get Premium.
+    return (
+      <div ref={answer} tabIndex={-1} className="mt-3 rounded-xl border border-sky-rule bg-paper p-4 text-ink outline-none">
+        <p role="alert" className="text-[0.95rem]">{state.message} Now it&apos;s <strong>{state.follows}</strong>.</p>
+        <form action={action} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input type="hidden" name="search" value={search} />
+          <input type="hidden" name="instead" value="1" />
+          <button disabled={pending} className={primary}>{pending ? "Changing…" : "Follow this search instead"}</button>
+          <a href="/pricing" className="inline-flex min-h-11 items-center text-[0.95rem] font-medium text-accent underline underline-offset-2">Follow up to {MAX_SAVED_SEARCHES} with {siteConfig.premium.name}</a>
+        </form>
+      </div>
+    );
+  }
   return (
     <form action={action} className="mt-3">
       <input type="hidden" name="search" value={search} />
       <button disabled={pending || state.status === "success"} className={primary}>
         {pending ? "Adding…" : state.status === "success" ? "Added" : "Add this search to my alerts"}
       </button>
-      <Message state={state} />
+      <div ref={answer} tabIndex={-1} className="outline-none"><Message state={state} /></div>
       {state.status === "success" ? (
         <p className="mt-1 text-sm"><a href="/account" className="text-accent underline underline-offset-2">See your alerts</a></p>
       ) : null}

@@ -19,7 +19,7 @@ describe.skipIf(!TEST_DB)("edit an alert (database)", () => {
     ({ sql } = await import("@/lib/db"));
     lib = await import("@/lib/saved-searches");
     await sql.unsafe("truncate subscribers, saved_searches restart identity cascade");
-    [{ id: me }] = await sql`insert into subscribers (email, status, billing_status, unsubscribe_token, confirmed_at) values ('editor@example.org', 'confirmed', 'none', 'edit-alert-token-0123456789a', now()) returning id::int as id`;
+    [{ id: me }] = await sql`insert into subscribers (email, status, billing_status, unsubscribe_token, confirmed_at) values ('editor@example.org', 'confirmed', 'active', 'edit-alert-token-0123456789a', now()) returning id::int as id`;
     [{ id: other }] = await sql`insert into subscribers (email, status, billing_status, unsubscribe_token, confirmed_at) values ('other@example.org', 'confirmed', 'none', 'edit-alert-token-0123456789b', now()) returning id::int as id`;
   });
   afterAll(async () => { await sql?.end?.(); });

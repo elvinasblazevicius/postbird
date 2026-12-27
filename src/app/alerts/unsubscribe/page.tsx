@@ -27,7 +27,7 @@ export default async function UnsubscribePage({ searchParams }: Props) {
     ? await Promise.all((await listSavedSearches(sub.id).catch(() => [])).map(async (s) => {
       const described = s.label || (s.search ? await describeSearch(s.search).catch(() => null) : null) || (s.search ? "Your search" : "All new vacancies");
       // The member's name for the alert (as the email's "Stop a search" link reads), its search in words below it.
-      return { id: s.id, label: s.name || described, detail: s.name ? described : undefined };
+      return { id: s.id, label: `${s.name || described}${s.paused ? " (paused)" : ""}`, detail: s.name ? described : undefined };
     }))
     : [];
   const picked = searches.length > 1 ? searches.find((s) => String(s.id) === (typeof params.search === "string" ? params.search : "")) : undefined;

@@ -22,7 +22,8 @@ import { checkoutAccountToken, LIVE_STATUSES, startCheckout, verifiedCustomerFor
 import { sql } from "@/lib/db";
 import { clientIp, rateLimit, safeRateLimit } from "@/lib/rate-limit";
 import { RETURN_COOKIE, RETURN_MAX_AGE, safeReturnPath } from "@/lib/return-to";
-import { addSavedSearch, ALERT_NAME_MAX, cleanAlertName, normalizeSearch, removeSavedSearch, renameSavedSearch, replaceSavedSearch, restoreSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
+import { isLiveStatus } from "@/lib/billing/statuses";
+import { addSavedSearch, ALERT_NAME_MAX, cleanAlertName, followSearch, listSavedSearches, normalizeSearch, removeSavedSearch, renameSavedSearch, replaceSavedSearch, restoreSavedSearch, searchFromSignupForm } from "@/lib/saved-searches";
 import { findByUnsubscribeToken, normalizeEmail } from "@/lib/subscribers";
 import { absoluteUrl, parseId, siteConfig } from "@/lib/site";
 import type { FormState } from "@/app/actions";
@@ -205,15 +206,26 @@ export async function saveSearchFromJobsAction(_prev: FormState, form: FormData)
     if (!acct || acct.status !== "confirmed") return { status: "error", message: "Sign in on this browser first: open the sign-in link we email you." };
     const search = normalizeSearch(String(form.get("search") ?? ""));
     if (search === null) return { status: "error", message: "This search can't be saved. Change a filter and try again." };
+    const paying = isLiveStatus(acct.billing_status);
+    // The alerts of someone whose Premium ended without the free email ever asked for: asking for this search asks for it.
+    const wantWeekly = async () => { if (!paying && siteConfig.freeWeeklyEmail) await sql`update subscribers set weekly_email = true, wants_alerts = true where id = ${acct.id} and not weekly_email`; };
+    // "Follow this search instead": on the free plan, it becomes the one search.
+    if (form.get("instead") === "1" && !paying) {
+      await followSearch(acct.id, search);
+      await wantWeekly();
+      return { status: "success", message: "Done. Your alerts now follow this search." };
+    }
     // From "Edit" on the account page: this search replaces that alert's.
     const replace = parseId(form.get("replace"));
     if (replace !== null) {
       const r = await replaceSavedSearch(acct.id, replace, search);
       if (!r.ok) return { status: "error", message: "gone" };
-      return { status: "success", message: r.unchanged ? "Your alert already uses this search." : r.merged ? "You already had an alert for this search, so the two are now one." : "Alert updated. Its new vacancies come with your next email." };
+      const paused = (await listSavedSearches(acct.id)).find((x) => x.search === search)?.paused;
+      return { status: "success", message: r.unchanged ? "Your alert already uses this search." : r.merged ? "You already had an alert for this search, so the two are now one." : paused ? "Alert updated. It's paused: the free plan follows one search." : "Alert updated. Its new vacancies come with your next email." };
     }
     const res = await addSavedSearch(acct.id, search);
-    if (!res.ok) return { status: "error", message: res.error };
+    if (!res.ok) return { status: "error", message: res.error, follows: res.follows };
+    await wantWeekly();
     return { status: "success", message: res.added ? "Added to your alerts. Its new vacancies come with your next email." : "This search is already in your alerts." };
   });
 }
@@ -251,10 +263,37 @@ export async function restoreSearchAction(_prev: FormState, form: FormData): Pro
     const search = normalizeSearch(String(form.get("search") ?? ""));
     const name = cleanAlertName(form.get("name"));
     if (search === null || name === false) return { status: "error", message: "That alert can't be added back. Add it again from the jobs page." };
-    const res = await restoreSavedSearch(acct.id, search, name);
+    // Its old place in the list: when it was first saved, as the page showed it (restoreSavedSearch checks it).
+    const at = new Date(String(form.get("at") ?? ""));
+    const res = await restoreSavedSearch(acct.id, search, name, Number.isNaN(at.getTime()) ? null : at);
     if (!res.ok) return { status: "error", message: res.error };
     refresh();
     return { status: "success", message: "Alert added back." };
+  });
+}
+
+/** "Follow this one" beside a paused alert (after Premium ends): it becomes the one search the free plan follows. */
+export async function followSearchAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return guarded("follow search", async () => {
+    const acct = await accountFrom(form);
+    if (!acct) return INVALID_LINK;
+    const id = parseId(form.get("id"));
+    const one = (await listSavedSearches(acct.id)).find((x) => x.id === id);
+    if (one) await followSearch(acct.id, one.search);
+    refresh();
+    return one ? { status: "success", message: "Your free email now follows this search." } : { status: "error", message: "That alert was removed." };
+  });
+}
+
+/** "Get the free Monday email", for someone whose Premium ended and who never had it: without it no email is sent and the account goes 30 days later. */
+export async function startWeeklyAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return guarded("start weekly", async () => {
+    const acct = await accountFrom(form);
+    if (!acct) return INVALID_LINK;
+    if (acct.status !== "confirmed" || isLiveStatus(acct.billing_status)) return { status: "error", message: "Reload the page: your plan has changed." };
+    await sql`update subscribers set weekly_email = true, wants_alerts = true where id = ${acct.id}`;
+    refresh();
+    return { status: "success", message: "Done. Your free email comes on Mondays." };
   });
 }
 

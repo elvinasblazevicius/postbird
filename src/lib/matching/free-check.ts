@@ -1,4 +1,7 @@
 /**
+ * Only for people who signed up before 27 December 2026 (subscribers.early_member): their free plan had it. For everyone
+ * since, AI is part of Premium only, and its free trial is the way to try it.
+ *
  * The free CV check: one for each confirmed subscriber without a plan. They add their CV on the
  * account page (agreeing to AI matching, as Premium members do), and the scheduled matching job
  * (run.ts) compares it with the open vacancies for their saved searches (at most FREE_CHECK.screenMax),
@@ -17,8 +20,6 @@ import { sql, transaction } from "@/lib/db";
 import { filtersFromQuery, searchJobIds } from "@/lib/jobs";
 
 export const FREE_CHECK = {
-  /** Offered once Premium can be bought: the check is its taster. */
-  enabled: BILLING_LIVE,
   /**
    * Vacancies compared at most: the matches of the saved searches, newest first. A check costs about
    * US$0.10–0.20 (about 17 screening calls for 200 vacancies, and 3 reviews), so a quarter of a $20 budget
@@ -47,6 +48,13 @@ export type FreeCheckState = { usedAt: Date | null; doneAt: Date | null; count: 
 export async function hasNamedSearch(subscriberId: number): Promise<boolean> {
   const rows = await sql`select 1 from saved_searches where subscriber_id = ${subscriberId} and search <> '' limit 1`;
   return rows.length > 0;
+}
+
+/** The free check of an early member without a plan, to show on their account; null for everyone else. */
+export async function shownFreeCheck(a: { id: number; status: string; billing_status: string; early_member: boolean }): Promise<FreeCheckState | null> {
+  // Only a confirmed address that never had a plan: an ex-member is offered Premium again.
+  if (!BILLING_LIVE || !a.early_member || a.billing_status !== "none" || a.status !== "confirmed") return null;
+  return freeCheckState(a.id).catch(() => null);
 }
 
 export async function freeCheckState(subscriberId: number): Promise<FreeCheckState> {

@@ -227,7 +227,7 @@ async function runFreeChecks(
   stop: () => boolean,
   ctx: { budget: number; noteSpend: () => Promise<void>; log: (s: string) => void; onDone?: (subscriberId: number) => Promise<void> },
 ): Promise<number> {
-  // (Whether a check is offered is the site's question, FREE_CHECK.enabled; one that was asked for is always run.)
+  // (Whether a check is offered is the site's question, shownFreeCheck; one that was asked for is always run.)
   const waiting = await sql<{ subscriber_id: number; cv_text: string; stale: boolean }[]>`
     select c.subscriber_id::int as subscriber_id, c.cv_text, s.free_cv_check_at < now() - make_interval(days => ${FREE_CHECK.giveUpDays}) as stale
     from subscriber_cvs c join subscribers s on s.id = c.subscriber_id

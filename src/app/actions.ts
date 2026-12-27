@@ -9,12 +9,14 @@ import { clientIp, safeRateLimit } from "@/lib/rate-limit";
 import { planRenewal, runWelcomeRetries } from "@/lib/billing/notices";
 import { confirmSubscriber, findByUnsubscribeToken, signup, unsubscribe, type SignupKind } from "@/lib/subscribers";
 import { sql } from "@/lib/db";
-import { listSavedSearches, removeSavedSearch } from "@/lib/saved-searches";
+import { alertTitle, listSavedSearches, removeSavedSearch } from "@/lib/saved-searches";
 import { sendAccountLink } from "@/lib/account";
 
 export type FormState = {
   status: "idle" | "success" | "error";
   message: string;
+  /** The search the free plan follows now, which the one just refused could take the place of (saveSearchFromJobsAction). */
+  follows?: string;
   /** A next step shown after the message (a link on this site). */
   link?: { href: string; label: string };
   /** After a confirmation: what was confirmed, for the page's heading and buttons. */
@@ -147,12 +149,16 @@ export async function confirmAction(_prev: FormState, form: FormData): Promise<F
         await sendFirstMatches(id).catch((e: Error) => console.error("first matches after confirmation failed", e.message));
       });
     }
+    // Signed up again with another search: the free plan follows one, so say which.
+    const s = res.search;
+    const note = s.replaced ? ` This takes the place of your earlier search: ${s.replaced}.`
+      : s.kept ? ` The free plan follows one search, so your email still follows your earlier one: ${s.kept}. You can change it on your account page.` : "";
     // A sign-up from a Meta ad came for the free email: the page doesn't offer it the paid plan.
     return {
       status: "success",
-      message: first
+      message: (first
         ? "Confirmed. If vacancies from the past week match your search, we're emailing them to you now. After that, your email comes on Mondays, and only when there are new matches."
-        : "Confirmed. Your weekly email comes on Mondays, and only when there are new vacancies that match your search.",
+        : "Confirmed. Your weekly email comes on Mondays, and only when there are new vacancies that match your search.") + note,
       confirmed: { kind: "weekly", offerDaily: !res.fromMetaAd },
     };
   }
@@ -187,7 +193,9 @@ export async function stopSearchAction(_prev: FormState, form: FormData): Promis
     if (!Number.isInteger(id) || !searches.some((s) => s.id === id)) return { status: "success", message: "That search is already stopped." };
     if (searches.length < 2) return { status: "error", message: "This is your only search. To stop these emails, use Unsubscribe below." };
     await removeSavedSearch(sub.id, id);
-    return { status: "success", message: "Stopped. You'll keep getting emails for your other searches." };
+    // On the free plan after Premium: the next paused search takes a stopped one's place.
+    const left = await listSavedSearches(sub.id);
+    return { status: "success", message: left.some((s) => s.paused) || searches.some((s) => s.paused) ? `Stopped. Your free email follows ${alertTitle(left[0])}.` : "Stopped. You'll keep getting emails for your other searches." };
   } catch (e) {
     console.error("stop search failed", (e as Error).message);
     return { status: "error", message: SERVER_ERROR };

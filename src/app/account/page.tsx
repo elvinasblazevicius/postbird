@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { AccountNotice, AccountUnsubscribe, CancelPlanButton, DeleteAccountForm, DeleteWhenPlanEndsForm, FrequencyForm, KeepAccountButton, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton, ResubscribeButton } from "@/components/account-forms";
+import { AccountNotice, AccountUnsubscribe, CancelPlanButton, DeleteAccountForm, DeleteWhenPlanEndsForm, FrequencyForm, KeepAccountButton, PortalButton, RemoveSearchButton, RenameSearchForm, RestartPlanButton, FollowSearchButton, ResubscribeButton, StartWeeklyButton } from "@/components/account-forms";
 import { AiMatchingForm, CvDeleteButton, CvPlacesForm, CvUploadForm } from "@/components/cv-forms";
 import { ForgetAccount } from "@/components/forget-account";
 import { RememberPremium } from "@/components/premium-member";
@@ -14,14 +14,15 @@ import { CARD_STATEMENT_LINE, planDescription } from "@/lib/early-access-copy";
 import { cvMatchedJobs, filtersFromQuery, withSearchIntent } from "@/lib/jobs";
 import { FreeCvCheck } from "@/components/free-cv-check";
 import { getCv } from "@/lib/matching/cv";
-import { FREE_CHECK, freeCheckBudgetOpen, freeCheckState } from "@/lib/matching/free-check";
+import { FREE_CHECK, freeCheckBudgetOpen, shownFreeCheck } from "@/lib/matching/free-check";
 import { describeFacts } from "@/lib/matching/facts";
 import { fitLabel, GOOD } from "@/lib/matching/score";
 import { aiBudgetUsedUp, MATCH_RUNNING, MATCH_SLOW, matchProgress } from "@/lib/matching/progress";
 import { planEndDate } from "@/lib/delete-account";
 import { nextEmailLine } from "@/lib/next-email";
 import { listSavedJobs } from "@/lib/saved-jobs";
-import { alertDescription, alertTitle, listSavedSearches, searchLimit } from "@/lib/saved-searches";
+import { FREE_SAVED_SEARCHES } from "@/lib/saved-search-limit";
+import { alertDescription, alertTitle, listSavedSearches, MAX_SAVED_SEARCHES, searchLimit } from "@/lib/saved-searches";
 import { formatDate, jobPath, siteConfig } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,7 @@ function planLines(a: Account): string[] {
   } else if (a.billing_status === "paused") {
     lines.push("Your plan is paused, so alerts are on hold.");
   } else if (a.billing_status === "canceled") {
-    lines.push(a.canceled_at ? `Your plan ended on ${formatDate(a.canceled_at)}. No more alerts are sent.` : "Your plan has ended. No more alerts are sent.");
+    lines.push(a.canceled_at ? `Your plan ended on ${formatDate(a.canceled_at)}. No more daily alerts are sent.` : "Your plan has ended. No more daily alerts are sent.");
   }
   return lines;
 }
@@ -88,15 +89,15 @@ export default async function AccountPage() {
   const paying = LIVE_STATUSES.includes(acct.billing_status);
   // A running paid plan (not a free one given by the owner) is canceled before the account can be deleted (src/lib/delete-account.ts).
   const paidRunning = paying && !acct.plan_gift && Boolean(acct.paddle_subscription_id);
-  const limit = searchLimit();
+  const limit = searchLimit(acct);
+  const followed = searches.filter((s) => !s.paused).length;
   // Billing (Stripe's portal) once there is a Stripe customer or subscription; the customer is checked against this address before it opens.
   const billing = Boolean(acct.paddle_customer_id || acct.paddle_subscription_id);
   // The free weekly email goes only to confirmed addresses without a plan.
   const weekly = siteConfig.freeWeeklyEmail && !paying && acct.weekly_email && acct.status === "confirmed";
   // The CV and its best matches (Premium).
-  // Without a plan: the one free CV check (src/lib/matching/free-check.ts), for a confirmed address, once the plan can be bought.
-  // Only for an address that has never had a plan: an ex-member is offered Premium again, not a free check.
-  const freeCheck = acct.billing_status === "none" && FREE_CHECK.enabled && acct.status === "confirmed" ? await freeCheckState(acct.id).catch(() => null) : null;
+  // Without a plan: an early member's one free CV check (src/lib/matching/free-check.ts).
+  const freeCheck = await shownFreeCheck(acct);
   const freeCheckOpen = freeCheck && !freeCheck.usedAt ? await freeCheckBudgetOpen().catch(() => false) : true;
   // Any CV kept for the account is shown with its Delete button, with or without a plan (an ex-member's, or a free
   // check's after unsubscribing), so it can always be seen and deleted here.
@@ -117,6 +118,8 @@ export default async function AccountPage() {
   const unsubscribed = acct.status === "unsubscribed";
   // When the next email can come (only if there's something new): paid alerts by their frequency, or the free Monday email.
   const lastAlert = searches.reduce<Date | null>((m, x) => (x.last_sent_at && (!m || x.last_sent_at > m) ? x.last_sent_at : m), null);
+  // Their Premium ended and they never had the free email: no email is sent, and the account goes 30 days after the end.
+  const ended = siteConfig.freeWeeklyEmail && !paying && !weekly && acct.billing_status === "canceled" && acct.status === "confirmed";
   const nextEmail = acct.status !== "confirmed" ? null
     : paying ? (alertsOn && searches.length ? nextEmailLine({ kind: acct.frequency, lastSentAt: lastAlert }) : null)
     : weekly ? nextEmailLine({ kind: "free-weekly", lastSentAt: acct.last_digest_at ?? null }) : null;
@@ -139,7 +142,7 @@ export default async function AccountPage() {
     ? { value: "Unsubscribed", detail: "No emails are sent" }
     : paying
     ? alertsOn ? { value: `${how} email`, detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}` : "No search yet" } : { value: "On hold", detail: "See Plan and billing" }
-    : weekly ? { value: "Weekly email", detail: searches.length ? `${searches.length} ${searches.length === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
+    : weekly ? { value: "Weekly email", detail: searches.length ? `${followed} ${followed === 1 ? "search" : "searches"}, Mondays` : "Newest vacancies, Mondays" }
     : { value: "Off", detail: searches.length ? "No email is sent" : "Add a search on the jobs page" };
   const cvTile = freeCheck ? (freeCheck.doneAt ? (cv ? { value: "Free CV check done", detail: "See the result below" } : { value: "Free CV check used", detail: "CV deleted" }) : freeCheck.usedAt && cv ? { value: "Free CV check running", detail: "Ready within two hours" } : freeCheckOpen ? { value: "One free CV check", detail: "Add your CV below" } : { value: "Free CV checks", detail: "Used up this month" })
     : !paying ? (cv ? { value: "CV saved", detail: "See or delete it below" } : { value: "Not included", detail: `Comes with ${siteConfig.premium.name}` })
@@ -222,11 +225,12 @@ export default async function AccountPage() {
                 : paying
                 ? "One email with the new vacancies for all your searches."
                 : weekly
-                  ? "Your free email on Mondays lists the past week's new vacancies for your searches."
+                  ? `Your free email on Mondays lists the past week's new vacancies for your ${followed > 1 ? "searches" : "search"}.`
+                  : ended ? "Your Premium plan has ended, so no alerts are sent. " + `The free plan emails you new vacancies for ${limit > FREE_SAVED_SEARCHES ? "your saved searches" : "one search"} every Monday. Without it, your account${searches.length ? " and searches are" : " is"} deleted 30 days after the plan ended.`
                   : siteConfig.freeWeeklyEmail ? "Save a search and its new vacancies come in a free email every Monday." : "Save a search to get its new vacancies by email."}
             </p>
           </div>
-          {unsubscribed ? <ResubscribeButton t={acct.manage_token} /> : paying ? <FrequencyForm t={acct.manage_token} current={acct.frequency} /> : null}
+          {unsubscribed ? <ResubscribeButton t={acct.manage_token} /> : paying ? <FrequencyForm t={acct.manage_token} current={acct.frequency} /> : ended ? <StartWeeklyButton t={acct.manage_token} /> : null}
         </div>
         {nextEmail ? <p className="mt-2 text-sm text-slate">{nextEmail}</p> : null}
 
@@ -242,7 +246,10 @@ export default async function AccountPage() {
               // on phones they go under the text, which keeps the full width.
               <li key={s.id} className="grid grid-cols-1 items-start gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="min-w-0">
-                  <p className="font-medium text-ink">{title}</p>
+                  <p className="font-medium text-ink">
+                    {title}
+                    {s.paused ? <span className="ml-2 inline-block rounded-full bg-mist px-2.5 py-0.5 align-middle text-xs font-semibold text-slate">Paused</span> : null}
+                  </p>
                   {s.name ? <p className="text-sm text-slate">{alertDescription(s)}</p> : null}
                   <p className="text-sm text-slate">
                     {s.last_sent_at ? `Last alert ${formatDate(s.last_sent_at)}` : "No alert sent yet"}
@@ -250,11 +257,12 @@ export default async function AccountPage() {
                     <Link href={s.search ? `/jobs?${s.search}` : "/jobs"} className="text-accent underline underline-offset-2">See matching jobs</Link>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {s.paused && weekly ? <FollowSearchButton t={acct.manage_token} id={s.id} name={title} /> : null}
                   {/* Edit: the search page with this alert's filters; its button then saves the changes over this alert. */}
                   {/* editname: what the member calls it (its name, or its search in words); named: it has a name of its own. */}
                   <Link href={`/jobs?${s.search ? `${s.search}&` : ""}edit=${s.id}&editname=${encodeURIComponent(title)}${s.name ? "&named=1" : ""}`} aria-label={`Edit alert: ${title}`} className="inline-flex min-h-11 items-center rounded-lg border border-rule bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent">Edit</Link>
-                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={title} search={s.search} alertName={s.name} />
+                  <RemoveSearchButton t={acct.manage_token} id={s.id} name={title} search={s.search} alertName={s.name} at={new Date(s.created_at).toISOString()} />
                 </div>
                 {/* Its own row across the full width, so the name field isn't squeezed beside the buttons. */}
                 <div className="-mt-1 sm:col-span-2">
@@ -272,7 +280,16 @@ export default async function AccountPage() {
 
         {/* Searches are added on the jobs page only, where the results show what the alert will send. */}
         <p className="mt-4 text-[0.95rem] text-ink">
-          {searches.length >= limit && limit > 1 ? (
+          {ended && searches.length ? (
+            <>These searches are kept until then. {BILLING_LIVE ? <>{siteConfig.premium.name} follows them all again. <a href="#plan" className={link}>See Plan and billing</a></> : null}</>
+          ) : searches.length >= limit && limit === FREE_SAVED_SEARCHES ? (
+            <>
+              {searches.length > limit
+                ? <>The free plan follows one search, so the {searches.length === 2 ? "other is" : "others are"} paused.</>
+                : <>The free plan follows one search. Choose Edit to follow something else.</>}{" "}
+              {BILLING_LIVE ? <>{siteConfig.premium.name} follows up to {MAX_SAVED_SEARCHES}. <a href="#plan" className={link}>See Plan and billing</a></> : null}
+            </>
+          ) : searches.length >= limit ? (
             <>You have {limit} saved searches, the most an account can keep. Remove one to add another.</>
           ) : (
             <>
@@ -370,7 +387,7 @@ export default async function AccountPage() {
         <h2 id="plan-h" className="h2-sub text-ink">Plan and billing</h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-[0.95rem]">
           <dt className="text-slate">Plan</dt>
-          <dd className="text-ink">{acct.billing_status === "none" ? "Free" : acct.plan_gift ? `${siteConfig.premium.name}, free` : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
+          <dd className="text-ink">{acct.billing_status === "none" ? "Free" : acct.billing_status === "canceled" ? `Free (${siteConfig.premium.name} ended)` : acct.plan_gift ? `${siteConfig.premium.name}, free` : `${siteConfig.premium.name}, ${planDescription(acct.plan_interval)}`}</dd>
           <dt className="text-slate">Status</dt>
           <dd className="font-semibold text-ink">{STATUS_TEXT[acct.billing_status]}</dd>
         </dl>
@@ -456,7 +473,7 @@ export default async function AccountPage() {
 
       <div className="mt-8 border-t border-rule pt-5 text-sm text-slate">
         <p>
-          Need help? <Link href="/feedback" className="font-medium text-accent underline underline-offset-2">Tell us</Link>
+          Need help? <Link href="/contact" className="font-medium text-accent underline underline-offset-2">Contact us</Link>
           {siteConfig.contactEmail ? <> or email <a href={`mailto:${siteConfig.contactEmail}`} className="font-medium text-accent underline underline-offset-2">{siteConfig.contactEmail}</a></> : null}.
         </p>
         {/* Cuts off every signed-in browser and every older email's link (src/app/account/signout/route.ts). */}
