@@ -164,7 +164,7 @@ describe("content", () => {
     expect(read("src/app/privacy/page.tsx")).toMatch(/offering you \{siteConfig\.premium\.name\}\{" "\}\s+again/);
   });
   it("links no dead or wrong-language official pages", () => {
-    const guides = ["how-to-get-a-un-job", "epso-exams", "un-competency-based-interview", "un-young-professionals-programme", "eu-blue-book-traineeship"].map((g) => read(`src/app/guides/${g}/page.tsx`)).join("\n");
+    const guides = ["how-to-get-a-un-job", "epso-exams", "un-competency-based-interview", "un-cover-letter", "un-young-professionals-programme", "eu-blue-book-traineeship"].map((g) => read(`src/app/guides/${g}/page.tsx`)).join("\n");
     for (const dead of ["hr.un.org/node/3140", "eu-careers.europa.eu/mt/", "selection.eu-careers.europa.eu/mt/", "hr.un.org/sites/hr.un.org/files", "un-values-and-behaviours-framework-0", "eu-careers.europa.eu/en/node/15983", "competition-model-permanent-officials", "UN_Interview_Preparation_NOREC"]) {
       expect(guides).not.toContain(dead);
     }

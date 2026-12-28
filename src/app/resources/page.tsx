@@ -7,7 +7,7 @@ import { EpsoBook } from "@/components/epso-book";
 const PATH = "/resources";
 const TITLE = "Resources for international job seekers";
 const DESCRIPTION =
-  "Free guides for UN, NGO and EU job seekers: how to get a UN job, UN interview questions, a UN salary calculator, which UN internships are paid, JPO sponsors, the YPP, UN Volunteers, EPSO exams and the Blue Book traineeship.";
+  "Free guides for UN, NGO and EU job seekers: how to get a UN job, UN cover letters, UN interview questions, a UN salary calculator, which UN internships are paid, JPO sponsors, the YPP, UN Volunteers, EPSO exams and the Blue Book traineeship.";
 
 /** Rendered again at most hourly, like the guides (the header and footer list employer types with live counts). */
 export const revalidate = 3600;
@@ -35,6 +35,11 @@ const GUIDES: { href: string; title: string; text: string }[] = [
     href: "/guides/how-to-get-a-un-job",
     title: "How to get a UN job",
     text: "Every route in, and who each suits: regular vacancies, internships, the Young Professionals Programme, JPO posts, UN Volunteers, consultancies and the EU institutions.",
+  },
+  {
+    href: "/guides/un-cover-letter",
+    title: "UN cover letters and motivation statements",
+    text: "What UN organizations ask for, how long it should be, a structure built around the job opening, language, and using AI tools.",
   },
   {
     href: "/guides/un-competency-based-interview",
