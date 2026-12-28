@@ -150,7 +150,8 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
       <>
         <p>
           Each organization uses its own application system. You usually create a profile and fill in your work history there (some
-          organizations use a personal history form, often called a P11), and add a cover letter or answer screening questions.
+          organizations use a personal history form, often called a P11), and add a cover letter or answer screening questions.{" "}
+          <Link href="/guides/un-cover-letter">How to write a UN cover letter</Link> explains what to put in it.
         </p>
         <p>
           Note the vacancy&apos;s reference number: it identifies the post if you contact the organization. Real UN and international
